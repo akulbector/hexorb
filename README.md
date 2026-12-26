@@ -62,7 +62,7 @@ The strip above the grid shows available and previously made results. Click an i
 - **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 24 recipes, and a Furnace block for smelting iron ore into iron bars.
 - **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table. A swing made while falling onto a target does half as much again. After a hit, players and creatures cannot be hurt again for a moment. Creatures raise their arms or swell before they strike, so you can step back. Health comes back slowly after a few seconds without fighting.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
-- **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack.
+- **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack. Hostile creatures do not appear during the first day of a new world, within 8 blocks of a lamp or within 24 blocks of a spawn point, and each player has their own limit on how many are around them. Creatures far from every player are removed.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
 - **Saving.** The world, creatures, ground items and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Versions 1–3 load. Older v3 readers skip the optional entities section.
 
@@ -89,7 +89,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 86 tests
+cargo test                        # 88 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

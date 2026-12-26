@@ -41,6 +41,8 @@ pub struct CreatureDef {
     /// sound at the start of every wind-up
     pub warn: Option<fn(f32) -> Sfx>,
     pub attack: Attack,
+    /// how many appear together, fewest and most
+    pub group: (usize, usize),
     pub drops: &'static [(Item, u16, f32)],
     pub model: &'static [Part],
 }
@@ -106,7 +108,7 @@ macro_rules! creatures {
 creatures! {
     0 Mossback CreatureDef {
         name:"Mossback",half_width:0.42,height:1.,health:8.,speed:1.4,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::MossbackCall),warn:None,attack:HARMLESS,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::MossbackCall),warn:None,attack:HARMLESS,group:(1,1),
         drops:&[(LEAVES,2,1.)],
         model:&[
             part([0.,0.5,0.],[0.38,0.22,0.5],SHELL),
@@ -120,7 +122,7 @@ creatures! {
     1 Gloomstalker CreatureDef {
         name:"Gloomstalker",half_width:0.3,height:1.9,health:12.,speed:3.3,
         behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,call:Some(Sfx::StalkerGrowl),warn:None,
-        attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.},
+        attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.},group:(1,1),
         drops:&[(GLIMMER,1,0.25)],
         model:&[
             part([0.,1.25,0.],[0.22,0.395,0.14],DUSK),
@@ -135,7 +137,7 @@ creatures! {
     };
     2 Cow CreatureDef {
         name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Moo),warn:None,attack:HARMLESS,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Moo),warn:None,attack:HARMLESS,group:(1,1),
         drops:&[(RAW_MEAT,2,1.),(LEATHER,1,0.8)],
         model:&[
             part([0.,0.86,0.],[0.39,0.34,0.62],CREAM),
@@ -154,7 +156,7 @@ creatures! {
     };
     3 Sheep CreatureDef {
         name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Bleat),warn:None,attack:HARMLESS,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Bleat),warn:None,attack:HARMLESS,group:(1,1),
         drops:&[(WOOL,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.7,0.],[0.383,0.335,0.495],FLEECE),
@@ -172,7 +174,7 @@ creatures! {
     };
     4 Pig CreatureDef {
         name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Grunt),warn:None,attack:HARMLESS,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Grunt),warn:None,attack:HARMLESS,group:(1,1),
         drops:&[(RAW_MEAT,2,1.)],
         model:&[
             part([0.,0.512,0.],[0.342,0.265,0.486],ROSE),
@@ -189,7 +191,7 @@ creatures! {
     };
     5 Chicken CreatureDef {
         name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Cluck),warn:None,attack:HARMLESS,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Cluck),warn:None,attack:HARMLESS,group:(1,1),
         drops:&[(FEATHER,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.389,0.],[0.18,0.174,0.242],CREAM),
@@ -213,6 +215,7 @@ pub fn check() -> Result<(), String> {
             d.health > 0. && d.speed > 0. && d.half_width > 0. && d.height > 0. && !d.model.is_empty(),
             "bad dimensions {k:?}"
         );
+        ensure!(d.group.0 >= 1 && d.group.0 <= d.group.1 && d.group.1 <= 7, "bad group {k:?}");
         let a = d.attack;
         ensure!(
             !k.hostile() || (a.damage > 0. && a.reach > 0. && a.windup > 0. && a.cooldown > 0. && a.knockback >= 0.),

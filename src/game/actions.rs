@@ -327,7 +327,7 @@ mod tests {
         fn tick(g: &mut Game) {
             g.attack(STEP);
             let night = -g.player.up();
-            g.mobs.update_safe(&g.world, &[&g.player.body], &[], night, false, STEP);
+            g.mobs.update_safe(&g.world, &[&g.player.body], &[], night, &mobs::Spawning::OFF, STEP);
         }
 
         // bare hand uses table damage

@@ -110,6 +110,8 @@ struct Game {
     deaths: u32,
     /// seconds of respawn safety left (see `mobs::SAFE_TIME`)
     safe: f32,
+    /// no hostile creatures spawn before this time of a new world
+    first_day_end: f32,
     /// the crafting screen closed by itself; take the mouse back
     regrab: bool,
     /// an in-world interaction opened a screen; free the mouse
@@ -275,6 +277,7 @@ impl Game {
             spawn,
             deaths: 0,
             safe: 0.0,
+            first_day_end: time + DAY_LENGTH,
             regrab: false,
             ungrab: false,
             kills: 0,

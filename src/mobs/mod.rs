@@ -11,9 +11,7 @@ use crate::player::Body;
 use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
-pub const MAX_MOBS: usize = 14;
-pub const MAX_HOSTILE: usize = 6;
-pub const DESPAWN_DIST: f32 = 72.0;
+pub use spawn::{Spawning, DESPAWN_DIST, MAX_HOSTILE, MAX_MOBS};
 /// Seconds of respawn safety: no stalker spawns near the player.
 pub const SAFE_TIME: f32 = 15.0;
 /// For the first part of it, stalkers ignore the player and cannot hurt them.
@@ -226,53 +224,6 @@ impl Mobs {
         self.list.iter().filter(|m| m.state.kind.hostile()).count()
     }
 
-    /// Try to place a mob somewhere 18-40 blocks from the player.
-    fn try_spawn(&mut self, world: &World, player_dir: Vec3, player_y: f32, sun: Vec3, safe: bool) {
-        if self.list.len() >= MAX_MOBS {
-            return;
-        }
-        let ang = self.rand() * std::f32::consts::TAU;
-        let dist = 18.0 + self.rand() * 22.0;
-        let (e1, e2) = tangent_frame(player_dir);
-        let axis = player_dir.cross(e1 * ang.cos() + e2 * ang.sin()).normalize();
-        let dir = Quat::from_axis_angle(axis, dist / R_SEA) * player_dir;
-        let t = world.grid.locate(dir);
-        let h = world.surface_height(t);
-        let underground = player_y < world.surface_height(world.grid.locate(player_dir)) as f32 - 6.0;
-        let habitat = if dir.dot(sun) < -0.05 || underground {
-            if safe || self.hostile_count() >= MAX_HOSTILE {
-                return;
-            }
-            Habitat::NightOrCave
-        } else {
-            if self.list.len() - self.hostile_count() >= MAX_MOBS - MAX_HOSTILE {
-                return;
-            }
-            Habitat::DayGrass
-        };
-        let mut candidates = Kind::ALL.iter().copied().filter(|k| k.def().habitat == habitat);
-        let index = (self.rand() * candidates.clone().count() as f32) as usize;
-        let Some(kind) = candidates.nth(index) else { return };
-        if underground {
-            // look for a cave floor near the player's depth
-            let k0 = player_y as i32;
-            for k in (k0 - 6..=k0 + 6).rev() {
-                if world.get(t, k - 1).is_solid() && world.get(t, k) == world::AIR && world.get(t, k + 1) == world::AIR {
-                    self.spawn(world, kind, world.grid.centers[t as usize], k as f32 + 0.01);
-                    return;
-                }
-            }
-            return;
-        }
-        let top = world.get(t, h);
-        if !top.def().spawn_on || world.get(t, h + 1) != world::AIR || world.get(t, h + 2) != world::AIR {
-            return;
-        }
-        if habitat != Habitat::DayGrass || top == world::GRASS {
-            self.spawn(world, kind, world.grid.centers[t as usize], h as f32 + 1.01);
-        }
-    }
-
     /// Remove every stalker within `SAFE_CLEAR` blocks of `dir`.
     pub fn clear_stalkers_near(&mut self, dir: Vec3) {
         self.list.retain(|m| !m.state.kind.hostile() || tangent_dist(m.body.dir, dir) > SAFE_CLEAR);
@@ -284,7 +235,7 @@ impl Mobs {
     /// has left (see `SAFE_TIME`). While more than `SAFE_TIME - SAFE_HIDDEN`
     /// remains, stalkers ignore the player and any within `SAFE_CLEAR`
     /// blocks are removed; until it runs out, no stalker spawns near them.
-    pub fn update_safe(&mut self, world: &World, players: &[&Body], safe: &[f32], sun: Vec3, spawning: bool, dt: f32) -> Vec<MobEvent> {
+    pub fn update_safe(&mut self, world: &World, players: &[&Body], safe: &[f32], sun: Vec3, spawning: &Spawning, dt: f32) -> Vec<MobEvent> {
         let mut events = Vec::new();
         if players.is_empty() {
             return events;
@@ -297,15 +248,12 @@ impl Mobs {
             }
         }
         self.spawn_timer -= dt;
-        if spawning && self.spawn_timer <= 0.0 {
-            self.spawn_timer = 1.0;
+        if spawning.on && self.spawn_timer <= 0.0 {
+            // one attempt per second, taking turns between players
+            self.spawn_timer = 1.0 / players.len() as f32;
             let j = self.spawn_turn % players.len();
-            let p = players[j];
             self.spawn_turn = self.spawn_turn.wrapping_add(1);
-            // one player alone keeps the single-player spawn rate
-            if self.spawn_turn % players.len() == 0 || players.len() == 1 || self.list.len() + 2 < MAX_MOBS {
-                self.try_spawn(world, p.dir, p.y, sun, safe_at(j) > 0.);
-            }
+            self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0.);
         }
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
@@ -406,6 +354,7 @@ impl Mobs {
 }
 mod ai;
 mod figure;
+mod spawn;
 pub use figure::{mesh_player_into, ray_hits_figure, stance};
 #[cfg(test)]
 mod tests {
@@ -424,7 +373,7 @@ mod tests {
         mobs.spawn(&world, Kind::Mossback, near, 53.0);
         let mut hits = 0;
         for _ in 0..600 {
-            for e in mobs.update_safe(&world, &[&player], &[], -pd, false, 1.0 / 60.0) {
+            for e in mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0) {
                 if matches!(e, MobEvent::HitPlayer { .. }) {
                     hits += 1;
                 }
@@ -438,7 +387,7 @@ mod tests {
         assert!(hits >= 3, "stalker hit the player {hits} times");
         // hitting a mob enough kills it
         assert!(mobs.hit(0, 18.0, pd));
-        let ev = mobs.update_safe(&world, &[&player], &[], -pd, false, 1.0 / 60.0);
+        let ev = mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0);
         assert!(ev.iter().any(|e| matches!(e, MobEvent::Died { .. })));
         assert_eq!(mobs.list.len(), 1);
     }
@@ -457,7 +406,7 @@ mod tests {
             let (mut wound_up, mut hits, mut steps) = (false, 0, 0);
             while hits == 0 && steps < 120 {
                 steps += 1;
-                let ev = mobs.update_safe(&world, &[&player], &[], -pd, false, 1.0 / 60.0);
+                let ev = mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0);
                 hits += ev.iter().filter(|e| matches!(e, MobEvent::HitPlayer { .. })).count();
                 let charge = mobs.list[0].state.charge;
                 if charge > 0. && !wound_up {
@@ -494,7 +443,7 @@ mod tests {
         mobs.spawn(&world, Kind::Gloomstalker, pd, 51.01);
         let mut targets = Vec::new();
         for _ in 0..400 {
-            for e in mobs.update_safe(&world, &[&far, &near], &[], -pd, false, 1.0 / 60.0) {
+            for e in mobs.update_safe(&world, &[&far, &near], &[], -pd, &Spawning::OFF, 1.0 / 60.0) {
                 if let MobEvent::HitPlayer { target, .. } = e {
                     targets.push(target);
                 }
@@ -519,7 +468,7 @@ mod tests {
         // just respawned: the two near stalkers go, the far one and the mossback stay
         let mut safe = SAFE_TIME;
         let dt = 1.0 / 60.0;
-        mobs.update_safe(&world, &[&player], &[safe], -pd, true, dt);
+        mobs.update_safe(&world, &[&player], &[safe], -pd, &Spawning::ALL, dt);
         assert_eq!(mobs.hostile_count(), 1, "near stalkers removed");
         assert_eq!(mobs.list.len(), 2);
         // a stalker that walks up during the hidden part does not attack
@@ -535,7 +484,7 @@ mod tests {
                 }
             }
             let n = mobs.list.len();
-            let ev = mobs.update_safe(&world, &[&player], &[safe], -pd, true, dt);
+            let ev = mobs.update_safe(&world, &[&player], &[safe], -pd, &Spawning::ALL, dt);
             if mobs.list.len() > n {
                 spawned_near += mobs.list[n..].iter().filter(|m| m.state.kind.hostile()).count();
             }
@@ -563,14 +512,14 @@ mod tests {
         let sun_up = pd;
         let mut mobs = Mobs::new(11);
         for _ in 0..(60 * 40) {
-            mobs.update_safe(&world, &[&player], &[], sun_up, true, 1.0 / 60.0);
+            mobs.update_safe(&world, &[&player], &[], sun_up, &Spawning::ALL, 1.0 / 60.0);
             assert!(mobs.list.len() <= MAX_MOBS);
         }
         assert_eq!(mobs.list.len(), MAX_MOBS - MAX_HOSTILE);
         let mut seen = std::collections::BTreeSet::new();
         for seed in 1..=64 {
             let mut sample = Mobs::new(seed);
-            sample.try_spawn(&world, pd, 51., sun_up, false);
+            sample.try_spawn(&world, &player, sun_up, &Spawning::ALL, false);
             for m in sample.list {
                 seen.insert(m.state.kind.net_kind());
             }
@@ -580,7 +529,7 @@ mod tests {
         }
         assert_eq!(mobs.hostile_count(), 0, "no stalkers by day");
         for _ in 0..(60 * 40) {
-            mobs.update_safe(&world, &[&player], &[], -sun_up, true, 1.0 / 60.0);
+            mobs.update_safe(&world, &[&player], &[], -sun_up, &Spawning::ALL, 1.0 / 60.0);
             assert!(mobs.list.len() <= MAX_MOBS);
             assert!(mobs.hostile_count() <= MAX_HOSTILE);
         }
