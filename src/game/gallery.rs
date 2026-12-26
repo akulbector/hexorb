@@ -17,6 +17,7 @@ pub(super) struct Stage {
     forward: Vec3,
     uniforms: Uniforms,
     vp: Mat4,
+    pub spec: PlanetSpec,
 }
 
 impl Stage {
@@ -25,7 +26,7 @@ impl Stage {
     pub fn spots(&self) -> [(Vec3, Vec3, Vec3, bool); 3] {
         [(-2., 0.), (0., std::f32::consts::FRAC_PI_2), (2., 0.78)].map(|(x, angle)| {
             let dir = (self.base + self.side * x * self.s).normalize();
-            let feet = dir * planet::radius(self.y);
+            let feet = dir * self.spec.radius(self.y);
             let heading = glam::Quat::from_axis_angle(dir, angle) * (self.eye - feet - self.up * 1.45 * self.s).normalize();
             (dir, feet, heading, x > 0.)
         })
@@ -46,8 +47,8 @@ impl Game {
         let (side, _) = planet::tangent_frame(up);
         let forward = up.cross(side);
         let y = 136.;
-        let base = up * planet::radius(y);
-        let s = planet::radius(y + 1.) - planet::radius(y);
+        let base = up * self.world.spec().radius(y);
+        let s = self.world.spec().radius(y + 1.) - self.world.spec().radius(y);
         let eye = base + (up * 1.45 - forward * 5.) * s;
         let view = glam::camera::rh::view::look_to_mat4(eye, (base + up * s * 0.88 - eye).normalize(), up);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(40f32.to_radians(), 16. / 9., 0.05) * view;
@@ -57,10 +58,10 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
-            params: [0., 0., R_SEA, 0.],
+            params: [0., 0., self.world.spec().r_sea, 0.],
             fog_tint: [1., 1., 1., 1.],
         };
-        Stage { up, side, y, base, s, eye, forward, uniforms, vp }
+        Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.world.spec().clone() }
     }
 
     /// Every creature, and a plain player, from the front, side and three-quarters.
@@ -72,7 +73,8 @@ impl Game {
                 Some(k) => self.figures(&mut vertices, k, &st, 0.),
                 None => {
                     for (dir, feet, heading, walking) in st.spots() {
-                        mobs::mesh_player_into(&mut vertices, feet, dir, heading, 0.25, if walking { 1.5 } else { 0. }, PLAIN);
+                        let walk = if walking { 1.5 } else { 0. };
+                        mobs::mesh_player_into(self.world.spec(), &mut vertices, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, PLAIN);
                     }
                 }
             }
@@ -103,7 +105,7 @@ impl Game {
         self.mobs.list.clear();
         self.message.1 = 0.;
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
+        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             w.get(t, h) == world::GRASS && w.grid.ring(t, 2).iter().all(|&n| w.surface_height(n) == h && w.get(n, h) == world::GRASS)
         })
@@ -117,7 +119,7 @@ impl Game {
             .into_iter()
             .enumerate()
         {
-            let pos = self.ahead(2.78, (i as f32 - 2.) * 0.89) * planet::radius(y + 0.6);
+            let pos = self.ahead(2.78, (i as f32 - 2.) * 0.89) * self.world.spec().radius(y + 0.6);
             self.drops.spawn(w, pos, craft::Stack::new(item, 1).unwrap());
         }
     }
@@ -134,7 +136,7 @@ impl Game {
             .filter(|&t| {
                 let dir = w.grid.centers[t as usize];
                 let h = w.surface_height(t);
-                let ahead = (dir - self.player.up()).dot(self.player.heading) * R_SEA;
+                let ahead = (dir - self.player.up()).dot(self.player.heading) * self.world.spec().r_sea;
                 ahead > 3. && w.get(t, h) == world::GRASS && !w.get(t, h + 1).is_solid()
             })
             .collect();
@@ -151,7 +153,7 @@ impl Game {
                 self.mobs.spawn(w, kind, dir, y);
             } else {
                 let stack = craft::Stack::new([craft::BRICK, craft::LOG, craft::STONE, craft::LAMP][i % 4], 64).unwrap();
-                self.drops.spawn(w, dir * planet::radius(y + 0.45), stack);
+                self.drops.spawn(w, dir * self.world.spec().radius(y + 0.45), stack);
             }
         }
         self.player.flying = true;
@@ -210,10 +212,10 @@ impl Game {
         let lower = w.grid.centers[low as usize];
         let dir = upper.lerp(lower, 0.56).normalize();
         let y = w.surface_height(high) as f32 + 1.0001;
-        let feet = dir * planet::radius(y);
+        let feet = dir * self.world.spec().radius(y);
         let down = mobs::toward(dir, lower);
         let heading = glam::Quat::from_axis_angle(dir, 0.64) * down;
-        let s = planet::radius(y + 1.) - planet::radius(y);
+        let s = self.world.spec().radius(y + 1.) - self.world.spec().radius(y);
         let eye = feet + (dir * 1.85 + down * 3.3) * s;
         let view = glam::camera::rh::view::look_to_mat4(eye, (feet + dir * 0.65 * s - eye).normalize(), dir);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(48f32.to_radians(), 16. / 9., 0.05) * view;
@@ -223,7 +225,7 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
-            params: [0., 0., R_SEA, 0.],
+            params: [0., 0., self.world.spec().r_sea, 0.],
             fog_tint: [1., 1., 1., 1.],
         };
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
@@ -234,7 +236,8 @@ impl Game {
                 m.list[0].state.heading = heading;
                 m.mesh_into(w, 0., &mut v);
             } else {
-                mobs::mesh_player_into(&mut v, mobs::stance(w, feet, low, y), dir, heading, 0., 0., PLAIN);
+                let feet = mobs::stance(w, feet, low, y);
+                mobs::mesh_player_into(self.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0. }, PLAIN);
             }
             let frame = Frame {
                 uniforms,
@@ -259,7 +262,7 @@ impl Game {
         self.orbit = false;
         self.message.1 = 0.0;
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
+        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             w.get(t, h) == world::GRASS
                 && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && !w.get(n, w.surface_height(n) + 1).is_solid())

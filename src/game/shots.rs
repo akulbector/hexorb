@@ -52,8 +52,8 @@ pub(super) struct Shots {
 }
 
 #[inline]
-fn block_size(pos: Vec3) -> f32 {
-    pos.length().max(1e-3) * (planet::Q - 1.0)
+fn block_size(spec: &PlanetSpec, pos: Vec3) -> f32 {
+    pos.length().max(1e-3) * (spec.q - 1.0)
 }
 
 /// Take one round of ammunition for the launcher in hotbar `slot` and wear
@@ -74,7 +74,7 @@ pub(super) fn load(inv: &mut Inventory, slot: usize) -> Option<(Shot, Option<Ite
 impl Shots {
     /// Throw a `kind` projectile from `pos` along `aim` at `power` (0..1)
     /// of its full speed and damage.
-    pub fn fire(&mut self, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &Flying {
+    pub fn fire(&mut self, spec: &PlanetSpec, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &Flying {
         if kind.def().fishes {
             self.list.retain(|s| s.owner!=owner || !s.kind.def().fishes);
         }
@@ -88,7 +88,7 @@ impl Shots {
             id: SHOT_ID_BITS | self.next,
             kind,
             pos,
-            vel: aim.normalize_or(pos.normalize()) * d.speed * power * block_size(pos),
+            vel: aim.normalize_or(pos.normalize()) * d.speed * power * block_size(spec, pos),
             owner,
             damage: d.damage * power,
             age: 0.0,
@@ -102,20 +102,20 @@ impl Shots {
     }
 
     /// Gravity and age only, for a guest between snapshots.
-    pub fn coast(&mut self, dt: f32) {
+    pub fn coast(&mut self, spec: &PlanetSpec, dt: f32) {
         for s in &mut self.list {
-            fall(s, dt);
+            fall(spec, s, dt);
             s.pos += s.vel * dt;
         }
         self.list.retain(|s| s.age < s.kind.def().lifetime);
     }
 
-    pub fn mesh(&self, out: &mut Vec<mesh::Vertex>) {
+    pub fn mesh(&self, spec: &PlanetSpec, out: &mut Vec<mesh::Vertex>) {
         for s in &self.list {
             let up = s.pos.normalize();
             let fwd = s.vel.normalize_or(planet::tangent_frame(up).0);
             let side = fwd.cross(up).normalize_or(planet::tangent_frame(up).1);
-            let h = s.kind.def().size * block_size(s.pos);
+            let h = s.kind.def().size * block_size(spec, s.pos);
             mesh::push_cube(out, s.pos, [fwd * h * 1.3, side.cross(fwd) * h, side * h], s.kind.def().look);
         }
     }
@@ -125,26 +125,26 @@ impl Shots {
 /// cast replaces the first. Age and velocity survive ordinary shot saves.
 fn fish(w:&World,s:&mut Flying,dt:f32)->Option<Item>{
     let t=w.grid.locate(s.pos.normalize());
-    let y=planet::layer_of_radius(s.pos.length());
+    let y=w.spec().layer_of_radius(s.pos.length());
     if let Some((false,surface))=world::fluid_at(w,t,y) {
         if s.vel!=Vec3::ZERO {s.age=0.;}
         s.vel=Vec3::ZERO;
-        s.pos=s.pos.normalize()*planet::radius(surface-0.04);
+        s.pos=s.pos.normalize()*w.spec().radius(surface-0.04);
         s.age+=dt;
         if s.age>=3.5 {return Some(w.biome(t).def().fish);}
     } else if w.get(t,y.floor() as i32).is_solid() || s.vel==Vec3::ZERO || world::is_lava(w.get(t,y.floor() as i32)){
         s.age=s.kind.def().lifetime;
     } else {
-        fall(s,dt);
+        fall(w.spec(),s,dt);
         s.pos+=s.vel*dt;
     }
     None
 }
 
-fn fall(s: &mut Flying, dt: f32) {
+fn fall(spec: &PlanetSpec, s: &mut Flying, dt: f32) {
     s.age += dt;
     if s.kind.def().fishes && s.vel==Vec3::ZERO {return;}
-    s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * block_size(s.pos) * dt;
+    s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * block_size(spec, s.pos) * dt;
 }
 
 /// The first thing on the segment from `from` along `dir` for `len`, and
@@ -160,14 +160,14 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
     };
     let hint = world.grid.locate(s.pos);
     if let Some(((t, k), _)) = raycast(world, s.pos, dir, len, hint) {
-        let centre = world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
-        keep(((centre - s.pos).dot(dir) - 0.5 * block_size(centre)).max(0.0), Struck::Terrain);
+        let centre = world.grid.centers[t as usize] * world.spec().radius(k as f32 + 0.5);
+        keep(((centre - s.pos).dot(dir) - 0.5 * block_size(world.spec(), centre)).max(0.0), Struck::Terrain);
     }
     for (i, m) in mobs.list.iter().enumerate() {
         if s.owner == Owner::Creature(m.id) {
             continue;
         }
-        if let Some(d) = mobs.ray_dist(i, s.pos, dir, len) {
+        if let Some(d) = mobs.ray_dist(world.spec(), i, s.pos, dir, len) {
             keep(d, Struck::Creature(i));
         }
     }
@@ -176,7 +176,7 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
         if s.owner == Owner::Player(id) || thrower && !pvp {
             continue;
         }
-        if let Some(d) = mobs::ray_hits_figure(s.pos, dir, len, feet, up) {
+        if let Some(d) = mobs::ray_hits_figure(world.spec(), s.pos, dir, len, feet, up) {
             keep(d, Struck::Player(id));
         }
     }
@@ -186,9 +186,9 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
 impl Game {
     /// Everyone a projectile can hit, as `(id, feet, up)`.
     fn shot_targets(&self) -> Vec<(u16, Vec3, Vec3)> {
-        let mut v = vec![(0, self.player.feet_world(), self.player.up())];
+        let mut v = vec![(0, self.player.feet_world(self.world.spec()), self.player.up())];
         if let Role::Host(h) = &self.role {
-            v.extend(h.clients.iter().filter_map(|c| c.body.as_ref().map(|b| (c.id, b.feet_world(), b.dir))));
+            v.extend(h.clients.iter().filter_map(|c| c.body.as_ref().map(|b| (c.id, b.feet_world(self.world.spec()), b.dir))));
         }
         v
     }
@@ -198,10 +198,10 @@ impl Game {
             return;
         }
         if self.role.is_guest() {
-            self.shots.coast(dt);
+            self.shots.coast(self.world.spec(), dt);
             return;
         }
-        let single_target = [(0, self.player.feet_world(), self.player.up())];
+        let single_target = [(0, self.player.feet_world(self.world.spec()), self.player.up())];
         let host_targets;
         let targets: &[(u16, Vec3, Vec3)] = if matches!(self.role, Role::Single) {
             &single_target
@@ -219,7 +219,7 @@ impl Game {
                 }
                 return s.age<s.kind.def().lifetime;
             }
-            fall(s, dt);
+            fall(self.world.spec(), s, dt);
             let step = s.vel * dt;
             let len = step.length();
             if let Some((d, what)) = first_hit(world, mobs, targets, s, step / len.max(1e-6), len, pvp) {
@@ -243,11 +243,11 @@ impl Game {
             Struck::Terrain => {}
             Struck::Catch(item) => {
                 let here=match (s.owner,&self.role) {
-                    (Owner::Player(0),_)=>Some(self.player.body.world_at(0.7)),
-                    (Owner::Player(id),Role::Host(h))=>h.clients.iter().find(|c|c.id==id).and_then(|c|c.body.as_ref()).map(|b|b.world_at(0.7)),
+                    (Owner::Player(0),_)=>Some(self.player.body.world_at(self.world.spec(), 0.7)),
+                    (Owner::Player(id),Role::Host(h))=>h.clients.iter().find(|c|c.id==id).and_then(|c|c.body.as_ref()).map(|b|b.world_at(self.world.spec(), 0.7)),
                     _=>None,
                 };
-                if let Some(pos)=here && pos.distance(at)<block_size(at)*22. && let Some(stack)=craft::Stack::new(item,1){
+                if let Some(pos)=here && pos.distance(at)<block_size(self.world.spec(), at)*22. && let Some(stack)=craft::Stack::new(item,1){
                     self.drops.spawn(&self.world,pos,stack);
                     self.audio.play(Sfx::Splash);
                 }
@@ -289,14 +289,14 @@ impl Game {
         if power < MIN_POWER {
             return;
         }
-        let (eye, look) = (self.player.eye_world(), self.player.look_dir());
+        let (eye, look) = (self.player.eye_world(self.world.spec()), self.player.look_dir());
         self.audio.play(Sfx::Sling);
         if let Role::Guest(g) = &mut self.role {
             g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power });
             return;
         }
         if let Some((shot, broken)) = load(&mut self.inv, self.hotbar) {
-            self.shots.fire(shot, eye, look, power, Owner::Player(0));
+            self.shots.fire(self.world.spec(), shot, eye, look, power, Owner::Player(0));
             if let Some(b) = broken {
                 self.audio.play(Sfx::ToolBreak);
                 self.say(format!("{} broke", b.name()));
@@ -311,7 +311,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let Some(body) = &c.body else { return };
-        let near = from.is_finite() && from.distance(body.world_at(player::EYE)) < 3.0 * block_size(from);
+        let near = from.is_finite() && from.distance(body.world_at(self.world.spec(), player::EYE)) < 3.0 * block_size(self.world.spec(), from);
         if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
             return;
         }
@@ -321,7 +321,7 @@ impl Game {
             c.notify_broken(b);
         }
         c.sync_inventory();
-        self.shots.fire(shot, from, aim, power, Owner::Player(id));
+        self.shots.fire(self.world.spec(), shot, from, aim, power, Owner::Player(id));
         if self.smoke {
             self.net_log(format!("guest {id} threw a {}", shot.def().name));
         }
@@ -352,7 +352,7 @@ pub(super) fn shot_entity(s: &Flying) -> NetEntity {
     NetEntity { id: s.id, kind: SHOT_KIND, pos: s.pos.into(), heading: s.vel.into(), body: w.0 }
 }
 
-pub(super) fn read_shot(e: &NetEntity) -> Option<Flying> {
+pub(super) fn read_shot(spec: &PlanetSpec, e: &NetEntity) -> Option<Flying> {
     if e.kind != SHOT_KIND || e.id & SHOT_ID_BITS != SHOT_ID_BITS {
         return None;
     }
@@ -366,7 +366,7 @@ pub(super) fn read_shot(e: &NetEntity) -> Option<Flying> {
     let (damage, age) = (r.f32().ok()?, r.f32().ok()?);
     let (pos, vel) = (Vec3::from(e.pos), Vec3::from(e.heading));
     let sane = pos.is_finite() && vel.is_finite() && (0.0..kind.def().lifetime).contains(&age);
-    let y = planet::layer_of_radius(pos.length());
+    let y = spec.layer_of_radius(pos.length());
     if !sane || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
         return None;
     }

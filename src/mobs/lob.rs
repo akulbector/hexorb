@@ -33,11 +33,11 @@ pub(super) fn step(m: &mut Mob, s: &Senses, events: &mut Vec<MobEvent>) -> f32 {
             m.state.charge = 0.;
             m.state.attack_cd = a.cooldown;
             if let Some(shot) = def.shot {
-                let scale = planet::radius(m.body.y + 1.) - planet::radius(m.body.y);
-                let from = m.body.world_at(MOUTH.0) + to * MOUTH.1 * scale;
-                let aim = aim(from, target.world_at(1.0), shot);
+                let scale = s.world.spec().radius(m.body.y + 1.) - s.world.spec().radius(m.body.y);
+                let from = m.body.world_at(s.world.spec(), MOUTH.0) + to * MOUTH.1 * scale;
+                let aim = aim(s.world.spec(), from, target.world_at(s.world.spec(), 1.0), shot);
                 events.push(MobEvent::Shoot { owner: m.id, shot, from, aim });
-                events.push(m.cry(Cry::Release));
+                events.push(m.cry(s.world.spec(), Cry::Release));
             }
         }
         return 0.;
@@ -52,7 +52,7 @@ pub(super) fn step(m: &mut Mob, s: &Senses, events: &mut Vec<MobEvent>) -> f32 {
     }
     if m.state.attack_cd <= 0. {
         m.state.charge = s.dt / a.windup;
-        events.push(m.cry(Cry::Warn));
+        events.push(m.cry(s.world.spec(), Cry::Warn));
     }
     0.
 }
@@ -61,10 +61,10 @@ pub(super) fn step(m: &mut Mob, s: &Senses, events: &mut Vec<MobEvent>) -> f32 {
 /// `to`: the lower of the two arcs, or 45 degrees up when `to` is out of
 /// reach. Distances are measured on the local tangent plane, which is
 /// close enough over a throw.
-pub fn aim(from: Vec3, to: Vec3, shot: Shot) -> Vec3 {
+pub fn aim(spec: &PlanetSpec, from: Vec3, to: Vec3, shot: Shot) -> Vec3 {
     let up = from.normalize();
-    let y = planet::layer_of_radius(from.length());
-    let delta = (to - from) / (planet::radius(y + 1.) - planet::radius(y));
+    let y = spec.layer_of_radius(from.length());
+    let delta = (to - from) / (spec.radius(y + 1.) - spec.radius(y));
     let rise = delta.dot(up);
     let flat = delta - up * rise;
     let (d, ahead) = (flat.length(), flat.normalize_or(tangent_frame(up).0));
@@ -90,7 +90,7 @@ mod tests {
 
     fn at(pd: Vec3, blocks: f32) -> Vec3 {
         let (e1, _) = tangent_frame(pd);
-        Quat::from_axis_angle(pd.cross(e1).normalize(), blocks / R_SEA) * pd
+        Quat::from_axis_angle(pd.cross(e1).normalize(), crate::planet::PlanetSpec::default_size().angle(blocks)) * pd
     }
 
     #[test]
@@ -109,7 +109,7 @@ mod tests {
 
     #[test]
     fn a_cinderstilt_keeps_its_distance_and_throws_after_a_wind_up() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
         let def = Kind::Cinderstilt.def();
@@ -123,7 +123,7 @@ mod tests {
         for _ in 0..60 {
             mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0);
         }
-        assert!(tangent_dist(mobs.list[0].body.dir, pd) > 4.0, "it backed off");
+        assert!(world.spec().blocks_between(mobs.list[0].body.dir, pd) > 4.0, "it backed off");
         // in range: a warning, a swelling throat, then a throw up and towards the player
         let mut mobs = fresh(10.0);
         let (mut warned, mut swelled, mut thrown) = (None, 0.0f32, None);

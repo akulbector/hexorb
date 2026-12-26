@@ -21,7 +21,7 @@ type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 fn spawn_worldgen(seed: u64) -> WorldJob {
     std::thread::spawn(move || {
         let t = Instant::now();
-        let grid = Grid::new();
+        let grid = Grid::new(crate::planet::PlanetSpec::default_size());
         let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
         let world = World::generate(grid, seed, THREADS);
@@ -124,14 +124,13 @@ impl App {
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
         let Some(renderer) = &mut self.renderer else { return };
-        renderer.set_chunk_count(mesh::chunk_count(&game.world));
+        renderer.set_planet(game.world.spec(), mesh::chunk_count(&game.world));
         let t = Instant::now();
         let pdir = game.player.up();
         let py = game.player.body.y;
         game.last_detail_dir = pdir;
         game.last_detail_y = py;
-        let jobs: Vec<(ChunkKey, MeshMode)> = (0..mesh::chunk_count(&game.world))
-            .map(ChunkKey::from_id)
+        let jobs: Vec<(ChunkKey, MeshMode)> = mesh::chunk_keys(&game.world)
             .filter_map(|k| Game::desired_mesh_mode(&game.world, pdir, py, k).map(|m| (k, m)))
             .collect();
         // Mesh on 4 worker threads and pack directly into mapped_at_creation GPU slabs
@@ -176,7 +175,7 @@ impl App {
             self.gen_ms,
             renderer.loaded_chunks(),
             game.world.grid.groups.len(),
-            CHUNKS_Y,
+            game.world.chunks_y(),
             self.mesh_ms
         );
         game.start_audio();
@@ -309,7 +308,7 @@ impl App {
                         && seed != w.seed
                     {
                         // the host uses another seed: build that world instead
-                        w = World::generate(Grid::new(), seed, THREADS);
+                        w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), seed, THREADS);
                     }
                     let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: false };
                     let mut g = Game::new_guest(w, j, opts);
@@ -340,7 +339,8 @@ impl App {
     fn menu_sky(w: f32, h: f32, vertices: &[render::HudVertex]) -> Frame<'_> {
         // a sky behind the menu
         let up = Vec3::new(0.2, 0.3, 1.0).normalize();
-        let eye = up * planet::radius(planet::SEA_LEVEL as f32 + 20.0);
+        let spec = planet::PlanetSpec::default_size();
+        let eye = up * spec.radius(spec.sea_level as f32 + 20.0);
         let fwd = planet::tangent_frame(up).0;
         let dir = (fwd + up * 0.25).normalize();
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
@@ -355,7 +355,7 @@ impl App {
                 inv_view_proj: vp.inverse().to_cols_array_2d(),
                 cam: [eye.x, eye.y, eye.z, t],
                 sun: [sun.x, sun.y, sun.z, 0.0],
-                params: [0.0, 0.0, planet::R_SEA, 0.0],
+                params: [0.0, 0.0, spec.r_sea, 0.0],
                 fog_tint: [1.0, 1.0, 1.0, 1.0],
             },
             view_proj: vp,

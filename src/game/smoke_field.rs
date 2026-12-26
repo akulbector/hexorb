@@ -10,7 +10,7 @@ impl Game {
         self.time = noon_at(dir);
         let center = self.world.grid.locate(self.ahead(10., 0.));
         let tiles = self.world.grid.ring(center, 20);
-        let coord = |t: u32, axis: Vec3| self.world.grid.centers[t as usize].dot(axis) * R_SEA;
+        let coord = |t: u32, axis: Vec3| self.world.grid.centers[t as usize].dot(axis) * self.world.spec().r_sea;
 
         let mut rows = std::collections::BTreeMap::<i32, Vec<u32>>::new();
         for t in tiles {
@@ -25,7 +25,7 @@ impl Game {
             .take(20)
         {
             row.sort_by_key(|&t| {
-                (self.world.grid.centers[t as usize].dot(self.player.right()) * R_SEA.abs() * 1000.)
+                (self.world.grid.centers[t as usize].dot(self.player.right()) * self.world.spec().r_sea.abs() * 1000.)
                     as i32
             });
             for t in row.into_iter().take(20) {
@@ -127,7 +127,7 @@ impl Game {
         let center = self.world.grid.locate(self.ahead(6., 0.));
         let up = self.world.grid.centers[center as usize];
         self.player.body.y = 117.;
-        self.look_at(up * planet::radius(113.2));
+        self.look_at(up * self.world.spec().radius(113.2));
         let tiles = self.world.grid.ring(center, 12);
         for &t in &tiles {
             self.world.set_edit(t, 112, world::GRASS);
@@ -138,14 +138,14 @@ impl Game {
             self.world.grid.centers[self.world.grid.neighbors(center)[0] as usize],
         );
         let forward = up.cross(right);
-        self.player = Player::new(&self.world, (up - forward * 5. / R_SEA).normalize(), 118.);
-        self.look_at(up * planet::radius(113.3));
+        self.player = Player::new(&self.world, (up - forward * 5. / self.world.spec().r_sea).normalize(), 118.);
+        self.look_at(up * self.world.spec().radius(113.3));
         let mut used = HashSet::new();
         for (y, b) in [world::GRAIN, world::ROOT, world::POD, world::MELON]
             .into_iter()
             .enumerate()
         {
-            let aim = (up + forward * (y as f32 - 1.5) * 1.8 / R_SEA).normalize();
+            let aim = (up + forward * (y as f32 - 1.5) * 1.8 / self.world.spec().r_sea).normalize();
             let middle = self.world.grid.locate_from(aim, center);
             for x in 0..8 {
                 let side = if x < 4 { -right } else { right };
@@ -173,7 +173,7 @@ impl Game {
             self.world.set_edit(t, 112, world::GRASS);
             self.world.set_edit(t, 113, AIR);
         }
-        self.player = Player::new(&self.world, (up - forward * 6.7 / R_SEA).normalize(), 116.);
+        self.player = Player::new(&self.world, (up - forward * 6.7 / self.world.spec().r_sea).normalize(), 116.);
         self.pen_shot(r, center, up);
     }
 
@@ -204,7 +204,7 @@ impl Game {
             .unwrap();
         self.world.set_edit(front, 113, world::GATE);
         self.player.body.y = 116.3;
-        self.look_at(up * planet::radius(113.7));
+        self.look_at(up * self.world.spec().radius(113.7));
         for (kind, d, x) in [
             (Kind::Cow, 7.85, -1.55),
             (Kind::Sheep, 7.7, 0.6),
@@ -226,8 +226,8 @@ impl Game {
 
     fn dive_shots(&mut self, r: &mut Renderer) {
         self.mobs.list.clear();
-        let sea = planet::SEA_LEVEL;
-        let t = (0..planet::TILE_COUNT as u32)
+        let sea = self.world.spec().sea_level;
+        let t = (0..self.world.spec().tile_count() as u32)
             .find(|&t| {
                 self.world.get(t, sea - 5) == world::WATER
                     && self.world.get(t, sea - 6).is_solid()

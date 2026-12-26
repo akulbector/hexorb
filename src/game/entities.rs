@@ -14,7 +14,7 @@ const MOB_PREFIX: usize = 12;
 
 /// A creature as an entity. A save stores its motion and timers; a
 /// snapshot stores only what a guest draws.
-pub(super) fn mob_entity(m: &Mob, saving: bool) -> NetEntity {
+pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity {
     let mut body = W::default();
     body.f32(m.state.health);
     body.f32(m.state.hurt_flash);
@@ -28,7 +28,7 @@ pub(super) fn mob_entity(m: &Mob, saving: bool) -> NetEntity {
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
-        pos: m.body.feet_world().into(),
+        pos: m.body.feet_world(spec).into(),
         heading: m.state.heading.into(),
         body: body.0,
     }
@@ -72,7 +72,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     ))
 }
 
-fn drop_entity(d: &Drop) -> NetEntity {
+fn drop_entity(spec: &PlanetSpec, d: &Drop) -> NetEntity {
     let mut w = W::default();
     let stack = d.state.stack;
     w.u16(stack.item.0);
@@ -85,7 +85,7 @@ fn drop_entity(d: &Drop) -> NetEntity {
     NetEntity {
         id: d.id,
         kind: ITEM_KIND,
-        pos: d.body.feet_world().into(),
+        pos: d.body.feet_world(spec).into(),
         heading: d.body.vel.into(),
         body: w.0,
     }
@@ -104,7 +104,7 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
     if !pos.is_finite() || !vel.is_finite() || !vy.is_finite() {
         return None;
     }
-    let y = planet::layer_of_radius(pos.length());
+    let y = world.spec().layer_of_radius(pos.length());
     if !(0.0..LIFETIME).contains(&age)
         || !(0.0..=1.).contains(&delay)
         || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y)
@@ -124,9 +124,10 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
 
 impl Game {
     pub(super) fn entities(&self, saving: bool) -> Vec<NetEntity> {
-        let creatures = self.mobs.list.iter().map(|m| mob_entity(m, saving));
+        let spec = self.world.spec();
+        let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
         let shots = self.shots.list.iter().map(shots::shot_entity);
-        creatures.chain(self.drops.list.iter().map(drop_entity)).chain(shots).collect()
+        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).collect()
     }
 
     pub(super) fn restore_entities(&mut self, entities: &[NetEntity]) {
@@ -137,10 +138,10 @@ impl Game {
             }
             if let Some(d) = read_drop(&self.world, e) {
                 self.drops.restore(d);
-            } else if let Some(s) = shots::read_shot(e) {
+            } else if let Some(s) = shots::read_shot(self.world.spec(), e) {
                 self.shots.restore(s);
             } else if let Some((kind, p)) = mob_pose(e) {
-                let y = planet::layer_of_radius(p.pos.length());
+                let y = self.world.spec().layer_of_radius(p.pos.length());
                 if e.id >> 31 != 0 || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {
                     continue;
                 }
@@ -174,16 +175,16 @@ mod tests {
     use super::*;
     #[test]
     fn v3_entities_survive_reload_with_ids_age_motion_and_tool_wear() {
-        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
         let up = g.player.up();
         let i = g.mobs.spawn(&g.world, Kind::Cow, up, 101.01);
         g.mobs.hit(i, 3., up);
         g.mobs.list[i].state.herd.cooldown=45.;
         g.mobs.list[i].state.herd.young=77.;
-        let snapshot=mob_entity(&g.mobs.list[i],false);
+        let snapshot=mob_entity(g.world.spec(),&g.mobs.list[i],false);
         assert_eq!(mob_pose(&snapshot).unwrap().1.herd.young,77.);
         let stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
-        let d = g.drops.spawn(&g.world, up * planet::radius(103.), stack);
+        let d = g.drops.spawn(&g.world, up * g.world.spec().radius(103.), stack);
         d.body.vy = -2.;
         d.state.age = 175.;
         let saved = g.entities(true);
@@ -203,14 +204,14 @@ mod tests {
         let item = &g.drops.list[0];
         assert_eq!((item.state.stack, item.state.age, item.body.vy), (stack, 175., -2.));
         assert_eq!(item.id, saved[1].id);
-        assert_ne!(g.drops.spawn(&g.world, g.player.feet_world(), stack).id, saved[1].id);
+        assert_ne!(g.drops.spawn(&g.world, g.player.feet_world(g.world.spec()), stack).id, saved[1].id);
         let j = g.mobs.spawn(&g.world, Kind::Pig, up, 101.);
         assert_ne!(g.mobs.list[j].id, saved[0].id);
     }
 
     #[test]
     fn malformed_entities_are_skipped_without_panicking() {
-        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
         let bad = vec![
             NetEntity { id: 1, kind: 0, pos: [f32::NAN; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 40] },
             NetEntity { id: 2, kind: 0, pos: [0.0; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 4] },

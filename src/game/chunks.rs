@@ -23,7 +23,7 @@ impl Game {
         if world.group_edited[gi] {
             return Some(MeshMode::Full);
         }
-        let near_cos = (52.0f32 / planet::R_SEA).cos();
+        let near_cos = (52.0f32 / world.spec().r_sea).cos();
         let near_horiz = world.grid.group_dirs[gi].dot(player_dir) >= near_cos;
         let cy_bot = key.cy as i32 * mesh::CL;
         let cy_top = cy_bot + mesh::CL;
@@ -40,20 +40,20 @@ impl Game {
     fn update_chunk_detail(&mut self, renderer: &mut Renderer) {
         let pdir = self.player.up();
         let py = self.player.body.y;
-        let moved_horiz = pdir.dot(self.last_detail_dir) < (8.0f32 / planet::R_SEA).cos();
+        let moved_horiz = pdir.dot(self.last_detail_dir) < (8.0f32 / self.world.spec().r_sea).cos();
         let moved_vert = (py - self.last_detail_y).abs() >= 6.0;
         if !moved_horiz && !moved_vert {
             return;
         }
         self.last_detail_dir = pdir;
         self.last_detail_y = py;
-        let near_cos = (52.0f32 / planet::R_SEA).cos();
-        let far_cos = (76.0f32 / planet::R_SEA).cos();
+        let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
+        let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
         for gi in 0..self.world.grid.groups.len() {
             let d = self.world.grid.group_dirs[gi].dot(pdir);
             let edited = self.world.group_edited[gi];
             if d >= near_cos {
-                for cy in 0..CHUNKS_Y as u8 {
+                for cy in 0..self.world.chunks_y() as u8 {
                     let cy_bot = cy as i32 * mesh::CL;
                     let cy_top = cy_bot + mesh::CL;
                     if cy_top as f32 >= py - 36.0 && cy_bot as f32 <= py + 36.0 {
@@ -64,7 +64,7 @@ impl Game {
                     }
                 }
             } else if d < far_cos && !edited {
-                for cy in 0..CHUNKS_Y as u8 {
+                for cy in 0..self.world.chunks_y() as u8 {
                     let key = ChunkKey { group: gi as u32, cy };
                     let id = key.id();
                     if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {

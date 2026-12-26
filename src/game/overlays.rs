@@ -88,7 +88,7 @@ impl Game {
 
     pub(super) fn draw_debug(&self, hud: &mut Hud) {
         let b = &self.player.body;
-        let p = b.feet_world();
+        let p = b.feet_world(self.world.spec());
         let mut lines = vec![
             format!("{:.2} ms", self.frame_ms),
             format!("XYZ  {:.1}  {:.1}  {:.1}", p.x, p.y, p.z),
@@ -123,7 +123,7 @@ mod tests {
     use super::*;
     #[test]
     fn help_blocks_actions_and_restores_the_inventory() {
-        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
         assert!(!g.help && !g.debug);
         g.open_inventory(inv_ui::InvFocus::Craft);
         g.pending_attack = true;

@@ -4,7 +4,6 @@
 //! `defs/items.rs`, and append a row to `ORES` below.
 
 use super::blocks::{self, Block};
-use crate::planet::LAYERS;
 
 pub struct OreDef {
     pub block: Block,
@@ -73,7 +72,7 @@ pub fn check() -> Result<(), String> {
     for o in ORES {
         let n = o.block.name();
         ensure!(o.block.is_solid() && o.block.def().drop.is_some(), "{n}: ore must be solid and drop an item");
-        ensure!(o.min_k >= 2 && o.min_k <= o.max_k && o.max_k < LAYERS, "{n}: bad depth range");
+        ensure!(o.min_k >= 2 && o.min_k <= o.max_k && o.max_k < crate::planet::PlanetSpec::default_size().layers, "{n}: bad depth range");
         ensure!(o.min_vein >= 1 && o.min_vein <= o.max_vein && o.max_vein <= 24, "{n}: bad vein size");
         ensure!(o.chance > 0.0 && o.chance < 1.0 && o.cave_chance >= o.chance && o.cave_chance < 1.0, "{n}: bad ore frequency");
     }

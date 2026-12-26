@@ -1,6 +1,6 @@
 //! Block storage, terrain generation, fluid flow and saving.
 
-use crate::planet::{self, Grid, LAYERS, SEA_LEVEL, TILE_COUNT};
+use crate::planet::{self, Grid, PlanetSpec};
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
@@ -77,16 +77,6 @@ impl From<Block> for Voxel {
 pub const WATER_SOURCE_LEVEL: u8 = 8;
 pub const LAVA_SOURCE_LEVEL: u8 = 4;
 
-#[inline]
-pub fn cell_index(t: u32, k: i32) -> usize {
-    t as usize * LAYERS as usize + k as usize
-}
-
-/// Tile and layer of a cell index.
-#[inline]
-pub fn cell_of(i: u32) -> (u32, i32) {
-    (i / LAYERS as u32, (i % LAYERS as u32) as i32)
-}
 
 pub struct World {
     ticks: ticks::Queue,
@@ -130,15 +120,17 @@ impl World {
     /// Empty world with the given grid (all air). Used by tests.
     pub fn empty(grid: Grid, seed: u64) -> World {
         let gcount = grid.groups.len();
+        let tiles = grid.spec.tile_count();
+        let cells = grid.spec.cell_count();
         World {
             ticks: ticks::Queue::default(),
             grid,
-            cells: vec![Voxel::from(AIR); TILE_COUNT * LAYERS as usize],
+            cells: vec![Voxel::from(AIR); cells],
             edits: HashMap::new(),
             seed,
-            heights: vec![0; TILE_COUNT],
-            biomes: vec![biomes::MEADOW.0; TILE_COUNT],
-            min_nbr_height: vec![0; TILE_COUNT],
+            heights: vec![0; tiles],
+            biomes: vec![biomes::MEADOW.0; tiles],
+            min_nbr_height: vec![0; tiles],
             group_min_surface: vec![0; gcount],
             group_edited: vec![false; gcount],
             changed: Vec::new(),
@@ -157,17 +149,35 @@ impl World {
     #[cfg(test)]
     pub fn flat(grid: Grid, top: i32) -> World {
         let mut w = World::empty(grid, 1);
-        for t in 0..TILE_COUNT as u32 {
+        for t in 0..w.spec().tile_count() as u32 {
             for k in 0..=top {
-                w.cells[cell_index(t, k)] = STONE.into();
+                let i = w.cell_index(t, k);
+                w.cells[i] = STONE.into();
             }
             w.heights[t as usize] = top as u8;
         }
         w
     }
 
+    pub fn spec(&self) -> &PlanetSpec {
+        &self.grid.spec
+    }
+
+    /// Index of cell (t, k) in `cells`.
+    #[inline]
+    pub fn cell_index(&self, t: u32, k: i32) -> usize {
+        t as usize * self.grid.spec.layers as usize + k as usize
+    }
+
+    /// Tile and layer of a cell index.
+    #[inline]
+    pub fn cell_of(&self, i: u32) -> (u32, i32) {
+        let lay = self.grid.spec.layers as u32;
+        (i / lay, (i % lay) as i32)
+    }
+
     pub fn compute_surface_floors(&mut self) {
-        for t in 0..TILE_COUNT {
+        for t in 0..self.spec().tile_count() {
             let mut m = self.heights[t];
             let n = self.grid.sides[t] as usize;
             let nbrs = &self.grid.nbr[t][..n];
@@ -186,7 +196,7 @@ impl World {
     }
 
     fn note_edit_visibility(&mut self, t: u32, k: i32, b: Block) {
-        let ku = k.clamp(0, LAYERS - 1) as u8;
+        let ku = k.clamp(0, self.spec().layers - 1) as u8;
         let g = self.grid.group_of[t as usize] as usize;
         self.group_edited[g] = true;
         if !b.is_opaque() {
@@ -223,17 +233,18 @@ impl World {
         if k < 0 {
             return BEDROCK.into();
         }
-        if k >= LAYERS || t == planet::NONE {
+        if k >= self.spec().layers || t == planet::NONE {
             return AIR.into();
         }
-        self.cells[cell_index(t, k)]
+        self.cells[self.cell_index(t, k)]
     }
 
     pub fn set_raw(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
-        if !(0..LAYERS).contains(&k) || t == planet::NONE {
+        if !(0..self.spec().layers).contains(&k) || t == planet::NONE {
             return false;
         }
-        self.cells[cell_index(t, k)] = v.into();
+        let i = self.cell_index(t, k);
+        self.cells[i] = v.into();
         true
     }
 
@@ -244,11 +255,11 @@ impl World {
         if !self.set_raw(t, k, v) {
             return false;
         }
-        self.record_change(cell_index(t, k) as u32, v);
+        self.record_change(self.cell_index(t, k) as u32, v);
         self.wake(t, k);
         // Never leave a plant floating when its supporting block is removed.
-        if v.block() == AIR && k + 1 < LAYERS && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
-            self.record_change(cell_index(t, k + 1) as u32, AIR.into());
+        if v.block() == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
+            self.record_change(self.cell_index(t, k + 1) as u32, AIR.into());
         }
         true
     }
@@ -261,7 +272,7 @@ impl World {
         if let Some(d) = &mut self.net_dirty {
             d.push(i);
         }
-        let (t, k) = cell_of(i);
+        let (t, k) = self.cell_of(i);
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
     }
@@ -279,7 +290,7 @@ impl World {
             self.edits.insert(i,v);
             return true;
         }
-        let (t, k) = cell_of(i);
+        let (t, k) = self.cell_of(i);
         self.edits.insert(i, v);
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
@@ -289,7 +300,7 @@ impl World {
     /// Hash of the block array, the tile grid's shape and nothing else.
     pub fn grid_hash(&self) -> u64 {
         let mut h = crate::net::Hasher64::new();
-        h.word(TILE_COUNT as u64);
+        h.word(self.spec().tile_count() as u64);
         for (t, n) in self.grid.nbr.iter().enumerate() {
             let s = self.grid.sides[t] as u64;
             h.word(s | (self.grid.group_of[t] as u64) << 8);
@@ -304,21 +315,25 @@ impl World {
     /// in a fixed order: tile by tile, bottom to top.
     pub fn chunk_cells(&self, id: usize) -> impl Iterator<Item = usize> + '_ {
         let cl = crate::mesh::CL as usize;
-        let cy = id % crate::mesh::CHUNKS_Y as usize;
-        let g = id / crate::mesh::CHUNKS_Y as usize;
-        self.grid.groups[g].iter().flat_map(move |&t| {
-            let base = t as usize * LAYERS as usize + cy * cl;
+        let key = crate::mesh::ChunkKey::from_id(id);
+        let (g, cy) = (key.group as usize, key.cy as usize);
+        let lay = self.spec().layers as usize;
+        let tiles: &[u32] = if cy < self.chunks_y() { &self.grid.groups[g] } else { &[] };
+        tiles.iter().flat_map(move |&t| {
+            let base = t as usize * lay + cy * cl;
             base..base + cl
         })
     }
 
     pub fn chunk_hash(&self, id: usize) -> u64 {
         let cl = crate::mesh::CL as usize;
-        let cy = id % crate::mesh::CHUNKS_Y as usize;
-        let g = id / crate::mesh::CHUNKS_Y as usize;
+        let key = crate::mesh::ChunkKey::from_id(id);
+        let (g, cy) = (key.group as usize, key.cy as usize);
+        let lay = self.spec().layers as usize;
         let mut h = crate::net::Hasher64::new();
-        for &t in &self.grid.groups[g] {
-            let base = t as usize * LAYERS as usize + cy * cl;
+        let tiles: &[u32] = if cy < self.chunks_y() { &self.grid.groups[g] } else { &[] };
+        for &t in tiles {
+            let base = t as usize * lay + cy * cl;
             h.voxels(&self.cells[base..base + cl]);
         }
         h.finish()
@@ -347,8 +362,13 @@ impl World {
         Biome(self.biomes.get(t as usize).copied().unwrap_or(biomes::MEADOW.0))
     }
 
+    /// Chunks stacked in one column of tiles.
+    pub fn chunks_y(&self) -> usize {
+        (self.spec().layers / crate::mesh::CL) as usize
+    }
+
     pub fn surface_height(&self, t: u32) -> i32 {
-        for k in (0..LAYERS).rev() {
+        for k in (0..self.spec().layers).rev() {
             let b = self.get(t, k);
             if b != AIR && !b.is_plant() {
                 return k;

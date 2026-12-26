@@ -43,10 +43,10 @@ pub fn near_light(world: &World, t: u32, k: i32) -> bool {
 }
 
 impl Mobs {
-    fn count_near(&self, dir: Vec3, hostile: bool) -> usize {
+    fn count_near(&self, spec: &PlanetSpec, dir: Vec3, hostile: bool) -> usize {
         self.list
             .iter()
-            .filter(|m| m.state.kind.hostile() == hostile && tangent_dist(m.body.dir, dir) <= DESPAWN_DIST)
+            .filter(|m| m.state.kind.hostile() == hostile && spec.blocks_between(m.body.dir, dir) <= DESPAWN_DIST)
             .count()
     }
 
@@ -57,16 +57,16 @@ impl Mobs {
         let dist = 18.0 + self.rand() * 22.0;
         let (e1, e2) = tangent_frame(player.dir);
         let axis = player.dir.cross(e1 * ang.cos() + e2 * ang.sin()).normalize();
-        let dir = Quat::from_axis_angle(axis, dist / R_SEA) * player.dir;
+        let dir = Quat::from_axis_angle(axis, dist / world.spec().r_sea) * player.dir;
         let t = world.grid.locate(dir);
         let underground = player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0;
         let hostile = dir.dot(sun) < -0.05 || underground;
         let (cap, room) = if hostile {
-            (MAX_HOSTILE, rules.hostile && !safe && !rules.homes.iter().any(|&h| tangent_dist(h, dir) < HOME_CLEAR))
+            (MAX_HOSTILE, rules.hostile && !safe && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR))
         } else {
             (MAX_MOBS - MAX_HOSTILE, true)
         };
-        let have = self.count_near(player.dir, hostile);
+        let have = self.count_near(world.spec(), player.dir, hostile);
         if !room || have >= cap {
             return;
         }
@@ -122,8 +122,8 @@ mod tests {
     use crate::planet::Grid;
 
     fn meadow() -> World {
-        let mut world = World::flat(Grid::new(), 50);
-        for t in 0..planet::TILE_COUNT as u32 {
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        for t in 0..world.spec().tile_count() as u32 {
             world.set_raw(t, 50, world::GRASS);
         }
         world
@@ -156,11 +156,11 @@ mod tests {
         assert_eq!(hostiles(&night_spawns(&world, &player, &first_day, 30)), 0, "first day");
         let home = Spawning { homes: &[pd], ..Spawning::ALL };
         let spawns = night_spawns(&world, &player, &home, 30);
-        assert!(hostiles(&spawns) > 0 && spawns.iter().all(|s| tangent_dist(s.1, pd) >= HOME_CLEAR));
+        assert!(hostiles(&spawns) > 0 && spawns.iter().all(|s| world.spec().blocks_between(s.1, pd) >= HOME_CLEAR));
         // lamps buried a few layers down everywhere: none of it is far enough
         // from a light, while the same layer of lava keeps nothing away
         for (block, spawns) in [(world::LAMP, false), (world::LAVA, true)] {
-            for t in 0..planet::TILE_COUNT as u32 {
+            for t in 0..world.spec().tile_count() as u32 {
                 world.set_raw(t, 47, block);
             }
             assert_eq!(near_light(&world, player.tile, 51), !spawns);
@@ -184,12 +184,12 @@ mod tests {
             mobs.update_safe(&world, &[&pa, &pb], &[], sun, &Spawning::ALL, 1.0 / 60.0);
         }
         for p in [a, b] {
-            assert!(mobs.count_near(p, true) <= MAX_HOSTILE);
-            assert!(mobs.count_near(p, true) >= MAX_HOSTILE - 1, "each player gets their own hostiles");
+            assert!(mobs.count_near(world.spec(), p, true) <= MAX_HOSTILE);
+            assert!(mobs.count_near(world.spec(), p, true) >= MAX_HOSTILE - 1, "each player gets their own hostiles");
         }
         let n = mobs.list.len();
         mobs.update_safe(&world, &[&pa], &[], -sun, &Spawning::OFF, 1.0 / 60.0);
-        assert!(mobs.list.len() < n && mobs.list.iter().all(|m| tangent_dist(m.body.dir, a) <= DESPAWN_DIST), "creatures far from every player go");
+        assert!(mobs.list.len() < n && mobs.list.iter().all(|m| world.spec().blocks_between(m.body.dir, a) <= DESPAWN_DIST), "creatures far from every player go");
     }
 
     #[test]
@@ -197,9 +197,9 @@ mod tests {
         use crate::defs::biomes::{POLAR_CAP, SUN_DUNES};
         let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
         // Polar Cap daylight spawns Frosthare, never Cow or Dunestrider.
-        let mut polar = World::flat(Grid::new(), 50);
+        let mut polar = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         polar.biomes.fill(POLAR_CAP.0);
-        for t in 0..planet::TILE_COUNT as u32 {
+        for t in 0..polar.spec().tile_count() as u32 {
             polar.set_raw(t, 50, world::SNOW);
         }
         let player = Body::new(&polar, pd, 51.0001, 0.3, 1.8);
@@ -211,9 +211,9 @@ mod tests {
         assert!(mobs.list.iter().all(|m| m.state.kind == Kind::Frosthare));
 
         // Sun Dunes daylight spawns Dunestrider, night spawns only desert-allowed hostiles.
-        let mut dunes = World::flat(Grid::new(), 50);
+        let mut dunes = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         dunes.biomes.fill(SUN_DUNES.0);
-        for t in 0..planet::TILE_COUNT as u32 {
+        for t in 0..dunes.spec().tile_count() as u32 {
             dunes.set_raw(t, 50, world::RED_SAND);
         }
         let mut dmobs = Mobs::new(23);

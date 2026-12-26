@@ -6,7 +6,7 @@ use crate::defs::creatures::{Behaviour, Habitat};
 use crate::defs::looks::*;
 use crate::mesh::Vertex;
 use crate::noise::splitmix;
-use crate::planet::{self, tangent_frame, R_SEA};
+use crate::planet::{tangent_frame, PlanetSpec};
 use crate::player::Body;
 use crate::world::{self, World};
 use glam::{Quat, Vec3};
@@ -117,6 +117,7 @@ pub struct Mobs {
 
 /// What a creature knows about its surroundings during one step.
 struct Senses<'a> {
+    world: &'a World,
     players: &'a [&'a Body],
     /// the nearest player it may attack, by index, and how far away
     prey: Option<(usize, f32)>,
@@ -132,9 +133,9 @@ struct Senses<'a> {
 /// many blocks.
 const KIN_RANGE: f32 = 10.0;
 
-fn kin_near(places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
+fn kin_near(spec: &PlanetSpec, places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
     let (kind, dir) = places[i];
-    let cos_lim = (KIN_RANGE / R_SEA).cos();
+    let cos_lim = spec.angle(KIN_RANGE).cos();
     let near = places.iter().enumerate().filter(|&(j, p)| j != i && p.0 == kind && p.1.dot(dir) > cos_lim);
     let (sum, n) = near.fold((Vec3::ZERO, 0), |(s, n), (_, p)| (s + p.1, n + 1));
     (n > 0).then(|| sum.normalize())
@@ -162,7 +163,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     let (mut target, mut dist) = (0usize, f32::MAX);
     let mut prey: Option<(usize, f32)> = None;
     for (j, p) in ctx.players.iter().enumerate() {
-        let d = tangent_dist(m.body.dir, p.dir);
+        let d = ctx.world.spec().blocks_between(m.body.dir, p.dir);
         if d < dist {
             target = j;
             dist = d;
@@ -182,11 +183,11 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     if sunlit {
         m.state.health -= dt * def.sun_damage;
     }
-    let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.places, i) } else { None };
-    let s = Senses { players: ctx.players, prey, sunlit, kin, r, dt };
+    let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
+    let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
     let speed = match def.behaviour {
         Behaviour::Wander => m.follow(ctx).unwrap_or_else(||ai::wander(m,ctx.world,player,r)),
-        Behaviour::Chase => ai::chase(m, ctx.players, prey, r, dt, events),
+        Behaviour::Chase => ai::chase(ctx.world.spec(), m, ctx.players, prey, r, dt, events),
         Behaviour::Plod => plod::step(m, &s, events),
         Behaviour::Ambush => ambush::step(m, &s, events),
         Behaviour::Lob => lob::step(m, &s, events),
@@ -194,7 +195,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     if m.state.call_timer <= 0. {
         m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
         if m.state.kind.def().call.is_some() {
-            events.push(m.cry(Cry::Call));
+            events.push(m.cry(ctx.world.spec(), Cry::Call));
         }
     }
     ai::advance(m, ctx.world, speed, dt);
@@ -208,14 +209,9 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         m.state.alive = false;
         events.push(MobEvent::Died {
             kind: m.state.kind,
-            pos: m.body.world_at(0.5),
+            pos: m.body.world_at(ctx.world.spec(), 0.5),
         });
     }
-}
-
-/// Sideways distance between two directions, in blocks.
-pub fn tangent_dist(a: Vec3, b: Vec3) -> f32 {
-    a.angle_between(b) * R_SEA
 }
 
 /// Unit tangent at `from` pointing toward `to`.
@@ -225,8 +221,8 @@ pub fn toward(from: Vec3, to: Vec3) -> Vec3 {
 }
 
 impl Mob {
-    fn cry(&self, cry: Cry) -> MobEvent {
-        MobEvent::Call { kind: self.state.kind, pos: self.body.world_at(self.body.height * 0.7), cry }
+    fn cry(&self, spec: &PlanetSpec, cry: Cry) -> MobEvent {
+        MobEvent::Call { kind: self.state.kind, pos: self.body.world_at(spec, self.body.height * 0.7), cry }
     }
 
     pub fn write_motion(&self, w: &mut crate::net::W) {
@@ -363,8 +359,8 @@ impl Mobs {
     }
 
     /// Remove every stalker within `SAFE_CLEAR` blocks of `dir`.
-    pub fn clear_stalkers_near(&mut self, dir: Vec3) {
-        self.list.retain(|m| !m.state.kind.hostile() || tangent_dist(m.body.dir, dir) > SAFE_CLEAR);
+    pub fn clear_stalkers_near(&mut self, spec: &PlanetSpec, dir: Vec3) {
+        self.list.retain(|m| !m.state.kind.hostile() || spec.blocks_between(m.body.dir, dir) > SAFE_CLEAR);
     }
 
     /// Advance each creature relative to its nearest player. Spawn attempts
@@ -382,7 +378,7 @@ impl Mobs {
         let hidden = |j: usize| safe_at(j) > SAFE_TIME - SAFE_HIDDEN;
         for (j, p) in players.iter().enumerate() {
             if hidden(j) {
-                self.clear_stalkers_near(p.dir);
+                self.clear_stalkers_near(world.spec(), p.dir);
             }
         }
         self.spawn_timer -= dt;
@@ -409,10 +405,10 @@ impl Mobs {
     }
 
     /// Index of the first mob hit by a ray, with its distance.
-    pub fn ray_hit(&self, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
+    pub fn ray_hit(&self, spec: &PlanetSpec, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
         for i in 0..self.list.len() {
-            if let Some(t) = self.ray_dist(i, origin, dir, max)
+            if let Some(t) = self.ray_dist(spec, i, origin, dir, max)
                 && best.is_none_or(|(_, bt)| t < bt)
             {
                 best = Some((i, t));
@@ -422,10 +418,10 @@ impl Mobs {
     }
 
     /// How far along a ray mob i is, if the ray passes through it.
-    pub fn ray_dist(&self, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<f32> {
+    pub fn ray_dist(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<f32> {
         let m = &self.list[i];
-        let scale = planet::radius(m.body.y + 1.0) - planet::radius(m.body.y);
-        let c = m.body.world_at(m.body.height * 0.5);
+        let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);
+        let c = m.body.world_at(spec, m.body.height * 0.5);
         let rad = (m.body.half_w + 0.25).max(m.body.height * 0.45) * scale;
         let t = (c - origin).dot(dir);
         ((0.0..=max).contains(&t) && (origin + dir * t - c).length() < rad).then_some(t)
@@ -464,7 +460,7 @@ mod ambush;
 mod lob;
 mod plod;
 mod spawn;
-pub use figure::{mesh_player_into, ray_hits_figure, stance, Outfit};
+pub use figure::{mesh_player_into, ray_hits_figure, stance, Outfit, Posture};
 #[cfg(test)]
 mod tests {
     use super::spawn::{MAX_HOSTILE, MAX_MOBS};
@@ -473,12 +469,12 @@ mod tests {
 
     #[test]
     fn mobs_walk_with_gravity_and_stalker_hits_player() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut mobs = Mobs::new(3);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
         let (e1, _) = tangent_frame(pd);
-        let near = Quat::from_axis_angle(pd.cross(e1).normalize(), 6.0 / R_SEA) * pd;
+        let near = Quat::from_axis_angle(pd.cross(e1).normalize(), 6.0 / world.spec().r_sea) * pd;
         mobs.spawn(&world, Kind::Gloomstalker, near, 55.0);
         mobs.spawn(&world, Kind::Mossback, near, 53.0);
         let mut hits = 0;
@@ -504,10 +500,10 @@ mod tests {
 
     #[test]
     fn a_wind_up_comes_before_every_strike_and_stepping_back_dodges_it() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let (e1, _) = tangent_frame(pd);
-        let at = |d: f32| Quat::from_axis_angle(pd.cross(e1).normalize(), d / R_SEA) * pd;
+        let at = |d: f32| Quat::from_axis_angle(pd.cross(e1).normalize(), d / world.spec().r_sea) * pd;
         let attack = Kind::Gloomstalker.def().attack;
         for dodge in [false, true] {
             let mut mobs = Mobs::new(4);
@@ -543,11 +539,11 @@ mod tests {
 
     #[test]
     fn stalker_chases_the_nearest_of_two_players() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut mobs = Mobs::new(5);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let (e1, e2) = tangent_frame(pd);
-        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / R_SEA) * pd;
+        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / world.spec().r_sea) * pd;
         let far = Body::new(&world, rot(e2, 15.0), 51.0001, 0.3, 1.8);
         let near = Body::new(&world, rot(e1, 4.0), 51.0001, 0.3, 1.8);
         mobs.spawn(&world, Kind::Gloomstalker, pd, 51.01);
@@ -565,11 +561,11 @@ mod tests {
 
     #[test]
     fn respawn_safety_clears_and_calms_stalkers() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut mobs = Mobs::new(7);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let (e1, e2) = tangent_frame(pd);
-        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / R_SEA) * pd;
+        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / world.spec().r_sea) * pd;
         let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
         mobs.spawn(&world, Kind::Gloomstalker, rot(e1, 3.0), 51.01);
         mobs.spawn(&world, Kind::Gloomstalker, rot(e2, 20.0), 51.01);
@@ -613,8 +609,8 @@ mod tests {
 
     #[test]
     fn spawning_respects_day_night_and_caps() {
-        let mut world = World::flat(Grid::new(), 50);
-        for t in 0..planet::TILE_COUNT as u32 {
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        for t in 0..world.spec().tile_count() as u32 {
             world.set_raw(t, 50, world::GRASS);
         }
         let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();

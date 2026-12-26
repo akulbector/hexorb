@@ -1,7 +1,6 @@
 //! wgpu renderer: sky, chunk meshes, water, selection box and HUD.
 
 use crate::mesh::{ChunkKey, MeshData, Vertex};
-use crate::planet;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
 use std::sync::Arc;
@@ -77,6 +76,9 @@ pub struct Renderer {
     chunks: Vec<Option<GpuChunk>>,
     loaded_ids: Vec<u32>,
     loaded_pos: Vec<u32>,
+    /// radii of the layers that hide what is behind the horizon: just above
+    /// the sea, a little below it and deep below it
+    horizon_radii: [f32; 3],
     opaque_arena: VertexArena,
     water_arena: VertexArena,
     opaque_runs: Vec<(u16, u32, u32)>,

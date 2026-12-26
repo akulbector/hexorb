@@ -35,10 +35,10 @@ impl World {
             Voxel::new(TILLED, (v.state() + 1).min(19))
         };
         if next == v {
-            self.schedule(cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k) as u32, v);
         } else if next.block() == v.block() {
             // The dry timer changes no faces. Keep it in saves and LAN edits.
-            let i = cell_index(t, k);
+            let i = self.cell_index(t, k);
             self.cells[i] = next;
             self.edits.insert(i as u32, next);
             if let Some(d) = &mut self.net_dirty {
@@ -50,7 +50,7 @@ impl World {
         }
     }
     pub fn lit(&self, t: u32, k: i32) -> bool {
-        (k + 1..LAYERS).all(|h| !self.get(t, h).is_opaque())
+        (k + 1..self.spec().layers).all(|h| !self.get(t, h).is_opaque())
             || std::iter::once(t)
                 .chain(self.grid.neighbors(t).iter().copied())
                 .any(|n| (k - 2..=k + 3).any(|h| self.get(n, h).def().light >= 6))
@@ -66,7 +66,7 @@ impl World {
         if (wet || (!aquatic && soil == TILLED)) && self.lit(t, k) && roll < chance {
             self.set_edit(t, k, Voxel::new(v.block(), v.state() + 1));
         } else {
-            self.schedule(cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k) as u32, v);
         }
     }
     pub(super) fn sapling(&mut self, t: u32, k: i32, v: Voxel, home: Biome) {
@@ -74,10 +74,10 @@ impl World {
             return;
         };
         let height = spec.min_height;
-        if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < LAYERS && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
+        if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
             flora::place_tree::<true>(self, t, k - 1, height, spec, self.seed);
         } else {
-            self.schedule(cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k) as u32, v);
         }
     }
 }
@@ -87,7 +87,7 @@ mod tests {
     use super::*;
     #[test]
     fn trampling_removes_the_plant_and_restores_dirt() {
-        let mut w = World::empty(Grid::new(), 2);
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 2);
         for soil in [TILLED, WET] {
             w.set_edit(55, 40, soil);
             w.set_edit(55, 41, GRAIN);
@@ -98,7 +98,7 @@ mod tests {
     }
     #[test]
     fn irrigation_growth_harvest_darkness_and_drying() {
-        let mut w = World::empty(Grid::new(), 4);
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 4);
         let n = w.grid.neighbors(0)[0];
         w.set_edit(n, 40, WATER);
         w.set_edit(0, 40, TILLED);
@@ -135,7 +135,7 @@ mod tests {
     }
     #[test]
     fn crowns_match_the_parent_tree() {
-        let mut w = World::empty(Grid::new(), 3);
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 3);
         for (i, b) in [BROAD_SAPLING, PINE_SAPLING, SCRUB_SAPLING, FEN_SAPLING, PRISM_SAPLING]
             .into_iter()
             .enumerate()

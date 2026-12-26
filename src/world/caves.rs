@@ -2,7 +2,7 @@
 //! and deep water and lava pools, with strict ocean-floor protection.
 
 use crate::noise::Perlin;
-use crate::planet::{self, LAYERS, SEA_LEVEL, TILE_COUNT};
+use crate::planet::{self, PlanetSpec};
 use crate::world::{Voxel, World, AIR, LAVA, WATER};
 use glam::{Vec3, Vec4};
 
@@ -15,19 +15,15 @@ pub struct CaveGen {
     pc2: Perlin,
     pchamber: Perlin,
     paquifer: Perlin,
-    tunnel_radii: [f32; LAYERS as usize],
-    chamber_radii: [f32; LAYERS as usize],
+    tunnel_radii: Vec<f32>,
+    chamber_radii: Vec<f32>,
+    layers: i32,
 }
 
 impl CaveGen {
-    pub fn new(seed: u64) -> Self {
-        let half = &*planet::LAYER_RADII_HALF;
-        let mut tunnel_radii = [0.0f32; LAYERS as usize];
-        let mut chamber_radii = [0.0f32; LAYERS as usize];
-        for k in 0..LAYERS as usize {
-            tunnel_radii[k] = half[k] * (1.0 / 19.0);
-            chamber_radii[k] = half[k] * (1.0 / 34.0);
-        }
+    pub fn new(seed: u64, spec: &PlanetSpec) -> Self {
+        let tunnel_radii = (0..spec.layers as usize).map(|k| spec.mid_radius(k) * (1.0 / 19.0)).collect();
+        let chamber_radii = (0..spec.layers as usize).map(|k| spec.mid_radius(k) * (1.0 / 34.0)).collect();
         CaveGen {
             pc1: Perlin::new(seed.wrapping_add(2)),
             pc2: Perlin::new(seed.wrapping_add(3)),
@@ -35,15 +31,18 @@ impl CaveGen {
             paquifer: Perlin::new(seed.wrapping_add(12)),
             tunnel_radii,
             chamber_radii,
+            layers: spec.layers,
         }
     }
 
     /// Compute the highest layer `k` (inclusive) that caves may carve in each column,
     /// guaranteeing no cave cell ever touches ocean water vertically or horizontally.
     pub fn cave_ceilings(grid: &planet::Grid, heights: &[u8]) -> Vec<u8> {
-        let mut r1_min = vec![0u8; TILE_COUNT];
-        let mut r1_max = vec![0u8; TILE_COUNT];
-        for t in 0..TILE_COUNT {
+        let tile_count = grid.spec.tile_count();
+        let (sea_level, layers) = (grid.spec.sea_level, grid.spec.layers);
+        let mut r1_min = vec![0u8; tile_count];
+        let mut r1_max = vec![0u8; tile_count];
+        for t in 0..tile_count {
             let mut mn = heights[t];
             let mut mx = heights[t];
             for &nb in grid.neighbors(t as u32) {
@@ -54,27 +53,27 @@ impl CaveGen {
             r1_min[t] = mn;
             r1_max[t] = mx;
         }
-        let mut ceil = vec![0u8; TILE_COUNT];
-        for t in 0..TILE_COUNT {
+        let mut ceil = vec![0u8; tile_count];
+        for t in 0..tile_count {
             let mut r2_min = r1_min[t];
             for &nb in grid.neighbors(t as u32) {
                 r2_min = r2_min.min(r1_min[nb as usize]);
             }
             let h = heights[t] as i32;
             let slope = r1_max[t].saturating_sub(r1_min[t]);
-            let max_k = if (r2_min as i32) < SEA_LEVEL {
+            let max_k = if (r2_min as i32) < sea_level {
                 // Ocean or within 2 columns of ocean: keep a thick solid stone cap below seabed.
                 (r2_min as i32 - 5).max(3)
-            } else if h <= SEA_LEVEL + 4 {
+            } else if h <= sea_level + 4 {
                 // Low coastal flats stay intact.
                 (h - 4).max(3)
-            } else if slope >= 2 || h >= SEA_LEVEL + 7 {
+            } else if slope >= 2 || h >= sea_level + 7 {
                 // Inland hillsides allow tunnels to break through into natural cave mouths.
                 h
             } else {
                 (h - 2).max(3)
             };
-            ceil[t] = max_k.clamp(3, LAYERS - 2) as u8;
+            ceil[t] = max_k.clamp(3, layers - 2) as u8;
         }
         ceil
     }
@@ -87,7 +86,7 @@ impl CaveGen {
             return 0;
         }
         let has_aquifer = self.paquifer.noise(d.x * 5.0, d.y * 5.0, d.z * 5.0) > 0.30 && cave_max_k >= AQUIFER_WATER_TOP + 6;
-        let k_end = (cave_max_k + 1).min(LAYERS - 1) as usize;
+        let k_end = (cave_max_k + 1).min(self.layers - 1) as usize;
         let dx = Vec4::splat(d.x);
         let dy = Vec4::splat(d.y);
         let dz = Vec4::splat(d.z);
@@ -167,11 +166,12 @@ impl CaveGen {
 pub fn open_cave_mouth_lips(world: &mut World) {
     // When a hillside tunnel breaks through `heights[t]`, pull `heights[t]` down by up
     // to 3 layers to expose the cave arch in surface-mode chunks without unsealing deep layers.
-    for t in 0..TILE_COUNT {
+    let sea_level = world.spec().sea_level;
+    for t in 0..world.spec().tile_count() {
         let h = world.heights[t] as i32;
-        if h > SEA_LEVEL + 4 && world.get(t as u32, h) == AIR {
+        if h > sea_level + 4 && world.get(t as u32, h) == AIR {
             let mut nh = h;
-            while nh > h - 3 && nh > SEA_LEVEL + 1 && world.get(t as u32, nh) == AIR {
+            while nh > h - 3 && nh > sea_level + 1 && world.get(t as u32, nh) == AIR {
                 nh -= 1;
             }
             world.heights[t] = nh as u8;
@@ -188,7 +188,8 @@ mod tests {
 
     #[test]
     fn caves_connect_have_chambers_entrances_pools_and_never_breach_ocean() {
-        let w = World::generate(Grid::new(), 20261225, 4);
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
+        let (tile_count, sea_level) = (w.spec().tile_count(), w.spec().sea_level);
         assert_eq!(w.active_fluid_cells(), 0, "no fluid should wake on load");
 
         let mut deep_water = 0usize;
@@ -197,11 +198,11 @@ mod tests {
         let mut entrances = 0usize;
         let mut first_cave: Option<(u32, i32)> = None;
 
-        for t in 0..TILE_COUNT as u32 {
+        for t in 0..tile_count as u32 {
             let h = w.heights[t as usize] as i32;
             // Check no ocean water cell touches any underground cave air.
-            if h < SEA_LEVEL {
-                for k in (h + 1)..=SEA_LEVEL {
+            if h < sea_level {
+                for k in (h + 1)..=sea_level {
                     assert_eq!(w.get(t, k), WATER);
                     if k > 0 {
                         assert_ne!(w.get(t, k - 1), AIR, "ocean water over cave air at ({t}, {k})");
@@ -215,7 +216,7 @@ mod tests {
                 }
             }
             // Check hillside entrance: surface above sea + 4 opened into air with cave below.
-            if h >= SEA_LEVEL + 4 && w.get(t, h) == AIR && w.get(t, h - 1) == AIR && w.get(t, h - 2) == AIR {
+            if h >= sea_level + 4 && w.get(t, h) == AIR && w.get(t, h - 1) == AIR && w.get(t, h - 2) == AIR {
                 entrances += 1;
             }
             // Scan underground cells.
@@ -234,7 +235,7 @@ mod tests {
                     run = 0;
                     if b == LAVA && k <= LAVA_POOL_TOP {
                         deep_lava += 1;
-                    } else if b == WATER && (AQUIFER_MIN_K..=AQUIFER_WATER_TOP).contains(&k) && h >= SEA_LEVEL {
+                    } else if b == WATER && (AQUIFER_MIN_K..=AQUIFER_WATER_TOP).contains(&k) && h >= sea_level {
                         deep_water += 1;
                     }
                 }
@@ -248,7 +249,7 @@ mod tests {
         // Verify cave connectivity: BFS from several cave seeds finds long connected systems.
         let mut best_comp = 0usize;
         let mut tested = 0usize;
-        for t in (0..TILE_COUNT as u32).step_by(97) {
+        for t in (0..tile_count as u32).step_by(97) {
             let h = w.heights[t as usize] as i32;
             let Some(k) = (24..(h - 6).min(70)).find(|&k| w.get(t, k) == AIR) else { continue };
             let mut seen = HashSet::new();

@@ -31,10 +31,10 @@ impl Game {
         let cell = match self.held().def().bucket {
             Some(AIR) => {
                 let b = &self.player.body;
-                let reach = 6. * (planet::radius(b.y + 1.) - planet::radius(b.y));
+                let reach = 6. * (self.world.spec().radius(b.y + 1.) - self.world.spec().radius(b.y));
                 actions::trace(
                     &self.world,
-                    self.player.eye_world(),
+                    self.player.eye_world(self.world.spec()),
                     self.player.look_dir(),
                     reach,
                     b.tile,
@@ -59,7 +59,7 @@ impl Game {
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Use {
                 slot: self.hotbar as u8,
-                cell: world::cell_index(cell.0, cell.1) as u32,
+                cell: self.world.cell_index(cell.0, cell.1) as u32,
             });
         } else if use_cell(
             &mut self.world,
@@ -82,14 +82,14 @@ pub(super) fn use_cell(
     (t, k): Cell,
 ) -> bool {
     if slot >= craft::HOTBAR_SLOTS
-        || t as usize >= planet::TILE_COUNT
-        || !(0..planet::LAYERS - 1).contains(&k)
+        || t as usize >= w.spec().tile_count()
+        || !(0..w.spec().layers - 1).contains(&k)
     {
         return false;
     }
-    let target = w.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
-    if target.distance(body.world_at(1.5))
-        > 7. * (planet::radius(body.y + 1.) - planet::radius(body.y))
+    let target = w.grid.centers[t as usize] * w.spec().radius(k as f32 + 0.5);
+    if target.distance(body.world_at(w.spec(), 1.5))
+        > 7. * (w.spec().radius(body.y + 1.) - w.spec().radius(body.y))
     {
         return false;
     }
@@ -164,7 +164,7 @@ mod tests {
     use super::*;
     #[test]
     fn compost_needs_wet_ground_for_pool_pods_and_stops_at_maturity() {
-        let mut w = World::flat(Grid::new(), 50);
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
         let mut inv = Inventory::new();
         inv.add(craft::COMPOST, 4);
@@ -180,7 +180,7 @@ mod tests {
     }
     #[test]
     fn buckets_exchange_sources_in_place_and_leave_flow_alone() {
-        let mut w = World::flat(Grid::new(), 50);
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
         let mut inv = Inventory::new();
         inv.add(craft::BUCKET, 1);

@@ -4,7 +4,7 @@ impl Game {
     /// Play a creature's sound, quieter with distance from the camera, and
     /// show the shards of a burst. Host and guests both call this.
     pub(super) fn hear_mob(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
-        let d = (pos - self.player.eye_world()).length();
+        let d = (pos - self.player.eye_world(self.world.spec())).length();
         let g = (1.0 - d / 30.0).max(0.0);
         if let Some(s) = cry.sound(kind, g).filter(|_| g > 0.0) {
             self.audio.play(s);
@@ -72,7 +72,7 @@ impl Game {
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
-        self.mobs.clear_stalkers_near(self.player.body.dir);
+        self.mobs.clear_stalkers_near(self.world.spec(), self.player.body.dir);
         self.safe = mobs::SAFE_TIME;
         self.say("You died");
     }
@@ -218,7 +218,7 @@ impl Game {
                     knockback,
                 } => self.blast(pos, radius, damage, knockback),
                 MobEvent::Shoot { owner, shot, from, aim } => {
-                    self.shots.fire(shot, from, aim, 1.0, shots::Owner::Creature(owner));
+                    self.shots.fire(self.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
                 }
                 MobEvent::Died { kind, pos } => {
                     for stack in self.mobs.loot(kind) {
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn a_deep_pool_breaks_a_fall() {
         let mut g = Game::new(
-            World::flat(Grid::new(), 50),
+            World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50),
             GameOpts {
                 smoke: true,
                 load_save: false,

@@ -18,7 +18,7 @@ impl Game {
             let d = (at - pos).length();
             (d < radius).then(|| Blow { damage: damage * (1.0 - d / radius), knockback, from: pos.normalize() })
         };
-        if let Some(b) = blow(self.player.body.world_at(0.9))
+        if let Some(b) = blow(self.player.body.world_at(self.world.spec(), 0.9))
             && self.strike(b)
         {
             let hp = self.player.health;
@@ -26,7 +26,7 @@ impl Game {
         }
         let (bodies, ids, _) = self.guest_bodies();
         for (body, id) in bodies.iter().zip(ids) {
-            if let Some(b) = blow(body.world_at(0.9)) {
+            if let Some(b) = blow(body.world_at(self.world.spec(), 0.9)) {
                 self.hurt_guest(id, b);
             }
         }
@@ -35,17 +35,17 @@ impl Game {
 
     fn shatter(&mut self, pos: Vec3) {
         let t0 = self.world.grid.locate(pos.normalize());
-        let k0 = planet::layer_of_radius(pos.length()).floor() as i32;
+        let k0 = self.world.spec().layer_of_radius(pos.length()).floor() as i32;
         let mut broken = 0;
         for t in self.world.grid.ring(t0, 1) {
-            for k in (k0 - 1).max(0)..=(k0 + 1).min(planet::LAYERS - 1) {
-                let centre = self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
+            for k in (k0 - 1).max(0)..=(k0 + 1).min(self.world.spec().layers - 1) {
+                let centre = self.world.grid.centers[t as usize] * self.world.spec().radius(k as f32 + 0.5);
                 let b = self.world.get(t, k);
                 let d = b.def();
                 if !d.solid || !d.breakable() || d.hardness > SOFT || (centre - pos).length() > BREAK_RADIUS {
                     continue;
                 }
-                let natural = !self.world.edits.contains_key(&(world::cell_index(t, k) as u32));
+                let natural = !self.world.edits.contains_key(&(self.world.cell_index(t, k) as u32));
                 if !natural {
                     continue;
                 }
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_burst_hurts_less_with_distance_and_spares_placed_blocks() {
-        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
         g.player = Player::new(&g.world, g.player.up(), 101.01);
         let t = g.player.body.tile;
         let ring = g.world.grid.ring(t, 1);
@@ -75,7 +75,7 @@ mod tests {
         }
         // one neighbour holds a block the player placed
         g.world.set_edit(ring[1], 101, world::DIRT);
-        let centre = g.player.body.world_at(0.5);
+        let centre = g.player.body.world_at(g.world.spec(), 0.5);
         g.blast(centre, 4.8, 9.0, 12.0);
         let near = 20.0 - g.player.health;
         assert!(near > 7.0 && near < 9.0, "near the centre: {near}");
@@ -85,12 +85,12 @@ mod tests {
         // farther away, after the invulnerable time, less damage; out of range none
         g.player.health = 20.0;
         g.player.guard = combat::Guard::default();
-        let side = g.ahead(3.0, 0.0) * planet::radius(101.5);
+        let side = g.ahead(3.0, 0.0) * g.world.spec().radius(101.5);
         g.blast(side, 4.8, 9.0, 12.0);
         let far = 20.0 - g.player.health;
         assert!(far > 0.0 && far < near / 2.0, "farther away: {far}");
         g.player.guard = combat::Guard::default();
-        g.blast(g.ahead(6.0, 0.0) * planet::radius(101.5), 4.8, 9.0, 12.0);
+        g.blast(g.ahead(6.0, 0.0) * g.world.spec().radius(101.5), 4.8, 9.0, 12.0);
         assert_eq!(20.0 - g.player.health, far, "out of range");
     }
 }

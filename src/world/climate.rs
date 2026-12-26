@@ -2,7 +2,7 @@
 
 use crate::defs::biomes::{self, Biome, Climate};
 use crate::noise::{hash01, Perlin};
-use crate::planet::{self, LAYERS, SEA_LEVEL};
+use crate::planet::PlanetSpec;
 use glam::Vec3;
 
 /// Per-column surface geometry and biome result from the climate sampler.
@@ -24,10 +24,13 @@ pub struct ClimateGen {
     ptemp: Perlin,
     pspark: Perlin,
     seed: u64,
+    r_sea: f32,
+    sea_level: i32,
+    layers: i32,
 }
 
 impl ClimateGen {
-    pub fn new(seed: u64) -> Self {
+    pub fn new(seed: u64, spec: &PlanetSpec) -> Self {
         ClimateGen {
             pn: Perlin::new(seed),
             pm: Perlin::new(seed.wrapping_add(1)),
@@ -35,13 +38,16 @@ impl ClimateGen {
             ptemp: Perlin::new(seed.wrapping_add(5)),
             pspark: Perlin::new(seed.wrapping_add(6)),
             seed,
+            r_sea: spec.r_sea,
+            sea_level: spec.sea_level,
+            layers: spec.layers,
         }
     }
 
     /// Sample continuous climate, primary biome, blended surface biome and terrain height
     /// for column `t` at unit sphere direction `d`.
     pub fn sample(&self, t: u32, d: Vec3) -> ColumnSample {
-        let p = d * planet::R_SEA;
+        let p = d * self.r_sea;
         let cont = self.pn.fbm(p.x / 95.0, p.y / 95.0, p.z / 95.0, 4);
         let detail = self.pn.fbm(p.x / 24.0 + 50.0, p.y / 24.0, p.z / 24.0, 2);
         let ridge = (1.0 - self.pm.fbm(p.x / 42.0, p.y / 42.0, p.z / 42.0, 2).abs()).clamp(0.0, 1.0);
@@ -64,14 +70,15 @@ impl ClimateGen {
 
         // Smooth transition from seabed below SEA_LEVEL to biome-shaped land above.
         let land_blend = ((cont + 0.08) / 0.14).clamp(0.0, 1.0);
-        let sea_h = SEA_LEVEL as f32 + (cont + 0.08) * 18.0 + detail * 2.5;
-        let land_h = SEA_LEVEL as f32
+        let sea_level = self.sea_level;
+        let sea_h = sea_level as f32 + (cont + 0.08) * 18.0 + detail * 2.5;
+        let land_h = sea_level as f32
             + base_h * land_blend
             + (cont + 0.08) * 13.0
             + detail * (3.2 * amp_h)
             + ridge.powi(3) * (20.0 * ridge_h) * land.min(0.65);
         let raw_h = sea_h * (1.0 - land_blend) + land_h * land_blend;
-        let height = (raw_h.round() as i32).clamp(SEA_LEVEL - 26, LAYERS - 14);
+        let height = (raw_h.round() as i32).clamp(sea_level - 26, self.layers - 14);
 
         // Organic border blending over several columns when two biomes have close weights.
         let surface_biome = if ratio > 0.22 {
@@ -93,12 +100,14 @@ impl ClimateGen {
 mod tests {
     use super::*;
     use crate::defs::biomes::{ALL_BIOMES, BIOME_COUNT};
-    use crate::planet::{Grid, TILE_COUNT};
+    use crate::planet::{Grid, PlanetSpec};
 
     #[test]
     fn default_seed_covers_every_biome_within_bounds_and_poles_to_equator() {
-        let grid = Grid::new();
-        let clim = ClimateGen::new(20261225);
+        let grid = Grid::new(PlanetSpec::default_size());
+        let clim = ClimateGen::new(20261225, &grid.spec);
+        let tile_count = grid.spec.tile_count();
+        let sea_level = grid.spec.sea_level;
         let mut land = 0usize;
         let mut counts = [0usize; BIOME_COUNT];
         let mut border_blends = 0usize;
@@ -107,7 +116,7 @@ mod tests {
         let mut eq_temp_sum = 0.0f64;
         let mut eq_n = 0usize;
 
-        for t in 0..TILE_COUNT as u32 {
+        for t in 0..tile_count as u32 {
             let d = grid.centers[t as usize];
             let s = clim.sample(t, d);
             if d.y.abs() > 0.92 {
@@ -117,7 +126,7 @@ mod tests {
                 eq_temp_sum += s.climate.temp as f64;
                 eq_n += 1;
             }
-            if s.height > SEA_LEVEL {
+            if s.height > sea_level {
                 land += 1;
                 counts[s.biome.0 as usize] += 1;
                 if s.surface_biome != s.biome {
@@ -125,8 +134,8 @@ mod tests {
                 }
             }
         }
-        assert!(land > TILE_COUNT / 4, "too little land ({land})");
-        assert!(land < TILE_COUNT * 4 / 5, "too little ocean ({land})");
+        assert!(land > tile_count / 4, "too little land ({land})");
+        assert!(land < tile_count * 4 / 5, "too little ocean ({land})");
         assert!(border_blends > 1000, "biome borders should blend across columns ({border_blends})");
         assert!(
             pole_temp_sum / pole_n as f64 + 0.5 < eq_temp_sum / eq_n as f64,
@@ -141,22 +150,22 @@ mod tests {
             );
         }
         // Every biome is reachable from the planet surface (BFS across tiles with <= 1-block land steps or swimming).
-        let heights: Vec<i32> = (0..TILE_COUNT as u32).map(|t| clim.sample(t, grid.centers[t as usize]).height).collect();
-        let biomes: Vec<Biome> = (0..TILE_COUNT as u32).map(|t| clim.sample(t, grid.centers[t as usize]).biome).collect();
-        let start = (0..TILE_COUNT as u32).find(|&t| heights[t as usize] > SEA_LEVEL).unwrap();
-        let mut seen = vec![false; TILE_COUNT];
+        let heights: Vec<i32> = (0..tile_count as u32).map(|t| clim.sample(t, grid.centers[t as usize]).height).collect();
+        let biomes: Vec<Biome> = (0..tile_count as u32).map(|t| clim.sample(t, grid.centers[t as usize]).biome).collect();
+        let start = (0..tile_count as u32).find(|&t| heights[t as usize] > sea_level).unwrap();
+        let mut seen = vec![false; tile_count];
         let mut q = std::collections::VecDeque::new();
         seen[start as usize] = true;
         q.push_back(start);
         let mut reached = [false; BIOME_COUNT];
         while let Some(t) = q.pop_front() {
             let h = heights[t as usize];
-            if h > SEA_LEVEL {
+            if h > sea_level {
                 reached[biomes[t as usize].0 as usize] = true;
             }
-            let eff_h = h.max(SEA_LEVEL);
+            let eff_h = h.max(sea_level);
             for &nb in grid.neighbors(t) {
-                if !seen[nb as usize] && (heights[nb as usize].max(SEA_LEVEL) - eff_h).abs() <= 2 {
+                if !seen[nb as usize] && (heights[nb as usize].max(sea_level) - eff_h).abs() <= 2 {
                     seen[nb as usize] = true;
                     q.push_back(nb);
                 }

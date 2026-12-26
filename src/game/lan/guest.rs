@@ -296,7 +296,7 @@ impl Game {
             rp.track.push(t, Pose::of_player(p));
         }
         self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
-        self.shots.list = entities.iter().filter_map(crate::game::shots::read_shot).collect();
+        self.shots.list = entities.iter().filter_map(|e| crate::game::shots::read_shot(self.world.spec(), e)).collect();
         g.mob_ids.clear();
         g.mob_seen.clear();
         for e in entities {

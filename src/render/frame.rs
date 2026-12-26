@@ -147,8 +147,8 @@ impl Renderer {
         // Horizon culling: use deeper occluder when underwater/underground, tighter above sea level.
         let rc = frame.cam.length();
         let cam_dir = frame.cam / rc.max(1e-3);
-        let high_alt = rc > planet::layer_radius(planet::SEA_LEVEL + 1);
-        let ro = planet::layer_radius(planet::SEA_LEVEL - if high_alt { 4 } else { 28 });
+        let high_alt = rc > self.horizon_radii[0];
+        let ro = if high_alt { self.horizon_radii[1] } else { self.horizon_radii[2] };
         let use_horizon = rc > ro * 1.005;
         let (theta_c, cos_tc, sin_tc) = if use_horizon {
             let ct = (ro / rc).clamp(-1.0, 1.0);

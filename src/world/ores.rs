@@ -5,7 +5,6 @@
 
 use crate::defs::ores::{OreDef, ORES};
 use crate::noise::hash01;
-use crate::planet::{LAYERS, TILE_COUNT};
 use crate::world::{Block, World, BASALT, STONE};
 
 #[inline]
@@ -67,9 +66,10 @@ fn find_cave_wall(world: &World, t: u32, ck: i32, ore: &OreDef) -> Option<(u32, 
 /// Place ore veins deterministically across the planet in fixed tile order.
 pub fn place_ore_veins(world: &mut World, cave_samples: &[u8]) {
     let seed = world.seed ^ 0x0A57_AA11;
-    for t in 0..TILE_COUNT as u32 {
+    let layers = world.spec().layers;
+    for t in 0..world.spec().tile_count() as u32 {
         let h = world.heights[t as usize] as i32;
-        let max_rock = (h - 4).min(LAYERS - 2);
+        let max_rock = (h - 4).min(layers - 2);
         if max_rock < 3 {
             continue;
         }
@@ -108,7 +108,7 @@ fn exposed_to_cave(world: &World, t: u32, k: i32) -> bool {
     if k >= h - 2 {
         return false;
     }
-    if (k > 0 && world.get(t, k - 1) == AIR) || (k + 1 < LAYERS && world.get(t, k + 1) == AIR) {
+    if (k > 0 && world.get(t, k - 1) == AIR) || (k + 1 < world.spec().layers && world.get(t, k + 1) == AIR) {
         return true;
     }
     world.grid.neighbors(t).iter().any(|&nb| world.get(nb, k) == AIR)
@@ -121,14 +121,15 @@ mod tests {
 
     #[test]
     fn ores_respect_depth_range_frequency_and_cave_exposure() {
-        let w = World::generate(Grid::new(), 20261225, 4);
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         let mut counts = vec![0usize; ORES.len()];
         let mut exposed = vec![0usize; ORES.len()];
-        let mut min_seen = vec![LAYERS; ORES.len()];
+        let layers = w.spec().layers;
+        let mut min_seen = vec![layers; ORES.len()];
         let mut max_seen = vec![0i32; ORES.len()];
 
-        for t in 0..TILE_COUNT as u32 {
-            for k in 0..LAYERS {
+        for t in 0..w.spec().tile_count() as u32 {
+            for k in 0..layers {
                 let b = w.get(t, k);
                 if let Some(oi) = ORES.iter().position(|o| o.block == b) {
                     counts[oi] += 1;

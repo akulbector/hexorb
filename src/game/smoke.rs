@@ -60,7 +60,7 @@ pub(super) fn rss_mb() -> Option<f64> {
 impl Game {
     /// Point the camera at a world position.
     pub(super) fn look_at(&mut self, p: Vec3) {
-        let v = (p - self.player.eye_world()).normalize();
+        let v = (p - self.player.eye_world(self.world.spec())).normalize();
         let up = self.player.up();
         self.player.heading = v - up * v.dot(up);
         self.player.fix_heading();
@@ -72,7 +72,7 @@ impl Game {
         let up = self.player.up();
         let m = self.player.heading * blocks + self.player.right() * side;
         let axis = up.cross(m.normalize()).normalize();
-        glam::Quat::from_axis_angle(axis, m.length() / R_SEA) * up
+        glam::Quat::from_axis_angle(axis, m.length() / self.world.spec().r_sea) * up
     }
 
     pub(super) fn smoke_script(&mut self) {
@@ -180,14 +180,14 @@ impl Game {
             }
             251..=262 => {
                 if let Some(m) = self.mobs.list.first() {
-                    let p = m.body.world_at(0.2);
-                    let q = self.mobs.list.last().map(|x| x.body.world_at(1.0)).unwrap_or(p);
+                    let p = m.body.world_at(self.world.spec(), 0.2);
+                    let q = self.mobs.list.last().map(|x| x.body.world_at(self.world.spec(), 1.0)).unwrap_or(p);
                     self.look_at((p + q) * 0.5);
                 }
             }
             290..=335 => {
                 if let Some(m) = self.mobs.list.iter().find(|m| m.state.kind == Kind::Gloomstalker) {
-                    let p = m.body.world_at(1.2);
+                    let p = m.body.world_at(self.world.spec(), 1.2);
                     self.look_at(p);
                 }
                 if n.is_multiple_of(8) {
@@ -239,8 +239,8 @@ impl Game {
             }
             341..=440 => {
                 if let Some((la, wa)) = self.smoke_state.fluid_test {
-                    let a = self.world.grid.centers[la as usize] * planet::radius(self.player.body.y);
-                    let b = self.world.grid.centers[wa as usize] * planet::radius(self.player.body.y);
+                    let a = self.world.grid.centers[la as usize] * self.world.spec().radius(self.player.body.y);
+                    let b = self.world.grid.centers[wa as usize] * self.world.spec().radius(self.player.body.y);
                     self.look_at(a * 0.55 + b * 0.45);
                     self.player.pitch = self.player.pitch.min(-0.45);
                 }
@@ -250,7 +250,7 @@ impl Game {
                     let area = self.world.grid.ring(la, 9);
                     let (mut wc, mut lc) = (0, 0);
                     for &t in &area {
-                        for k in planet::SEA_LEVEL - 10..planet::LAYERS {
+                        for k in self.world.spec().sea_level - 10..self.world.spec().layers {
                             let b = self.world.get(t, k);
                             wc += is_water(b) as usize;
                             lc += is_lava(b) as usize;
@@ -272,8 +272,8 @@ impl Game {
             475 => {
                 let start = self.player.body.tile;
                 let w = &self.world;
-                if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == planet::SEA_LEVEL && w.get(t, planet::SEA_LEVEL - 3) == world::WATER) {
-                    self.player = Player::new(&self.world, self.world.grid.centers[t as usize], planet::SEA_LEVEL as f32 - 3.0);
+                if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == self.world.spec().sea_level && w.get(t, self.world.spec().sea_level - 3) == world::WATER) {
+                    self.player = Player::new(&self.world, self.world.grid.centers[t as usize], self.world.spec().sea_level as f32 - 3.0);
                     self.player.health = MAX_HEALTH;
                     self.smoke_state.log.push(format!("swim test start: layer {:.2}", self.player.body.y));
                 }
@@ -295,7 +295,7 @@ impl Game {
             535 => {
                 let p = &self.player.body;
                 self.smoke_state.log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
-                let pent = (0..planet::TILE_COUNT as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t)).unwrap_or(0);
+                let pent = (0..self.world.spec().tile_count() as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t)).unwrap_or(0);
                 let h = self.world.surface_height(pent) as f32 + 1.01;
                 self.player = Player::new(&self.world, self.world.grid.centers[pent as usize], h);
                 self.player.pitch = -0.3;
@@ -309,7 +309,7 @@ impl Game {
             560 => {
                 let p = &self.player;
                 let pent = self.smoke_state.fluid_test.map(|f| f.0).unwrap_or(0);
-                let d = p.up().angle_between(self.world.grid.centers[pent as usize]) * R_SEA;
+                let d = p.up().angle_between(self.world.grid.centers[pent as usize]) * self.world.spec().r_sea;
                 self.smoke_state.log.push(format!(
                     "pentagon test end: walked {:.1} blocks, tile {} sides {} layer {:.2} on ground {}",
                     d,
@@ -321,7 +321,7 @@ impl Game {
             }
             561 => {
                 self.player.flying = true;
-                self.player.body.y = planet::SEA_LEVEL as f32 + 45.0;
+                self.player.body.y = self.world.spec().sea_level as f32 + 45.0;
                 self.player.pitch = -0.6;
                 self.time = noon_at(self.player.up()) - DAY_LENGTH * 0.06;
             }
@@ -372,7 +372,7 @@ impl Game {
 
     pub(super) fn circumnavigation_test(world: &World) -> String {
         let start_dir = Vec3::new(0.1, 0.2, 1.0).normalize();
-        let mut p = Player::new(world, start_dir, planet::LAYERS as f32 - 1.0);
+        let mut p = Player::new(world, start_dir, world.spec().layers as f32 - 1.0);
         p.flying = true;
         let start = p.up();
         let input = Input { forward: 1.0, ..Input::none() };
@@ -397,7 +397,7 @@ impl Game {
             "circumnavigation (flying): travelled {:.2} rad over {} tiles, closest return to start {:.3} blocks",
             travelled,
             tiles.len(),
-            closest * planet::R_SEA
+            closest * world.spec().r_sea
         )
     }
 }
@@ -436,12 +436,12 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     }
     println!(
         "world: {} tiles ({} pentagons) x {} layers = {} blocks",
-        planet::TILE_COUNT,
-        (0..planet::TILE_COUNT as u32).filter(|&t| game.world.grid.is_pentagon(t)).count(),
-        planet::LAYERS,
-        planet::TILE_COUNT * planet::LAYERS as usize
+        game.world.spec().tile_count(),
+        (0..game.world.spec().tile_count() as u32).filter(|&t| game.world.grid.is_pentagon(t)).count(),
+        game.world.spec().layers,
+        game.world.spec().tile_count() * game.world.spec().layers as usize
     );
-    println!("surface radius {:.1} blocks, circumference {:.0} blocks", planet::R_SEA, planet::R_SEA * std::f32::consts::TAU);
+    println!("surface radius {:.1} blocks, circumference {:.0} blocks", game.world.spec().r_sea, game.world.spec().circumference());
     println!(
         "startup {:.0} ms: grid {:.0} ms, worldgen {:.0} ms, initial meshing + upload {:.0} ms",
         t.0, t.1, t.2, t.3
@@ -450,7 +450,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     println!(
         "chunks with meshes {} / {}, quads {}, chunks drawn last frame {}, draw calls last frame {}, slabs {oslabs}+{wslabs}",
         renderer.loaded_chunks(),
-        mesh::chunk_count(&game.world),
+        mesh::chunk_keys(&game.world).count(),
         renderer.total_quads,
         renderer.drawn_chunks,
         renderer.draw_calls
@@ -473,7 +473,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
         println!("GPU render pass time: unavailable (samples {})", gpu_times.len());
     }
     let lstats = renderer.layer_stats();
-    for (cy, (cnt, oq, wq)) in lstats.iter().enumerate() {
+    for (cy, (cnt, oq, wq)) in lstats.iter().enumerate().take(game.world.chunks_y()) {
         println!("  layer cy={cy} (k={}..{}): chunks={cnt}, opaque_quads={oq}, water_quads={wq}", cy * 16, (cy + 1) * 16);
     }
     println!("mobs alive {}, sound: {}", game.mobs.list.len(), game.audio.status);

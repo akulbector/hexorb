@@ -6,19 +6,19 @@
 
 use crate::defs::biomes::{CrownShape, PlantSpec, PlantSupport, TreeSpec};
 use crate::noise::hash01;
-use crate::planet::{LAYERS, SEA_LEVEL, TILE_COUNT};
 use crate::world::{Block, World, AIR, BASALT, DIRT, FROST_GRASS, SNOW, STONE, WATER};
 
 /// True if `surface` is valid ground for a plant with `support`.
 #[inline]
 pub fn valid_plant_support(world: &World, t: u32, h: i32, support: PlantSupport) -> bool {
     let surface = world.get(t, h);
+    let sea_level = world.spec().sea_level;
     match support {
         PlantSupport::Soil => surface.def().soil,
         PlantSupport::Shore => {
             (surface.def().soil || surface == crate::world::SAND)
-                && h <= SEA_LEVEL + 1
-                && world.grid.neighbors(t).iter().any(|&nb| world.get(nb, SEA_LEVEL) == WATER)
+                && h <= sea_level + 1
+                && world.grid.neighbors(t).iter().any(|&nb| world.get(nb, sea_level) == WATER)
         }
         PlantSupport::Dry => surface == crate::world::RED_SAND || surface == crate::world::SAND || surface == crate::world::DRY_GRASS,
         PlantSupport::Cold => surface == SNOW || surface == FROST_GRASS || surface == STONE,
@@ -27,7 +27,7 @@ pub fn valid_plant_support(world: &World, t: u32, h: i32, support: PlantSupport)
 
 /// True if tile `t` can safely root a tree trunk of height `tall` without floating.
 fn can_root_tree(world: &World, t: u32, h: i32, tall: i32, has_trunk: &[bool]) -> bool {
-    if h <= SEA_LEVEL + 1 || h + tall + 3 >= LAYERS {
+    if h <= world.spec().sea_level + 1 || h + tall + 3 >= world.spec().layers {
         return false;
     }
     if !world.get(t, h).def().soil || world.get(t, h + 1) != AIR {
@@ -48,7 +48,7 @@ fn can_root_tree(world: &World, t: u32, h: i32, tall: i32, has_trunk: &[bool]) -
 }
 
 fn fill_air<const EDIT: bool>(world: &mut World, t: u32, k: i32, b: Block) {
-    if k > 0 && k < LAYERS && world.get(t, k) == AIR {
+    if k > 0 && k < world.spec().layers && world.get(t, k) == AIR {
         if EDIT { world.set_edit(t,k,b); } else { world.set_raw(t,k,b); }
     }
 }
@@ -159,10 +159,11 @@ fn pick_plant(world: &World, t: u32, h: i32, plants: &[PlantSpec], roll: f32) ->
 /// Populate biome trees and ground plants deterministically across the world.
 pub fn plant_flora(world: &mut World) {
     let seed = world.seed;
-    let mut has_trunk = vec![false; TILE_COUNT];
+    let (tile_count, sea_level, layers) = (world.spec().tile_count(), world.spec().sea_level, world.spec().layers);
+    let mut has_trunk = vec![false; tile_count];
 
     // Pass 1: trees (in fixed tile order so canopies and spacing are deterministic).
-    for t in 0..TILE_COUNT as u32 {
+    for t in 0..tile_count as u32 {
         let bdef = world.biome(t).def();
         if bdef.trees.is_empty() {
             continue;
@@ -182,12 +183,12 @@ pub fn plant_flora(world: &mut World) {
     }
 
     // Pass 2: ground plants on open eligible surface tiles.
-    for t in 0..TILE_COUNT as u32 {
+    for t in 0..tile_count as u32 {
         if has_trunk[t as usize] {
             continue;
         }
         let h = world.heights[t as usize] as i32;
-        if h < SEA_LEVEL || h + 1 >= LAYERS || world.get(t, h + 1) != AIR {
+        if h < sea_level || h + 1 >= layers || world.get(t, h + 1) != AIR {
             continue;
         }
         let bdef = world.biome(t).def();
@@ -210,10 +211,10 @@ mod tests {
 
     #[test]
     fn no_floating_trees_or_plants_on_non_soil() {
-        let w = World::generate(Grid::new(), 20261225, 4);
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         let mut tree_kinds = [false; 4]; // LOG, PINE_LOG, SCRUB_LOG, PRISM_CRYSTAL
         let mut plant_kinds = [false; 7];
-        for t in 0..TILE_COUNT as u32 {
+        for t in 0..w.spec().tile_count() as u32 {
             let h = w.heights[t as usize] as i32;
             let above = w.get(t, h + 1);
             if matches!(above, LOG | PINE_LOG | SCRUB_LOG) {
@@ -230,7 +231,7 @@ mod tests {
             if above == BASALT && w.biome(t) == biomes::PRISM_REACH {
                 // Prism tree trunk must stand on solid basalt
                 assert_eq!(w.get(t, h), BASALT);
-                if (h + 2..LAYERS).any(|k| w.get(t, k) == PRISM_CRYSTAL) {
+                if (h + 2..w.spec().layers).any(|k| w.get(t, k) == PRISM_CRYSTAL) {
                     tree_kinds[3] = true;
                 }
             }
@@ -274,7 +275,7 @@ mod tests {
         assert!(plant_kinds.iter().all(|&seen| seen), "missing plant kinds: {plant_kinds:?}");
         assert!(w.cells.iter().any(|v| v.block() == FEN_LEAVES), "missing fen drooping trees");
         // Verify removing the block under a plant clears the plant too.
-        let mut w2 = World::flat(Grid::new(), 50);
+        let mut w2 = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         w2.set_raw(10, 50, GRASS);
         w2.set_raw(10, 51, TALL_GRASS);
         assert_eq!(w2.surface_height(10), 50, "surface_height must ignore plants");

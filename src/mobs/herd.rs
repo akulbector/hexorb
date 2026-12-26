@@ -72,7 +72,7 @@ impl Mob {
             .iter()
             .zip(ctx.held)
             .filter(|(_, i)| **i == food)
-            .map(|(p, _)| (p, tangent_dist(self.body.dir, p.dir)))
+            .map(|(p, _)| (p, ctx.world.spec().blocks_between(self.body.dir, p.dir)))
             .filter(|(_, d)| *d < 11.)
             .min_by(|a, b| a.1.total_cmp(&b.1))?;
         self.state.heading = toward(self.body.dir, p.dir);
@@ -109,7 +109,7 @@ impl Mobs {
         let (dir, y) = (m.body.dir, m.body.y);
         if slot >= HOTBAR_SLOTS
             || h.young > 0.
-            || tangent_dist(dir, player.dir) > 5.
+            || w.spec().blocks_between(dir, player.dir) > 5.
             || (y - player.y).abs() > 4.
         {
             return false;
@@ -147,7 +147,7 @@ impl Mobs {
                     && a.state.herd.cooldown == 0.
                     && a.state.herd.young == 0.
                     && (a.body.y - y).abs() < 2.
-                    && tangent_dist(a.body.dir, dir) < 6.
+                    && w.spec().blocks_between(a.body.dir, dir) < 6.
             })
         {
             for n in [i, j] {
@@ -171,11 +171,11 @@ mod tests {
     use super::*;
     #[test]
     fn follow_pair_grow_and_graze() {
-        let mut w = World::flat(planet::Grid::new(), 50);
+        let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let dir = w.grid.centers[300];
         let p = Body::new(
             &w,
-            (dir + tangent_frame(dir).0 * 4. / R_SEA).normalize(),
+            (dir + tangent_frame(dir).0 * 4. / w.spec().r_sea).normalize(),
             51.,
             0.3,
             1.8,

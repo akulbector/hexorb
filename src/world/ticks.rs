@@ -16,7 +16,7 @@ impl World {
     pub(super) fn schedule(&mut self, i: u32, v: Voxel) {
         let Some((delay, jitter, _)) = v.block().def().tick else {
             self.ticks.pending.remove(&i);
-            if v.block() == AIR && cell_of(i).1 > 0 {
+            if v.block() == AIR && self.cell_of(i).1 > 0 {
                 let below = i - 1;
                 let soil = self.cells[below as usize];
                 if soil.block() == DIRT {
@@ -46,7 +46,7 @@ impl World {
                 continue;
             }
             self.ticks.pending.remove(&i);
-            let (t, k) = cell_of(i);
+            let (t, k) = self.cell_of(i);
             let v = self.voxel(t, k);
             let Some((_, jitter, op)) = v.block().def().tick else {
                 continue;
@@ -54,7 +54,7 @@ impl World {
             if jitter != 0
                 && !players
                     .iter()
-                    .any(|p| p.dot(self.grid.centers[t as usize]) > (48. / planet::R_SEA).cos())
+                    .any(|p| p.dot(self.grid.centers[t as usize]) > self.spec().angle(48.).cos())
             {
                 self.schedule(i, v);
                 continue;
@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn same_seed_and_step_produce_the_same_field() {
         let run = |seed| {
-            let mut w = World::empty(Grid::new(), seed);
+            let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), seed);
             let near = [w.grid.centers[0]];
             for t in w.grid.ring(0, 4) {
                 w.set_edit(t, 40, TILLED);
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn bounded_repeatable_deadlines_and_local_spread() {
-        let mut w = World::empty(Grid::new(), 4);
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 4);
         assert_eq!(w.tick_blocks(&[]), 0);
         let p = w.grid.centers[0];
         let u = w.grid.neighbors(0)[0];

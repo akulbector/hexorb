@@ -174,7 +174,7 @@ impl RemoteView {
         }
         self.feet = p.pos;
         self.up = p.pos.normalize_or(Vec3::Y);
-        self.y = planet::layer_of_radius(p.pos.length());
+        self.y = world.spec().layer_of_radius(p.pos.length());
         self.heading = p.heading;
         self.pitch = p.pitch;
         self.hurt = p.hurt > 0.05;
@@ -352,7 +352,7 @@ fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
 
 impl Game {
     pub fn net_player(&self, id: u16) -> NetPlayer {
-        let p = self.player.feet_world();
+        let p = self.player.feet_world(self.world.spec());
         let flags = (self.player.flying as u8) << FLY_BIT
             | (self.player.body.in_water as u8) << WATER_BIT
             | ((self.player.hurt_timer > 0.15) as u8) << HURT_BIT
@@ -383,10 +383,10 @@ impl Game {
     pub fn change_block(&mut self, t: u32, k: i32, b: impl Into<world::Voxel>) {
         let b = b.into();
         if let Role::Guest(g) = &mut self.role {
-            if !(0..planet::LAYERS).contains(&k) {
+            if !(0..self.world.spec().layers).contains(&k) {
                 return;
             }
-            let i = world::cell_index(t, k) as u32;
+            let i = self.world.cell_index(t, k) as u32;
             let old = self.world.voxel(t, k);
             self.world.set_synced(i, b);
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
@@ -590,7 +590,7 @@ impl Game {
                         let Some(mt) = g.mobs.get_mut(id) else { continue };
                         let Some(p) = mt.track.at(rt - RENDER_DELAY) else { continue };
                         let dir = p.pos.normalize_or(Vec3::Y);
-                        let y = planet::layer_of_radius(p.pos.length());
+                        let y = self.world.spec().layer_of_radius(p.pos.length());
                         let mut m = mobs::Mobs::from_net(
                             &self.world,
                             mobs::NetMob { id: *id, kind: mt.kind, dir, y, heading: p.heading, health: p.health, hurt: p.hurt, speed: p.speed, hint: mt.tile },
@@ -642,8 +642,8 @@ pub fn region_hash(world: &World, t: u32) -> u64 {
     tiles.sort_unstable();
     let mut h = net::Hasher64::new();
     for t in tiles {
-        let base = t as usize * planet::LAYERS as usize;
-        h.voxels(&world.cells[base + 70..base + planet::LAYERS as usize]);
+        let base = t as usize * world.spec().layers as usize;
+        h.voxels(&world.cells[base + 70..base + world.spec().layers as usize]);
     }
     h.finish()
 }

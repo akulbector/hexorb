@@ -9,27 +9,29 @@ struct ColumnMeta {
 pub struct Terrain {
     clim: climate::ClimateGen,
     caves: caves::CaveGen,
+    sea_level: i32,
 }
 
 impl Terrain {
-    pub fn new(seed: u64) -> Self {
-        Terrain { clim: climate::ClimateGen::new(seed), caves: caves::CaveGen::new(seed) }
+    pub fn new(seed: u64, spec: &PlanetSpec) -> Self {
+        Terrain { clim: climate::ClimateGen::new(seed, spec), caves: caves::CaveGen::new(seed, spec), sea_level: spec.sea_level }
     }
 
     fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
         let sb = meta.surface_biome;
         let bdef = sb.def();
-        let fill_top = h.max(SEA_LEVEL);
+        let sea_level = self.sea_level;
+        let fill_top = h.max(sea_level);
         let h_sub3 = h - 3;
-        let beach = h <= SEA_LEVEL + 1;
+        let beach = h <= sea_level + 1;
         let sub_top = if beach { bdef.shore } else { bdef.subsurface };
         let surf_block = if beach {
             bdef.shore
-        } else if h >= SEA_LEVEL + 21 && meta.temp < 0.58 {
+        } else if h >= sea_level + 21 && meta.temp < 0.58 {
             SNOW
-        } else if sb == biomes::HIGHLANDS && h >= SEA_LEVEL + 16 {
+        } else if sb == biomes::HIGHLANDS && h >= sea_level + 16 {
             if meta.temp < 0.45 { SNOW } else { STONE }
-        } else if sb == biomes::HIGHLANDS && h <= SEA_LEVEL + 8 {
+        } else if sb == biomes::HIGHLANDS && h <= sea_level + 8 {
             if meta.temp < 0.40 { FROST_GRASS } else { GRASS }
         } else {
             bdef.surface
@@ -59,9 +61,10 @@ impl Terrain {
 impl World {
     pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
         let mut w = World::empty(grid, seed);
-        let terrain = Terrain::new(seed);
-        let per = TILE_COUNT.div_ceil(threads.max(1));
-        let mut metas = vec![ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 }; TILE_COUNT];
+        let terrain = Terrain::new(seed, w.spec());
+        let tile_count = w.spec().tile_count();
+        let per = tile_count.div_ceil(threads.max(1));
+        let mut metas = vec![ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 }; tile_count];
 
         // Pass 1: sample climate, biome and height for every column in parallel.
         {
@@ -102,8 +105,8 @@ impl World {
         let cave_ceil = caves::CaveGen::cave_ceilings(&w.grid, &w.heights);
 
         // Pass 2: fill rock/soil/water columns and carve caves in parallel.
-        let lay = LAYERS as usize;
-        let mut cave_samples = vec![0u8; TILE_COUNT];
+        let lay = w.spec().layers as usize;
+        let mut cave_samples = vec![0u8; tile_count];
         {
             let grid_ref = &w.grid;
             let terrain_ref = &terrain;
@@ -169,21 +172,21 @@ mod tests {
     /// saved edits are stored against it, and LAN guests check it.
     #[test]
     fn default_world_is_unchanged() {
-        let w = World::generate(Grid::new(), 20261225, 4);
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         assert_eq!(world_hash(&w), 0xb3d1_4168_99d3_3724);
     }
 
     #[test]
     fn world_generation_is_deterministic_across_thread_counts() {
-        let a = World::generate(Grid::new(), 20261225, 1);
-        let b = World::generate(Grid::new(), 20261225, 4);
+        let a = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 1);
+        let b = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         assert_eq!(world_hash(&a), world_hash(&b));
         assert_eq!(a.biomes, b.biomes);
     }
 
     #[test]
     fn world_generates_iron_and_glimmer_ore_underground() {
-        let w = World::generate(Grid::new(), 20261225, 4);
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         let iron = w.cells.iter().filter(|v| v.block() == IRON_ORE).count();
         let glimmer = w.cells.iter().filter(|v| v.block() == ORE).count();
         assert!(iron > 10_000, "too little iron ore ({iron})");

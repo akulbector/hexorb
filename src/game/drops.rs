@@ -27,7 +27,7 @@ impl Drops {
     }
 
     pub fn spawn(&mut self, w: &World, pos: Vec3, stack: Stack) -> &mut Drop {
-        let mut body = Body::new(w, pos.normalize(), planet::layer_of_radius(pos.length()), 0.13, 0.30);
+        let mut body = Body::new(w, pos.normalize(), w.spec().layer_of_radius(pos.length()), 0.13, 0.30);
         body.step_up = false;
         // Keep the high bit for drops so creature and item ids never alias.
         self.next = self.next.wrapping_add(1);
@@ -40,7 +40,7 @@ impl Drops {
     }
 
     pub fn mined(&mut self, w: &World, (tile, k): Cell, item: Item, miner: Vec3) {
-        let pos = w.grid.centers[tile as usize] * planet::radius(k as f32 + 0.62);
+        let pos = w.grid.centers[tile as usize] * w.spec().radius(k as f32 + 0.62);
         // Fragments spring out of the hole towards the tool. The arc still
         // collides with walls and pickup requires a player within reach.
         let d = self.spawn(w, pos, Stack::new(item, 1).unwrap());
@@ -55,7 +55,7 @@ impl Drops {
         let Some(stack) = inv.take_from_slot(slot, if all { u16::MAX } else { 1 }) else {
             return;
         };
-        let d = self.spawn(w, p.world_at(1.15), stack);
+        let d = self.spawn(w, p.world_at(w.spec(), 1.15), stack);
         d.body.vel = (heading - p.dir * heading.dot(p.dir)).normalize_or(planet::tangent_frame(p.dir).0) * 8.;
         d.body.vy = 2.;
         d.state.delay = 1.;
@@ -90,6 +90,7 @@ impl Drops {
     }
 
     fn merge(&mut self, w: &World) {
+        let r_sea = w.spec().r_sea;
         // Only a stack in the same or an adjacent hex can be within reach.
         let mut buckets: HashMap<(u32, Item), Vec<usize>> = HashMap::new();
         for i in 0..self.list.len() {
@@ -105,7 +106,7 @@ impl Drops {
                 let Some(ids) = buckets.get(&(t, stack.item)) else { continue };
                 for &j in ids {
                     let other = &mut prev[j];
-                    if distance2(&d.body, &other.body) > 0.8 * 0.8 {
+                    if distance2(r_sea, &d.body, &other.body) > 0.8 * 0.8 {
                         continue;
                     }
                     let n = stack.count.min(max - other.state.stack.count);
@@ -129,12 +130,12 @@ impl Drops {
         self.list.retain(|d| d.state.stack.count > 0);
     }
 
-    pub fn mesh(&self, time: f32, out: &mut Vec<mesh::Vertex>) {
+    pub fn mesh(&self, spec: &PlanetSpec, time: f32, out: &mut Vec<mesh::Vertex>) {
         use crate::defs::looks::*;
         for d in &self.list {
             let b = &d.body;
-            let r = planet::radius(b.y);
-            let s = r * (planet::Q - 1.0);
+            let r = spec.radius(b.y);
+            let s = r * (spec.q - 1.0);
             let phase = time * 2. + (d.id & 255) as f32;
             let (a, z) = planet::tangent_frame(b.dir);
             let x = (a * phase.cos() + z * phase.sin()) * s;
@@ -171,8 +172,8 @@ impl Drops {
     }
 }
 
-fn distance2(a: &Body, b: &Body) -> f32 {
-    a.dir.distance_squared(b.dir) * R_SEA * R_SEA + (a.y - b.y).powi(2)
+fn distance2(r_sea: f32, a: &Body, b: &Body) -> f32 {
+    a.dir.distance_squared(b.dir) * r_sea * r_sea + (a.y - b.y).powi(2)
 }
 
 impl Game {
@@ -187,6 +188,7 @@ impl Game {
     }
 
     pub(super) fn update_drops(&mut self, dt: f32) {
+        let r_sea = self.world.spec().r_sea;
         if self.role.is_guest() || self.drops.list.is_empty() {
             return;
         }
@@ -195,7 +197,7 @@ impl Game {
             let body = &self.player.body;
             let inv = &mut self.inv;
             self.drops.list.retain_mut(|d| {
-                if d.state.delay > 0. || distance2(body, &d.body) > 2.55 * 2.55 {
+                if d.state.delay > 0. || distance2(r_sea, body, &d.body) > 2.55 * 2.55 {
                     return true;
                 }
                 let Some(left) = inv.add_stack(d.state.stack) else { return false };
@@ -219,10 +221,10 @@ impl Game {
             }
             if multi {
                 // Resolve a contested pickup once, closest first, stable id on ties.
-                players.sort_unstable_by(|a, b| distance2(a.1, &d.body).total_cmp(&distance2(b.1, &d.body)).then(a.0.cmp(&b.0)));
+                players.sort_unstable_by(|a, b| distance2(r_sea, a.1, &d.body).total_cmp(&distance2(r_sea, b.1, &d.body)).then(a.0.cmp(&b.0)));
             }
             for (_, p, inv, dirty) in &mut players {
-                if distance2(p, &d.body) > 2.55 * 2.55 {
+                if distance2(r_sea, p, &d.body) > 2.55 * 2.55 {
                     break;
                 }
                 let old = d.state.stack;
@@ -250,7 +252,7 @@ impl Game {
 mod tests {
     use super::*;
     fn game() -> Game {
-        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
         g.player = Player::new(&g.world, g.player.up(), 101.01);
         g
     }
@@ -258,7 +260,7 @@ mod tests {
     #[test]
     fn merge_caps_pickup_keeps_overflow_and_despawns() {
         let mut g = game();
-        let pos = g.player.body.world_at(0.6);
+        let pos = g.player.body.world_at(g.world.spec(), 0.6);
         g.inv = Inventory::new();
         g.inv.add(craft::STONE, 64 * craft::INV_SLOTS as u32);
         for count in [60, 12] {
@@ -290,17 +292,18 @@ mod tests {
         for _ in 0..30 {
             g.update_drops(STEP);
         }
+        let r_sea = g.world.spec().r_sea;
         assert_eq!(
             g.inv.count(craft::DIRT),
             1,
             "remaining distance {:?}",
-            g.drops.list.first().map(|d| (distance2(&g.player.body, &d.body).sqrt(), d.body.y))
+            g.drops.list.first().map(|d| (distance2(r_sea, &g.player.body, &d.body).sqrt(), d.body.y))
         );
         let dir = g.world.grid.centers[t as usize];
         g.world.set_edit(t, y - 1, world::WATER);
         let d = g
             .drops
-            .spawn(&g.world, dir * planet::radius(y as f32 + 0.5), Stack::new(craft::WOOL, 1).unwrap());
+            .spawn(&g.world, dir * g.world.spec().radius(y as f32 + 0.5), Stack::new(craft::WOOL, 1).unwrap());
         d.state.delay = 1.;
         for _ in 0..55 {
             g.update_drops(STEP);

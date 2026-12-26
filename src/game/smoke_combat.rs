@@ -49,7 +49,7 @@ impl Game {
         self.safe = 0.;
         self.smoke_state.combat_log = self.smoke_state.log.len();
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
+        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             // gentle grass with no trees blocking the sightline
             let open = |n: u32| {
@@ -116,9 +116,9 @@ impl Game {
         }
         let mut n = self.shots.list.len() as u32;
         while n < 20 {
-            let from = self.ahead(30., (n as f32 - 10.) * 1.5) * planet::radius(self.player.body.y + 2.);
+            let from = self.ahead(30., (n as f32 - 10.) * 1.5) * self.world.spec().radius(self.player.body.y + 2.);
             let away = (from.normalize() * 3. + self.player.heading).normalize();
-            self.shots.fire(Shot::Ember, from, away, 1.0, Owner::Creature(u32::MAX));
+            self.shots.fire(self.world.spec(), Shot::Ember, from, away, 1.0, Owner::Creature(u32::MAX));
             n += 1;
         }
     }
@@ -149,7 +149,7 @@ impl Game {
         let file = World::read_save(path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(file.entities, saved);
-        println!("save/load with {} projectiles in flight: entities match", saved.iter().filter_map(shots::read_shot).count());
+        println!("save/load with {} projectiles in flight: entities match", saved.iter().filter_map(|e| shots::read_shot(self.world.spec(), e)).count());
         self.combat_gallery(renderer);
     }
 
@@ -170,7 +170,8 @@ impl Game {
             for (i, (dir, feet, heading, walking)) in st.spots().into_iter().enumerate() {
                 // the middle one guards with its sword up
                 let outfit = mobs::Outfit { cap: 1, hurt: false, armour, guard: i == 1 };
-                mobs::mesh_player_into(&mut v, feet, dir, heading, 0.25, if walking { 1.5 } else { 0. }, outfit);
+                let walk = if walking { 1.5 } else { 0. };
+                mobs::mesh_player_into(self.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, outfit);
             }
             st.shoot(renderer, v, &format!("smoke_armour_{name}.png"));
         }
@@ -184,7 +185,7 @@ fn flying_shots(st: &Stage) -> Vec<mesh::Vertex> {
     let mut shots = super::shots::Shots::default();
     for (i, &kind) in Shot::ALL.iter().enumerate() {
         let x = (i as f32 - 1.) * 1.6;
-        let at = (st.base + st.side * x * st.s).normalize() * planet::radius(st.y + 1.2);
+        let at = (st.base + st.side * x * st.s).normalize() * st.spec.radius(st.y + 1.2);
         let vel = (st.side * 0.6 + st.up * 0.25).normalize() * kind.def().speed * st.s;
         // space the trail by the shot's size so the copies never overlap
         let gap = vel.normalize() * kind.def().size * st.s * 5.;
@@ -193,6 +194,6 @@ fn flying_shots(st: &Stage) -> Vec<mesh::Vertex> {
         }
     }
     let mut v = vec![];
-    shots.mesh(&mut v);
+    shots.mesh(&st.spec, &mut v);
     v
 }

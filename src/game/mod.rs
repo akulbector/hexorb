@@ -27,9 +27,9 @@ use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, worl
 
 use craft::{Icon, Inventory, Item, NOTHING, RECIPES};
 use glam::{Mat4, Vec3};
-use mesh::{ChunkKey, MeshMode, CHUNKS_Y};
+use mesh::{ChunkKey, MeshMode};
 use mobs::{Kind, MobEvent, Mobs};
-use planet::{Grid, R_SEA};
+use planet::{Grid, PlanetSpec};
 use player::{Input, Player};
 use render::{Frame, Renderer, Uniforms};
 use sound::{Audio, Sfx};
@@ -165,7 +165,7 @@ pub struct GameOpts {
 
 /// Breadth-first search from `start` for a tile matching `ok`.
 fn bfs(world: &World, start: u32, limit: usize, ok: impl Fn(u32) -> bool) -> Option<u32> {
-    let mut seen = vec![0u64; planet::TILE_COUNT.div_ceil(64)];
+    let mut seen = vec![0u64; world.spec().tile_count().div_ceil(64)];
     let mut seen_count = 1usize;
     let mut queue = VecDeque::with_capacity(256);
     queue.push_back(start);
@@ -193,14 +193,14 @@ fn bfs(world: &World, start: u32, limit: usize, ok: impl Fn(u32) -> bool) -> Opt
 fn is_dry_land(world: &World, t: u32) -> bool {
     let h = world.surface_height(t);
     let top = world.get(t, h);
-    h > planet::SEA_LEVEL && top.def().spawn_on
+    h > world.spec().sea_level && top.def().spawn_on
 }
 
 fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
     let start = world.grid.locate(dir);
     match bfs(world, start, 200_000, |t| is_dry_land(world, t)) {
         Some(t) => (world.grid.centers[t as usize], world.surface_height(t) as f32 + 1.01),
-        None => (world.grid.centers[start as usize], planet::LAYERS as f32),
+        None => (world.grid.centers[start as usize], world.spec().layers as f32),
     }
 }
 

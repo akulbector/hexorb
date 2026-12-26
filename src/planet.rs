@@ -1,78 +1,123 @@
 //! Planet geometry: a sphere tiled by hexagons and 12 pentagons.
 //!
 //! The tiling is the dual of an icosahedron whose 20 faces are each split
-//! into FREQ x FREQ small triangles. Every vertex of that triangle mesh
+//! into freq x freq small triangles. Every vertex of that triangle mesh
 //! becomes the centre of one tile. The 12 original icosahedron vertices have
 //! 5 neighbours and become pentagons; all other vertices have 6 and become
 //! hexagons. The corners of a tile are the centroids of the small triangles
 //! around its centre vertex.
 //!
-//! Each tile is a column of LAYERS blocks. Layer radii grow geometrically, so
+//! Each tile is a column of `layers` blocks. Layer radii grow geometrically, so
 //! a block is as thick as it is wide at every depth.
 
 use glam::{DVec3, Vec3};
-use std::sync::LazyLock;
 
-/// Subdivisions along each icosahedron edge.
-pub const FREQ: usize = 160;
-pub const TILE_COUNT: usize = 10 * FREQ * FREQ + 2;
-pub const LAYERS: i32 = 128;
-pub const SEA_LEVEL: i32 = 96;
-/// Radius of the sea-level layer, chosen so that neighbouring tile centres
-/// are about 1 unit apart there: TILE_COUNT * (sqrt(3)/2) = 4 pi R^2.
-pub const R_SEA: f32 = 132.825;
-/// Ratio between the radii of consecutive layers.
-pub const Q: f32 = 1.0 + 1.0 / R_SEA;
+/// Sea-level radius of the planet with 160 subdivisions, chosen so that
+/// neighbouring tile centres are about 1 unit apart there:
+/// tile count * (sqrt(3)/2) = 4 pi R^2. Other sizes scale it linearly.
+const DEFAULT_R_SEA: f32 = 132.825;
+const DEFAULT_FREQ: usize = 160;
 /// Tiles grouped together into one mesh column (in triangle-grid steps).
 pub const GROUP_SIZE: usize = 20;
 const LOOKUP_BINS: usize = 32;
 
-pub fn r0() -> f32 {
-    R_SEA / Q.powi(SEA_LEVEL)
+/// The size and shape of one planet, fixed when its world is created.
+/// Everything else about the tiling (tile count, radii, circumference) is
+/// derived from these numbers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanetSpec {
+    /// subdivisions along each icosahedron edge
+    pub freq: usize,
+    /// layers in every column
+    pub layers: i32,
+    /// layer of the sea surface
+    pub sea_level: i32,
+    /// radius of the sea-level layer, in blocks
+    pub r_sea: f32,
+    /// ratio between the radii of consecutive layers
+    pub q: f32,
+    radii: Vec<f32>,
+    radii_half: Vec<f32>,
 }
 
-pub static LAYER_RADII: LazyLock<[f32; LAYERS as usize + 1]> = LazyLock::new(|| {
-    let mut a = [0.0f32; LAYERS as usize + 1];
-    let r = r0();
-    for (k, slot) in a.iter_mut().enumerate() {
-        *slot = r * Q.powf(k as f32);
+impl PlanetSpec {
+    pub fn new(freq: usize) -> PlanetSpec {
+        let layers = 128;
+        let sea_level = 96;
+        let r_sea = DEFAULT_R_SEA * (freq as f32 / DEFAULT_FREQ as f32);
+        let q = 1.0 + 1.0 / r_sea;
+        let r0 = r_sea / q.powi(sea_level);
+        let radii = (0..=layers).map(|k| r0 * q.powf(k as f32)).collect();
+        let radii_half = (0..layers).map(|k| r0 * q.powf(k as f32 + 0.5)).collect();
+        PlanetSpec { freq, layers, sea_level, r_sea, q, radii, radii_half }
     }
-    a
-});
 
-pub static LAYER_RADII_HALF: LazyLock<[f32; LAYERS as usize]> = LazyLock::new(|| {
-    let mut a = [0.0f32; LAYERS as usize];
-    let r = r0();
-    for (k, slot) in a.iter_mut().enumerate() {
-        *slot = r * Q.powf(k as f32 + 0.5);
+    /// The planet every world had before sizes could be chosen.
+    pub fn default_size() -> PlanetSpec {
+        PlanetSpec::new(DEFAULT_FREQ)
     }
-    a
-});
 
-/// Radius at integer layer boundary k (fast table lookup for 0..=LAYERS).
-#[inline]
-pub fn layer_radius(k: i32) -> f32 {
-    if (0..=LAYERS).contains(&k) {
-        LAYER_RADII[k as usize]
-    } else {
-        radius(k as f32)
+    pub fn tile_count(&self) -> usize {
+        10 * self.freq * self.freq + 2
     }
-}
 
-/// Radius at continuous layer coordinate y.
-#[inline]
-pub fn radius(y: f32) -> f32 {
-    r0() * Q.powf(y)
-}
+    pub fn cell_count(&self) -> usize {
+        self.tile_count() * self.layers as usize
+    }
 
-/// Continuous layer coordinate for a radius.
-pub fn layer_of_radius(r: f32) -> f32 {
-    (r.max(1e-3) / r0()).ln() / Q.ln()
+    /// Blocks around the equator at sea level.
+    pub fn circumference(&self) -> f32 {
+        self.r_sea * std::f32::consts::TAU
+    }
+
+    pub fn r0(&self) -> f32 {
+        self.r_sea / self.q.powi(self.sea_level)
+    }
+
+    /// Radius at integer layer boundary k (fast table lookup for 0..=layers).
+    #[inline]
+    pub fn layer_radius(&self, k: i32) -> f32 {
+        if (0..=self.layers).contains(&k) {
+            self.radii[k as usize]
+        } else {
+            self.radius(k as f32)
+        }
+    }
+
+    /// Radius at the middle of layer k, for 0..layers.
+    #[inline]
+    pub fn mid_radius(&self, k: usize) -> f32 {
+        self.radii_half[k]
+    }
+
+    /// Radius at continuous layer coordinate y.
+    #[inline]
+    pub fn radius(&self, y: f32) -> f32 {
+        self.r0() * self.q.powf(y)
+    }
+
+    /// Continuous layer coordinate for a radius.
+    pub fn layer_of_radius(&self, r: f32) -> f32 {
+        (r.max(1e-3) / self.r0()).ln() / self.q.ln()
+    }
+
+    /// Distance in blocks along the sea surface between two directions.
+    #[inline]
+    pub fn blocks_between(&self, a: Vec3, b: Vec3) -> f32 {
+        a.angle_between(b) * self.r_sea
+    }
+
+    /// Angle in radians that `blocks` blocks span along the sea surface.
+    #[inline]
+    pub fn angle(&self, blocks: f32) -> f32 {
+        blocks / self.r_sea
+    }
 }
 
 pub const NONE: u32 = u32::MAX;
 
 pub struct Grid {
+    pub spec: PlanetSpec,
     /// Unit vectors to tile centres.
     pub centers: Vec<Vec3>,
     /// Unit vectors to tile corners, counter-clockwise seen from outside.
@@ -143,20 +188,20 @@ fn cube_bin(d: Vec3) -> usize {
 
 struct TriMesh {
     pos: Vec<DVec3>,
-    owner: Vec<(u8, u8, u8)>,
+    owner: Vec<(u8, u16, u16)>,
     tris: Vec<[u32; 3]>,
 }
 
-fn subdivide_icosahedron() -> TriMesh {
-    let n = FREQ;
+fn subdivide_icosahedron(n: usize) -> TriMesh {
+    let count = 10 * n * n + 2;
     let (iv, faces) = icosahedron();
     let inv_n = 1.0 / n as f64;
     // Direct lookup tables for the 12 corners and 30 shared edges; interior
     // face vertices (96.3% of all tiles) are unique and bypass any lookup.
     let mut corner_id = [NONE; 12];
     let mut edge_id = vec![NONE; 12 * 12 * (n + 1)];
-    let mut pos: Vec<DVec3> = Vec::with_capacity(TILE_COUNT);
-    let mut owner: Vec<(u8, u8, u8)> = Vec::with_capacity(TILE_COUNT);
+    let mut pos: Vec<DVec3> = Vec::with_capacity(count);
+    let mut owner: Vec<(u8, u16, u16)> = Vec::with_capacity(count);
     let mut tris: Vec<[u32; 3]> = Vec::with_capacity(20 * n * n);
     let mut local = vec![0u32; (n + 1) * (n + 1)];
 
@@ -177,7 +222,7 @@ fn subdivide_icosahedron() -> TriMesh {
                     let p = fp[0] * ws[fw_idx[0] as usize] + fp[1] * ws[fw_idx[1] as usize] + fp[2] * ws[fw_idx[2] as usize];
                     let id = pos.len() as u32;
                     pos.push((p * inv_n).normalize());
-                    owner.push((fi as u8, i as u8, j as u8));
+                    owner.push((fi as u8, i as u16, j as u16));
                     id
                 } else if w0 == n || w1 == n || w2 == n {
                     let vc = if w0 == n { v0 } else if w1 == n { v1 } else { v2 };
@@ -185,7 +230,7 @@ fn subdivide_icosahedron() -> TriMesh {
                     if *slot == NONE {
                         let id = pos.len() as u32;
                         pos.push(iv[vc].normalize());
-                        owner.push((fi as u8, i as u8, j as u8));
+                        owner.push((fi as u8, i as u16, j as u16));
                         *slot = id;
                     }
                     *slot
@@ -197,7 +242,7 @@ fn subdivide_icosahedron() -> TriMesh {
                         let p = iv[va] * wa as f64 + iv[vb] * wb as f64;
                         let id = pos.len() as u32;
                         pos.push((p * inv_n).normalize());
-                        owner.push((fi as u8, i as u8, j as u8));
+                        owner.push((fi as u8, i as u16, j as u16));
                         *slot = id;
                     }
                     *slot
@@ -215,7 +260,7 @@ fn subdivide_icosahedron() -> TriMesh {
             }
         }
     }
-    assert_eq!(pos.len(), TILE_COUNT);
+    assert_eq!(pos.len(), count);
     TriMesh { pos, owner, tris }
 }
 
@@ -331,9 +376,9 @@ fn build_tile_geometry(pos: &[DVec3], tris: &[[u32; 3]], tri_center: &[Vec3], th
     TileGeometry { centers, corners, nbr, sides }
 }
 
-fn build_groups_and_lookup(centers: &[Vec3], owner: &[(u8, u8, u8)]) -> (Vec<u32>, Vec<Vec<u32>>, Vec<Vec3>, Vec<u32>) {
+fn build_groups_and_lookup(n: usize, centers: &[Vec3], owner: &[(u8, u16, u16)]) -> (Vec<u32>, Vec<Vec<u32>>, Vec<Vec3>, Vec<u32>) {
     let count = centers.len();
-    let bins = FREQ / GROUP_SIZE + 1;
+    let bins = n / GROUP_SIZE + 1;
     let mut group_table = vec![NONE; 20 * bins * bins];
     let mut group_of = vec![0u32; count];
     let mut groups: Vec<Vec<u32>> = Vec::with_capacity(860);
@@ -368,8 +413,8 @@ fn build_groups_and_lookup(centers: &[Vec3], owner: &[(u8, u8, u8)]) -> (Vec<u32
 }
 
 impl Grid {
-    pub fn new() -> Grid {
-        let mesh = subdivide_icosahedron();
+    pub fn new(spec: PlanetSpec) -> Grid {
+        let mesh = subdivide_icosahedron(spec.freq);
         let threads = 4usize;
         let tri_center = compute_tri_centers(&mesh.pos, &mesh.tris, threads);
         let geom = build_tile_geometry(&mesh.pos, &mesh.tris, &tri_center, threads);
@@ -377,8 +422,9 @@ impl Grid {
         drop(mesh.pos);
         drop(mesh.tris);
         drop(tri_center);
-        let (group_of, groups, group_dirs, lookup) = build_groups_and_lookup(&geom.centers, &owner);
+        let (group_of, groups, group_dirs, lookup) = build_groups_and_lookup(spec.freq, &geom.centers, &owner);
         Grid {
+            spec,
             centers: geom.centers,
             corners: geom.corners,
             nbr: geom.nbr,
@@ -464,11 +510,11 @@ pub fn tangent_frame(up: Vec3) -> (Vec3, Vec3) {
 }
 
 /// Gnomonic projection of unit direction `d` onto the plane tangent at `up`,
-/// in block units (1 unit = one tile spacing).
+/// in block units (1 unit = one tile spacing) on a planet of sea radius `r_sea`.
 #[inline]
-pub fn project(up: Vec3, e1: Vec3, e2: Vec3, d: Vec3) -> glam::Vec2 {
+pub fn project(r_sea: f32, up: Vec3, e1: Vec3, e2: Vec3, d: Vec3) -> glam::Vec2 {
     let q = d / d.dot(up).max(1e-4);
-    glam::Vec2::new(q.dot(e1), q.dot(e2)) * R_SEA
+    glam::Vec2::new(q.dot(e1), q.dot(e2)) * r_sea
 }
 
 #[cfg(test)]
@@ -477,15 +523,17 @@ mod tests {
 
     #[test]
     fn neighbours_reciprocal_and_twelve_pentagons() {
-        let g = Grid::new();
-        assert_eq!(g.centers.len(), TILE_COUNT);
-        let pent = (0..TILE_COUNT as u32).filter(|&t| g.is_pentagon(t)).count();
+        let g = Grid::new(PlanetSpec::default_size());
+        let tile_count = g.spec.tile_count();
+        let r_sea = g.spec.r_sea;
+        assert_eq!(g.centers.len(), tile_count);
+        let pent = (0..tile_count as u32).filter(|&t| g.is_pentagon(t)).count();
         assert_eq!(pent, 12);
-        let hex = (0..TILE_COUNT as u32).filter(|&t| g.sides(t) == 6).count();
-        assert_eq!(hex + pent, TILE_COUNT);
+        let hex = (0..tile_count as u32).filter(|&t| g.sides(t) == 6).count();
+        assert_eq!(hex + pent, tile_count);
         let mut dist_sum = 0.0f64;
         let mut dist_n = 0;
-        for t in 0..TILE_COUNT as u32 {
+        for t in 0..tile_count as u32 {
             let ns = g.neighbors(t);
             for (k, &n) in ns.iter().enumerate() {
                 assert_ne!(n, t);
@@ -497,7 +545,7 @@ mod tests {
                 let c = g.corners[n as usize][nk];
                 let d = g.corners[n as usize][(nk + 1) % g.sides(n)];
                 assert!((a - d).length() < 1e-5 && (b - c).length() < 1e-5, "edge mismatch {t} {n}");
-                dist_sum += ((g.centers[t as usize] - g.centers[n as usize]).length() * R_SEA) as f64;
+                dist_sum += ((g.centers[t as usize] - g.centers[n as usize]).length() * r_sea) as f64;
                 dist_n += 1;
             }
             // locate finds each tile from its own centre
@@ -509,8 +557,9 @@ mod tests {
 
     #[test]
     fn groups_cover_all_tiles() {
-        let g = Grid::new();
+        let g = Grid::new(PlanetSpec::default_size());
+        let tile_count = g.spec.tile_count();
         let total: usize = g.groups.iter().map(|x| x.len()).sum();
-        assert_eq!(total, TILE_COUNT);
+        assert_eq!(total, tile_count);
     }
 }

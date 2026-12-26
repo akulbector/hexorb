@@ -7,8 +7,8 @@ use std::sync::Mutex;
 static NET_LOCK: Mutex<()> = Mutex::new(());
 
 fn flat_world() -> World {
-    let mut w = World::flat(Grid::new(), 100);
-    for t in 0..planet::TILE_COUNT as u32 {
+    let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100);
+    for t in 0..w.spec().tile_count() as u32 {
         w.set_raw(t, 100, world::GRASS);
         w.set_raw(t, 0, world::BEDROCK);
     }
@@ -100,7 +100,8 @@ fn host_and_guests_reach_the_same_world() {
     h.world.set_edit(ring[40], 100, world::AIR);
     // a guest whose generated world differs in one chunk gets it fixed
     let mut gw = flat_world();
-    gw.cells[world::cell_index(ring[50], 60)] = world::DIRT.into();
+    let i = gw.cell_index(ring[50], 60);
+    gw.cells[i] = world::DIRT.into();
     let mut g1 = join(&mut h, &addr, "Alice", gw);
     match &g1.role {
         Role::Guest(g) => assert_eq!(g.mismatched_chunks, 1, "{}", g.world_check),
@@ -162,11 +163,11 @@ fn host_and_guests_reach_the_same_world() {
     assert_eq!(h.remotes.len(), 3);
     assert_eq!(h.players_online().len(), 4);
     // the guests see the host where the host is
-    let hp = h.player.feet_world();
+    let hp = h.player.feet_world(h.world.spec());
     let seen = g2.remotes.iter().find(|r| r.id == 0).unwrap().feet;
     assert!((seen - hp).length() < 0.5);
     // a refused change is corrected (bedrock cannot be dug, and placing an item the guest lacks is refused)
-    let bed = world::cell_index(ring[5], 0) as u32;
+    let bed = h.world.cell_index(ring[5], 0) as u32;
     g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
@@ -176,7 +177,7 @@ fn host_and_guests_reach_the_same_world() {
             slot: 0,
         });
     }
-    let fake_place = world::cell_index(ring[6], 101) as u32;
+    let fake_place = h.world.cell_index(ring[6], 101) as u32;
     g1.world.set_synced(fake_place, world::LAMP.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
@@ -228,7 +229,7 @@ fn rejoin_restores_player_state() {
     assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
     assert_eq!(g.inv.count(craft::PLANKS), 4);
     assert_eq!(g.inv.count(craft::DIRT), 1);
-    let pos = g.player.feet_world();
+    let pos = g.player.feet_world(g.world.spec());
     if let Role::Host(host) = &mut h.role {
         host.clients[0].needs.vitals=world::Vitals{food:51.,air:7.};
     }
@@ -238,7 +239,7 @@ fn rejoin_restores_player_state() {
     step_all(&mut [&mut h], 5);
     assert!(matches!(&h.role, Role::Host(x) if x.clients.is_empty()));
     let mut g = join(&mut h, &addr, "dana", flat_world());
-    assert!((g.player.feet_world() - pos).length() < 0.05, "position restored");
+    assert!((g.player.feet_world(g.world.spec()) - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
     assert_eq!(g.needs.vitals,world::Vitals{food:51.,air:7.});
     assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
@@ -277,7 +278,7 @@ fn stalkers_near(g: &Game, dir: Vec3) -> usize {
     g.mobs
         .list
         .iter()
-        .filter(|m| m.state.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * planet::R_SEA < 32.0)
+        .filter(|m| m.state.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * g.world.spec().r_sea < 32.0)
         .count()
 }
 
@@ -425,7 +426,7 @@ fn creatures_round_trip_as_entities() {
     mobs.list[i].state.health = 6.5;
     mobs.list[i].state.hurt_flash = 0.25;
     mobs.list[i].state.charge = 0.5;
-    let e = mob_entity(&mobs.list[i], false);
+    let e = mob_entity(world.spec(), &mobs.list[i], false);
     let one = Msg::Snapshot {
         host_t: 1.0,
         time: 2.0,
@@ -439,7 +440,7 @@ fn creatures_round_trip_as_entities() {
     let (kind, pose) = mob_pose(&entities[0]).expect("a creature");
     assert_eq!(kind, Kind::Gloomstalker);
     assert_eq!((pose.health, pose.hurt, pose.charge), (6.5, 0.25, 0.5), "guests see the wind-up");
-    assert!((pose.pos - mobs.list[i].body.feet_world()).length() < 1e-4);
+    assert!((pose.pos - mobs.list[i].body.feet_world(world.spec())).length() < 1e-4);
     assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }).is_none(), "unknown kind");
     assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }).is_none(), "short body");
 }
@@ -470,7 +471,7 @@ fn guests_see_tosses_and_the_host_awards_each_stack_once() {
     // Establish an authoritative guest pose before allowing either pickup.
     d.state.delay = 0.45;
     step_all(&mut [&mut h, &mut g], 15);
-    h.player = crate::player::Player::new(&h.world, (dir + planet::tangent_frame(dir).0 / planet::R_SEA).normalize(), 101.01);
+    h.player = crate::player::Player::new(&h.world, (dir + planet::tangent_frame(dir).0 / h.world.spec().r_sea).normalize(), 101.01);
     step_all(&mut [&mut h, &mut g], 30);
     settle(&mut [&mut h, &mut g]);
     assert_eq!((g.inv.count(craft::WOOL), h.inv.count(craft::WOOL)), (6, 0));
@@ -480,7 +481,7 @@ fn guests_see_tosses_and_the_host_awards_each_stack_once() {
         h.clients[0].inv = craft::Inventory::new();
         h.clients[0].inv.add(craft::SAND, 64 * craft::INV_SLOTS as u32);
     }
-    h.drops.spawn(&h.world, g.player.feet_world(), craft::Stack::new(craft::WOOL, 2).unwrap());
+    h.drops.spawn(&h.world, g.player.feet_world(h.world.spec()), craft::Stack::new(craft::WOOL, 2).unwrap());
     h.update_drops(STEP);
     assert_eq!(h.inv.count(craft::WOOL), 2);
     assert!(h.drops.list.is_empty());
@@ -534,12 +535,12 @@ fn the_host_checks_and_moves_a_guests_sling_stones() {
     step_all(&mut [&mut h, &mut g1], 20);
     let send = |g: &mut Game, h: &Game, slot: u8, from: Vec3| {
         let m = &h.mobs.list[h.mobs.index_of(mid).unwrap()];
-        let aim = m.body.world_at(m.body.height * 0.5) - from;
+        let aim = m.body.world_at(h.world.spec(), m.body.height * 0.5) - from;
         if let Role::Guest(c) = &mut g.role {
             c.conn.send(&Msg::Shoot { slot, from: from.into(), aim: aim.into(), power: 1.0 });
         }
     };
-    let eye = g1.player.eye_world();
+    let eye = g1.player.eye_world(h.world.spec());
     // refused: an empty slot, and a start far from the guest
     send(&mut g1, &h, 5, eye);
     send(&mut g1, &h, 0, eye + up * 20.0);
@@ -642,7 +643,7 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     assert_eq!(h.spawn, top(&h.world, hb));
     assert_eq!(g.spawn, top(&g.world, gb));
     h.respawn();
-    assert!(mobs::tangent_dist(h.player.body.dir, top(&h.world, hb).0) < 0.01);
+    assert!(h.world.spec().blocks_between(h.player.body.dir, top(&h.world, hb).0) < 0.01);
     // the host keeps the guest's bed for when they come back
     g.guest_leave();
     drop(g);
@@ -659,7 +660,7 @@ fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
     let mut g=join(&mut h,&addr,"Grower",flat_world());
     step_all(&mut [&mut h,&mut g],5);
     let t=g.player.body.tile;
-    let cell=world::cell_index(t,100) as u32;
+    let cell=g.world.cell_index(t,100) as u32;
     let use_at=|g:&mut Game,slot|g.send_inv_action(net::InvAction::Use{slot,cell});
     use_at(&mut g,0);
     settle(&mut [&mut h,&mut g]);

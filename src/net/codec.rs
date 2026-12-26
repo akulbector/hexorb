@@ -277,7 +277,7 @@ fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
         6 => {
             let slot=r.u8()?;
             let cell=r.u32()?;
-            if slot as usize >= crate::craft::HOTBAR_SLOTS || cell as usize >= crate::planet::TILE_COUNT * crate::planet::LAYERS as usize {
+            if slot as usize >= crate::craft::HOTBAR_SLOTS || cell as usize >= crate::planet::PlanetSpec::default_size().cell_count() {
                 return Err("Invalid use target".into());
             }
             Ok(InvAction::Use{slot,cell})
@@ -634,8 +634,8 @@ mod tests {
 
     #[test]
     fn every_chunk_fits_a_chunk_message() {
-        let w = world::World::empty(crate::planet::Grid::new(), 1);
-        let most = (0..crate::mesh::chunk_count(&w)).map(|c| w.chunk_cells(c).count()).max().unwrap();
+        let w = world::World::empty(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 1);
+        let most = crate::mesh::chunk_keys(&w).map(|c| w.chunk_cells(c.id()).count()).max().unwrap();
         assert!(most <= MAX_CHUNK_CELLS, "{most} cells");
     }
 

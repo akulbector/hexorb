@@ -5,12 +5,13 @@ use crate::planet::Grid;
 /// pentagon and check that we come back to the start.
 #[test]
 fn walk_around_planet_returns_to_start() {
-    let world = World::flat(Grid::new(), 50);
-    let pent = (0..planet::TILE_COUNT as u32).find(|&t| world.grid.is_pentagon(t)).unwrap();
+    let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+    let tile_count = world.spec().tile_count() as u32;
+    let pent = (0..tile_count).find(|&t| world.grid.is_pentagon(t)).unwrap();
     let start = world.grid.centers[pent as usize];
     let mut p = Player::new(&world, start, 51.0001);
     // head toward another pentagon so the path crosses several of them
-    let other = (0..planet::TILE_COUNT as u32)
+    let other = (0..tile_count)
         .filter(|&t| t != pent && world.grid.is_pentagon(t))
         .min_by(|&a, &b| {
             let da = world.grid.centers[a as usize].angle_between(start);
@@ -42,7 +43,7 @@ fn walk_around_planet_returns_to_start() {
             max_y = max_y.max(p.body.y);
         }
         if travelled > std::f32::consts::PI * 1.5 {
-            closest = closest.min(up.angle_between(start) * R_SEA);
+            closest = closest.min(world.spec().blocks_between(up, start));
             if travelled > std::f32::consts::TAU + 0.05 {
                 break;
             }
@@ -84,7 +85,7 @@ fn walk(jump: bool, sprint: bool) -> Input {
 /// Flat stone to layer 50 with every tile further than `r` rings from
 /// the returned tile raised to `top` (inclusive).
 fn ledge_world(r: usize, top: i32) -> (World, u32) {
-    let mut world = World::flat(Grid::new(), 50);
+    let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
     let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
     let inner = world.grid.ring(t0, r);
     for t in world.grid.ring(t0, r + 12) {
@@ -101,7 +102,7 @@ fn ledge_world(r: usize, top: i32) -> (World, u32) {
 /// layer 41 up to `water_top`, and the ground around it solid up to
 /// `bank_top`.
 fn pool_world(r: usize, water_top: i32, bank_top: i32) -> (World, u32) {
-    let mut world = World::flat(Grid::new(), 40);
+    let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40);
     let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
     let inner = world.grid.ring(t0, r);
     for t in world.grid.ring(t0, r + 8) {
@@ -121,7 +122,7 @@ fn pool_world(r: usize, water_top: i32, bank_top: i32) -> (World, u32) {
 }
 
 fn dist_from(p: &Player, world: &World, t: u32) -> f32 {
-    p.up().angle_between(world.grid.centers[t as usize]) * R_SEA
+    world.spec().blocks_between(p.up(), world.grid.centers[t as usize])
 }
 
 #[test]
@@ -193,7 +194,7 @@ fn creatures_still_step_over_a_ledge() {
 #[test]
 fn eye_height_changes_smoothly_over_uneven_ground() {
     // rings of ground alternately raised one block
-    let mut world = World::flat(Grid::new(), 50);
+    let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
     let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
     let mut prev = vec![t0];
     for r in 1..30 {
@@ -329,7 +330,7 @@ const STONE_T: crate::world::Block = crate::world::STONE;
 
 #[test]
 fn closed_rails_block_jump_and_step_but_open_gates_clear_the_column() {
-    let mut w=World::flat(crate::planet::Grid::new(),50);
+    let mut w=World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()),50);
     let dir=w.grid.centers[100];
     let b=Body::new(&w,dir,51.01,0.3,1.);
     for rail in [crate::world::FENCE,crate::world::GATE] {

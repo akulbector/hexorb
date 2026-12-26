@@ -37,7 +37,7 @@ impl Game {
             } else {
                 fh + 1.5
             };
-            self.look_at(target_dir * planet::radius(target_y));
+            self.look_at(target_dir * self.world.spec().radius(target_y));
             self.player.pitch = self.player.pitch.clamp(-0.18, 0.10);
         } else {
             self.player.pitch = -0.10;
@@ -97,12 +97,12 @@ impl Game {
     fn find_scenic_biome_tile_with_radius(&self, biome: Biome, interior_radius: usize) -> Option<u32> {
         let w = &self.world;
         let min_h = if biome == biomes::MIRE_FEN {
-            planet::SEA_LEVEL + 1
+            self.world.spec().sea_level + 1
         } else {
-            planet::SEA_LEVEL + 3
+            self.world.spec().sea_level + 3
         };
         let mut best: Option<(i32, u32)> = None;
-        for t in (0..planet::TILE_COUNT as u32).step_by(17) {
+        for t in (0..self.world.spec().tile_count() as u32).step_by(17) {
             if w.biome(t) != biome {
                 continue;
             }
@@ -131,7 +131,7 @@ impl Game {
                 }
                 let nh = w.surface_height(n);
                 max_rel_h = max_rel_h.max(nh - h);
-                if nh <= planet::SEA_LEVEL {
+                if nh <= self.world.spec().sea_level {
                     water += 1;
                 }
                 let above = w.get(n, nh + 1);
@@ -229,9 +229,9 @@ impl Game {
     fn shoot_cave_with_ore_and_lamp(&mut self, renderer: &mut Renderer) {
         let w = &self.world;
         let mut found: Option<(u32, i32, u32, i32)> = None;
-        'outer: for t in (0..planet::TILE_COUNT as u32).step_by(7) {
+        'outer: for t in (0..self.world.spec().tile_count() as u32).step_by(7) {
             let h = w.heights[t as usize] as i32;
-            if h < planet::SEA_LEVEL + 4 {
+            if h < self.world.spec().sea_level + 4 {
                 continue;
             }
             for k in 14..=(h - 14).min(68) {
@@ -249,8 +249,8 @@ impl Game {
                             && w.grid.neighbors(n).iter().any(|&nb| w.get(nb, ok) == AIR)
                         {
                             // Verify clear sightline from camera eye to ore block.
-                            let eye = w.grid.centers[t as usize] * planet::radius(k as f32 + player::EYE);
-                            let aim = w.grid.centers[n as usize] * planet::radius(ok as f32 + 0.5);
+                            let eye = w.grid.centers[t as usize] * self.world.spec().radius(k as f32 + player::EYE);
+                            let aim = w.grid.centers[n as usize] * self.world.spec().radius(ok as f32 + 0.5);
                             let dir = (aim - eye).normalize();
                             let dist = eye.distance(aim);
                             if (2.2..=5.5).contains(&dist)
@@ -267,7 +267,7 @@ impl Game {
         let (t, k, ore_t, ore_k) = found.expect("underground cave with visible ore vein");
         let dir = self.world.grid.centers[t as usize];
         self.player = Player::new(&self.world, dir, k as f32 + 0.01);
-        let ore_pos = self.world.grid.centers[ore_t as usize] * planet::radius(ore_k as f32 + 0.5);
+        let ore_pos = self.world.grid.centers[ore_t as usize] * self.world.spec().radius(ore_k as f32 + 0.5);
         self.look_at(ore_pos);
 
         // Place a lamp beside the ore vein so the cave walls and ore gleam warmly.
@@ -305,14 +305,15 @@ impl Game {
     }
 
     pub(super) fn sync_viewpoint_chunks(&mut self, renderer: &mut Renderer, dir: Vec3, y: f32, force_full: bool) {
-        let far_cos = (76.0f32 / planet::R_SEA).cos();
-        let near_cos = (52.0f32 / planet::R_SEA).cos();
-        let center_cy = (y.floor() as i32 / mesh::CL).clamp(0, CHUNKS_Y - 1);
+        let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
+        let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
+        let top_cy = self.world.chunks_y() as i32 - 1;
+        let center_cy = (y.floor() as i32 / mesh::CL).clamp(0, top_cy);
         let mut jobs = Vec::new();
         for gi in 0..self.world.grid.groups.len() {
             let dot = self.world.grid.group_dirs[gi].dot(dir);
             if dot < far_cos && !self.world.group_edited[gi] {
-                for cy in 0..CHUNKS_Y as u8 {
+                for cy in 0..self.world.chunks_y() as u8 {
                     let key = ChunkKey { group: gi as u32, cy };
                     if self.chunk_mode[key.id()] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
                         renderer.unload_chunk(key);
@@ -325,9 +326,9 @@ impl Game {
                 continue;
             }
             let (lo, hi) = if force_full {
-                ((center_cy - 2).max(0), (center_cy + 2).min(CHUNKS_Y - 1))
+                ((center_cy - 2).max(0), (center_cy + 2).min(top_cy))
             } else {
-                (0, CHUNKS_Y - 1)
+                (0, top_cy)
             };
             for cy in lo..=hi {
                 let key = ChunkKey { group: gi as u32, cy: cy as u8 };
@@ -353,11 +354,11 @@ impl Game {
 }
 
 fn is_open_clearing(w: &World, tile: u32, h: i32) -> bool {
-    if !((h + 1)..planet::LAYERS).all(|k| w.get(tile, k) == AIR) {
+    if !((h + 1)..w.spec().layers).all(|k| w.get(tile, k) == AIR) {
         return false;
     }
     w.grid.ring(tile, 2).into_iter().all(|n| {
-        ((h + 1)..=(h + 4).min(planet::LAYERS - 1)).all(|k| !w.get(n, k).is_solid())
+        ((h + 1)..=(h + 4).min(w.spec().layers - 1)).all(|k| !w.get(n, k).is_solid())
     })
 }
 

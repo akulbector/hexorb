@@ -11,7 +11,7 @@ pub(super) fn safe_path(m: &Mob, world: &World, heading: Vec3) -> bool {
     // Check both the next step and braking distance, even when crossing
     // narrow corners of a hex. One layer up or down is walkable.
     [0.22, 0.55, 0.92].into_iter().all(|d| {
-        let tile = world.grid.locate_from((b.dir + heading * (d / R_SEA)).normalize(), b.tile);
+        let tile = world.grid.locate_from((b.dir + heading * (d / world.spec().r_sea)).normalize(), b.tile);
         !(k - 1..=k + 1).any(|j| world::is_lava(world.get(tile, j))) && (k - 2..=k).any(|j| world.get(tile, j).is_solid())
     })
 }
@@ -48,7 +48,7 @@ fn choose_heading(m: &mut Mob, player: &Body, r: [f32; 3]) -> f32 {
     }
 }
 
-pub(super) fn chase(m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, r: [f32; 3], dt: f32, events: &mut Vec<MobEvent>) -> f32 {
+pub(super) fn chase(spec: &PlanetSpec, m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, r: [f32; 3], dt: f32, events: &mut Vec<MobEvent>) -> f32 {
     let Some((target, dist)) = prey.filter(|(_, d)| *d < 22.) else {
         m.state.charge = 0.;
         if m.state.think <= 0. {
@@ -57,7 +57,7 @@ pub(super) fn chase(m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, 
         return 1.6;
     };
     m.state.heading = toward(m.body.dir, players[target].dir);
-    if melee(m, players[target], target, dist, dt, events) {
+    if melee(spec, m, players[target], target, dist, dt, events) {
         return 0.;
     }
     if dist > 1. {
@@ -70,7 +70,7 @@ pub(super) fn chase(m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, 
 /// Start a wind-up when `target` (player index `who`, `dist` blocks away)
 /// is in reach, and strike when it ends if they are still close. Returns
 /// true while winding up; the creature stands still then.
-pub(super) fn melee(m: &mut Mob, target: &Body, who: usize, dist: f32, dt: f32, events: &mut Vec<MobEvent>) -> bool {
+pub(super) fn melee(spec: &PlanetSpec, m: &mut Mob, target: &Body, who: usize, dist: f32, dt: f32, events: &mut Vec<MobEvent>) -> bool {
     let a = m.state.kind.def().attack;
     let level = (target.y - m.body.y).abs() < 1.6;
     if m.state.charge > 0. {
@@ -90,7 +90,7 @@ pub(super) fn melee(m: &mut Mob, target: &Body, who: usize, dist: f32, dt: f32, 
     if dist < a.reach && level && m.state.attack_cd <= 0. {
         m.state.charge = dt / a.windup;
         if m.state.kind.def().warn.is_some() {
-            events.push(m.cry(Cry::Warn));
+            events.push(m.cry(spec, Cry::Warn));
         }
         return true;
     }
@@ -120,7 +120,7 @@ mod tests {
     use super::*;
     #[test]
     fn grazers_walk_flee_and_turn_before_cliffs_and_lava() {
-        let mut w = World::flat(planet::Grid::new(), 50);
+        let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let tile = 500;
         let next = w.grid.neighbors(tile)[0];
         let dir = w.grid.centers[tile as usize];
@@ -154,7 +154,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn only_swimmers_float_in_deep_water(){
-    let mut w=World::flat(planet::Grid::new(),50);
+    let mut w=World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()),50);
     let dir=w.grid.centers[100];
     for k in 51..=56{w.set_edit(100,k,world::WATER);}
     let mut a=Mobs::new(9);

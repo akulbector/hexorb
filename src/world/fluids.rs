@@ -87,8 +87,8 @@ impl World {
             len += 1;
         }
         for &(c, kk) in &cells[..len] {
-            if (0..LAYERS).contains(&kk) {
-                let i = cell_index(c, kk) as u32;
+            if (0..self.spec().layers).contains(&kk) {
+                let i = self.cell_index(c, kk) as u32;
                 self.water_active.insert(i);
                 self.lava_active.insert(i);
             }
@@ -131,7 +131,7 @@ impl World {
         // compute all new states first so the update order does not matter
         let mut writes: Vec<(u32, i32, Voxel)> = Vec::new();
         for &c in &cells {
-            let (t, k) = cell_of(c);
+            let (t, k) = self.cell_of(c);
             let cur = self.voxel(t, k);
             let new = self.fluid_target(t, k, cur, lava);
             if new != cur {
@@ -145,7 +145,7 @@ impl World {
                 self.stone_made += 1;
             }
             self.set_raw(t, k, v);
-            self.record_change(cell_index(t, k) as u32, v);
+            self.record_change(self.cell_index(t, k) as u32, v);
             let mut around = [(0u32, 0i32); 9];
             around[0] = (t, k);
             around[1] = (t, k + 1);
@@ -156,10 +156,10 @@ impl World {
                 alen += 1;
             }
             for &(c, kk) in &around[..alen] {
-                if !(0..LAYERS).contains(&kk) {
+                if !(0..self.spec().layers).contains(&kk) {
                     continue;
                 }
-                let i = cell_index(c, kk) as u32;
+                let i = self.cell_index(c, kk) as u32;
                 let nb = self.cells[i as usize].block();
                 if is_water(b) || is_water(old) || is_water(nb) {
                     self.water_active.insert(i);
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn water_flows_sideways_and_down() {
-        let mut w = World::flat(Grid::new(), 50);
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = w.grid.locate(Vec3::Z);
         // a source on the flat floor spreads sideways
         w.set_edit(t, 51, WATER);
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn lava_flows_slower_and_meets_water_as_stone() {
-        let mut w = World::flat(Grid::new(), 50);
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = w.grid.locate(Vec3::X);
         w.set_edit(t, 51, LAVA);
         run(&mut w, 10, true);

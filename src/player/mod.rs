@@ -2,12 +2,12 @@
 //!
 //! A body has a unit direction from the planet centre and a layer coordinate
 //! for its feet. Sideways distances are measured in blocks: one tile spacing
-//! is 1 / R_SEA radians at every depth, and a layer is as thick as a block is
+//! is 1 / r_sea radians at every depth, and a layer is as thick as a block is
 //! wide, so the same physics works at every depth. Sideways motion rotates
 //! the body along a great circle, so walking straight ahead goes all the way
 //! around the planet.
 
-use crate::planet::{self, tangent_frame, R_SEA};
+use crate::planet::{self, tangent_frame, PlanetSpec};
 use crate::world::{fluid_at, is_lava, World};
 use glam::{Quat, Vec2, Vec3};
 
@@ -113,12 +113,12 @@ impl Body {
         }
     }
 
-    pub fn feet_world(&self) -> Vec3 {
-        self.dir * planet::radius(self.y)
+    pub fn feet_world(&self, spec: &PlanetSpec) -> Vec3 {
+        self.dir * spec.radius(self.y)
     }
 
-    pub fn world_at(&self, dy: f32) -> Vec3 {
-        self.dir * planet::radius(self.y + dy)
+    pub fn world_at(&self, spec: &PlanetSpec, dy: f32) -> Vec3 {
+        self.dir * spec.radius(self.y + dy)
     }
 
     fn layer_range(&self, y: f32) -> (i32, i32) {
@@ -141,7 +141,7 @@ impl Body {
         let mut visit = |t: u32| -> bool {
             let n = g.sides(t);
             for (k, p) in poly.iter_mut().enumerate().take(n) {
-                *p = planet::project(dir, e1, e2, g.corners[t as usize][k]);
+                *p = planet::project(g.spec.r_sea, dir, e1, e2, g.corners[t as usize][k]);
             }
             f(t, &poly[..n])
         };
@@ -203,7 +203,7 @@ impl Body {
         if axis.length_squared() < 1e-12 {
             return Quat::IDENTITY;
         }
-        let q = Quat::from_axis_angle(axis.normalize(), len / R_SEA);
+        let q = Quat::from_axis_angle(axis.normalize(), world.spec().angle(len));
         self.dir = (q * self.dir).normalize();
         self.vel = q * self.vel;
         self.vel -= self.dir * self.vel.dot(self.dir);
@@ -336,7 +336,7 @@ impl Body {
             total = self.step_sideways(world, hs_now, was_on_ground) * total;
         }
         if self.y < -2.0 {
-            self.y = planet::LAYERS as f32;
+            self.y = world.spec().layers as f32;
         }
         self.y = self.y.min(MAX_FLY_LAYER);
         self.update_fluid(world);
@@ -403,12 +403,12 @@ impl Player {
         self.body.dir
     }
 
-    pub fn feet_world(&self) -> Vec3 {
-        self.body.feet_world()
+    pub fn feet_world(&self, spec: &PlanetSpec) -> Vec3 {
+        self.body.feet_world(spec)
     }
 
-    pub fn eye_world(&self) -> Vec3 {
-        self.body.world_at(EYE)
+    pub fn eye_world(&self, spec: &PlanetSpec) -> Vec3 {
+        self.body.world_at(spec, EYE)
     }
 
     pub fn fix_heading(&mut self) {
@@ -445,7 +445,7 @@ impl Player {
         }
         wish -= up * wish.dot(up);
         let altitude_boost = if self.flying {
-            let ground = planet::SEA_LEVEL as f32 + 10.0;
+            let ground = world.spec().sea_level as f32 + 10.0;
             (1.0 + ((b.y - ground).max(0.0) / 8.0)).min(40.0)
         } else {
             1.0
@@ -508,7 +508,7 @@ impl Player {
         self.heading = q * self.heading;
         self.fix_heading();
         if self.body.on_ground && !self.flying {
-            self.stride += before.angle_between(self.body.dir) * R_SEA;
+            self.stride += before.angle_between(self.body.dir) * world.spec().r_sea;
         }
         self.hurt_timer = (self.hurt_timer - dt).max(0.0);
         self.guard.tick(dt);
@@ -526,7 +526,7 @@ impl Player {
         if axis == Vec3::ZERO {
             return None;
         }
-        let ahead = (Quat::from_axis_angle(axis, m.length() / R_SEA) * b.dir).normalize();
+        let ahead = (Quat::from_axis_angle(axis, world.spec().angle(m.length())) * b.dir).normalize();
         let tile = world.grid.locate_from(ahead, b.tile);
         if !b.overlaps(world, ahead, tile, b.y) {
             // nothing in the way: keep swimming

@@ -25,7 +25,7 @@ pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:b
     while t < max {
         let p = origin + dir * t;
         tile = world.grid.locate_from(p.normalize(), tile);
-        let k = planet::layer_of_radius(p.length()).floor() as i32;
+        let k = world.spec().layer_of_radius(p.length()).floor() as i32;
         let cell = (tile, k);
         if Some(cell) != prev {
             let b = world.get(tile, k);
@@ -57,20 +57,20 @@ impl Game {
     }
 
     pub(super) fn update_targets(&mut self) {
-        let eye = self.player.eye_world();
+        let eye = self.player.eye_world(self.world.spec());
         let look = self.player.look_dir();
-        let scale = planet::radius(self.player.body.y + 1.0) - planet::radius(self.player.body.y);
+        let scale = self.world.spec().radius(self.player.body.y + 1.0) - self.world.spec().radius(self.player.body.y);
         let reach = BLOCK_REACH * scale;
         let hit_reach = ATTACK_REACH * scale;
         self.target = if self.orbit { None } else { raycast(&self.world, eye, look, reach, self.player.body.tile) };
         let block_dist = self.target.map(|((t, k), _)| {
-            (self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5) - eye).length()
+            (self.world.grid.centers[t as usize] * self.world.spec().radius(k as f32 + 0.5) - eye).length()
         });
         self.target_mob = if self.orbit {
             None
         } else {
             self.mobs
-                .ray_hit(eye, look, hit_reach)
+                .ray_hit(self.world.spec(), eye, look, hit_reach)
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(i, _)| i)
         };
@@ -78,7 +78,7 @@ impl Game {
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
             for r in &self.remotes {
-                if let Some(d) = mobs::ray_hits_figure(eye, look, hit_reach, r.feet, r.up)
+                if let Some(d) = mobs::ray_hits_figure(self.world.spec(), eye, look, hit_reach, r.feet, r.up)
                     && block_dist.is_none_or(|bd| d < bd)
                     && best.is_none_or(|b| d < b.1)
                 {
@@ -245,7 +245,7 @@ impl Game {
     /// A few small bits of block `b` flying out of cell `c` when it breaks.
     pub(super) fn burst(&mut self, c: Cell, b: world::Block) {
         let up = self.world.grid.centers[c.0 as usize];
-        self.scatter(up * planet::radius(c.1 as f32 + 0.5), b.material(), 10, 1.0);
+        self.scatter(up * self.world.spec().radius(c.1 as f32 + 0.5), b.material(), 10, 1.0);
     }
 
     /// `n` bits of `look` flying out from `centre`, `force` times as fast
@@ -296,13 +296,13 @@ mod tests {
 
     #[test]
     fn crack_overlay_covers_the_visible_faces_just_outside_the_block() {
-        let mut world = World::flat(Grid::new(), 50);
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
         let mut v = Vec::new();
         // only the top is open: a hexagon top is two quads
         mesh::cell_crack_into(&world, t, 50, 3, &mut v);
         assert_eq!(v.len(), 8);
-        let top = planet::radius(51.0);
+        let top = world.spec().radius(51.0);
         assert!(v.iter().all(|q| Vec3::from(q.pos).length() > top));
         assert!(v.iter().all(|q| (q.data & 255) as u8 == mesh::CRACK_ID + 3));
         // open one neighbour and its side face appears too
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn digging_respects_min_tier_durability_and_full_inventory() {
-        let mut world = World::flat(Grid::new(), 50);
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
         world.set_raw(t, 50, world::STONE);
         let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
@@ -368,7 +368,7 @@ mod tests {
         assert!(craft::IRON_SWORD.def().damage > craft::STONE_SWORD.def().damage);
         assert!(craft::GLIMMER_SWORD.def().damage > craft::IRON_SWORD.def().damage);
 
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
         let near = g.ahead(2.0, 0.0);
         let mi = g.mobs.spawn(&g.world, Kind::Gloomstalker, near, 51.01);

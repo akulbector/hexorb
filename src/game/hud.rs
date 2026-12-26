@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn hotbar_shows_durability_bars_for_slings_and_armour() {
-        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
         g.inv.add(craft::SLING, 1);
         g.inv.add(craft::IRON_CUIRASS, 1);
         g.inv.add(craft::STONE, 7);

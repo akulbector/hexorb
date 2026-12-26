@@ -26,7 +26,7 @@ pub fn stance(world: &World, feet: Vec3, tile: u32, y: f32) -> Vec3 {
     else {
         return feet;
     };
-    let d = (support - up).length() * R_SEA;
+    let d = (support - up).length() * world.spec().r_sea;
     if !(0.09..=1.05).contains(&d) {
         return feet;
     }
@@ -42,8 +42,8 @@ impl Mobs {
             let heading = m.state.heading;
             let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
             let right = fwd.cross(up).normalize();
-            let feet = m.body.feet_world();
-            let s = feet.length() * (planet::Q - 1.0) * m.state.herd.scale();
+            let feet = m.body.feet_world(world.spec());
+            let s = feet.length() * (world.spec().q - 1.0) * m.state.herd.scale();
             let base = stance(world, feet, m.body.tile, m.body.y);
             let flash = m.state.hurt_flash > 0.0;
             let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
@@ -151,15 +151,28 @@ pub struct Outfit {
     pub guard: bool,
 }
 
+/// Where a player figure stands and how it is turned.
+#[derive(Clone, Copy)]
+pub struct Posture {
+    /// feet position in world space
+    pub feet: Vec3,
+    pub up: Vec3,
+    pub heading: Vec3,
+    /// tilts the head
+    pub pitch: f32,
+    /// swing phase of arms and legs
+    pub walk: f32,
+}
+
 /// A LAN player as others see them: a stocky figure with a blue tunic,
 /// brown trousers, a tan head with a dark visor band and a coloured cap,
-/// and the armour they wear; a helm replaces the cap. `feet` is the feet
-/// position, `walk` the swing phase input, `pitch` tilts the head.
-pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Vec3, pitch: f32, walk: f32, outfit: Outfit) {
+/// and the armour they wear; a helm replaces the cap.
+pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
+    let Posture { feet, up, heading, pitch, walk } = at;
     let Outfit { cap, hurt, armour, guard } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
-    let s = feet.length().max(1e-3) * (planet::Q - 1.0);
+    let s = feet.length().max(1e-3) * (spec.q - 1.0);
     let swing = walk.sin() * 0.35;
     let arm = |sign: f32| if guard { 1.25 } else { -sign * swing };
     let cap_id = CAP + (cap % 4);
@@ -209,8 +222,8 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
 }
 
 /// Ray test against a standing figure at `feet` (for player-versus-player hits).
-pub fn ray_hits_figure(origin: Vec3, dir: Vec3, max: f32, feet: Vec3, up: Vec3) -> Option<f32> {
-    let s = feet.length().max(1e-3) * (planet::Q - 1.0);
+pub fn ray_hits_figure(spec: &PlanetSpec, origin: Vec3, dir: Vec3, max: f32, feet: Vec3, up: Vec3) -> Option<f32> {
+    let s = feet.length().max(1e-3) * (spec.q - 1.0);
     let c = feet + up * 0.9 * s;
     let t = (c - origin).dot(dir);
     if t < 0.0 || t > max {
@@ -231,12 +244,12 @@ mod tests {
     use super::*;
     #[test]
     fn stance_on_a_step_finds_the_supporting_hex() {
-        let mut world = World::flat(planet::Grid::new(), 50);
+        let mut world = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = 500;
         let n = world.grid.neighbors(t)[0];
         world.set_edit(n, 51, world::STONE);
         let dir = world.grid.centers[t as usize].lerp(world.grid.centers[n as usize], 0.42).normalize();
-        let feet = dir * planet::radius(52.);
+        let feet = dir * world.spec().radius(52.);
         let anchor = stance(&world, feet, t, 52.);
         assert_eq!(world.grid.locate(anchor.normalize()), n);
         assert!((anchor.length() - feet.length()).abs() < 0.001);
@@ -245,11 +258,11 @@ mod tests {
 
     #[test]
     fn moving_figures_stand_on_the_local_tangent_and_flash() {
-        let w = World::flat(planet::Grid::new(), 50);
+        let w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut models = Mobs::new(1);
         let mut v = vec![];
         for up in [Vec3::Y, Vec3::new(0.4, -0.7, 0.3).normalize()] {
-            let feet = up * planet::radius(51.);
+            let feet = up * w.spec().radius(51.);
             for &kind in Kind::ALL {
                 models.list.clear();
                 models.spawn(&w, kind, up, 51.);

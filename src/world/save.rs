@@ -301,7 +301,7 @@ impl World {
                 if let Some(d) = &mut self.net_dirty {
                     d.push(i);
                 }
-                let (t, k) = cell_of(i);
+                let (t, k) = self.cell_of(i);
                 self.note_edit_visibility(t, k, v.block());
                 if is_fluid(v.block()) && !is_source(v) {
                     self.wake(t, k);
@@ -419,7 +419,7 @@ mod tests {
     use crate::craft;
 
     fn sample_world() -> (World, SaveState) {
-        let mut w = World::flat(Grid::new(), 40);
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40);
         w.set_edit(5, 41, BRICK);
         w.set_edit(77, 40, AIR);
         w.set_edit(1000, 45, LAMP);
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(f.state.slots[14], Stack::new(craft::PLANKS, 5));
         assert_eq!(f.players[0].1.slots[4].unwrap().durability, 41);
         assert!(f.kept.is_empty());
-        let mut w2 = World::flat(Grid::new(), 40);
+        let mut w2 = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40);
         w2.apply_edits(&f.edits);
         assert_eq!(w2.get(5, 41), BRICK);
         assert_eq!(w2.get(77, 40), AIR);

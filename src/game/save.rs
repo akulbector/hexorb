@@ -54,7 +54,7 @@ impl Game {
         let p = st.player;
         let pos = Vec3::new(p[0], p[1], p[2]);
         if pos.is_finite() && pos.length() > 1.0 {
-            self.player = Player::new(&self.world, pos.normalize(), planet::layer_of_radius(pos.length()));
+            self.player = Player::new(&self.world, pos.normalize(), self.world.spec().layer_of_radius(pos.length()));
             self.player.heading = Vec3::new(p[3], p[4], p[5]);
             if !self.player.heading.is_finite() {
                 self.player.heading = Vec3::X;
@@ -88,7 +88,7 @@ impl Game {
     }
 
     pub(super) fn save_state(&self) -> world::SaveState {
-        let p = self.player.feet_world();
+        let p = self.player.feet_world(self.world.spec());
         let h = self.player.heading;
         world::SaveState {
             vitals:self.needs.vitals,
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn reload_restores_view_direction_and_selected_hotbar_slot() {
-        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
         g.player.flying = true;
         g.player.body.y = 75.0;
         g.player.turn(1.1, 0.85);
@@ -148,7 +148,7 @@ mod tests {
         let want_look = g.player.look_dir();
         let want_pitch = g.player.pitch;
         let saved = g.save_state();
-        let mut g2 = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        let mut g2 = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
         g2.apply_save_state(&saved, true);
         assert!((g2.player.pitch - want_pitch).abs() < 1e-5);
         assert!(g2.player.look_dir().dot(want_look) > 0.9999);
@@ -158,11 +158,11 @@ mod tests {
 
     #[test]
     fn old_generator_save_keeps_inventory_drops_edits_and_moves_to_safe_spawn() {
-        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
         let mut slots = [None; craft::SLOTS];
         slots[0] = craft::Stack::new(craft::IRON_PICK, 1);
         slots[5] = craft::Stack::new(craft::PLANKS, 24);
-        let old_pos = g.world.grid.centers[50] * planet::radius(10.0); // buried underground
+        let old_pos = g.world.grid.centers[50] * g.world.spec().radius(10.0); // buried underground
         let st = world::SaveState {
             vitals:Default::default(),
             player: [old_pos.x, old_pos.y, old_pos.z, 0.0, 1.0, 0.0, 123.0, 14.0],
@@ -176,7 +176,7 @@ mod tests {
             gen_version: 1,
             entities: Vec::new(),
             state: st,
-            edits: vec![(world::cell_index(5, 41) as u32, world::BRICK.into())],
+            edits: vec![(g.world.cell_index(5, 41) as u32, world::BRICK.into())],
             players: Vec::new(),
             kept: Vec::new(),
         };

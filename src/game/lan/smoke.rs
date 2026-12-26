@@ -40,7 +40,7 @@ impl Game {
     }
 
     fn remote_head(&self) -> Option<Vec3> {
-        self.remotes.first().map(|r| r.up * planet::radius(r.y + 1.5))
+        self.remotes.first().map(|r| r.up * self.world.spec().radius(r.y + 1.5))
     }
 
     /// One step of the network smoke script.
@@ -128,7 +128,7 @@ impl Game {
             }
             100..=130 => {
                 if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
-                    let p = self.mobs.list[i].body.world_at(0.5);
+                    let p = self.mobs.list[i].body.world_at(self.world.spec(), 0.5);
                     self.look_at(p);
                     if j == 125 && self.target_mob == Some(i) {
                         self.pending_attack = true;
@@ -145,9 +145,9 @@ impl Game {
             }
             224 => {
                 let r = self.remotes.first().expect("guest view");
-                let dir = (r.up - r.heading.cross(r.up) * 2.75 / planet::R_SEA).normalize();
+                let dir = (r.up - r.heading.cross(r.up) * 2.75 / self.world.spec().r_sea).normalize();
                 let tile = self.world.grid.locate(dir);
-                let pos = dir * planet::radius(self.world.surface_height(tile) as f32 + 1.4);
+                let pos = dir * self.world.spec().radius(self.world.surface_height(tile) as f32 + 1.4);
                 self.drops.spawn(&self.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
             }
             458 => {
@@ -200,7 +200,7 @@ impl Game {
             }
             80..=120 => {
                 if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
-                    let p = self.mobs.list[i].body.world_at(0.5);
+                    let p = self.mobs.list[i].body.world_at(self.world.spec(), 0.5);
                     self.look_at(p);
                     if j == 100 {
                         if self.target_mob == Some(i) {
@@ -224,7 +224,7 @@ impl Game {
             }
             245..=270 => {
                 if let Some(d) = self.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER) {
-                    self.look_at(d.body.world_at(0.2));
+                    self.look_at(d.body.world_at(self.world.spec(), 0.2));
                     if j == 265 {
                         sn.shot = Some("smoke_net_drop.png");
                     }

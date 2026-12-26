@@ -17,9 +17,9 @@ pub(super) fn step(m: &mut Mob, s: &Senses, events: &mut Vec<MobEvent>) -> f32 {
         if m.state.charge >= 1. {
             m.state.charge = 0.;
             m.state.attack_cd = a.cooldown;
-            let pos = m.body.world_at(0.5);
+            let pos = m.body.world_at(s.world.spec(), 0.5);
             events.push(MobEvent::Burst { pos, radius: a.reach * BLAST, damage: a.damage, knockback: a.knockback });
-            events.push(m.cry(Cry::Release));
+            events.push(m.cry(s.world.spec(), Cry::Release));
         }
         return 0.;
     }
@@ -30,7 +30,7 @@ pub(super) fn step(m: &mut Mob, s: &Senses, events: &mut Vec<MobEvent>) -> f32 {
     m.state.heading = toward(m.body.dir, target.dir);
     if dist < a.reach && (target.y - m.body.y).abs() < 2.0 && m.state.attack_cd <= 0. {
         m.state.charge = s.dt / a.windup;
-        events.push(m.cry(Cry::Warn));
+        events.push(m.cry(s.world.spec(), Cry::Warn));
         return 0.;
     }
     if dist > a.reach * 0.5 { m.state.kind.def().speed } else { 0. }
@@ -43,7 +43,7 @@ mod tests {
 
     fn at(pd: Vec3, blocks: f32) -> Vec3 {
         let (e1, _) = tangent_frame(pd);
-        Quat::from_axis_angle(pd.cross(e1).normalize(), blocks / R_SEA) * pd
+        Quat::from_axis_angle(pd.cross(e1).normalize(), crate::planet::PlanetSpec::default_size().angle(blocks)) * pd
     }
 
     /// Steps until the first burst or `limit` steps; whether it warned
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn a_shardbloom_warns_swells_and_bursts_unless_hit_first() {
-        let world = World::flat(Grid::new(), 50);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
         let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
         let attack = Kind::Shardbloom.def().attack;
@@ -79,7 +79,7 @@ mod tests {
         let lone = Body::new(&world, at(pd, 30.0), 51.0001, 0.3, 1.8);
         let (warned, burst) = run(&mut mobs, &world, &lone, 300, |_, _| {});
         assert!(!warned && burst.is_none());
-        assert!(tangent_dist(mobs.list[0].body.dir, at(pd, 2.0)) < 0.05, "it did not move");
+        assert!(world.spec().blocks_between(mobs.list[0].body.dir, at(pd, 2.0)) < 0.05, "it did not move");
         // close by: a warning, a visible swell, then the burst
         let mut mobs = fresh();
         let mut swelled = 0.0f32;

@@ -387,6 +387,7 @@ impl Renderer {
             chunks,
             loaded_ids: Vec::with_capacity(2048),
             loaded_pos: vec![u32::MAX; chunk_count],
+            horizon_radii: [0.0; 3],
             opaque_arena: VertexArena::new("opaque_slab"),
             water_arena: VertexArena::new("water_slab"),
             opaque_runs: Vec::with_capacity(2048),

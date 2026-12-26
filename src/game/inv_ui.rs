@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn keyboard_and_mouse_move_split_and_swap_stacks() {
-        let world = World::flat(Grid::new(), 40);
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40);
         let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
         g.inv.add(craft::STONE, 12);
         g.inv.add(craft::DIRT, 5);
@@ -351,7 +351,7 @@ mod tests {
         assert!(!g.craft_open);
     }
     fn game() -> Game {
-        Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false })
+        Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false })
     }
 
     #[test]

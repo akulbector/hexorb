@@ -4,7 +4,6 @@
 pub use crate::defs::items::*;
 pub use crate::defs::recipes::*;
 pub use inventory::{Inventory, Stack};
-use crate::planet::LAYERS;
 use crate::world::{Block, World};
 
 mod inventory;
@@ -36,7 +35,7 @@ pub fn recipe_text(r: &Recipe) -> String {
 /// True if block `station` is placed within reach of `(tile, y)`.
 pub fn has_station_near(world: &World, tile: u32, y: f32, station: Block) -> bool {
     let y0 = (y.floor() as i32 - 3).max(0);
-    let y1 = (y.floor() as i32 + 4).min(LAYERS - 1);
+    let y1 = (y.floor() as i32 + 4).min(world.spec().layers - 1);
     for t in world.grid.ring(tile, 4) {
         for k in y0..=y1 {
             if world.get(t, k) == station {
@@ -211,7 +210,7 @@ mod tests {
 
     #[test]
     fn furnace_recipe_requires_nearby_furnace() {
-        let mut world = World::flat(crate::planet::Grid::new(), 50);
+        let mut world = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let tile = 100u32;
         let iron_recipe = RECIPES.iter().find(|r| r.output.0 == IRON_BAR).expect("iron bar recipe");
         let mut inv = Inventory::new();

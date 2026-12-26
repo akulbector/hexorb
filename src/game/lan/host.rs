@@ -229,7 +229,7 @@ impl Game {
         c.clock.observe(t as f64, now);
         c.track.push(t as f64, Pose::of_player(&p));
         let pos = Vec3::from(p.pos);
-        let y = planet::layer_of_radius(pos.length());
+        let y = self.world.spec().layer_of_radius(pos.length());
         if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
             let dir = pos.normalize();
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
@@ -261,7 +261,8 @@ impl Game {
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
-                    crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,world::cell_of(cell));
+                    let at = self.world.cell_of(cell);
+                    crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,at);
                 }
             }
             net::InvAction::Drop { slot, all } => {
@@ -359,7 +360,7 @@ impl Game {
         let parts: Vec<&str> = text.split_whitespace().collect();
         if let ["check", hash, tile] = parts[..]
             && let Ok(t) = tile.parse::<u32>()
-            && (t as usize) < planet::TILE_COUNT
+            && (t as usize) < self.world.spec().tile_count()
         {
             let mine = format!("{:016x}", region_hash(&self.world, t));
             self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
@@ -403,7 +404,7 @@ impl Game {
         if cell as usize >= self.world.cells.len() {
             return;
         }
-        let (t, k) = world::cell_of(cell);
+        let (t, k) = self.world.cell_of(cell);
         let cur = self.world.voxel(t, k);
         let (cb, eb, bb) = (cur.block(), expect.block(), block.block());
         // fluid may have flowed in or out since the guest looked

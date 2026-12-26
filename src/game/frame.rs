@@ -4,24 +4,24 @@ impl Game {
     fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
-            let eye = up * planet::R_SEA * 3.4;
+            let eye = up * self.world.spec().r_sea * 3.4;
             (eye, -up, self.player.heading)
         } else {
-            (self.player.eye_world(), self.player.look_dir(), self.player.up())
+            (self.player.eye_world(self.world.spec()), self.player.look_dir(), self.player.up())
         };
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), aspect, 0.05);
-        let top = planet::radius(planet::LAYERS as f32);
-        let alt = ((eye.length() - top) / (planet::R_SEA * 1.2)).clamp(0.0, 1.0);
+        let top = self.world.spec().radius(self.world.spec().layers as f32);
+        let alt = ((eye.length() - top) / (self.world.spec().r_sea * 1.2)).clamp(0.0, 1.0);
         (proj * view, eye, alt)
     }
 
     /// Mob and player-figure geometry for this frame.
     pub(super) fn mesh_figures(&mut self) {
         self.mobs.mesh_into(&self.world, self.time, &mut self.mob_buf);
-        self.drops.mesh(self.time, &mut self.mob_buf);
-        self.shots.mesh(&mut self.mob_buf);
-        let eye = self.player.eye_world();
+        self.drops.mesh(self.world.spec(), self.time, &mut self.mob_buf);
+        self.shots.mesh(self.world.spec(), &mut self.mob_buf);
+        let eye = self.player.eye_world(self.world.spec());
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.
             if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
@@ -32,11 +32,11 @@ impl Game {
             if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
-                let s = planet::radius(r.y + 1.0) - planet::radius(r.y);
+                let s = self.world.spec().radius(r.y + 1.0) - self.world.spec().radius(r.y);
                 let feet = feet + (r.up * 0.12 - along * 0.9) * s;
-                mobs::mesh_player_into(&mut self.mob_buf, feet, along, r.up, 0.0, 0.0, outfit);
+                mobs::mesh_player_into(self.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0 }, outfit);
             } else {
-                mobs::mesh_player_into(&mut self.mob_buf, feet, r.up, r.heading, r.pitch, r.walk, outfit);
+                mobs::mesh_player_into(self.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk }, outfit);
             }
         }
         for q in &self.particles {
@@ -55,7 +55,7 @@ impl Game {
             None
         } else {
             let t = self.world.grid.locate_from(eye.normalize(), self.player.body.tile);
-            world::eye_fluid(&self.world, t, planet::layer_of_radius(eye.length()), self.eye_fluid)
+            world::eye_fluid(&self.world, t, self.world.spec().layer_of_radius(eye.length()), self.eye_fluid)
         };
         let under = match self.eye_fluid {
             None => 0.0,
@@ -74,7 +74,7 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [sun.x, sun.y, sun.z, 0.0],
-            params: [alt, under, planet::R_SEA, 0.0],
+            params: [alt, under, self.world.spec().r_sea, 0.0],
             fog_tint: [tint.x, tint.y, tint.z, 1.0],
         };
         match (self.target, self.target_mob) {

@@ -157,9 +157,12 @@ impl VertexArena {
 }
 
 impl Renderer {
-    pub fn set_chunk_count(&mut self, chunk_count: usize) {
+    /// Get ready to draw a planet of `spec` with ids below `chunk_count`.
+    pub fn set_planet(&mut self, spec: &crate::planet::PlanetSpec, chunk_count: usize) {
         self.chunks.resize_with(chunk_count, || None);
         self.loaded_pos.resize(chunk_count, u32::MAX);
+        let sea = spec.sea_level;
+        self.horizon_radii = [spec.layer_radius(sea + 1), spec.layer_radius(sea - 4), spec.layer_radius(sea - 28)];
     }
 
     pub fn unload_all(&mut self) {
@@ -201,12 +204,12 @@ impl Renderer {
         if let Some(m) = water {
             self.total_quads += m.quads as u64;
         }
-        let ro_lo = planet::layer_radius(planet::SEA_LEVEL - 28);
+        let ro_lo = self.horizon_radii[2];
         let theta_lo = if mesh.max_r > ro_lo { (ro_lo / mesh.max_r).clamp(-1.0, 1.0).acos() } else { 0.0 };
         let horizon_ang_lo = (theta_lo + mesh.ang_r).min(std::f32::consts::PI);
         let (sin_h_lo, cos_h_lo) = horizon_ang_lo.sin_cos();
 
-        let ro_hi = planet::layer_radius(planet::SEA_LEVEL - 4);
+        let ro_hi = self.horizon_radii[1];
         let theta_hi = if mesh.max_r > ro_hi { (ro_hi / mesh.max_r).clamp(-1.0, 1.0).acos() } else { 0.0 };
         let horizon_ang_hi = (theta_hi + mesh.ang_r).min(std::f32::consts::PI);
         let (sin_h_hi, cos_h_hi) = horizon_ang_hi.sin_cos();
@@ -259,11 +262,11 @@ impl Renderer {
         self.loaded_ids.len()
     }
 
-    pub fn layer_stats(&self) -> [(usize, u64, u64); 8] {
-        let mut out = [(0usize, 0u64, 0u64); 8];
+    pub fn layer_stats(&self) -> [(usize, u64, u64); crate::mesh::MAX_CHUNKS_Y] {
+        let mut out = [(0usize, 0u64, 0u64); crate::mesh::MAX_CHUNKS_Y];
         for (id, ch) in self.chunks.iter().enumerate() {
             if let Some(c) = ch {
-                let cy = id % (crate::mesh::CHUNKS_Y as usize);
+                let cy = id % crate::mesh::MAX_CHUNKS_Y;
                 out[cy].0 += 1;
                 if let Some(m) = &c.opaque {
                     out[cy].1 += m.quads as u64;
