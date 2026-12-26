@@ -108,6 +108,7 @@ pub struct Mobs {
     rng: u64,
     next_id: u32,
     spawn_turn: usize,
+    places: Vec<(Kind, Vec3)>,
 }
 
 /// What a creature knows about its surroundings during one step.
@@ -129,7 +130,8 @@ const KIN_RANGE: f32 = 10.0;
 
 fn kin_near(places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
     let (kind, dir) = places[i];
-    let near = places.iter().enumerate().filter(|&(j, p)| j != i && p.0 == kind && tangent_dist(p.1, dir) < KIN_RANGE);
+    let cos_lim = (KIN_RANGE / R_SEA).cos();
+    let near = places.iter().enumerate().filter(|&(j, p)| j != i && p.0 == kind && p.1.dot(dir) > cos_lim);
     let (sum, n) = near.fold((Vec3::ZERO, 0), |(s, n), (_, p)| (s + p.1, n + 1));
     (n > 0).then(|| sum.normalize())
 }
@@ -152,12 +154,18 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     m.state.think -= dt;
     m.state.call_timer -= dt;
     let hidden = |j: usize| ctx.safe.get(j).copied().unwrap_or(0.0) > SAFE_TIME - SAFE_HIDDEN;
-    let (target, dist) = ctx
-        .players
-        .iter()
-        .enumerate()
-        .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
-        .fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
+    let (mut target, mut dist) = (0usize, f32::MAX);
+    let mut prey: Option<(usize, f32)> = None;
+    for (j, p) in ctx.players.iter().enumerate() {
+        let d = tangent_dist(m.body.dir, p.dir);
+        if d < dist {
+            target = j;
+            dist = d;
+        }
+        if !hidden(j) && prey.is_none_or(|(_, pd)| d < pd) {
+            prey = Some((j, d));
+        }
+    }
     let player = ctx.players[target];
     if dist > DESPAWN_DIST {
         m.state.alive = false;
@@ -168,14 +176,8 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     if sunlit {
         m.state.health -= dt * def.sun_damage;
     }
-    let prey = ctx
-        .players
-        .iter()
-        .enumerate()
-        .filter(|(j, _)| !hidden(*j))
-        .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let s = Senses { players: ctx.players, prey, sunlit, kin: kin_near(ctx.places, i), r, dt };
+    let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.places, i) } else { None };
+    let s = Senses { players: ctx.players, prey, sunlit, kin, r, dt };
     let speed = match def.behaviour {
         Behaviour::Wander => ai::wander(m, ctx.world, player, r),
         Behaviour::Chase => ai::chase(m, ctx.players, prey, r, dt, events),
@@ -269,6 +271,7 @@ impl Mobs {
             rng: seed | 1,
             next_id: 1,
             spawn_turn: 0,
+            places: Vec::new(),
         }
     }
 
@@ -378,12 +381,17 @@ impl Mobs {
             self.spawn_turn = self.spawn_turn.wrapping_add(1);
             self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0.);
         }
-        let places: Vec<(Kind, Vec3)> = self.list.iter().map(|m| (m.state.kind, m.body.dir)).collect();
+        let mut places = std::mem::take(&mut self.places);
+        places.clear();
+        if self.list.iter().any(|m| m.state.kind.def().behaviour == Behaviour::Plod) {
+            places.extend(self.list.iter().map(|m| (m.state.kind, m.body.dir)));
+        }
         let ctx = StepCtx { world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             step_mob(&mut self.list[i], &ctx, i, r, &mut events);
         }
+        self.places = places;
         self.list.retain(|m| m.state.alive);
         events
     }

@@ -142,9 +142,17 @@ impl Game {
     }
 
     fn update_mobs(&mut self, dt: f32, guest: bool) {
+        if guest {
+            return;
+        }
         let sun = self.sun_dir();
-        let events = if guest {
-            Vec::new()
+        let hostile = self.time >= self.first_day_end;
+        let events = if matches!(self.role, Role::Single) {
+            let bodies = [&self.player.body];
+            let safe = [self.safe];
+            let homes = [self.spawn.0];
+            let spawning = mobs::Spawning { on: !self.smoke, hostile, homes: &homes };
+            self.mobs.update_safe(&self.world, &bodies, &safe, sun, &spawning, dt)
         } else {
             let (others, ids, others_safe) = self.guest_bodies();
             let mut bodies: Vec<&player::Body> = Vec::with_capacity(1 + others.len());
@@ -153,7 +161,7 @@ impl Game {
             let mut safe = vec![self.safe];
             safe.extend(others_safe);
             let homes = self.homes();
-            let spawning = mobs::Spawning { on: !self.smoke, hostile: self.time >= self.first_day_end, homes: &homes };
+            let spawning = mobs::Spawning { on: !self.smoke, hostile, homes: &homes };
             let ev = self.mobs.update_safe(&self.world, &bodies, &safe, sun, &spawning, dt);
             // map player indices to guest ids for hits on guests
             ev.into_iter()
