@@ -61,7 +61,7 @@ impl Game {
 
     pub(super) fn respawn(&mut self) {
         self.deaths += 1;
-        self.needs=Default::default();
+        self.needs = Default::default();
         self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;
         self.dig = None;
@@ -88,12 +88,43 @@ impl Game {
         let guest = self.role.is_guest();
         let input = self.input();
         let input = self.update_sleep(input, dt);
+        self.move_player(&input, dt, guest);
+        self.advance_world(guest, dt);
+
+        self.update_mobs(dt, guest);
+        self.update_drops(dt);
+        self.update_shots(dt);
+        self.update_targets();
+        self.attack(dt);
+        self.aim(dt);
+        self.dig_block(dt);
+        self.place_block();
+
+        for q in &mut self.particles {
+            let up = q.pos.normalize();
+            q.vel -= up * 20.0 * dt;
+            q.pos += q.vel * dt;
+            q.life -= dt;
+        }
+        self.particles.retain(|q| q.life > 0.0);
+        self.safe = (self.safe - dt).max(0.0);
+        if self.player.health <= 0.0 {
+            self.smoke_note(|| "player died and respawned".into());
+            self.respawn();
+        }
+        self.survive(dt);
+        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH, self.needs.vitals.food);
+        self.update_ambience(dt);
+        self.message.1 -= dt;
+    }
+
+    fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
-        self.player.update(&self.world, &input, dt);
+        self.player.update(&self.world, input, dt);
         let p = &self.player.body;
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
-            self.world.trample(p.tile,p.y.floor() as i32 - 1);
+            self.world.trample(p.tile, p.y.floor() as i32 - 1);
         }
         if p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -17.0 {
             self.hurt((-vy_before - 17.0) * 0.6, None);
@@ -106,8 +137,14 @@ impl Game {
             self.lava_cd = 0.5;
             self.hurt(2.0, None);
         }
-        // only the host (or a single player) runs time, fluids and mobs
-        let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help { 40.0 } else { 1.0 };
+    }
+
+    fn advance_world(&mut self, guest: bool, dt: f32) {
+        let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help {
+            40.0
+        } else {
+            1.0
+        };
         self.time += dt * speed;
         if !guest {
             let tf = self.smoke.then(Instant::now);
@@ -124,36 +161,6 @@ impl Game {
                 self.smoke_state.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
             }
         }
-
-        self.update_mobs(dt, guest);
-        self.update_drops(dt);
-        self.update_shots(dt);
-        self.update_targets();
-        self.attack(dt);
-        self.aim(dt);
-        self.dig_block(dt);
-        self.place_block();
-
-        // bits of broken blocks fall and fade
-        for q in &mut self.particles {
-            let up = q.pos.normalize();
-            q.vel -= up * 20.0 * dt;
-            q.pos += q.vel * dt;
-            q.life -= dt;
-        }
-        self.particles.retain(|q| q.life > 0.0);
-
-        // health
-        self.safe = (self.safe - dt).max(0.0);
-        if self.player.health <= 0.0 {
-            self.smoke_note(|| "player died and respawned".into());
-            self.respawn();
-        }
-        self.survive(dt);
-        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH,self.needs.vitals.food);
-
-        self.update_ambience(dt);
-        self.message.1 -= dt;
     }
 
     fn update_mobs(&mut self, dt: f32, guest: bool) {
@@ -170,11 +177,11 @@ impl Game {
         let mut home_count = 1;
         if let Role::Host(h) = &self.role {
             for c in &h.clients {
-                if let Some([x,y,z,_]) = c.bed {
-                    homes[home_count] = Vec3::new(x,y,z);
+                if let Some([x, y, z, _]) = c.bed {
+                    homes[home_count] = Vec3::new(x, y, z);
                     home_count += 1;
                 }
-                if let (Some(body), Some(p)) = (&c.body,&c.last) {
+                if let (Some(body), Some(p)) = (&c.body, &c.last) {
                     bodies[count] = body;
                     safe[count] = lan::guest_safe(p.flags);
                     ids[count] = c.id;
@@ -183,8 +190,14 @@ impl Game {
                 }
             }
         }
-        let spawning = mobs::Spawning { on: !self.smoke, hostile: self.time >= self.first_day_end, homes: &homes[..home_count] };
-        let events = self.mobs.update_safe(&self.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);
+        let spawning = mobs::Spawning {
+            on: !self.smoke,
+            hostile: self.time >= self.first_day_end,
+            homes: &homes[..home_count],
+        };
+        let events = self
+            .mobs
+            .update_safe(&self.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);
         for e in events {
             match e {
                 MobEvent::HitPlayer { target, blow } if target > 0 => self.hurt_guest(ids[target], blow),
@@ -198,7 +211,12 @@ impl Game {
                     self.broadcast_mob_sound(kind, pos, cry);
                     self.hear_mob(kind, pos, cry);
                 }
-                MobEvent::Burst { pos, radius, damage, knockback } => self.blast(pos, radius, damage, knockback),
+                MobEvent::Burst {
+                    pos,
+                    radius,
+                    damage,
+                    knockback,
+                } => self.blast(pos, radius, damage, knockback),
                 MobEvent::Shoot { owner, shot, from, aim } => {
                     self.shots.fire(shot, from, aim, 1.0, shots::Owner::Creature(owner));
                 }
@@ -233,6 +251,37 @@ impl Game {
                 }
             }
             self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_deep_pool_breaks_a_fall() {
+        let mut g = Game::new(
+            World::flat(Grid::new(), 50),
+            GameOpts {
+                smoke: true,
+                load_save: false,
+            },
+        );
+        g.safe = 0.;
+        let dir = g.player.up();
+        for water in [false, true] {
+            g.player = Player::new(&g.world, dir, 60.);
+            let t = g.player.body.tile;
+            if water {
+                for k in 51..=55 {
+                    g.world.set_edit(t, k, world::WATER);
+                }
+            }
+            g.player.body.vy = -28.;
+            for _ in 0..50 {
+                g.move_player(&Input::none(), STEP, false);
+            }
+            assert_eq!(g.player.health == MAX_HEALTH, water);
         }
     }
 }

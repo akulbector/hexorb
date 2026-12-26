@@ -123,7 +123,7 @@ fn hotbar(r:&mut R)->Result<u8,String>{
 }
 
 fn get_player(r: &mut R) -> Result<NetPlayer, String> {
-    Ok(NetPlayer {
+    let p=NetPlayer {
         id: r.u16()?,
         pos: r.v3()?,
         heading: r.v3()?,
@@ -134,7 +134,11 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         activity: match r.u8()? {n @ 0..=15=>n,_=>return Err("Invalid activity".into())},
         vitals:crate::world::Vitals::read(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
-    })
+    };
+    if !p.health.is_finite() || !p.pitch.is_finite() || !p.pos.iter().chain(&p.heading).all(|x|x.is_finite()) {
+        return Err("Invalid player pose".into());
+    }
+    Ok(p)
 }
 
 pub fn put_entity(w: &mut W, e: &NetEntity) {
@@ -222,13 +226,14 @@ fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entiti
 fn get_snapshot(r: &mut R) -> Result<Msg, String> {
     let host_t = r.f32()?;
     let time = r.f32()?;
-    let n = r.count(43)?;
-    let mut players = Vec::with_capacity(n);
+    let n = r.count(53)?;
+    if n>MAX_PLAYERS || !host_t.is_finite() || !time.is_finite(){return Err("Invalid snapshot".into());}
+    let mut players = Vec::new();
     for _ in 0..n {
         players.push(get_player(r)?);
     }
     let n = r.count(32)?;
-    let mut entities = Vec::with_capacity(n);
+    let mut entities = Vec::new();
     for _ in 0..n {
         entities.push(get_entity(r)?);
     }
@@ -508,6 +513,24 @@ mod tests {
         for bytes in [[6,9,0,0,0,0], [6,1,255,255,255,255]] {
             assert!(get_inv_action(&mut R::new(&bytes)).is_err());
         }
+    }
+
+    #[test]
+    fn invalid_player_input_and_vitals_are_rejected(){
+        let mut w=W::default();
+        let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4]};
+        for bad in [
+            NetPlayer{activity:16,..valid.clone()},
+            NetPlayer{slot:9,..valid.clone()},
+            NetPlayer{health:f32::NAN,..valid.clone()},
+            NetPlayer{vitals:crate::world::Vitals{air:17.,food:5.},..valid.clone()},
+            NetPlayer{vitals:crate::world::Vitals{air:5.,food:f32::INFINITY},..valid.clone()}
+        ]{
+            w.0.clear();
+            put_player(&mut w,&bad);
+            assert!(get_player(&mut R::new(&w.0)).is_err());
+        }
+        assert!(get_inv_action(&mut R::new(&[7,9,0,0,0,0])).is_err());
     }
 
     fn every_message() -> Vec<Msg> {

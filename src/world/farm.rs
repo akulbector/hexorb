@@ -61,8 +61,7 @@ impl World {
         }
         let soil = self.get(t, k - 1);
         let wet = soil == WET;
-        let chance =
-            0.27 + if wet { 0.42 } else { 0. } + if self.biome(t) == home { 0.31 } else { 0. };
+        let chance = 0.27 + if wet { 0.42 } else { 0. } + if self.biome(t) == home { 0.31 } else { 0. };
         let roll = crate::noise::hash01(t.into(), k.into(), self.ticks.now as i64, self.seed);
         if (wet || (!aquatic && soil == TILLED)) && self.lit(t, k) && roll < chance {
             self.set_edit(t, k, Voxel::new(v.block(), v.state() + 1));
@@ -75,11 +74,7 @@ impl World {
             return;
         };
         let height = spec.min_height;
-        if self.get(t, k - 1).def().soil
-            && self.lit(t, k)
-            && k + height + 2 < LAYERS
-            && (k + 1..k + height).all(|h| self.get(t, h) == AIR)
-        {
+        if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < LAYERS && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
             flora::place_tree::<true>(self, t, k - 1, height, spec, self.seed);
         } else {
             self.schedule(cell_index(t, k) as u32, v);
@@ -91,6 +86,17 @@ impl World {
 mod tests {
     use super::*;
     #[test]
+    fn trampling_removes_the_plant_and_restores_dirt() {
+        let mut w = World::empty(Grid::new(), 2);
+        for soil in [TILLED, WET] {
+            w.set_edit(55, 40, soil);
+            w.set_edit(55, 41, GRAIN);
+            w.trample(55, 40);
+            assert_eq!(w.get(55, 40), DIRT);
+            assert_eq!(w.get(55, 41), AIR);
+        }
+    }
+    #[test]
     fn irrigation_growth_harvest_darkness_and_drying() {
         let mut w = World::empty(Grid::new(), 4);
         let n = w.grid.neighbors(0)[0];
@@ -101,16 +107,7 @@ mod tests {
         }
         assert_eq!(w.get(0, 40), WET);
         for b in [GRAIN, ROOT, POD, MELON] {
-            let Some((
-                _,
-                _,
-                Tick::Grow {
-                    home,
-                    produce,
-                    aquatic,
-                },
-            )) = b.def().tick
-            else {
+            let Some((_, _, Tick::Grow { home, produce, aquatic })) = b.def().tick else {
                 panic!()
             };
             w.biomes[0] = home.0;
@@ -139,19 +136,11 @@ mod tests {
     #[test]
     fn crowns_match_the_parent_tree() {
         let mut w = World::empty(Grid::new(), 3);
-        for (i, b) in [
-            BROAD_SAPLING,
-            PINE_SAPLING,
-            SCRUB_SAPLING,
-            FEN_SAPLING,
-            PRISM_SAPLING,
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, b) in [BROAD_SAPLING, PINE_SAPLING, SCRUB_SAPLING, FEN_SAPLING, PRISM_SAPLING]
+            .into_iter()
+            .enumerate()
         {
-            let Some((_, _, Tick::Tree(home))) = b.def().tick else {
-                panic!()
-            };
+            let Some((_, _, Tick::Tree(home))) = b.def().tick else { panic!() };
             let tree = home.def().trees[0];
             let t = i as u32 * 12000;
             w.set_edit(t, 40, DIRT);
