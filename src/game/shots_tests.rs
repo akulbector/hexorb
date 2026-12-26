@@ -183,3 +183,26 @@ fn a_cinderstilt_ember_hits_a_player_who_stands_and_misses_one_who_steps_aside()
     let (g, before) = ember_at_player(2.5);
     assert_eq!(g.player.health, before);
 }
+
+#[test]
+fn one_float_per_line_returns_a_local_fish_only_in_water(){
+    let mut g=game();
+    let tile=g.player.body.tile;
+    g.inv.add(craft::LINE,1);
+    assert_eq!(load(&mut g.inv,0),Some((Shot::Float,None)));
+    let dir=g.player.up();
+    for biome in [world::biomes::MIRE_FEN,world::biomes::BOREAL,world::biomes::SUN_DUNES] {
+        g.world.biomes[tile as usize]=biome.0;
+        g.world.set_edit(tile,101,world::WATER);
+        for _ in 0..2 {g.shots.fire(Shot::Float,dir*planet::radius(103.),-dir,1.,Owner::Player(0));}
+        assert_eq!(g.shots.list.len(),1);
+        fly(&mut g,1.);
+        assert_eq!(g.shots.list[0].vel,Vec3::ZERO);
+        fly(&mut g,3.);
+        assert_eq!(g.drops.list.pop().unwrap().state.stack.item,biome.def().fish);
+    }
+    g.world.set_edit(tile,101,AIR);
+    g.shots.fire(Shot::Float,dir*planet::radius(103.),-dir,1.,Owner::Player(0));
+    fly(&mut g,5.);
+    assert!(g.drops.list.is_empty());
+}

@@ -40,6 +40,7 @@ pub struct Flying {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Struck {
     Terrain,
+    Catch(Item),
     Creature(usize),
     Player(u16),
 }
@@ -62,6 +63,9 @@ pub(super) fn load(inv: &mut Inventory, slot: usize) -> Option<(Shot, Option<Ite
     if slot >= craft::HOTBAR_SLOTS || inv.hotbar_item(slot).def().draw <= 0.0 {
         return None;
     }
+    if let Some(shot)=inv.hotbar_item(slot).def().cast {
+        return Some((shot,inv.damage_slot(slot,1)));
+    }
     let (ammo, shot) = inv.first_ammo()?;
     inv.remove(ammo, 1);
     Some((shot, inv.damage_slot(slot, 1)))
@@ -71,6 +75,9 @@ impl Shots {
     /// Throw a `kind` projectile from `pos` along `aim` at `power` (0..1)
     /// of its full speed and damage.
     pub fn fire(&mut self, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &Flying {
+        if kind.def().fishes {
+            self.list.retain(|s| s.owner!=owner || !s.kind.def().fishes);
+        }
         if self.list.len() >= MAX_SHOTS {
             self.list.remove(0);
         }
@@ -114,8 +121,29 @@ impl Shots {
     }
 }
 
+/// Only a float that has settled in water can return a catch. A second
+/// cast replaces the first. Age and velocity survive ordinary shot saves.
+fn fish(w:&World,s:&mut Flying,dt:f32)->Option<Item>{
+    let t=w.grid.locate(s.pos.normalize());
+    let y=planet::layer_of_radius(s.pos.length());
+    if let Some((false,surface))=world::fluid_at(w,t,y) {
+        if s.vel!=Vec3::ZERO {s.age=0.;}
+        s.vel=Vec3::ZERO;
+        s.pos=s.pos.normalize()*planet::radius(surface-0.04);
+        s.age+=dt;
+        if s.age>=3.5 {return Some(w.biome(t).def().fish);}
+    } else if w.get(t,y.floor() as i32).is_solid() || s.vel==Vec3::ZERO || world::is_lava(w.get(t,y.floor() as i32)){
+        s.age=s.kind.def().lifetime;
+    } else {
+        fall(s,dt);
+        s.pos+=s.vel*dt;
+    }
+    None
+}
+
 fn fall(s: &mut Flying, dt: f32) {
     s.age += dt;
+    if s.kind.def().fishes && s.vel==Vec3::ZERO {return;}
     s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * block_size(s.pos) * dt;
 }
 
@@ -184,6 +212,13 @@ impl Game {
         let mut hits = Vec::new();
         let (world, mobs, pvp) = (&self.world, &self.mobs, self.pvp);
         self.shots.list.retain_mut(|s| {
+            if s.kind.def().fishes {
+                if let Some(item)=fish(world,s,dt) {
+                    hits.push((Struck::Catch(item),s.clone(),s.pos));
+                    return false;
+                }
+                return s.age<s.kind.def().lifetime;
+            }
             fall(s, dt);
             let step = s.vel * dt;
             let len = step.length();
@@ -206,6 +241,17 @@ impl Game {
         self.scatter(at, s.kind.def().look, 4, 0.6);
         match what {
             Struck::Terrain => {}
+            Struck::Catch(item) => {
+                let here=match (s.owner,&self.role) {
+                    (Owner::Player(0),_)=>Some(self.player.body.world_at(0.7)),
+                    (Owner::Player(id),Role::Host(h))=>h.clients.iter().find(|c|c.id==id).and_then(|c|c.body.as_ref()).map(|b|b.world_at(0.7)),
+                    _=>None,
+                };
+                if let Some(pos)=here && pos.distance(at)<block_size(at)*22. && let Some(stack)=craft::Stack::new(item,1){
+                    self.drops.spawn(&self.world,pos,stack);
+                    self.audio.play(Sfx::Splash);
+                }
+            }
             Struck::Creature(i) => {
                 let landed = self.mobs.strike(i, &blow);
                 if landed && s.owner == Owner::Player(0) {
@@ -233,7 +279,7 @@ impl Game {
             return;
         }
         if self.mouse_right {
-            if self.inv.has_ammo() {
+            if def.cast.is_some() || self.inv.has_ammo() {
                 self.drawn = (self.drawn + dt).min(def.draw);
             }
             return;

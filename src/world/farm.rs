@@ -47,7 +47,7 @@ impl World {
             self.set_edit(t, k, next);
         }
     }
-    fn lit(&self, t: u32, k: i32) -> bool {
+    pub fn lit(&self, t: u32, k: i32) -> bool {
         (k + 1..LAYERS).all(|h| !self.get(t, h).is_opaque())
             || std::iter::once(t)
                 .chain(self.grid.neighbors(t).iter().copied())

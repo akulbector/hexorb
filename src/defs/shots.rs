@@ -5,6 +5,7 @@
 use super::looks::*;
 
 pub struct ShotDef {
+    pub fishes:bool,
     pub name: &'static str,
     /// launch speed at full draw, in blocks per second
     pub speed: f32,
@@ -36,16 +37,20 @@ macro_rules! shots {
 
 shots! {
     0 SlingStone ShotDef {
-        name: "Sling stone", speed: 26., gravity: 0.45, lifetime: 4., damage: 5., knockback: 5.,
+        fishes:false,name: "Sling stone", speed: 26., gravity: 0.45, lifetime: 4., damage: 5., knockback: 5.,
         size: 0.07, look: PEBBLE,
     };
     1 Ember ShotDef {
-        name: "Ember", speed: 15., gravity: 0.45, lifetime: 5., damage: 4., knockback: 4.,
+        fishes:false,name: "Ember", speed: 15., gravity: 0.45, lifetime: 5., damage: 4., knockback: 4.,
         size: 0.13, look: STILT_THROAT,
     };
     2 Cinder ShotDef {
-        name: "Cinder shot", speed: 28., gravity: 0.45, lifetime: 4., damage: 7., knockback: 6.,
+        fishes:false,name: "Cinder shot", speed: 28., gravity: 0.45, lifetime: 4., damage: 7., knockback: 6.,
         size: 0.075, look: CINDER_GLOW,
+    };
+    3 Float ShotDef {
+        fishes:true, name:"Line float", speed:13.,gravity:0.65,lifetime:8.,damage:0.,knockback:0.,
+        size:0.12,look:COMB,
     };
 }
 
@@ -54,7 +59,7 @@ pub fn check() -> Result<(), String> {
         let d = s.def();
         ensure!(s as usize == i, "bad projectile id {s:?}");
         ensure!(
-            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && d.damage > 0. && d.size > 0.,
+            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && (d.damage > 0. || d.fishes) && d.size > 0.,
             "bad projectile {}",
             d.name
         );

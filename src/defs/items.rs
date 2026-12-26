@@ -75,6 +75,8 @@ pub enum Icon {
 pub struct ItemDef {
     pub name: &'static str,
     /// Air denotes an empty bucket.
+    pub cast:Option<Shot>,
+    pub compost:bool,
     pub bucket:Option<Block>,
     pub nutrition: u8,
     pub returns: Option<Item>,
@@ -102,7 +104,7 @@ pub struct ItemDef {
 
 const PLAIN: ItemDef = ItemDef {
     name: "",
-    bucket:None, nutrition:0, returns:None,
+    cast:None,compost:false,bucket:None, nutrition:0, returns:None,
     sows: None,
     places: None,
     tool: None,
@@ -275,6 +277,11 @@ items! {
     102 WRAP ItemDef {name:"Field wrap",nutrition:55,icon:Icon::Chunk([0.83,0.73,0.41]),..PLAIN};
     103 WATER_PAIL ItemDef {name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,icon:Icon::Ingot([0.24,0.53,0.97]),..PLAIN};
     104 LAVA_PAIL ItemDef {name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,icon:Icon::Ingot([1.,0.36,0.04]),..PLAIN};
+    105 LINE ItemDef {name:"Fishing line",draw:0.65,cast:Some(Shot::Float),durability:95,max_stack:1,icon:Icon::Sling([0.19,0.83,0.95]),..PLAIN};
+    106 FIN ItemDef {name:"Blue fin",nutrition:19,icon:Icon::Chunk([0.27,0.77,0.92]),..PLAIN};
+    107 DART ItemDef {name:"Reed dart",nutrition:16,icon:Icon::Chunk([0.47,0.76,0.3]),..PLAIN};
+    108 CHAR ItemDef {name:"Snow char",nutrition:23,icon:Icon::Chunk([0.95,0.57,0.53]),..PLAIN};
+    109 COMPOST ItemDef {name:"Leaf compost",compost:true,icon:Icon::Seed([0.47,0.31,0.17]),..PLAIN};
 }
 
 impl Item {

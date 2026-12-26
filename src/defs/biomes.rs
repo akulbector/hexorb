@@ -76,6 +76,7 @@ pub struct Climate {
 }
 
 pub struct BiomeDef {
+    pub fish:super::items::Item,
     pub name: &'static str,
     pub temp: (f32, f32),
     pub moist: (f32, f32),
@@ -117,6 +118,7 @@ macro_rules! biomes {
 
 biomes! {
     0 POLAR_CAP BiomeDef {
+        fish:super::items::CHAR,
         name: "Polar Cap",
         temp: (0.00, 0.21),
         moist: (0.00, 1.00),
@@ -136,6 +138,7 @@ biomes! {
         sky_tint: [0.90, 0.95, 1.08],
     };
     1 BOREAL BiomeDef {
+        fish:super::items::CHAR,
         name: "Boreal Pines",
         temp: (0.20, 0.43),
         moist: (0.00, 1.00),
@@ -158,6 +161,7 @@ biomes! {
         sky_tint: [0.93, 0.97, 1.05],
     };
     2 MEADOW BiomeDef {
+        fish:super::items::DART,
         name: "Hex Meadow",
         temp: (0.41, 0.68),
         moist: (0.24, 0.64),
@@ -182,6 +186,7 @@ biomes! {
         sky_tint: [1.00, 1.00, 1.00],
     };
     3 MIRE_FEN BiomeDef {
+        fish:super::items::DART,
         name: "Mire Fen",
         temp: (0.36, 0.80),
         moist: (0.63, 1.00),
@@ -205,6 +210,7 @@ biomes! {
         sky_tint: [0.89, 0.97, 0.91],
     };
     4 SUN_DUNES BiomeDef {
+        fish:super::items::FIN,
         name: "Sun Dunes",
         temp: (0.67, 1.00),
         moist: (0.00, 0.48),
@@ -224,6 +230,7 @@ biomes! {
         sky_tint: [1.08, 0.98, 0.88],
     };
     5 OCHRE_SCRUB BiomeDef {
+        fish:super::items::FIN,
         name: "Ochre Scrub",
         temp: (0.62, 1.00),
         moist: (0.44, 0.76),
@@ -247,6 +254,7 @@ biomes! {
         sky_tint: [1.05, 1.00, 0.92],
     };
     6 HIGHLANDS BiomeDef {
+        fish:super::items::CHAR,
         name: "Crag Highlands",
         temp: (0.18, 0.85),
         moist: (0.00, 1.00),
@@ -269,6 +277,7 @@ biomes! {
         sky_tint: [0.94, 0.96, 1.04],
     };
     7 PRISM_REACH BiomeDef {
+        fish:super::items::FIN,
         name: "Prism Reach",
         temp: (0.24, 0.92),
         moist: (0.00, 1.00),

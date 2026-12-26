@@ -50,6 +50,7 @@ impl Game {
         };
         if !self.world.get(cell.0, cell.1).def().gate
             && self.held().def().bucket.is_none()
+            && !self.held().def().compost
             && !hoe(self.held())
             && self.held().def().sows.is_none()
         {
@@ -109,6 +110,18 @@ pub(super) fn use_cell(
         inv.replace_single(slot, Item(i as u16));
         return w.set_edit(t, k, contents);
     }
+    if item.def().compost {
+        let stage = w.voxel(t, k).state();
+        if let Some((_, _, Tick::Grow { aquatic, .. })) = soil.def().tick
+            && stage < 3
+            && (!aquatic || w.get(t, k - 1) == world::WET)
+            && w.lit(t, k)
+        {
+            inv.take_from_slot(slot, 1);
+            return w.set_edit(t, k, world::Voxel::new(soil, stage + 1));
+        }
+        return false;
+    }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
     }
@@ -149,6 +162,22 @@ impl drops::Drops {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compost_needs_wet_ground_for_pool_pods_and_stops_at_maturity() {
+        let mut w = World::flat(Grid::new(), 50);
+        let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let mut inv = Inventory::new();
+        inv.add(craft::COMPOST, 4);
+        w.set_edit(100, 50, world::TILLED);
+        w.set_edit(100, 51, world::POD);
+        assert!(!use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        w.set_edit(100, 50, world::WET);
+        for _ in 0..3 {
+            assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        }
+        assert!(!use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        assert_eq!(inv.count(craft::COMPOST), 1);
+    }
     #[test]
     fn buckets_exchange_sources_in_place_and_leave_flow_alone() {
         let mut w = World::flat(Grid::new(), 50);

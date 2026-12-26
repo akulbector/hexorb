@@ -137,6 +137,8 @@ pub const RECIPES: &[Recipe] = &[
     kiln(MELON,LOG,CRISP),
     mix([ROOT,POD,MELON,E,E,E,E],(SALAD,1)),
     mix([LOAF,ROAST,POD,E,E,E,E],(WRAP,1)),
+    mix([STICK,WOOL,FEATHER,COPPER_BAR,E,E,E],(LINE,1)),
+    mix([LEAVES,LEAVES,SEEDS,DIRT,E,E,E],(COMPOST,2)),
 ];
 
 impl Recipe {
