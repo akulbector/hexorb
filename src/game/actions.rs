@@ -84,27 +84,30 @@ impl Game {
 
     pub(super) fn attack(&mut self, dt: f32) {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
-        if self.pending_attack {
-            self.pending_attack = false;
-            let dmg = self.held().def().damage;
-            if let (None, Some(pid)) = (self.target_mob, self.target_player) {
-                if self.attack_cd <= 0.0 {
-                    self.attack_cd = 0.3;
-                    self.hit_player(pid, dmg);
-                    self.audio.play(Sfx::MobHurt);
-                }
-            }
-            if let Some(i) = self.target_mob {
-                if self.attack_cd <= 0.0 {
-                    self.attack_cd = 0.3;
-                    let kind = self.mobs.list[i].kind;
-                    let was = self.mobs.list[i].health;
-                    self.hit_mob(i, dmg);
-                    self.audio.play(Sfx::MobHurt);
-                    if self.smoke {
-                        self.smoke_log.push(format!("player hit {} for {dmg}: health {:.0}", kind.name(), (was - dmg).max(0.0)));
-                    }
-                }
+        let want = (self.pending_attack || self.mouse_left) && !self.craft_open && self.lost_reason().is_none();
+        self.pending_attack = false;
+        if !want || self.attack_cd > 0.0 {
+            return;
+        }
+        let held = self.held();
+        let def = held.def();
+        let dmg = def.damage;
+        if let (None, Some(pid)) = (self.target_mob, self.target_player) {
+            self.attack_cd = def.attack_cooldown;
+            self.hit_player(pid, dmg);
+            self.wear_held_tool(1);
+            self.audio.play(Sfx::MobHurt);
+            return;
+        }
+        if let Some(i) = self.target_mob {
+            self.attack_cd = def.attack_cooldown;
+            let kind = self.mobs.list[i].kind;
+            let was = self.mobs.list[i].health;
+            self.hit_mob_with(i, dmg, def.knockback);
+            self.wear_held_tool(1);
+            self.audio.play(Sfx::MobHurt);
+            if self.smoke {
+                self.smoke_log.push(format!("player hit {} for {dmg}: health {:.0}", kind.name(), (was - dmg).max(0.0)));
             }
         }
     }
@@ -293,5 +296,52 @@ mod tests {
         g.dig_block(5.0);
         assert_eq!(g.world.get(t, 50), world::DIRT, "full inventory must not consume the block");
         assert!(g.message.0.contains("Inventory full"));
+    }
+
+    #[test]
+    fn sword_damage_cooldown_knockback_and_durability() {
+        // table damage scales across all four sword tiers and exceeds bare hand
+        assert!(craft::WOOD_SWORD.def().damage > NOTHING.def().damage);
+        assert!(craft::STONE_SWORD.def().damage > craft::WOOD_SWORD.def().damage);
+        assert!(craft::IRON_SWORD.def().damage > craft::STONE_SWORD.def().damage);
+        assert!(craft::GLIMMER_SWORD.def().damage > craft::IRON_SWORD.def().damage);
+
+        let world = World::flat(Grid::new(), 50);
+        let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
+        let near = g.ahead(2.0, 0.0);
+        let mi = g.mobs.spawn(&g.world, Kind::Gloomstalker, near, 51.01);
+        g.mobs.list[mi].health = 100.0;
+        g.target_mob = Some(mi);
+
+        // bare hand uses table damage
+        g.pending_attack = true;
+        g.attack(STEP);
+        assert_eq!(g.mobs.list[mi].health, 100.0 - NOTHING.def().damage);
+        let hand_kb = g.mobs.list[mi].body.vel.length();
+
+        // equip a 2-durability iron sword and hold left mouse for 15 frames (0.25 s < 0.45 s cooldown)
+        g.mobs.list[mi].body.vel = Vec3::ZERO;
+        g.attack_cd = 0.0;
+        let sword = craft::Stack::with_durability(craft::IRON_SWORD, 1, 2).unwrap();
+        assert!(g.inv.add_stack(sword).is_none());
+        g.hotbar = 0;
+        g.mouse_left = true;
+        let hp_before = g.mobs.list[mi].health;
+        for _ in 0..15 {
+            g.attack(STEP);
+        }
+        // holding the button must hit only once within the cooldown window
+        assert_eq!(g.mobs.list[mi].health, hp_before - craft::IRON_SWORD.def().damage);
+        assert_eq!(g.inv.slot(0).unwrap().durability, 1);
+        let sword_kb = g.mobs.list[mi].body.vel.length();
+        assert!(sword_kb > hand_kb, "sword knockback ({sword_kb}) should exceed bare hand ({hand_kb})");
+
+        // after the cooldown elapses, holding lands a second hit and breaks the sword
+        for _ in 0..20 {
+            g.attack(STEP);
+        }
+        assert_eq!(g.mobs.list[mi].health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
+        assert_eq!(g.inv.slot(0), None, "sword broke at 0 durability");
+        assert!(g.message.0.contains("Iron sword broke"), "got: {}", g.message.0);
     }
 }

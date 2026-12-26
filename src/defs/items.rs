@@ -33,6 +33,8 @@ pub enum Icon {
     Shovel([f32; 3]),
     /// handle with an axe head of this colour
     Axe([f32; 3]),
+    /// hilt and blade of this colour
+    Sword([f32; 3]),
     /// a cross-shaped gem of this colour
     Gem([f32; 3]),
     /// a rough lump of raw ore
@@ -48,6 +50,10 @@ pub struct ItemDef {
     pub tool: Option<Tool>,
     /// damage dealt when hitting with it
     pub damage: f32,
+    /// seconds between swings when attacking with it
+    pub attack_cooldown: f32,
+    /// horizontal knockback impulse applied to hit creatures
+    pub knockback: f32,
     /// largest stack in one slot
     pub max_stack: u16,
     /// uses before it breaks, 0 if it never wears out
@@ -55,7 +61,17 @@ pub struct ItemDef {
     pub icon: Icon,
 }
 
-const PLAIN: ItemDef = ItemDef { name: "", places: None, tool: None, damage: 2.0, max_stack: 64, durability: 0, icon: Icon::Block };
+const PLAIN: ItemDef = ItemDef {
+    name: "",
+    places: None,
+    tool: None,
+    damage: 2.0,
+    attack_cooldown: 0.30,
+    knockback: 6.0,
+    max_stack: 64,
+    durability: 0,
+    icon: Icon::Block,
+};
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
     ItemDef { name, places: Some(b), ..PLAIN }
@@ -63,6 +79,20 @@ const fn block_item(name: &'static str, b: Block) -> ItemDef {
 
 const fn tool(name: &'static str, icon: Icon, class: ToolClass, tier: u8, speeds: &'static [(ToolClass, f32)], damage: f32, durability: u16) -> ItemDef {
     ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, icon, ..PLAIN }
+}
+
+const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, durability: u16, knockback: f32) -> ItemDef {
+    ItemDef {
+        name,
+        tool: Some(Tool { class: ToolClass::Sword, tier, speeds: &[] }),
+        damage,
+        attack_cooldown: 0.45,
+        knockback,
+        max_stack: 1,
+        durability,
+        icon: Icon::Sword(colour),
+        ..PLAIN
+    }
 }
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
@@ -116,6 +146,10 @@ items! {
     25 STONE_AXE tool("Stone axe", Icon::Axe(STONE_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 4.0)], 5.0, 130);
     26 IRON_AXE tool("Iron axe", Icon::Axe(IRON_COLOUR), ToolClass::Axe, 3, &[(ToolClass::Axe, 6.0)], 6.0, 250);
     27 GLIMMER_AXE tool("Glimmer axe", Icon::Axe(GLIMMER_COLOUR), ToolClass::Axe, 4, &[(ToolClass::Axe, 8.0)], 7.0, 400);
+    28 WOOD_SWORD sword("Wood sword", WOOD_COLOUR, 1, 5.0, 60, 8.0);
+    29 STONE_SWORD sword("Stone sword", STONE_COLOUR, 2, 6.5, 130, 8.5);
+    30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
+    31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
 }
 
 impl Item {
@@ -153,6 +187,8 @@ pub fn check() -> Result<(), String> {
         ensure!(ITEMS.iter().filter(|o| o.name == n).count() == 1, "{n}: item names must be unique");
         ensure!(d.max_stack >= 1, "{n}: max stack must be at least 1");
         ensure!(d.damage > 0.0, "{n}: damage must be positive");
+        ensure!(d.attack_cooldown > 0.0, "{n}: attack cooldown must be positive");
+        ensure!(d.knockback > 0.0, "{n}: knockback must be positive");
         if let Some(b) = d.places {
             ensure!((b.0 as usize) < blocks::BLOCKS.len() && b != blocks::AIR, "{n}: places no block");
             ensure!(Item::placing(b) == Some(Item(i as u16)), "{n}: another item places the same block");
@@ -162,7 +198,11 @@ pub fn check() -> Result<(), String> {
             Some(t) => {
                 ensure!(d.max_stack == 1 && d.durability > 0, "{n}: tools do not stack and wear out");
                 ensure!(t.tier >= 1, "{n}: tool tiers start at 1");
-                ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
+                if t.class == ToolClass::Sword {
+                    ensure!(d.damage > PLAIN.damage, "{n}: a sword deals more damage than a bare hand");
+                } else {
+                    ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
+                }
             }
             None => ensure!(d.durability == 0, "{n}: only tools wear out"),
         }

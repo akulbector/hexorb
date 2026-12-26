@@ -23,6 +23,7 @@ pub enum ToolClass {
     Pick,
     Shovel,
     Axe,
+    Sword,
 }
 
 /// How a block sounds when stepped on or broken.

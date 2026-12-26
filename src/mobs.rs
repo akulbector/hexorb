@@ -364,11 +364,16 @@ impl Mobs {
 
     /// Damage mob i and knock it away from `from` (a direction).
     pub fn hit(&mut self, i: usize, damage: f32, from: Vec3) {
+        self.hit_with_knockback(i, damage, from, 6.0);
+    }
+
+    /// Damage mob i with an explicit horizontal knockback impulse.
+    pub fn hit_with_knockback(&mut self, i: usize, damage: f32, from: Vec3, knockback: f32) {
         let m = &mut self.list[i];
         m.health -= damage;
         m.hurt_flash = 0.3;
         let away = -toward(m.body.dir, from);
-        m.body.vel += away * 6.0;
+        m.body.vel += away * knockback;
         m.body.vy = 5.0;
         if m.kind == Kind::Mossback {
             m.flee = 3.0;

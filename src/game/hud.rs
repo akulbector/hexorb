@@ -34,6 +34,16 @@ impl Game {
                 hud.rect(x + 4.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.5 * u, rgba(c));
                 hud.rect(x + 5.5 * u, y + 3.5 * u, x + 7.5 * u, y + 4.8 * u, rgba(c));
             }
+            Icon::Sword(c) => {
+                hud.rect(x + 0.8 * u, y + 5.8 * u, x + 2.4 * u, y + 7.4 * u, [0.5, 0.36, 0.2, 1.0]);
+                hud.rect(x + 1.5 * u, y + 4.4 * u, x + 3.8 * u, y + 5.6 * u, [0.45, 0.34, 0.22, 1.0]);
+                hud.rect(x + 2.4 * u, y + 5.0 * u, x + 3.6 * u, y + 6.4 * u, [0.45, 0.34, 0.22, 1.0]);
+                for i in 0..5 {
+                    let fx = x + (2.6 + i as f32 * 0.9) * u;
+                    let fy = y + (4.2 - i as f32 * 0.9) * u;
+                    hud.rect(fx, fy, fx + 1.4 * u, fy + 1.4 * u, rgba(c));
+                }
+            }
             Icon::Gem(c) => {
                 hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, rgba(c));
                 hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, rgba(c));

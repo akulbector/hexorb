@@ -324,13 +324,18 @@ impl Game {
 
     /// Damage a mob this player hit.
     pub fn hit_mob(&mut self, i: usize, dmg: f32) {
+        self.hit_mob_with(i, dmg, 6.0);
+    }
+
+    /// Damage a mob with an explicit knockback impulse.
+    pub fn hit_mob_with(&mut self, i: usize, dmg: f32, knockback: f32) {
         let from = self.player.up();
         if let Role::Guest(g) = &mut self.role {
             let m = &mut self.mobs.list[i];
             m.hurt_flash = 0.3;
             g.conn.send(&Msg::HitEntity { id: m.id, damage: dmg, from: from.into() });
         } else {
-            self.mobs.hit(i, dmg, from);
+            self.mobs.hit_with_knockback(i, dmg, from, knockback);
         }
     }
 

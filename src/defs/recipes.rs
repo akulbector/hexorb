@@ -28,6 +28,10 @@ pub const RECIPES: &[Recipe] = &[
     Recipe { inputs: &[(items::IRON_BAR, 3), (items::STICK, 2)], output: (items::IRON_AXE, 1) },
     Recipe { inputs: &[(items::GLIMMER, 1), (items::STICK, 2)], output: (items::GLIMMER_SHOVEL, 1) },
     Recipe { inputs: &[(items::GLIMMER, 3), (items::STICK, 2)], output: (items::GLIMMER_AXE, 1) },
+    Recipe { inputs: &[(items::PLANKS, 2), (items::STICK, 1)], output: (items::WOOD_SWORD, 1) },
+    Recipe { inputs: &[(items::STONE, 2), (items::STICK, 1)], output: (items::STONE_SWORD, 1) },
+    Recipe { inputs: &[(items::IRON_BAR, 2), (items::STICK, 1)], output: (items::IRON_SWORD, 1) },
+    Recipe { inputs: &[(items::GLIMMER, 2), (items::STICK, 1)], output: (items::GLIMMER_SWORD, 1) },
 ];
 
 /// Checks that each recipe uses and makes real items.
