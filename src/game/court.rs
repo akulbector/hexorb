@@ -14,6 +14,7 @@ pub(super) struct Courts {
     indices: HashMap<u32, usize>,
 }
 pub(super) struct Court {
+    pub lenses: u8,
     pub standing: HashMap<String, i8>,
     pub stock: [u8; 6],
     pub restock: f32,
@@ -26,6 +27,7 @@ pub(super) struct Court {
 impl Court {
     fn settle(w: &World, m: &mut Mobs, s: Site) -> Self {
         let mut town = Self {
+            lenses: 0,
             standing: HashMap::new(),
             stock: [4; 6],
             restock: 0.,
@@ -244,6 +246,7 @@ impl Courts {
 fn defend(w: &World, m: &mut Mobs, s: Site) -> bool {
     let t = s.tile(&w.grid.lat, (0, 0));
     let center = w.grid.center(t);
+    let focused = w.get(t, s.floor + 8) == world::LAMP;
     let armed = w.get(t, s.floor + 3) == world::LAMP;
     let mut alarm = false;
     for intruder in m.list.iter_mut().filter(|m| m.state.kind.hostile()) {
@@ -253,8 +256,8 @@ fn defend(w: &World, m: &mut Mobs, s: Site) -> bool {
         }
         alarm = true;
         intruder.state.waypoint = Some(s.meeting(&w.grid.lat, 0));
-        if armed && d < 10. {
-            intruder.state.health -= 1.6;
+        if armed && (focused || d < 10.) {
+            intruder.state.health -= if focused { 3.2 } else { 1.6 };
             intruder.state.hurt_flash = 0.14;
         }
     }

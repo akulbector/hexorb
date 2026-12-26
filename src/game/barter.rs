@@ -35,6 +35,14 @@ impl Court {
 
     pub fn quote(&self, d: Deal, name: &str) -> Option<Quote> {
         let job = self.people.iter().position(|&id| id != 0 && id == d.id)? % 6;
+        if d.row == 3 {
+            return Some(Quote {
+                want: GLIMMER,
+                need: 2,
+                offer: LANTERN,
+                left: 3 - self.lenses,
+            });
+        }
         let (material, offer) = GOODS[job];
         let left = self.stock[job];
         let (want, base) = match d.row {
@@ -65,6 +73,12 @@ impl Court {
         if !next.remove(q.want, d.give.into()) || next.add(q.offer, 1) != 0 {
             return false;
         }
+        if d.row == 3 {
+            self.lenses += 1;
+            self.reward(name, 3);
+            *inv = next;
+            return true;
+        }
         let Some(job) = GOODS.iter().position(|&(_, reward)| reward == q.offer) else {
             return false;
         };
@@ -94,7 +108,7 @@ impl Courts {
 
     pub fn trade(
         &mut self,
-        w: &World,
+        w: &mut World,
         m: &Mobs,
         p: &player::Body,
         inv: &mut Inventory,
@@ -116,9 +130,16 @@ impl Courts {
         let Some(t) = self.merchant(d.id) else {
             return false;
         };
-        self.records
-            .get_mut(&t)
-            .is_some_and(|c| c.exchange(inv, d, name))
+        let Some(c) = self.records.get_mut(&t) else {
+            return false;
+        };
+        if !c.exchange(inv, d, name) {
+            return false;
+        }
+        if d.row == 3 && c.lenses == 3 {
+            raise_lens(w, t);
+        }
+        true
     }
 }
 
@@ -150,8 +171,8 @@ impl Game {
         };
         let x = x - self.screen.0 / 2.;
         let y = y - self.screen.1 / 2.;
-        if (y + 100.).abs() < 38. && x.abs() < 150. {
-            d.row = ((x + 150.) / 100.) as u8;
+        if (y + 100.).abs() < 38. && x.abs() < 200. {
+            d.row = ((x + 200.) / 100.) as u8;
             d.give = 1;
         } else if (y - 30.).abs() < 55. {
             if (x + 130.).abs() < 55. {
@@ -163,7 +184,7 @@ impl Game {
             } else if (x - 130.).abs() < 55.
                 && !right
                 && self.courts.trade(
-                    &self.world,
+                    &mut self.world,
                     &self.mobs,
                     &self.player.body,
                     &mut self.inv,
@@ -248,12 +269,35 @@ impl Game {
     }
 }
 
+pub(super) fn raise_lens(w: &mut World, t: u32) {
+    let h = w.height(t) as i32;
+    for k in 4..=8 {
+        if w.get(t, h + k) == AIR {
+            w.set_edit(
+                t,
+                h + k,
+                if k % 2 == 0 {
+                    world::LAMP
+                } else {
+                    world::PRISM_CRYSTAL
+                },
+            );
+        }
+    }
+    for n in w.grid.neighbors(t) {
+        if w.get(n, h + 7) == AIR {
+            w.set_edit(n, h + 7, world::LAMP);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn every_job_checks_the_offer_and_pays_from_finite_stock() {
         let mut c = Court {
+            lenses: 0,
             standing: HashMap::new(),
             people: [1, 2, 3, 4, 5, 6, 0],
             food: 0,
@@ -262,14 +306,30 @@ mod tests {
             stock: [4; 6],
             biome: world::biomes::MEADOW,
         };
+        let mut supplies = Inventory::new();
+        supplies.add(GLIMMER, 8);
+        let lens = Deal {
+            id: 1,
+            row: 3,
+            give: 2,
+        };
+        for _ in 0..3 {
+            assert!(c.exchange(&mut supplies, lens, ""));
+        }
+        assert!(!c.exchange(&mut supplies, lens, ""));
+        assert_eq!(c.lenses, 3);
         for id in 1..=6 {
             c.standing.clear();
-            c.reward("visitor",-6);
-            let sample=Deal{id,row:0,give:4};
-            assert!(!c.quote(sample,"visitor").unwrap().fair(4));
-            assert!(c.quote(sample,"").unwrap().fair(4));
-            c.reward("friend",6);
-            assert!(c.quote(sample,"friend").unwrap().fair(3));
+            c.reward("visitor", -6);
+            let sample = Deal {
+                id,
+                row: 0,
+                give: 4,
+            };
+            assert!(!c.quote(sample, "visitor").unwrap().fair(4));
+            assert!(c.quote(sample, "").unwrap().fair(4));
+            c.reward("friend", 6);
+            assert!(c.quote(sample, "friend").unwrap().fair(3));
             let mut inv = Inventory::new();
             let mut d = Deal {
                 id,
@@ -292,4 +352,3 @@ mod tests {
         }
     }
 }
-

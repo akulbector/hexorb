@@ -251,9 +251,9 @@ impl Game {
         let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;
         let tint=if fair {READY}else{[0.98,0.38,0.25,1.]};
         hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
-        for row in 0..3{
+        for row in 0..4{
             let Some(r)=c.quote(barter::Deal{row,..d},"") else{continue};
-            let a=x+100.*(row as f32-1.);
+            let a=x+100.*(row as f32-1.5);
             hud.hex(a,y-100.,40.,if d.row==row {GOLD}else{EDGE});
             hud.hex(a,y-100.,37.,BASE);
             icon(hud,a,y-100.,38.,r.want,false);
