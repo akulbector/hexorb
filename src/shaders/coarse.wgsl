@@ -66,7 +66,9 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     let dusk_band = exp(-pow((sun_up - 0.03) * 5.5, 2.0)) * u.coarse.z;
     let terminator_tint = mix(vec3<f32>(1.0), vec3<f32>(1.28, 0.82, 0.62), dusk_band * 0.65);
 
-    var light = open_sky_light(n, up, night_scale) * terminator_tint * i.color.a;
+    let sp = open_sky_parts(n, up, night_scale);
+    let csh = cloud_ground_shadow(wpos, up);
+    var light = (sp.ambient + sp.direct * csh) * terminator_tint * i.color.a;
     if i.flags.y > 0.5 {
         let glow_floor = mix(1.20, 0.24, u.coarse.z);
         light = max(light, vec3<f32>(glow_floor));

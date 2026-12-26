@@ -70,3 +70,20 @@ fn a_guest_on_the_huge_planet_gets_edits_in_the_regions_it_reaches() {
         _ => unreachable!(),
     }
 }
+
+#[test]
+fn host_and_guest_agree_on_weather_on_join_and_change() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let small = || World::flat(Grid::new(PlanetSize::by_name("Small").unwrap().spec()), 40);
+    let (mut h, addr) = host_of(small());
+    h.weather.set_forced(0.85);
+    let mut g = join(&mut h, &addr, "StormGuest", small());
+    step_all(&mut [&mut h, &mut g], 10);
+    assert!((g.weather.wet - 0.85).abs() < 0.05 && (g.weather.target - 0.85).abs() < 0.01, "guest should inherit host weather on join: {:?}", g.weather);
+
+    // Host clears the storm and notifies guests.
+    h.weather.set_forced(0.0);
+    h.broadcast_weather();
+    step_all(&mut [&mut h, &mut g], 15);
+    assert!(g.weather.wet < 0.05 && g.weather.target == 0.0, "guest should match cleared weather: {:?}", g.weather);
+}

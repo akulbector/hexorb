@@ -148,6 +148,7 @@ impl Game {
         let start_dir = welcome_dir(&welcome);
         // the guest generates the world itself and then asks about each region it holds
         c.send(&Msg::Welcome(Box::new(welcome)));
+        c.send(&Msg::Weather { wet: self.weather.wet, target: self.weather.target });
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -410,10 +411,19 @@ impl Game {
         let me = self.net_player(0);
         let entities = self.entities(false);
         let time = self.time;
+        let weather_msg = self.sim_steps.is_multiple_of(180).then_some(Msg::Weather {
+            wet: self.weather.wet,
+            target: self.weather.target,
+        });
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };
         let mut players = vec![me];
-        players.extend(h.clients.iter().filter_map(|c| Some(NetPlayer{vitals:c.needs.vitals,..c.last.clone()?})));
+        players.extend(h.clients.iter().filter_map(|c| {
+            let mut p = c.last.clone()?;
+            p.vitals = c.needs.vitals;
+            p.held = c.inv.hotbar_item(p.slot as usize).0;
+            Some(p)
+        }));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
         for c in &mut h.clients {
             // only the changes in regions this guest holds
@@ -422,6 +432,9 @@ impl Game {
                 if !mine.is_empty() {
                     c.conn.send(&Msg::Cells { cells: mine });
                 }
+            }
+            if let Some(ref wm) = weather_msg {
+                c.conn.send(wm);
             }
             c.conn.send(&snap);
             c.conn.flush();

@@ -149,6 +149,14 @@ impl Game {
             1.0
         };
         self.time += dt * speed;
+        if guest {
+            self.weather.ramp(dt);
+        } else {
+            let changed = self.weather.update_authority(dt * speed.min(6.0));
+            if changed {
+                self.broadcast_weather();
+            }
+        }
         if !guest {
             let tf = self.smoke.then(Instant::now);
             let mut near = [Vec3::ZERO; crate::net::MAX_PLAYERS];

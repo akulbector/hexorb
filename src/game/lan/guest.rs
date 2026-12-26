@@ -249,6 +249,7 @@ impl Game {
                 }
             }
             Msg::Notice { text } => self.say(text),
+            Msg::Weather { wet, target } => self.weather.apply_net(wet, target),
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {
                     g.lost = Some(reason);

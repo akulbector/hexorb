@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 11;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -72,6 +72,8 @@ pub struct NetPlayer {
     pub flags: u8,
     /// item ids of the armour worn, in `ArmourSlot` order (0 for none)
     pub armour: [u16; crate::craft::ARMOUR_SLOTS],
+    /// item id currently held in the player's selected hotbar slot (0 for empty hand)
+    pub held: u16,
 }
 
 /// One moving thing in the world, as the host sends it in snapshots.
@@ -159,4 +161,6 @@ pub enum Msg {
     /// guest -> host: the guest used the bed in `cell`, which is now their
     /// spawn point
     Bed { cell: u64 },
+    /// host -> guest: authoritative planet weather intensity and target (0..=1)
+    Weather { wet: f32, target: f32 },
 }

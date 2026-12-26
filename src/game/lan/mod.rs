@@ -82,6 +82,8 @@ pub struct Pose {
     pub charge: f32,
     /// armour a player wears, in `ArmourSlot` order
     pub armour: [craft::Item; craft::ARMOUR_SLOTS],
+    /// item held in the selected hotbar slot
+    pub held: craft::Item,
 }
 
 impl Pose {
@@ -97,6 +99,7 @@ impl Pose {
             flags: b.flags,
             charge: self.charge + (b.charge - self.charge) * f,
             armour: b.armour,
+            held: b.held,
         }
     }
     fn of_player(p: &NetPlayer) -> Pose {
@@ -111,6 +114,7 @@ impl Pose {
             flags: p.flags,
             charge: 0.0,
             armour: p.armour.map(|id| craft::Item::known(id).unwrap_or(craft::NOTHING)),
+            held: craft::Item::known(p.held).unwrap_or(craft::NOTHING),
         }
     }
 }
@@ -162,6 +166,7 @@ pub struct RemoteView {
     pub tile: u32,
     pub health: f32,
     pub armour: [craft::Item; craft::ARMOUR_SLOTS],
+    pub held: craft::Item,
     pub guarding: bool,
     pub sleeping: bool,
 }
@@ -182,12 +187,13 @@ impl RemoteView {
         self.hurt = p.hurt > 0.05;
         self.health = p.health;
         self.armour = p.armour;
+        self.held = p.held;
         self.guarding = flag_set(p.flags, GUARD_BIT);
         self.sleeping = flag_set(p.flags, SLEEP_BIT);
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guarding: false, sleeping: false }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], held: craft::NOTHING, guarding: false, sleeping: false }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)
@@ -382,7 +388,8 @@ impl Game {
             | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
-        NetPlayer { vitals:self.needs.vitals,activity:self.activity(),slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
+        let held = self.held().0;
+        NetPlayer { vitals:self.needs.vitals,activity:self.activity(),slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour, held }
     }
 
     pub fn players_online(&self) -> Vec<String> {
@@ -504,6 +511,15 @@ impl Game {
     pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
         if let Role::Host(h) = &mut self.role {
             let m = Msg::EntitySound { kind: kind.net_kind(), pos: pos.into(), cry: cry as u8 };
+            for c in &mut h.clients {
+                c.conn.send(&m);
+            }
+        }
+    }
+
+    pub fn broadcast_weather(&mut self) {
+        if let Role::Host(h) = &mut self.role {
+            let m = Msg::Weather { wet: self.weather.wet, target: self.weather.target };
             for c in &mut h.clients {
                 c.conn.send(&m);
             }

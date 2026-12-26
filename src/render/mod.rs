@@ -88,6 +88,7 @@ pub struct Renderer {
     coarse_pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
+    cloud_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
     post_pipeline: wgpu::RenderPipeline,

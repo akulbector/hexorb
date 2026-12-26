@@ -13,6 +13,7 @@ struct DynamicCounts {
     hud_len: usize,
     mob_quads: u32,
     draw_post: bool,
+    draw_clouds: bool,
 }
 
 fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
@@ -146,7 +147,8 @@ impl Renderer {
             self.queue.write_buffer(&self.mob_buf, 0, bytemuck::cast_slice(frame.mobs));
         }
         let draw_post = frame.uniforms.fx[0] > 0.001 || frame.uniforms.fx[1] > 0.001;
-        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, draw_post }
+        let draw_clouds = frame.uniforms.sky_fx[0] > 0.5;
+        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, draw_post, draw_clouds }
     }
 
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
@@ -307,6 +309,11 @@ impl Renderer {
 
     fn draw_trans_and_ui(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts) -> usize {
         let mut trans_calls = 0usize;
+        if dc.draw_clouds {
+            rp.set_pipeline(&self.cloud_pipeline);
+            rp.draw(0..3, 0..1);
+            trans_calls += 1;
+        }
         let has_sorted = !self.sorted_water_verts.is_empty();
         if !self.water_runs.is_empty() || has_sorted {
             rp.set_pipeline(&self.water_pipeline);
@@ -504,7 +511,7 @@ impl Renderer {
         };
 
         let has_trans = !self.water_runs.is_empty() || !self.sorted_water_verts.is_empty();
-        let split_water = frame.uniforms.fx[3] > 0.5 && has_trans;
+        let split_water = (frame.uniforms.fx[3] > 0.5 && has_trans) || dc.draw_clouds;
         if split_water {
             self.ensure_scene_depth(size.0, size.1);
         }
@@ -563,7 +570,7 @@ impl Renderer {
             encoder.resolve_query_set(qs, 0..2, rb, self.ts_slot as u64 * 256);
             self.ts_slot += 1;
         }
-        let trans_calls = self.water_runs.len() + (!self.sorted_water_verts.is_empty()) as usize;
+        let trans_calls = self.water_runs.len() + (!self.sorted_water_verts.is_empty()) as usize + dc.draw_clouds as usize;
         self.drawn_chunks = stats.0;
         self.drawn_quads = stats.1;
         self.drawn_coarse_tris = coarse_tris;

@@ -25,6 +25,7 @@ pub use region::Region;
 pub mod regiongen;
 mod residency;
 pub mod stream;
+pub mod weather;
 use region::slot;
 
 pub use fluids::*;

@@ -139,6 +139,13 @@ impl Game {
         let water_full = if self.settings.water == crate::settings::WaterQuality::Full { 1.0 } else { 0.0 };
         let clouds_on = if self.settings.clouds { 1.0 } else { 0.0 };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
+        let precip = world::weather::precip_at(
+            self.world.biome(self.player.body.tile),
+            self.player.body.y.floor() as i32,
+            spec.sea_level,
+        );
+        let weather_wet = if self.orbit { self.weather.wet * 0.5 } else { self.weather.wet };
+        let weather_snow = if precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
@@ -149,7 +156,7 @@ impl Game {
             fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
             coarse: [coarse::effective_split_threshold(self.settings.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
             fx: [vig, dmg, self.fov_boost, water_full],
-            sky_fx: [clouds_on, 0.0, 0.0, star_angle],
+            sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),

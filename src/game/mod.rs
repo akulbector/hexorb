@@ -109,6 +109,8 @@ struct Game {
     dig: Option<(Cell, f32)>,
     /// smoothed sky/fog tint for the biome the player is in
     sky_tint: Vec3,
+    /// planet weather state (host-authoritative on LAN)
+    weather: world::weather::Weather,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
     /// smoothed sprint FOV boost (0..1)
@@ -258,6 +260,7 @@ impl Game {
         let chunk_count = mesh::chunk_count(&world);
         let region_count = world.grid.region_count();
         let loaded_ready = coarse::LoadedRegions::empty(&world.grid.lat);
+        let seed = world.seed;
         let mut g = Game {
             world,
             player,
@@ -291,6 +294,7 @@ impl Game {
             pending_attack: false,
             dig: None,
             sky_tint: Vec3::ONE,
+            weather: world::weather::Weather::new(seed),
             eye_fluid: None,
             fov_boost: 0.0,
             bob_phase: 0.0,

@@ -114,6 +114,7 @@ fn put_player(w: &mut W, p: &NetPlayer) {
     for a in p.armour {
         w.u16(a);
     }
+    w.u16(p.held);
 }
 
 fn hotbar(r:&mut R)->Result<u8,String>{
@@ -134,8 +135,9 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         activity: match r.u8()? {n @ 0..=15=>n,_=>return Err("Invalid activity".into())},
         vitals:crate::world::Vitals::read(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
+        held: r.u16()?,
     };
-    if !p.health.is_finite() || !p.pitch.is_finite() || !p.pos.iter().chain(&p.heading).all(|x|x.is_finite()) {
+    if !p.health.is_finite() || !p.pitch.is_finite() || !p.pos.iter().chain(&p.heading).all(|x|x.is_finite()) || crate::craft::Item::known(p.held).is_none() {
         return Err("Invalid player pose".into());
     }
     Ok(p)
@@ -219,7 +221,7 @@ fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entiti
 fn get_snapshot(r: &mut R) -> Result<Msg, String> {
     let host_t = r.f32()?;
     let time = r.f32()?;
-    let n = r.count(53)?;
+    let n = r.count(55)?;
     if n>MAX_PLAYERS || !host_t.is_finite() || !time.is_finite(){return Err("Invalid snapshot".into());}
     let mut players = Vec::new();
     for _ in 0..n {
@@ -321,6 +323,15 @@ fn get_hurt(r: &mut R) -> Result<Msg, String> {
     Ok(Msg::Hurt { damage, from, knockback: r.f32()? })
 }
 
+fn get_weather(r: &mut R) -> Result<Msg, String> {
+    let wet = r.f32()?;
+    let target = r.f32()?;
+    if !wet.is_finite() || !target.is_finite() || !(0.0..=1.0).contains(&wet) || !(0.0..=1.0).contains(&target) {
+        return Err("invalid weather".into());
+    }
+    Ok(Msg::Weather { wet, target })
+}
+
 impl Msg {
     pub fn tag(&self) -> u8 {
         match self {
@@ -348,6 +359,7 @@ impl Msg {
             Msg::InvAction { .. } => 20,
             Msg::Shoot { .. } => 21,
             Msg::Bed { .. } => 22,
+            Msg::Weather { .. } => 25,
         }
     }
 
@@ -419,6 +431,10 @@ impl Msg {
                 w.f32(*power);
             }
             Msg::Bed { cell } => w.u64(*cell),
+            Msg::Weather { wet, target } => {
+                w.f32(*wet);
+                w.f32(*target);
+            }
         }
     }
 
@@ -481,6 +497,7 @@ impl Msg {
             22 => Msg::Bed { cell: r.u64()? },
             23 => Msg::RegionDone { region: r.u32()? },
             24 => Msg::RegionGone { region: r.u32()? },
+            25 => get_weather(&mut r)?,
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
@@ -507,11 +524,12 @@ mod tests {
     #[test]
     fn invalid_player_input_and_vitals_are_rejected(){
         let mut w=W::default();
-        let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4]};
+        let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4],held:0};
         for bad in [
             NetPlayer{activity:16,..valid.clone()},
             NetPlayer{slot:9,..valid.clone()},
             NetPlayer{health:f32::NAN,..valid.clone()},
+            NetPlayer{held:9999,..valid.clone()},
             NetPlayer{vitals:crate::world::Vitals{air:17.,food:5.},..valid.clone()},
             NetPlayer{vitals:crate::world::Vitals{air:5.,food:f32::INFINITY},..valid.clone()}
         ]{
@@ -523,7 +541,7 @@ mod tests {
     }
 
     fn every_message() -> Vec<Msg> {
-        let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
+        let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54], held: 30 };
         let mut slots = [None; SLOTS];
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
@@ -583,6 +601,7 @@ mod tests {
             Msg::Bye,
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
             Msg::Bed { cell: 9_000_000_000 },
+            Msg::Weather { wet: 0.75, target: 1.0 },
             Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
             Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
@@ -598,7 +617,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 24, "a message type is missing from the test");
+        assert_eq!(tags.len(), 25, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();
@@ -670,9 +689,20 @@ mod tests {
     fn truncated_and_garbage_packets_are_refused() {
         assert!(Msg::decode(&[]).is_err());
         // unknown message tags
-        for tag in [0u8, 25, 127, 255] {
+        for tag in [0u8, 26, 127, 255] {
             assert!(Msg::decode(&[tag]).is_err());
             assert!(Msg::decode(&[tag, 1, 2, 3, 4]).is_err());
+        }
+        // invalid weather values must be rejected
+        for bad in [
+            Msg::Weather { wet: f32::NAN, target: 0.0 },
+            Msg::Weather { wet: f32::INFINITY, target: 0.0 },
+            Msg::Weather { wet: -0.1, target: 0.0 },
+            Msg::Weather { wet: 1.2, target: 0.0 },
+            Msg::Weather { wet: 0.5, target: 1.5 },
+        ] {
+            let one = bad.encode();
+            assert!(Msg::decode(&one[4..]).is_err(), "accepted bad weather {bad:?}");
         }
         // extra trailing bytes on valid messages (except Hello which allows forward fields)
         for m in every_message() {

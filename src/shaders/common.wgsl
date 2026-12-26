@@ -65,6 +65,79 @@ fn hash2(p: vec2<f32>) -> f32 {
     return fract(sin(h) * 43758.5453);
 }
 
+fn hash3(p: vec3<f32>) -> f32 {
+    let h = dot(p, vec3<f32>(127.1, 311.7, 74.7));
+    return fract(sin(h) * 43758.5453123);
+}
+
+fn noise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let n000 = hash3(i + vec3<f32>(0.0, 0.0, 0.0));
+    let n100 = hash3(i + vec3<f32>(1.0, 0.0, 0.0));
+    let n010 = hash3(i + vec3<f32>(0.0, 1.0, 0.0));
+    let n110 = hash3(i + vec3<f32>(1.0, 1.0, 0.0));
+    let n001 = hash3(i + vec3<f32>(0.0, 0.0, 1.0));
+    let n101 = hash3(i + vec3<f32>(1.0, 0.0, 1.0));
+    let n011 = hash3(i + vec3<f32>(0.0, 1.0, 1.0));
+    let n111 = hash3(i + vec3<f32>(1.0, 1.0, 1.0));
+    let nx00 = mix(n000, n100, u.x);
+    let nx10 = mix(n010, n110, u.x);
+    let nx01 = mix(n001, n101, u.x);
+    let nx11 = mix(n011, n111, u.x);
+    return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+}
+
+// Cloud shell radii (layer 0 lower cumulus, layer 1 higher wisps).
+fn cloud_radii() -> vec2<f32> {
+    let r_sea = max(u.coarse.w, 32.0);
+    let alt0 = mix(44.0, 66.0, clamp((r_sea - 40.0) / 400.0, 0.0, 1.0));
+    return vec2<f32>(r_sea + alt0, r_sea + alt0 + 22.0);
+}
+
+// Smooth drifting cloud density (0..1) on the planet sphere at unit direction `sdir`.
+fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
+    let r_sea = max(u.coarse.w, 32.0);
+    let freq = clamp(r_sea * 0.052, 3.4, 46.0) * select(1.0, 1.38, layer > 0.5);
+    let drift_a = u.cam.w * select(0.0042, 0.0026, layer > 0.5) * (145.0 / max(r_sea, 36.0));
+    let ca = cos(drift_a);
+    let sa = sin(drift_a);
+    let rot_dir = vec3<f32>(sdir.x * ca - sdir.z * sa, sdir.y, sdir.x * sa + sdir.z * ca);
+    let p = rot_dir * freq + vec3<f32>(layer * 17.3, layer * 5.7, layer * 11.1);
+    let n1 = noise3(p);
+    let n2 = noise3(p * 2.13 + vec3<f32>(4.1, 2.3, 7.9));
+    let n3 = noise3(p * 4.35 - vec3<f32>(1.7, 6.2, 3.4));
+    let fbm = n1 * 0.56 + n2 * 0.30 + n3 * 0.14;
+    let cover = select(0.55, 0.62, layer > 0.5) - wet * select(0.20, 0.14, layer > 0.5);
+    return smoothstep(cover, cover + 0.24, fbm);
+}
+
+// Cheap 1-tap ground cloud shadow factor (0.76..1.0) along the sun ray.
+fn cloud_ground_shadow(wpos: vec3<f32>, up: vec3<f32>) -> f32 {
+    if u.sky_fx.x < 0.5 {
+        return 1.0;
+    }
+    let sun_up = dot(up, u.sun.xyz);
+    if sun_up <= 0.04 {
+        return 1.0;
+    }
+    let r_c = cloud_radii().x;
+    let b = dot(wpos, u.sun.xyz);
+    let c = dot(wpos, wpos) - r_c * r_c;
+    let disc = b * b - c;
+    if disc <= 0.0 {
+        return 1.0;
+    }
+    let t = -b + sqrt(disc);
+    if t <= 0.0 {
+        return 1.0;
+    }
+    let hit = normalize(wpos + u.sun.xyz * t);
+    let d = cloud_density_dir(hit, 0.0, u.sky_fx.y);
+    return mix(1.0, 0.76, d * smoothstep(0.04, 0.22, sun_up));
+}
+
 fn pcf_cascade(wpos: vec3<f32>, n: vec3<f32>, cascade: i32, frag_xy: vec2<f32>) -> f32 {
     let texel_w = select(shadow_u.texel.y, shadow_u.texel.x, cascade == 0);
     let ndotl = max(dot(n, shadow_u.light_dir.xyz), 0.0);
@@ -141,18 +214,34 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.18, 0.24, sun_up);
     let atm = 1.0 - u.params.x;
-    let zenith = lin(vec3<f32>(0.26, 0.50, 0.90));
-    let horizon = lin(vec3<f32>(0.70, 0.83, 0.96));
+    let zenith = lin(vec3<f32>(0.22, 0.48, 0.90));
+    let horizon = lin(vec3<f32>(0.68, 0.83, 0.97));
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(horizon, zenith, sqrt(t)) * lin(u.fog_tint.rgb);
-    let twilight = exp(-pow((sun_up - 0.02) * 5.2, 2.0));
+    var day_col = mix(horizon, zenith, pow(t, 0.55)) * lin(u.fog_tint.rgb);
+
+    // Rich dawn/dusk twilight: golden-amber horizon near sun, coral band, twilight violet zenith.
+    let twilight = exp(-pow((sun_up - 0.01) * 5.0, 2.0));
     let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
-    let dusk_col = mix(lin(vec3<f32>(0.98, 0.50, 0.24)), lin(vec3<f32>(0.42, 0.26, 0.54)), sqrt(t));
-    day_col = mix(day_col, dusk_col, clamp(twilight * (0.35 + 0.55 * sun_glow * sun_glow), 0.0, 0.88));
-    let night_zenith = lin(vec3<f32>(0.022, 0.036, 0.088));
-    let night_horizon = lin(vec3<f32>(0.062, 0.095, 0.185));
+    let low_band = exp(-pow(max(elev, 0.0) * 3.8, 1.4));
+    let warm_hor = mix(lin(vec3<f32>(0.92, 0.44, 0.30)), lin(vec3<f32>(1.15, 0.64, 0.24)), sun_glow * sun_glow);
+    let twi_zen = lin(vec3<f32>(0.24, 0.20, 0.46));
+    let dusk_col = mix(twi_zen, warm_hor, low_band);
+    day_col = mix(day_col, dusk_col, clamp(twilight * (0.48 + 0.48 * sun_glow), 0.0, 0.92));
+
+    let night_zenith = lin(vec3<f32>(0.018, 0.032, 0.082));
+    let night_horizon = lin(vec3<f32>(0.056, 0.088, 0.175));
     let night_col = mix(night_horizon, night_zenith, sqrt(t));
-    return mix(vec3<f32>(0.0), mix(night_col, day_col, day), atm);
+    var col = mix(night_col, day_col, day);
+
+    // Weather overcast darkens and cools the sky.
+    let wet = u.sky_fx.y;
+    if wet > 0.001 {
+        let storm_day = mix(lin(vec3<f32>(0.34, 0.38, 0.44)), lin(vec3<f32>(0.18, 0.22, 0.28)), sqrt(t));
+        let storm_night = lin(vec3<f32>(0.018, 0.024, 0.042));
+        let storm_col = mix(storm_night, storm_day, day);
+        col = mix(col, storm_col, wet * 0.72);
+    }
+    return mix(vec3<f32>(0.0), col, atm);
 }
 
 fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32) -> vec3<f32> {
@@ -225,9 +314,10 @@ fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
     let night_dir = vec3<f32>(0.042, 0.060, 0.108) * moon_diff * night_scale;
 
     let amb_warm = mix(vec3<f32>(1.0), vec3<f32>(1.18, 0.86, 0.72), low_sun * 0.55);
+    let wet = u.sky_fx.y;
     var out: SkyParts;
-    out.ambient = mix(night_amb, day_amb, day) * amb_warm;
-    out.direct = mix(night_dir, day_dir, day);
+    out.ambient = mix(night_amb, day_amb, day) * amb_warm * mix(1.0, 0.62, wet);
+    out.direct = mix(night_dir, day_dir, day) * mix(1.0, 0.28, wet);
     return out;
 }
 
@@ -255,7 +345,8 @@ fn shade_surface(
     let ao_mul = 0.42 + 0.58 * (ao / 3.0);
     let sky_lv = pow(level(lv.x), 1.75);
     let sp = open_sky_parts(n, up, 1.0);
-    let sky = (sp.ambient + sp.direct * shadow) * sky_lv;
+    let csh = cloud_ground_shadow(wpos, up);
+    let sky = (sp.ambient + sp.direct * shadow * csh) * sky_lv;
 
     // A held light (u.sun.w, 0..15) lights what is near the player, fading one level a block.
     let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
@@ -271,7 +362,19 @@ fn shade_surface(
     light = max(light, vec3<f32>(0.0025, 0.0030, 0.0045) + vec3<f32>(0.014, 0.016, 0.022) * near);
     light = light * ao_mul;
 
-    let base_lin = lin(base_srgb);
+    var base_lin = lin(base_srgb);
+    // Cheap weather ground finish on exposed top surfaces (wet sheen in rain, frost dusting in snow).
+    if u.sky_fx.y > 0.05 && !emissive && lv.x > 0.82 {
+        let top_mask = smoothstep(0.55, 0.90, dot(n, up)) * u.sky_fx.y;
+        if u.sky_fx.z > 0.5 {
+            base_lin = mix(base_lin, lin(vec3<f32>(0.90, 0.94, 0.98)), top_mask * 0.42);
+        } else {
+            base_lin *= mix(1.0, 0.76, top_mask);
+            let h_wet = normalize(to_cam + up * 0.8 + u.sun.xyz * 0.2);
+            let sheen = pow(max(dot(n, h_wet), 0.0), 28.0) * top_mask * 0.16 * sky_lv;
+            light += vec3<f32>(0.7, 0.82, 0.95) * sheen;
+        }
+    }
     if emissive {
         light = vec3<f32>(1.65);
     }
