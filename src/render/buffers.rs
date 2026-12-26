@@ -191,6 +191,13 @@ impl Renderer {
         for buf in self.coarse_slabs.drain(..) {
             buf.destroy();
         }
+        if let Some((_, buf)) = self.coarse_batch_buf.take() {
+            buf.destroy();
+        }
+        self.coarse_sig.clear();
+        self.coarse_batch_draws.clear();
+        self.coarse_batch_indices.clear();
+        self.coarse_batch_tris = 0;
     }
 
     /// Write one coarse terrain patch's vertices into its fixed-stride GPU slot.

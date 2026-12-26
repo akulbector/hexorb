@@ -25,17 +25,51 @@ fn view_planes(m: glam::Mat4) -> [Vec4; 5] {
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length())
 }
 
-/// Draw runs of quads `(slab, first quad, quads)` from one vertex arena.
-fn draw_runs(rp: &mut wgpu::RenderPass<'_>, index: &wgpu::Buffer, arena: &VertexArena, runs: &[(u16, u32, u32)]) {
-    rp.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
+/// Draw batched or direct quad runs from one vertex arena using `u32` index buffers.
+fn draw_batched(
+    rp: &mut wgpu::RenderPass<'_>,
+    static_idx: &wgpu::Buffer,
+    batch_idx: Option<&wgpu::Buffer>,
+    arena: &VertexArena,
+    draws: &[BatchDraw],
+) {
     let mut bound_slab: Option<u16> = None;
-    for &(slab, first_quad, quads) in runs {
-        if bound_slab != Some(slab) {
-            rp.set_vertex_buffer(0, arena.slabs[slab as usize].buf.slice(..));
-            bound_slab = Some(slab);
+    let mut bound_batched: Option<bool> = None;
+    for &d in draws {
+        if bound_batched != Some(d.batched) {
+            let ib = if d.batched { batch_idx.expect("batch index buffer") } else { static_idx };
+            rp.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            bound_batched = Some(d.batched);
         }
-        rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
+        if bound_slab != Some(d.slab) {
+            rp.set_vertex_buffer(0, arena.slabs[d.slab as usize].buf.slice(..));
+            bound_slab = Some(d.slab);
+        }
+        if d.batched {
+            rp.draw_indexed(d.start..d.start + d.count, 0, 0..1);
+        } else {
+            rp.draw_indexed(0..d.count * 6, (d.start * 4) as i32, 0..1);
+        }
     }
+}
+
+/// Draw `quads` from a contiguous vertex buffer using the static `u32` quad index
+/// buffer, splitting into slices of `SLAB_QUADS` if needed. Returns draw calls issued.
+fn draw_quad_buf(rp: &mut wgpu::RenderPass<'_>, static_idx: &wgpu::Buffer, vbuf: &wgpu::Buffer, quads: u32) -> usize {
+    if quads == 0 {
+        return 0;
+    }
+    rp.set_index_buffer(static_idx.slice(..), wgpu::IndexFormat::Uint32);
+    rp.set_vertex_buffer(0, vbuf.slice(..));
+    let mut calls = 0usize;
+    let mut off = 0u32;
+    while off < quads {
+        let n = (quads - off).min(MAX_QUADS);
+        rp.draw_indexed(0..n * 6, (off * 4) as i32, 0..1);
+        off += n;
+        calls += 1;
+    }
+    calls
 }
 
 fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
@@ -278,75 +312,125 @@ impl Renderer {
         (drawn_chunks, drawn_quads)
     }
 
-    fn draw_opaque_slice(&self, rp: &mut wgpu::RenderPass<'_>, slice: &[(u16, u32, u32)]) {
+    fn draw_opaque_slice(&self, rp: &mut wgpu::RenderPass<'_>, slice: &[BatchDraw]) {
         rp.set_pipeline(&self.block_pipeline);
-        draw_runs(rp, &self.index_buf, &self.opaque_arena, slice);
+        let batch_ib = self.batch_idx_buf.as_ref().map(|(_, b)| b);
+        draw_batched(rp, &self.index_buf, batch_ib, &self.opaque_arena, slice);
     }
 
     /// Plant cards, after the solid blocks so hidden ones fail the depth test early.
-    fn draw_cutouts(&self, rp: &mut wgpu::RenderPass<'_>) -> u64 {
-        if self.cutout_runs.is_empty() {
+    fn draw_cutouts(&self, rp: &mut wgpu::RenderPass<'_>) -> usize {
+        if self.cutout_draws.is_empty() {
             return 0;
         }
         rp.set_pipeline(&self.cutout_pipeline);
-        draw_runs(rp, &self.index_buf, &self.cutout_arena, &self.cutout_runs);
-        self.cutout_runs.len() as u64
+        let batch_ib = self.batch_idx_buf.as_ref().map(|(_, b)| b);
+        draw_batched(rp, &self.index_buf, batch_ib, &self.cutout_arena, &self.cutout_draws);
+        self.cutout_draws.len()
     }
 
-    fn draw_coarse(&self, rp: &mut wgpu::RenderPass<'_>, coarse: &[CoarseDraw]) -> (usize, u64) {
-        if coarse.is_empty() || self.coarse_slabs.is_empty() {
+    fn prepare_coarse_batch(&mut self, coarse: &[CoarseDraw]) {
+        let same = coarse.len() == self.coarse_sig.len()
+            && coarse.iter().zip(self.coarse_sig.iter()).all(|(d, &(s, n))| d.slot == s && d.index_count == n);
+        if same {
+            return;
+        }
+        self.coarse_sig.clear();
+        self.coarse_sig.extend(coarse.iter().map(|d| (d.slot, d.index_count)));
+        self.coarse_batch_tris = batch::batch_coarse_draws(
+            coarse,
+            COARSE_SLAB_SLOTS,
+            self.coarse_slabs.len(),
+            &self.coarse_template,
+            &mut self.coarse_batch_indices,
+            &mut self.coarse_batch_draws,
+        );
+        if self.coarse_batch_indices.is_empty() {
+            return;
+        }
+        if self.coarse_batch_indices.len() % 2 == 1 {
+            self.coarse_batch_indices.push(0);
+        }
+        let need = self.coarse_batch_indices.len();
+        if self.coarse_batch_buf.as_ref().is_none_or(|(cap, _)| *cap < need) {
+            if let Some((_, old)) = self.coarse_batch_buf.take() {
+                old.destroy();
+            }
+            let cap = need.next_multiple_of(4096);
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("coarse_batch_idx"),
+                size: (cap * 2) as u64,
+                usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.coarse_batch_buf = Some((cap, buf));
+        }
+        let (_, buf) = self.coarse_batch_buf.as_ref().unwrap();
+        self.queue.write_buffer(buf, 0, bytemuck::cast_slice(&self.coarse_batch_indices));
+    }
+
+    fn upload_batch_indices(&mut self) {
+        if self.batch_indices.is_empty() {
+            return;
+        }
+        let need = self.batch_indices.len();
+        if self.batch_idx_buf.as_ref().is_none_or(|(cap, _)| *cap < need) {
+            if let Some((_, old)) = self.batch_idx_buf.take() {
+                old.destroy();
+            }
+            let cap = need.next_multiple_of(4096);
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("batch_idx"),
+                size: (cap * 4) as u64,
+                usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.batch_idx_buf = Some((cap, buf));
+        }
+        let (_, buf) = self.batch_idx_buf.as_ref().unwrap();
+        self.queue.write_buffer(buf, 0, bytemuck::cast_slice(&self.batch_indices));
+    }
+
+    fn draw_coarse(&self, rp: &mut wgpu::RenderPass<'_>) -> (usize, u64) {
+        let Some((_, ib)) = &self.coarse_batch_buf else { return (0, 0) };
+        if self.coarse_batch_draws.is_empty() || self.coarse_slabs.is_empty() {
             return (0, 0);
         }
         rp.set_pipeline(&self.coarse_pipeline);
-        rp.set_index_buffer(self.coarse_index_buf.slice(..), wgpu::IndexFormat::Uint32);
-        let mut bound_slab: Option<usize> = None;
+        rp.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint16);
         let mut calls = 0usize;
-        let mut tris = 0u64;
-        for d in coarse {
-            let slab_idx = d.slot as usize / COARSE_SLAB_SLOTS;
-            let Some(buf) = self.coarse_slabs.get(slab_idx) else { continue };
-            let local = d.slot as usize % COARSE_SLAB_SLOTS;
-            if bound_slab != Some(slab_idx) {
-                rp.set_vertex_buffer(0, buf.slice(..));
-                bound_slab = Some(slab_idx);
-            }
-            rp.draw_indexed(0..d.index_count, (local * MAX_PATCH_VERTS) as i32, 0..1);
+        for &(slab_idx, start, count) in &self.coarse_batch_draws {
+            let Some(buf) = self.coarse_slabs.get(slab_idx as usize) else { continue };
+            rp.set_vertex_buffer(0, buf.slice(..));
+            rp.draw_indexed(start..start + count, 0, 0..1);
             calls += 1;
-            tris += (d.index_count / 3) as u64;
         }
-        (calls, tris)
+        (calls, self.coarse_batch_tris)
     }
 
     fn draw_opaque_tail(
         &self,
         rp: &mut wgpu::RenderPass<'_>,
         dc: &DynamicCounts,
-        coarse: &[CoarseDraw],
         drawn_chunks: &mut usize,
         drawn_quads: &mut u64,
     ) -> (usize, usize, u64) {
-        let mut mob_draw = self.draw_cutouts(rp) as usize;
+        let mut mob_draw = self.draw_cutouts(rp);
         if dc.mob_quads > 0 {
-            let n = dc.mob_quads.min(MAX_QUADS);
             // figures and held items can show plants
             rp.set_pipeline(&self.cutout_pipeline);
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            rp.set_vertex_buffer(0, self.mob_buf.slice(..));
-            rp.draw_indexed(0..n * 6, 0, 0..1);
+            mob_draw += draw_quad_buf(rp, &self.index_buf, &self.mob_buf, dc.mob_quads);
             *drawn_chunks += 1;
-            mob_draw += 1;
-            *drawn_quads += n as u64;
+            *drawn_quads += dc.mob_quads as u64;
         }
-        let (coarse_calls, coarse_tris) = self.draw_coarse(rp, coarse);
+        let (coarse_calls, coarse_tris) = self.draw_coarse(rp);
         // Draw sky after all opaque geometry with depth == 0.0 so early-Z skips
         // every pixel already covered by terrain or coarse patches.
         rp.set_pipeline(&self.sky_pipeline);
         rp.draw(0..3, 0..1);
         if dc.crack_quads > 0 {
             rp.set_pipeline(&self.crack_pipeline);
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            rp.set_vertex_buffer(0, self.crack_buf.slice(..));
-            rp.draw_indexed(0..dc.crack_quads * 6, 0, 0..1);
+            draw_quad_buf(rp, &self.index_buf, &self.crack_buf, dc.crack_quads);
         }
         (mob_draw, coarse_calls, coarse_tris)
     }
@@ -359,23 +443,14 @@ impl Renderer {
             trans_calls += 1;
         }
         let has_sorted = !self.sorted_water_verts.is_empty();
-        if !self.water_runs.is_empty() || has_sorted {
+        if !self.water_draws.is_empty() || has_sorted {
             rp.set_pipeline(&self.water_pipeline);
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            let mut bound_wslab: Option<u16> = None;
-            for &(slab, first_quad, quads) in &self.water_runs {
-                if bound_wslab != Some(slab) {
-                    rp.set_vertex_buffer(0, self.water_arena.slabs[slab as usize].buf.slice(..));
-                    bound_wslab = Some(slab);
-                }
-                rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
-                trans_calls += 1;
-            }
+            let batch_ib = self.batch_idx_buf.as_ref().map(|(_, b)| b);
+            draw_batched(rp, &self.index_buf, batch_ib, &self.water_arena, &self.water_draws);
+            trans_calls += self.water_draws.len();
             if has_sorted {
-                let q = ((self.sorted_water_verts.len() / 4) as u32).min(MAX_QUADS);
-                rp.set_vertex_buffer(0, self.sorted_water_buf.slice(..));
-                rp.draw_indexed(0..q * 6, 0, 0..1);
-                trans_calls += 1;
+                let q = (self.sorted_water_verts.len() / 4) as u32;
+                trans_calls += draw_quad_buf(rp, &self.index_buf, &self.sorted_water_buf, q);
             }
         }
         if dc.particle_count > 0 {
@@ -399,9 +474,7 @@ impl Renderer {
             let (w, h) = (size.0.max(1) as f32, size.1.max(1) as f32);
             rp.set_viewport(0.0, 0.0, w, h, 0.985, 1.0);
             rp.set_pipeline(&self.cutout_pipeline);
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            rp.set_vertex_buffer(0, self.hand_buf.slice(..));
-            rp.draw_indexed(0..dc.hand_quads * 6, 0, 0..1);
+            draw_quad_buf(rp, &self.index_buf, &self.hand_buf, dc.hand_quads);
             rp.set_viewport(0.0, 0.0, w, h, 0.0, 1.0);
         }
         if dc.draw_post {
@@ -460,14 +533,16 @@ impl Renderer {
         self.rebuild_scene_bg();
     }
 
-    fn encode_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &Frame, mob_quads: u32) -> usize {
+    fn prepare_shadows(&mut self, frame: &Frame) -> bool {
         self.ensure_shadow_resources(frame.shadow.quality);
         let fit = shadows::fit_cascades(&frame.shadow);
         self.queue.write_buffer(&self.shadow_uniform_buf, 0, bytemuck::bytes_of(&fit.uniforms));
-        if !fit.enabled || !frame.draw_chunks {
-            return 0;
+        for d in &mut self.shadow_draws {
+            d.clear();
         }
-        let mut calls = 0usize;
+        if !fit.enabled || !frame.draw_chunks {
+            return false;
+        }
         let view = view_planes(frame.view_proj);
         let light = Vec3::from_slice(&fit.uniforms.light_dir[..3]);
         let reach = shadows::caster_reach(frame.shadow.eye.normalize_or(Vec3::Y), light);
@@ -488,6 +563,15 @@ impl Renderer {
                 self.shadow_runs.push((a.slab, a.first_quad, a.quads));
             }
             coalesce_runs(&mut self.shadow_runs);
+            batch::batch_slab_runs(&self.shadow_runs, BATCH_MAX_QUADS, &mut self.batch_indices, &mut self.shadow_draws[c]);
+        }
+        true
+    }
+
+    fn encode_shadows(&self, encoder: &mut wgpu::CommandEncoder, mob_quads: u32) -> usize {
+        let mut calls = 0usize;
+        let batch_ib = self.batch_idx_buf.as_ref().map(|(_, b)| b);
+        for c in 0..shadows::SHADOW_CASCADES {
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadow"),
                 color_attachments: &[],
@@ -505,21 +589,10 @@ impl Renderer {
             });
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_pipeline(if c == 0 { &self.shadow_c0_pipeline } else { &self.shadow_c1_pipeline });
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            let mut bound_slab: Option<u16> = None;
-            for &(slab, first_quad, quads) in &self.shadow_runs {
-                if bound_slab != Some(slab) {
-                    rp.set_vertex_buffer(0, self.opaque_arena.slabs[slab as usize].buf.slice(..));
-                    bound_slab = Some(slab);
-                }
-                rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
-                calls += 1;
-            }
+            draw_batched(&mut rp, &self.index_buf, batch_ib, &self.opaque_arena, &self.shadow_draws[c]);
+            calls += self.shadow_draws[c].len();
             if mob_quads > 0 {
-                let n = mob_quads.min(MAX_QUADS);
-                rp.set_vertex_buffer(0, self.mob_buf.slice(..));
-                rp.draw_indexed(0..n * 6, 0, 0..1);
-                calls += 1;
+                calls += draw_quad_buf(&mut rp, &self.index_buf, &self.mob_buf, mob_quads);
             }
         }
         calls
@@ -530,7 +603,6 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         targets: (&wgpu::TextureView, &wgpu::TextureView, (u32, u32)),
         dc: &DynamicCounts,
-        coarse: &[CoarseDraw],
         pass_cfg: (bool, u32, bool),
         stats: &mut (usize, u64),
     ) -> (usize, usize, u64) {
@@ -538,22 +610,22 @@ impl Renderer {
         let mut tail = (0usize, 0usize, 0u64);
         let mut idx = 0usize;
         let mut pass_no = 0usize;
-        while idx < self.opaque_runs.len() {
+        while idx < self.opaque_draws.len() {
             let first_pass = pass_no == 0;
             let start_idx = idx;
             let mut acc = 0u32;
-            while idx < self.opaque_runs.len() && (idx == start_idx || acc + self.opaque_runs[idx].2 <= max_pass_quads) {
-                acc += self.opaque_runs[idx].2;
+            while idx < self.opaque_draws.len() && (idx == start_idx || acc + self.opaque_draws[idx].quads() <= max_pass_quads) {
+                acc += self.opaque_draws[idx].quads();
                 idx += 1;
             }
-            let is_last = idx == self.opaque_runs.len();
+            let is_last = idx == self.opaque_draws.len();
             let ts = self.ts_writes(want_ts, first_pass, is_last && !split_water);
             let mut rp = begin_pass(encoder, "main_split", targets.0, targets.1, first_pass, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
-            self.draw_opaque_slice(&mut rp, &self.opaque_runs[start_idx..idx]);
+            self.draw_opaque_slice(&mut rp, &self.opaque_draws[start_idx..idx]);
             if is_last {
-                tail = self.draw_opaque_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
+                tail = self.draw_opaque_tail(&mut rp, dc, &mut stats.0, &mut stats.1);
                 if !split_water {
                     self.draw_trans_and_ui(&mut rp, dc);
                     self.draw_hand_and_ui(&mut rp, dc, targets.2);
@@ -567,7 +639,7 @@ impl Renderer {
     fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, rt: RenderTarget<'_>, frame: &Frame, record_ts: bool) {
         let RenderTarget { color, depth_tex, depth, size } = rt;
         let dc = self.upload_dynamic(frame);
-        let shadow_calls = self.encode_shadows(encoder, frame, dc.mob_quads);
+        self.batch_indices.clear();
         let mut stats = if frame.draw_chunks {
             self.cull_and_coalesce(frame)
         } else {
@@ -577,8 +649,17 @@ impl Renderer {
             self.sorted_water_verts.clear();
             (0, 0)
         };
+        // Batch tiny cutout and far-water runs first so they always fit within the index cap.
+        batch::batch_slab_runs(&self.cutout_runs, SLAB_QUADS, &mut self.batch_indices, &mut self.cutout_draws);
+        batch::batch_ordered_runs(&self.water_runs, &mut self.batch_indices, &mut self.water_draws);
+        batch::batch_slab_runs(&self.opaque_runs, BATCH_MAX_QUADS, &mut self.batch_indices, &mut self.opaque_draws);
+        let shadows_on = self.prepare_shadows(frame);
+        self.upload_batch_indices();
+        self.prepare_coarse_batch(frame.coarse);
 
-        let has_trans = !self.water_runs.is_empty() || !self.sorted_water_verts.is_empty();
+        let shadow_calls = if shadows_on { self.encode_shadows(encoder, dc.mob_quads) } else { 0 };
+
+        let has_trans = !self.water_draws.is_empty() || !self.sorted_water_verts.is_empty();
         let split_water = (frame.uniforms.fx[3] > 0.5 && has_trans) || dc.draw_clouds;
         if split_water {
             self.ensure_scene_depth(size.0, size.1);
@@ -587,7 +668,7 @@ impl Renderer {
         // Split large opaque frames (> 280k quads, e.g. orbit view) across sub-passes
         // so Metal's TBDR parameter buffer stays bounded without splitting ground frames.
         const MAX_PASS_QUADS: u32 = 280_000;
-        let opaque_total_quads: u32 = self.opaque_runs.iter().map(|r| r.2).sum();
+        let opaque_total_quads: u32 = self.opaque_draws.iter().map(|d| d.quads()).sum();
         let want_ts = record_ts && self.ts_slot < self.ts_cap && self.ts_query_set.is_some();
 
         let has_hand = dc.hand_quads > 0;
@@ -596,17 +677,17 @@ impl Renderer {
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
-            if !self.opaque_runs.is_empty() {
-                self.draw_opaque_slice(&mut rp, &self.opaque_runs);
+            if !self.opaque_draws.is_empty() {
+                self.draw_opaque_slice(&mut rp, &self.opaque_draws);
             }
-            let tail = self.draw_opaque_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1);
+            let tail = self.draw_opaque_tail(&mut rp, &dc, &mut stats.0, &mut stats.1);
             if !split_water {
                 self.draw_trans_and_ui(&mut rp, &dc);
                 self.draw_hand_and_ui(&mut rp, &dc, size);
             }
             tail
         } else {
-            self.encode_multi_pass(encoder, (color, depth, size), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water), &mut stats)
+            self.encode_multi_pass(encoder, (color, depth, size), &dc, (want_ts, MAX_PASS_QUADS, split_water), &mut stats)
         };
 
         if split_water {
@@ -639,12 +720,13 @@ impl Renderer {
             encoder.resolve_query_set(qs, 0..2, rb, self.ts_slot as u64 * 256);
             self.ts_slot += 1;
         }
-        let trans_calls = self.water_runs.len() + (!self.sorted_water_verts.is_empty()) as usize + dc.draw_clouds as usize;
+        let sorted_calls = (self.sorted_water_verts.len() / 4).div_ceil(MAX_QUADS as usize);
+        let trans_calls = self.water_draws.len() + sorted_calls + dc.draw_clouds as usize;
         self.drawn_chunks = stats.0;
         self.drawn_quads = stats.1;
         self.drawn_coarse_tris = coarse_tris;
         self.draw_calls = shadow_calls
-            + self.opaque_runs.len()
+            + self.opaque_draws.len()
             + mob_draw
             + coarse_calls
             + trans_calls

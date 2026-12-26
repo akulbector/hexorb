@@ -14,8 +14,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
 /// Maximum coarse patches resident in GPU memory at once.
-/// `1024 * 411 verts * 24 B = 10.1 MB` hard cap on GPU vertex memory.
-pub const MAX_CACHED_PATCHES: usize = 1024;
+/// `954 * 411 verts * 24 B = 9.4 MB` hard cap on GPU vertex memory (6 x 159-slot u16 slabs).
+pub const MAX_CACHED_PATCHES: usize = 954;
 /// Maximum GPU uploads applied in one frame so streaming never hitches.
 const MAX_UPLOADS_PER_FRAME: usize = 24;
 /// Maximum jobs queued to the background worker at once so camera turns stay responsive.

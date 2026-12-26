@@ -566,7 +566,7 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
 
 struct DynamicBuffers {
     index_buf: wgpu::Buffer,
-    coarse_index_buf: wgpu::Buffer,
+    coarse_template: Vec<u16>,
     line_buf: wgpu::Buffer,
     hud_buf: wgpu::Buffer,
     mob_buf: wgpu::Buffer,
@@ -587,12 +587,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         contents: bytemuck::cast_slice(&indices),
         usage: wgpu::BufferUsages::INDEX,
     });
-    let coarse_indices = crate::coarse::coarse_indices();
-    let coarse_index_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("coarse indices"),
-        contents: bytemuck::cast_slice(&coarse_indices),
-        usage: wgpu::BufferUsages::INDEX,
-    });
+    let coarse_template: Vec<u16> = crate::coarse::coarse_indices().into_iter().map(|i| i as u16).collect();
     let vb = |label, size| {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
@@ -603,7 +598,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
     };
     DynamicBuffers {
         index_buf,
-        coarse_index_buf,
+        coarse_template,
         line_buf: vb("lines", 64 * 12),
         hud_buf: vb("hud", 65536 * std::mem::size_of::<HudVertex>() as u64),
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
@@ -695,8 +690,15 @@ impl Renderer {
             post_pipeline: pipes.post,
             hud_pipeline: pipes.hud,
             index_buf: bufs.index_buf,
-            coarse_index_buf: bufs.coarse_index_buf,
+            coarse_template: bufs.coarse_template,
             coarse_slabs: Vec::new(),
+            coarse_sig: Vec::new(),
+            coarse_batch_indices: Vec::new(),
+            coarse_batch_draws: Vec::new(),
+            coarse_batch_tris: 0,
+            coarse_batch_buf: None,
+            batch_indices: Vec::new(),
+            batch_idx_buf: None,
             line_buf: bufs.line_buf,
             hud_buf: bufs.hud_buf,
             hud_cap: 65536,
@@ -716,6 +718,10 @@ impl Renderer {
             opaque_runs: Vec::with_capacity(2048),
             cutout_runs: Vec::with_capacity(1024),
             water_runs: Vec::with_capacity(1024),
+            shadow_draws: [Vec::with_capacity(256), Vec::with_capacity(256)],
+            opaque_draws: Vec::with_capacity(512),
+            cutout_draws: Vec::with_capacity(128),
+            water_draws: Vec::with_capacity(128),
             far_water_chunks: Vec::with_capacity(512),
             near_water_chunks: Vec::with_capacity(128),
             sort_keys: Vec::with_capacity(8192),

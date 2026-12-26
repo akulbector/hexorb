@@ -9,19 +9,21 @@ use std::sync::Arc;
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
+mod batch;
 mod buffers;
 mod frame;
 mod pipelines;
 pub mod shadows;
 pub mod trans;
 
+use batch::{BatchDraw, BATCH_MAX_QUADS};
 use buffers::{SlabAlloc, VertexArena};
 pub use shadows::{ShadowUniforms, ShadowView};
 
 const SLAB_QUADS: u32 = 65_536; // 5 MB per opaque slab (262,144 x 20B vertices)
 const CUTOUT_SLAB_QUADS: u32 = 16_384; // 1.25 MB per cutout slab
 const WATER_SLAB_QUADS: u32 = 32_768; // 2.5 MB per water slab
-const COARSE_SLAB_SLOTS: usize = 256; // 2.52 MB per coarse slab (4 slabs = 1024 slots = 10.1 MB max)
+const COARSE_SLAB_SLOTS: usize = 159; // 1.56 MB per coarse slab (65,349 verts, fits in u16; 6 slabs = 954 slots = 9.4 MB max)
 const MAX_QUADS: u32 = SLAB_QUADS;
 const CRACK_QUADS: usize = 16;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -109,8 +111,15 @@ pub struct Renderer {
     post_pipeline: wgpu::RenderPipeline,
     hud_pipeline: wgpu::RenderPipeline,
     index_buf: wgpu::Buffer,
-    coarse_index_buf: wgpu::Buffer,
+    coarse_template: Vec<u16>,
     coarse_slabs: Vec<wgpu::Buffer>,
+    coarse_sig: Vec<(u32, u32)>,
+    coarse_batch_indices: Vec<u16>,
+    coarse_batch_draws: Vec<(u16, u32, u32)>,
+    coarse_batch_tris: u64,
+    coarse_batch_buf: Option<(usize, wgpu::Buffer)>,
+    batch_indices: Vec<u32>,
+    batch_idx_buf: Option<(usize, wgpu::Buffer)>,
     line_buf: wgpu::Buffer,
     hud_buf: wgpu::Buffer,
     hud_cap: usize,
@@ -134,6 +143,10 @@ pub struct Renderer {
     opaque_runs: Vec<(u16, u32, u32)>,
     cutout_runs: Vec<(u16, u32, u32)>,
     water_runs: Vec<(u16, u32, u32)>,
+    shadow_draws: [Vec<BatchDraw>; 2],
+    opaque_draws: Vec<BatchDraw>,
+    cutout_draws: Vec<BatchDraw>,
+    water_draws: Vec<BatchDraw>,
     far_water_chunks: Vec<(u32, u16, u32, u32)>,
     near_water_chunks: Vec<usize>,
     sort_keys: Vec<(u32, u32, u32)>,
