@@ -104,6 +104,8 @@ fn every_message() -> Vec<Msg> {
         Msg::RingBell { cell: 12, slot: 8 },
         Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
         Msg::Respawned,
+        Msg::Mode(true),
+        Msg::InvAction { action: InvAction::Stock { slot: 4, item: craft::BRICK.0 } },
         Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
         Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
         Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
@@ -120,9 +122,9 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 30, "a message type is missing from the test");
+    assert_eq!(tags.len(), 31, "a message type is missing from the test");
     for m in &all {
-        if matches!(m, Msg::Weather { .. } | Msg::Welcome(_)) {
+        if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();
             *bytes.last_mut().unwrap() = 255;
             assert!(Msg::decode(&bytes[4..]).is_err());

@@ -399,6 +399,7 @@ impl Msg {
             Msg::RingBell { .. } => 28,
             Msg::Moved { .. } => 29,
             Msg::Respawned => 30,
+            Msg::Mode(_) => 31,
         }
     }
 
@@ -476,6 +477,7 @@ impl Msg {
                 w.u64(*cell);
                 w.u8(*slot);
             }
+            Msg::Mode(creative) => w.u8(*creative as u8),
             Msg::Moved { realm, dir, y } => {
                 w.u8(*realm);
                 w.v3(*dir);
@@ -557,6 +559,11 @@ impl Msg {
             28 => Msg::RingBell { cell: r.u64()?, slot: r.u8()? },
             29 => get_moved(&mut r)?,
             30 => Msg::Respawned,
+            31 => match r.u8()? {
+                0 => Msg::Mode(false),
+                1 => Msg::Mode(true),
+                _ => return Err("Unknown world mode".into()),
+            },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

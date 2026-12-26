@@ -629,5 +629,16 @@ fn only_a_creative_host_grants_palette_stacks() {
         g.send_inv_action(net::InvAction::Stock { slot: 4, item: craft::BRICK.0 });
         settle(&mut [&mut h, &mut g]);
         assert_eq!(g.inv.slot(4).is_some(), creative);
+        use winit::keyboard::KeyCode::{KeyG, KeyI};
+        assert!(!g.creative_key(KeyG));
+        assert!(!g.creative_key(KeyI));
+        if creative {
+            assert!(h.creative_key(KeyI));
+            settle(&mut [&mut h, &mut g]);
+            assert_eq!(g.realm.weather.forced, Some(world::weather::Precip::Snow));
+        }
+        assert!(h.creative_key(KeyG));
+        settle(&mut [&mut h, &mut g]);
+        assert_eq!(g.creative, !creative);
     }
 }

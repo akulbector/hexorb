@@ -168,6 +168,7 @@ pub enum Msg {
     Bed { cell: u64 },
     /// host -> guest: authoritative planet weather intensity and target (0..=1)
     Courts(Vec<u8>),
+    Mode(bool),
     Weather { wet: f32, target: f32, forced: Option<crate::world::weather::Precip> },
     /// guest -> host: the guest stepped into the well light in `cell`
     EnterWell { cell: u64 },

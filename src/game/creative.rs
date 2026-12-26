@@ -10,9 +10,29 @@ impl Weather {
 }
 
 impl Game {
+    pub(super) fn apply_mode(&mut self, creative: bool) {
+        self.creative = creative;
+        self.close_craft();
+        self.drawn = 0.;
+        self.dig = None;
+        self.safe = 0.;
+        self.mouse_left = false;
+        self.mouse_right = false;
+        self.needs.bite = 0.;
+        if !creative { self.player.flying = false; }
+        self.say(if creative { "Creative" } else { "Survival" });
+    }
+
     pub(super) fn creative_key(&mut self, key: KeyCode) -> bool {
         use KeyCode::*;
         if self.role.is_guest() { return false; }
+        if key == KeyG {
+            self.apply_mode(!self.creative);
+            if let Role::Host(h) = &mut self.role {
+                for c in &mut h.clients { c.conn.send(&Msg::Mode(self.creative)); }
+            }
+            return true;
+        }
         if !self.creative || self.under_vault() { return false; }
         let up = self.player.up();
         let noon = noon_at(up);
@@ -45,7 +65,8 @@ mod tests {
         use KeyCode::*;
         let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
         assert!(!g.creative_key(KeyN));
-        g.creative = true;
+        assert!(g.creative_key(KeyG));
+        assert!(g.creative);
         let up = g.player.up();
         for key in [KeyJ, KeyK, KeyL, KeyN] {
             assert!(g.creative_key(key));

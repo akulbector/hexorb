@@ -21,6 +21,7 @@ const WORLD: &[(&str, &str)] = &[
     ("E / C", "Inventory / craft"),
     ("Esc", "Release mouse"),
     ("Esc twice", "Save and quit"),
+    ("G", "Mode (solo / host)"),
 ];
 const PANELS: &[(&str, &str)] = &[
     ("Arrows / WASD", "Navigate"),
