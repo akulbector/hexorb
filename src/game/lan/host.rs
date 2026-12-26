@@ -1,6 +1,9 @@
 use super::*;
 use crate::defs::realms::RealmId;
 
+/// How far sideways from its last pose, in blocks, a guest may break or place.
+const GUEST_EDIT_REACH: f32 = 10.0;
+
 impl Game {
     /// Start hosting on a bound listener. `beacon_targets` None sends no
     /// beacon; an empty list sends it to the LAN broadcast address and the
@@ -513,7 +516,9 @@ impl Game {
         {
             let Role::Host(h) = &mut self.role else { return };
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-            if same && cb.def().breakable() {
+            // the guest's own reach is 6 blocks; allow for movement since its last pose
+            let near = c.body.as_ref().is_some_and(|b| self.realm.world.spec().blocks_between(b.dir, self.realm.world.grid.center(t)) < GUEST_EDIT_REACH);
+            if same && near && cb.def().breakable() {
                 if bb == world::AIR {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };

@@ -184,9 +184,18 @@ fn host_and_guests_reach_the_same_world() {
             slot: 0,
         });
     }
+    // and a guest cannot dig far from where it stands
+    let far_tile = h.realm.world.grid.locate(-g1.player.up());
+    let far = h.realm.world.cell_index(far_tile, 50);
+    let far_was = h.realm.world.voxel_at(far);
+    assert!(far_was.block().def().breakable() && far_was.block() != world::AIR);
+    if let Role::Guest(g) = &mut g1.role {
+        g.conn.send(&Msg::SetCell { cell: far, expect: far_was, to: world::AIR.into(), slot: 0 });
+    }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
     assert_eq!(g1.realm.world.voxel_at(bed).block(), world::BEDROCK);
     assert_eq!(g1.realm.world.voxel_at(fake_place).block(), world::AIR, "host refused unowned block placement");
+    assert_eq!(h.realm.world.voxel_at(far), far_was, "host refused a dig across the planet");
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);
