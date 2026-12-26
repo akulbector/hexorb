@@ -54,6 +54,17 @@ pub enum CraftError {
     InventoryFull,
 }
 
+impl CraftError {
+    /// Short player-facing notice for a failed craft, shared by single player and host.
+    pub fn notice(self) -> String {
+        match self {
+            CraftError::MissingMaterials => "Missing materials".into(),
+            CraftError::MissingStation(st) => format!("Needs {}", st.name()),
+            CraftError::InventoryFull => "Inventory full".into(),
+        }
+    }
+}
+
 /// Seconds to dig block `b` with item `held` in hand.
 pub fn dig_time(b: Block, held: Item) -> f32 {
     let def = b.def();

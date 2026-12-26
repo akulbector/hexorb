@@ -225,6 +225,9 @@ impl Item {
     pub fn name(self) -> &'static str {
         self.def().name
     }
+    pub fn is_sword(self) -> bool {
+        self.def().tool.is_some_and(|t| t.class == ToolClass::Sword)
+    }
     /// The item with this id, if this version has it.
     pub fn known(id: u16) -> Option<Item> {
         ((id as usize) < ITEMS.len()).then_some(Item(id))

@@ -220,9 +220,7 @@ impl Game {
         if let Role::Host(h) = &mut self.role {
             for c in &mut h.clients {
                 if changed.contains(&c.id) {
-                    c.conn.send(&crate::net::Msg::Inventory {
-                        slots: Box::new(*c.inv.slots()),
-                    });
+                    c.sync_inventory();
                 }
             }
         }

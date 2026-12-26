@@ -262,9 +262,9 @@ impl Game {
         let Some((shot, broken)) = load(&mut c.inv, slot) else { return };
         c.attack_cd = c.inv.hotbar_item(slot).def().draw.max(0.5) * MIN_POWER * 0.85;
         if let Some(b) = broken {
-            c.conn.send(&crate::net::Msg::Notice { text: format!("{} broke", b.name()) });
+            c.notify_broken(b);
         }
-        c.conn.send(&crate::net::Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+        c.sync_inventory();
         self.shots.fire(shot, from, aim, power, Owner::Player(id));
         if self.smoke {
             self.net_log(format!("guest {id} threw a {}", shot.def().name));

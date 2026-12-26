@@ -124,7 +124,20 @@ impl Game {
         menu_pair(r, &mut m, "main");
         m.screen = menu::Screen::Join;
         menu_pair(r, &mut m, "join");
-        m.smoke_games();
+        let games = (1..=5u8)
+            .map(|i| net::Found {
+                addr: std::net::SocketAddr::from(([192, 168, 1, i], net::DEFAULT_PORT)),
+                beacon: net::Beacon {
+                    protocol: net::PROTOCOL,
+                    version: net::GAME_VERSION.into(),
+                    name: format!("Player{i}"),
+                    players: i,
+                    port: net::DEFAULT_PORT,
+                },
+                seen: std::time::Instant::now(),
+            })
+            .collect();
+        m.set_found_games(games);
         menu_pair(r, &mut m, "games");
         m.busy = true;
         m.info("Connecting");

@@ -16,8 +16,7 @@ impl Game {
 
     /// Holding the right button with a sword raises it to guard.
     pub(super) fn guarding(&self) -> bool {
-        let sword = self.held().def().tool.is_some_and(|t| t.class == crate::defs::blocks::ToolClass::Sword);
-        sword && self.mouse_right && !self.craft_open
+        self.held().is_sword() && self.mouse_right && !self.craft_open
     }
 
     fn can_be_hurt(&self) -> bool {

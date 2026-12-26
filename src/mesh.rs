@@ -416,20 +416,31 @@ pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<V
 }
 
 /// An oriented box from a centre and three half-axis vectors, drawn with material `id`.
-pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Material) {
+/// When `shade_faces` is true, the top and bottom faces of axis 1 use face kinds 0 and 1.
+pub fn push_box(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Material, shade_faces: bool) {
     for axis in 0..3 {
         for sign in [-1.0f32, 1.0] {
             let n = a[axis] * sign;
             let u = a[(axis + 1) % 3];
             let v = a[(axis + 2) % 3];
             let fc = c + n;
+            let kind = if shade_faces && axis == 1 {
+                if sign > 0.0 { 0 } else { 1 }
+            } else {
+                2
+            };
             let q = [
-                vert(fc - u - v, [0.0, 0.0], id, 2, 3),
-                vert(fc + u - v, [1.0, 0.0], id, 2, 3),
-                vert(fc + u + v, [1.0, 1.0], id, 2, 3),
-                vert(fc - u + v, [0.0, 1.0], id, 2, 3),
+                vert(fc - u - v, [0.0, 0.0], id, kind, 3),
+                vert(fc + u - v, [1.0, 0.0], id, kind, 3),
+                vert(fc + u + v, [1.0, 1.0], id, kind, 3),
+                vert(fc - u + v, [0.0, 1.0], id, kind, 3),
             ];
             emit_quad(out, q, n);
         }
     }
+}
+
+/// An oriented cube with uniform side-face shading (used for drops, projectiles and particles).
+pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Material) {
+    push_box(out, c, a, id, false);
 }

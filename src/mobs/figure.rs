@@ -100,7 +100,7 @@ impl Rig {
             center = joint - u * h[1] * s;
         }
         let id = if flash && look != EYE && look != EMBER { FLASH } else { look };
-        push_box(out, center, [right * h[0] * s, u * h[1] * s, f * h[2] * s], id);
+        crate::mesh::push_box(out, center, [right * h[0] * s, u * h[1] * s, f * h[2] * s], id, true);
     }
 }
 
@@ -223,34 +223,6 @@ pub fn ray_hits_figure(origin: Vec3, dir: Vec3, max: f32, feet: Vec3, up: Vec3) 
         Some(t)
     } else {
         None
-    }
-}
-
-/// An oriented box from a centre and three half-axis vectors.
-fn push_box(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: u8) {
-    for axis in 0..3 {
-        for sign in [-1.0f32, 1.0] {
-            let n = a[axis] * sign;
-            let u = a[(axis + 1) % 3];
-            let v = a[(axis + 2) % 3];
-            let fc = c + n;
-            let kind = if axis == 1 {
-                if sign > 0.0 {
-                    0
-                } else {
-                    1
-                }
-            } else {
-                2
-            };
-            let q = [
-                vert(fc - u - v, [0.0, 0.0], id, kind, 3),
-                vert(fc + u - v, [1.0, 0.0], id, kind, 3),
-                vert(fc + u + v, [1.0, 1.0], id, kind, 3),
-                vert(fc - u + v, [0.0, 1.0], id, kind, 3),
-            ];
-            emit_quad(out, q, n);
-        }
     }
 }
 

@@ -1,5 +1,9 @@
 use super::*;
 
+/// Maximum distance in blocks to target a block or attack a creature/player.
+const BLOCK_REACH: f32 = 6.0;
+const ATTACK_REACH: f32 = 4.0;
+
 /// Dig progress after `dt` more seconds of digging `cell`, which takes
 /// `need` seconds. Progress starts over when the target changes.
 fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f32 {
@@ -42,16 +46,8 @@ impl Game {
                 self.audio.play(Sfx::Craft);
                 true
             }
-            Err(craft::CraftError::MissingMaterials) => {
-                self.say("Missing materials");
-                false
-            }
-            Err(craft::CraftError::MissingStation(st)) => {
-                self.say(format!("Needs {}", st.name()));
-                false
-            }
-            Err(craft::CraftError::InventoryFull) => {
-                self.say("Inventory full");
+            Err(err) => {
+                self.say(err.notice());
                 false
             }
         }
@@ -61,7 +57,8 @@ impl Game {
         let eye = self.player.eye_world();
         let look = self.player.look_dir();
         let scale = planet::radius(self.player.body.y + 1.0) - planet::radius(self.player.body.y);
-        let reach = 6.0 * scale;
+        let reach = BLOCK_REACH * scale;
+        let hit_reach = ATTACK_REACH * scale;
         self.target = if self.orbit { None } else { raycast(&self.world, eye, look, reach, self.player.body.tile) };
         let block_dist = self.target.map(|((t, k), _)| {
             (self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5) - eye).length()
@@ -70,7 +67,7 @@ impl Game {
             None
         } else {
             self.mobs
-                .ray_hit(eye, look, 4.0 * scale)
+                .ray_hit(eye, look, hit_reach)
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(i, _)| i)
         };
@@ -78,7 +75,7 @@ impl Game {
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
             for r in &self.remotes {
-                if let Some(d) = mobs::ray_hits_figure(eye, look, 4.0 * scale, r.feet, r.up)
+                if let Some(d) = mobs::ray_hits_figure(eye, look, hit_reach, r.feet, r.up)
                     && block_dist.is_none_or(|bd| d < bd)
                     && best.is_none_or(|b| d < b.1)
                 {
@@ -190,7 +187,7 @@ impl Game {
                 return;
             }
             // and guards with a sword
-            if item.def().tool.is_some_and(|t| t.class == crate::defs::blocks::ToolClass::Sword) {
+            if item.is_sword() {
                 return;
             }
             // and puts on armour

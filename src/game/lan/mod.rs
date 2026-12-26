@@ -96,7 +96,17 @@ impl Pose {
         }
     }
     fn of_player(p: &NetPlayer) -> Pose {
-        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags, charge: 0.0, armour: p.armour.map(|id| craft::Item::known(id).unwrap_or(craft::NOTHING)) }
+        Pose {
+            pos: Vec3::from(p.pos),
+            heading: Vec3::from(p.heading),
+            pitch: p.pitch,
+            health: p.health,
+            hurt: if flag_set(p.flags, HURT_BIT) { 0.3 } else { 0.0 },
+            speed: 0.0,
+            flags: p.flags,
+            charge: 0.0,
+            armour: p.armour.map(|id| craft::Item::known(id).unwrap_or(craft::NOTHING)),
+        }
     }
 }
 
@@ -167,8 +177,8 @@ impl RemoteView {
         self.hurt = p.hurt > 0.05;
         self.health = p.health;
         self.armour = p.armour;
-        self.guarding = p.flags >> GUARD_BIT & 1 != 0;
-        self.sleeping = p.flags >> SLEEP_BIT & 1 != 0;
+        self.guarding = flag_set(p.flags, GUARD_BIT);
+        self.sleeping = flag_set(p.flags, SLEEP_BIT);
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
@@ -187,17 +197,27 @@ pub enum Role {
     Guest(Box<GuestNet>),
 }
 
-/// Player flag bit set while falling fast enough for a stronger swing.
+/// `NetPlayer::flags` bit positions (wire layout for protocol 4).
+const FLY_BIT: u8 = 0;
+const WATER_BIT: u8 = 1;
+const HURT_BIT: u8 = 2;
+const SAFE_HIDDEN_BIT: u8 = 3;
+const SAFE_BIT: u8 = 4;
 pub(super) const SLEEP_BIT: u8 = 5;
 const GUARD_BIT: u8 = 6;
 const FALLING_BIT: u8 = 7;
 
+#[inline]
+fn flag_set(flags: u8, bit: u8) -> bool {
+    (flags >> bit) & 1 != 0
+}
+
 /// Respawn safety a guest reports in its player flags, in the units of
-/// `Game::safe`: bit 3 = mobs ignore them, bit 4 = no stalkers spawn near them.
+/// `Game::safe`.
 fn guest_safe(flags: u8) -> f32 {
-    if flags & 8 != 0 {
+    if flag_set(flags, SAFE_HIDDEN_BIT) {
         mobs::SAFE_TIME
-    } else if flags & 16 != 0 {
+    } else if flag_set(flags, SAFE_BIT) {
         mobs::SAFE_TIME - mobs::SAFE_HIDDEN
     } else {
         0.0
@@ -299,8 +319,24 @@ impl Client {
         }
         let held = if slot < craft::HOTBAR_SLOTS { self.inv.hotbar_item(slot) } else { craft::NOTHING };
         self.attack_cd = held.def().attack_cooldown * 0.85;
-        let falling = self.last.as_ref().is_some_and(|p| p.flags >> FALLING_BIT & 1 != 0);
+        let falling = self.last.as_ref().is_some_and(|p| flag_set(p.flags, FALLING_BIT));
         Some(combat::swing(held, falling, from))
+    }
+
+    pub(crate) fn notify_broken(&mut self, item: craft::Item) {
+        self.conn.send(&Msg::Notice { text: format!("{} broke", item.name()) });
+    }
+
+    pub(crate) fn wear_tool(&mut self, slot: usize, amount: u16) {
+        if slot < craft::HOTBAR_SLOTS
+            && let Some(broken) = self.inv.damage_slot(slot, amount)
+        {
+            self.notify_broken(broken);
+        }
+    }
+
+    pub(crate) fn sync_inventory(&mut self) {
+        self.conn.send(&Msg::Inventory { slots: Box::new(*self.inv.slots()) });
     }
 }
 
@@ -312,11 +348,11 @@ fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
 impl Game {
     pub fn net_player(&self, id: u16) -> NetPlayer {
         let p = self.player.feet_world();
-        let flags = self.player.flying as u8
-            | (self.player.body.in_water as u8) << 1
-            | ((self.player.hurt_timer > 0.15) as u8) << 2
-            | (self.safe_hidden() as u8) << 3
-            | ((self.safe > 0.0) as u8) << 4
+        let flags = (self.player.flying as u8) << FLY_BIT
+            | (self.player.body.in_water as u8) << WATER_BIT
+            | ((self.player.hurt_timer > 0.15) as u8) << HURT_BIT
+            | (self.safe_hidden() as u8) << SAFE_HIDDEN_BIT
+            | ((self.safe > 0.0) as u8) << SAFE_BIT
             | (self.sleeping as u8) << SLEEP_BIT
             | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
@@ -367,7 +403,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return count };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return count };
         let left = c.inv.add(item, count);
-        c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+        c.sync_inventory();
         left
     }
 
@@ -421,21 +457,21 @@ impl Game {
         if let Role::Host(h) = &mut self.role
             && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
         {
-            if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
+            if c.last.as_ref().is_some_and(|p| flag_set(p.flags, SAFE_HIDDEN_BIT)) || !c.guard.admit(combat::RULES.player_invulnerable) {
                 return;
             }
             let blow = match (&c.last, &c.body) {
-                (Some(p), Some(b)) => combat::guard(blow, p.flags >> GUARD_BIT & 1 != 0, b.dir, Vec3::from(p.heading)),
+                (Some(p), Some(b)) => combat::guard(blow, flag_set(p.flags, GUARD_BIT), b.dir, Vec3::from(p.heading)),
                 _ => blow,
             };
             let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
             c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
             // worn armour lost durability
             if damage < blow.damage || !broken.is_empty() {
-                c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+                c.sync_inventory();
             }
             for b in broken {
-                c.conn.send(&Msg::Notice { text: format!("{} broke", b.name()) });
+                c.notify_broken(b);
             }
         }
     }

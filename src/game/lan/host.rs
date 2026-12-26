@@ -243,11 +243,10 @@ impl Game {
                         if let Some(r) = craft::RECIPES.get(recipe as usize) {
                             let pos = c.body.as_ref().map(|b| (b.tile, b.y));
                             let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
-                            match c.inv.craft_with(r, check) {
-                                Ok(()) => {}
-                                Err(craft::CraftError::MissingStation(st)) => notice = Some(format!("Needs {}", st.name())),
-                                Err(craft::CraftError::InventoryFull) => notice = Some("Inventory full".into()),
-                                Err(craft::CraftError::MissingMaterials) => {}
+                            if let Err(err) = c.inv.craft_with(r, check)
+                                && !matches!(err, craft::CraftError::MissingMaterials)
+                            {
+                                notice = Some(err.notice());
                             }
                         }
                     }
@@ -255,7 +254,7 @@ impl Game {
                 if let Some(text) = notice {
                     c.conn.send(&Msg::Notice { text });
                 }
-                c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+                c.sync_inventory();
             }
             Msg::Bed { cell } => self.guest_bed(id, cell),
             Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
@@ -280,12 +279,8 @@ impl Game {
                     }
                     let Role::Host(h) = &mut self.role else { return };
                     if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                        if slot < craft::HOTBAR_SLOTS
-                            && let Some(broken) = c.inv.damage_slot(slot, 1)
-                        {
-                            c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
-                        }
-                        c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+                        c.wear_tool(slot, 1);
+                        c.sync_inventory();
                     }
                 }
             }
@@ -299,12 +294,8 @@ impl Game {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
                     let Some(blow) = c.guest_swing(slot, from) else { return };
-                    if slot < craft::HOTBAR_SLOTS
-                        && let Some(broken) = c.inv.damage_slot(slot, 1)
-                    {
-                        c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
-                    }
-                    c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+                    c.wear_tool(slot, 1);
+                    c.sync_inventory();
                     blow
                 };
                 if target == 0 {
@@ -388,7 +379,6 @@ impl Game {
         // fluid may have flowed in or out since the guest looked
         let same = cur == expect || (world::is_fluid(cb) && world::is_fluid(eb)) || (cb == world::AIR && world::is_fluid(eb));
         let mut apply = false;
-        let mut notice: Option<String> = None;
         {
             let Role::Host(h) = &mut self.role else { return };
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
@@ -401,11 +391,7 @@ impl Game {
                             let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
                             self.drops.mined(&self.world, (t, k), item, miner);
                         }
-                        if slot < craft::HOTBAR_SLOTS
-                            && let Some(broken) = c.inv.damage_slot(slot, 1)
-                        {
-                            notice = Some(format!("{} broke", broken.name()));
-                        }
+                        c.wear_tool(slot, 1);
                     }
                 } else if slot < craft::HOTBAR_SLOTS
                     && block == world::Voxel::from(bb)
@@ -415,10 +401,7 @@ impl Game {
                     apply = true;
                 }
             }
-            if let Some(text) = notice {
-                c.conn.send(&Msg::Notice { text });
-            }
-            c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+            c.sync_inventory();
         }
         if apply {
             if cur != block {

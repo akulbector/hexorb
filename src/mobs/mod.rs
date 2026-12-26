@@ -4,7 +4,7 @@ pub use crate::defs::creatures::Kind;
 use crate::combat::{Blow, Guard, RULES};
 use crate::defs::creatures::{Behaviour, Habitat};
 use crate::defs::looks::*;
-use crate::mesh::{emit_quad, vert, Vertex};
+use crate::mesh::Vertex;
 use crate::noise::splitmix;
 use crate::planet::{self, tangent_frame, R_SEA};
 use crate::player::Body;

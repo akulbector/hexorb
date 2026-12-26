@@ -50,6 +50,8 @@ pub struct Menu {
     focus: Field,
     finder: Option<Finder>,
     finder_err: Option<String>,
+    /// Optional fixed list of games (used by layout tests without opening a UDP socket).
+    preset_games: Vec<net::Found>,
     buttons: Vec<([f32; 4], Btn)>,
     sel: usize,
 }
@@ -66,6 +68,7 @@ impl Menu {
             focus: Field::None,
             finder: None,
             finder_err: None,
+            preset_games: Vec::new(),
             buttons: Vec::new(),
             sel: 0,
         }
@@ -96,6 +99,18 @@ impl Menu {
                 }
                 Err(e) => self.finder_err = Some(e),
             }
+        }
+    }
+
+    pub fn set_found_games(&mut self, games: Vec<net::Found>) {
+        self.preset_games = games;
+    }
+
+    fn found_games(&self) -> &[net::Found] {
+        if !self.preset_games.is_empty() {
+            &self.preset_games
+        } else {
+            self.finder.as_ref().map_or(&[], |f| &f.found)
         }
     }
 
@@ -138,7 +153,7 @@ impl Menu {
                     MenuAction::Join(self.addr.trim().to_string())
                 }
             }
-            Btn::Found(i) => match self.finder.as_ref().and_then(|f| f.found.get(i)) {
+            Btn::Found(i) => match self.found_games().get(i) {
                 Some(f) if f.beacon.protocol != net::PROTOCOL || f.beacon.version != net::GAME_VERSION => {
                     self.error("Version mismatch");
                     MenuAction::None
@@ -282,18 +297,13 @@ impl Menu {
             }
             Screen::Join => {
                 let found: Vec<(String, bool)> = self
-                    .finder
-                    .as_ref()
-                    .map(|f| {
-                        f.found
-                            .iter()
-                            .map(|g| {
-                                let ok = g.beacon.protocol == net::PROTOCOL && g.beacon.version == net::GAME_VERSION;
-                                (format!("{}   {}/{}", g.beacon.name, g.beacon.players, net::MAX_PLAYERS), ok)
-                            })
-                            .collect()
+                    .found_games()
+                    .iter()
+                    .map(|g| {
+                        let ok = g.beacon.protocol == net::PROTOCOL && g.beacon.version == net::GAME_VERSION;
+                        (format!("{}   {}/{}", g.beacon.name, g.beacon.players, net::MAX_PLAYERS), ok)
                     })
-                    .unwrap_or_default();
+                    .collect();
                 if found.is_empty() {
                     let msg = match &self.finder_err {
                         Some(_) => "Discovery unavailable",
@@ -363,27 +373,6 @@ impl Menu {
             hud.rect(x - 9. * s, y - 5. * s, w - x + 9. * s, y + 7. * px + 5. * s, [0.03, 0.04, 0.07, 0.88 * fade]);
             hud.text(x, y, &self.status, px, color);
         }
-    }
-}
-
-impl Menu {
-    /// A full discovery list for layout checks, without LAN broadcasts.
-    pub fn smoke_games(&mut self) {
-        let mut finder = Finder::new("127.0.0.1:0".parse().unwrap()).unwrap();
-        for i in 1..=5 {
-            finder.found.push(net::Found {
-                addr: std::net::SocketAddr::from(([192, 168, 1, i], net::DEFAULT_PORT)),
-                beacon: net::Beacon {
-                    protocol: net::PROTOCOL,
-                    version: net::GAME_VERSION.into(),
-                    name: format!("Player{i}"),
-                    players: i,
-                    port: net::DEFAULT_PORT,
-                },
-                seen: std::time::Instant::now(),
-            });
-        }
-        self.finder = Some(finder);
     }
 }
 
