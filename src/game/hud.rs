@@ -12,6 +12,20 @@ fn armour_shape(slot: ArmourSlot) -> &'static [[f32; 4]] {
     }
 }
 
+/// A square in the placed block's colour, with a fire opening for blocks
+/// that have one.
+fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
+    let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
+    let u = size / 8.0;
+    let def = item.def().places.map(|b| b.def());
+    hud.rect(x, y, x + size, y + size, rgba(def.map_or([1.0, 0.0, 1.0], |d| d.icon)));
+    if let Some(fire) = def.and_then(|d| d.icon_fire) {
+        hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);
+        hud.rect(x + 2.5 * u, y + 5.0 * u, x + 5.5 * u, y + 7.0 * u, rgba(fire));
+        hud.rect(x + 3.5 * u, y + 4.0 * u, x + 4.5 * u, y + 5.0 * u, rgba(fire));
+    }
+}
+
 impl Game {
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
@@ -32,15 +46,7 @@ impl Game {
             return;
         }
         match item.def().icon {
-            Icon::Block => {
-                let def = item.def().places.map(|b| b.def());
-                hud.rect(x, y, x + size, y + size, rgba(def.map_or([1.0, 0.0, 1.0], |d| d.icon)));
-                if let Some(fire) = def.and_then(|d| d.icon_fire) {
-                    hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);
-                    hud.rect(x + 2.5 * u, y + 5.0 * u, x + 5.5 * u, y + 7.0 * u, rgba(fire));
-                    hud.rect(x + 3.5 * u, y + 4.0 * u, x + 4.5 * u, y + 5.0 * u, rgba(fire));
-                }
-            }
+            Icon::Block => draw_block_icon(hud, x, y, size, item),
             Icon::Stick => handle(hud),
             Icon::Pick(c) => {
                 handle(hud);
