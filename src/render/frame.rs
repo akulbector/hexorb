@@ -338,6 +338,10 @@ impl Renderer {
             *drawn_quads += n as u64;
         }
         let (coarse_calls, coarse_tris) = self.draw_coarse(rp, coarse);
+        // Draw sky after all opaque geometry with depth == 0.0 so early-Z skips
+        // every pixel already covered by terrain or coarse patches.
+        rp.set_pipeline(&self.sky_pipeline);
+        rp.draw(0..3, 0..1);
         if dc.crack_quads > 0 {
             rp.set_pipeline(&self.crack_pipeline);
             rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
@@ -388,7 +392,18 @@ impl Renderer {
         trans_calls
     }
 
-    fn draw_ui_tail(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts) {
+    fn draw_hand_and_ui(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts, size: (u32, u32)) {
+        if dc.hand_quads > 0 {
+            // Map hand depth into reverse-Z [0.985, 1.0] so it never clips walls
+            // while still self-depth-testing, avoiding a separate render pass.
+            let (w, h) = (size.0.max(1) as f32, size.1.max(1) as f32);
+            rp.set_viewport(0.0, 0.0, w, h, 0.985, 1.0);
+            rp.set_pipeline(&self.cutout_pipeline);
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            rp.set_vertex_buffer(0, self.hand_buf.slice(..));
+            rp.draw_indexed(0..dc.hand_quads * 6, 0, 0..1);
+            rp.set_viewport(0.0, 0.0, w, h, 0.0, 1.0);
+        }
         if dc.draw_post {
             rp.set_pipeline(&self.post_pipeline);
             rp.draw(0..3, 0..1);
@@ -513,13 +528,13 @@ impl Renderer {
     fn encode_multi_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        targets: (&wgpu::TextureView, &wgpu::TextureView),
+        targets: (&wgpu::TextureView, &wgpu::TextureView, (u32, u32)),
         dc: &DynamicCounts,
         coarse: &[CoarseDraw],
         pass_cfg: (bool, u32, bool),
         stats: &mut (usize, u64),
     ) -> (usize, usize, u64) {
-        let (want_ts, max_pass_quads, _) = pass_cfg;
+        let (want_ts, max_pass_quads, split_water) = pass_cfg;
         let mut tail = (0usize, 0usize, 0u64);
         let mut idx = 0usize;
         let mut pass_no = 0usize;
@@ -532,22 +547,16 @@ impl Renderer {
                 idx += 1;
             }
             let is_last = idx == self.opaque_runs.len();
-            let ts = self.ts_writes(want_ts, first_pass, is_last && !pass_cfg.2);
+            let ts = self.ts_writes(want_ts, first_pass, is_last && !split_water);
             let mut rp = begin_pass(encoder, "main_split", targets.0, targets.1, first_pass, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
-            if first_pass {
-                rp.set_pipeline(&self.sky_pipeline);
-                rp.draw(0..3, 0..1);
-            }
             self.draw_opaque_slice(&mut rp, &self.opaque_runs[start_idx..idx]);
             if is_last {
                 tail = self.draw_opaque_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
-                if !pass_cfg.2 {
+                if !split_water {
                     self.draw_trans_and_ui(&mut rp, dc);
-                    if dc.hand_quads == 0 {
-                        self.draw_ui_tail(&mut rp, dc);
-                    }
+                    self.draw_hand_and_ui(&mut rp, dc, targets.2);
                 }
             }
             pass_no += 1;
@@ -583,25 +592,21 @@ impl Renderer {
 
         let has_hand = dc.hand_quads > 0;
         let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads <= MAX_PASS_QUADS {
-            let ts = self.ts_writes(want_ts, true, !split_water && !has_hand);
+            let ts = self.ts_writes(want_ts, true, !split_water);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
-            rp.set_pipeline(&self.sky_pipeline);
-            rp.draw(0..3, 0..1);
             if !self.opaque_runs.is_empty() {
                 self.draw_opaque_slice(&mut rp, &self.opaque_runs);
             }
             let tail = self.draw_opaque_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1);
             if !split_water {
                 self.draw_trans_and_ui(&mut rp, &dc);
-                if !has_hand {
-                    self.draw_ui_tail(&mut rp, &dc);
-                }
+                self.draw_hand_and_ui(&mut rp, &dc, size);
             }
             tail
         } else {
-            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water || has_hand), &mut stats)
+            self.encode_multi_pass(encoder, (color, depth, size), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water), &mut stats)
         };
 
         if split_water {
@@ -620,42 +625,12 @@ impl Renderer {
                 },
                 wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
             );
-            let ts = self.ts_writes(want_ts, false, !has_hand);
+            let ts = self.ts_writes(want_ts, false, true);
             let mut rp = begin_pass(encoder, "main_trans", color, depth, false, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
             self.draw_trans_and_ui(&mut rp, &dc);
-            if !has_hand {
-                self.draw_ui_tail(&mut rp, &dc);
-            }
-        }
-
-        if has_hand {
-            let ts = self.ts_writes(want_ts, false, true);
-            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("hand_ui"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: color,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: ts,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            rp.set_bind_group(0, &self.bind_group, &[]);
-            rp.set_bind_group(1, &self.scene_bg, &[]);
-            rp.set_pipeline(&self.cutout_pipeline);
-            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            rp.set_vertex_buffer(0, self.hand_buf.slice(..));
-            rp.draw_indexed(0..dc.hand_quads * 6, 0, 0..1);
-            self.draw_ui_tail(&mut rp, &dc);
+            self.draw_hand_and_ui(&mut rp, &dc, size);
         }
 
         if want_ts

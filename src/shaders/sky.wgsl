@@ -129,7 +129,16 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
 fn vs_cloud(@builtin(vertex_index) vi: u32) -> SkyOut {
     var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
     var o: SkyOut;
-    o.clip = vec4<f32>(p[vi], 0.0, 1.0);
+    let cam_r = length(u.cam.xyz);
+    let r_lo = cloud_radii().x;
+    // Reverse-Z conservative early-Z: below the lower cloud deck, no cloud can
+    // lie closer than (r_lo - cam_r), so hardware depth testing skips foreground
+    // terrain tiles before fs_cloud runs.
+    var z = 1.0;
+    if cam_r < r_lo - 2.0 {
+        z = min(0.05 / ((r_lo - cam_r) * 0.40), 1.0);
+    }
+    o.clip = vec4<f32>(p[vi], z, 1.0);
     o.ndc = p[vi];
     return o;
 }
@@ -227,15 +236,12 @@ fn fs_cloud(i: SkyOut) -> @location(0) vec4<f32> {
     let radii = cloud_radii();
     let cam_r = length(u.cam.xyz);
     let cam_up = u.cam.xyz / max(cam_r, 1e-4);
-    let sd = textureLoad(scene_depth, vec2<i32>(i.clip.xy), 0);
-    // Below the cloud deck, rays hitting terrain below horizontal never reach
-    // the shell, and rays inside the horizon fade band contribute zero alpha.
-    if cam_r < radii.x {
-        let up_dot = dot(dir, cam_up);
-        if abs(up_dot) <= 0.02 || (sd > 1e-6 && up_dot <= 0.02) {
-            discard;
-        }
+    // Below the cloud deck, rays at or below the horizon fade band always produce
+    // zero alpha for both shells, so skip the depth fetch and cloud evaluation.
+    if cam_r < radii.x && dot(dir, cam_up) <= 0.02 {
+        discard;
     }
+    let sd = textureLoad(scene_depth, vec2<i32>(i.clip.xy), 0);
 
     var t_scene = 1e9;
     if sd > 1e-6 {
