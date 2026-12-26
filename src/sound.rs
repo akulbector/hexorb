@@ -267,12 +267,42 @@ impl Synth {
                 v.push(n);
                 v.push(Self::voice(Wave::Sine, 220.0, 110.0, 0.09, 0.3));
             }
-            Sfx::Hurt => {
-                v.push(Self::voice(Wave::Square, 420.0, 180.0, 0.25, 0.16));
+            Sfx::Hurt => v.push(Self::voice(Wave::Square, 420.0, 180.0, 0.25, 0.16)),
+            Sfx::MobHurt => v.push(Self::voice(Wave::Square, 700.0, 320.0, 0.14, 0.12)),
+            Sfx::Craft => {
+                v.push(Self::voice(Wave::Sine, 660.0, 660.0, 0.1, 0.2));
+                let mut b = Self::voice(Wave::Sine, 990.0, 990.0, 0.14, 0.2);
+                b.delay = 0.09;
+                v.push(b);
             }
-            Sfx::MobHurt => {
-                v.push(Self::voice(Wave::Square, 700.0, 320.0, 0.14, 0.12));
+            Sfx::Splash => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.35, 0.3);
+                n.lp = 0.25;
+                v.push(n);
             }
+            Sfx::Sling => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.3);
+                n.lp = 0.4;
+                v.push(n);
+                v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
+            }
+            Sfx::ToolBreak => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
+                n.lp = 0.65;
+                v.push(n);
+                v.push(Self::voice(Wave::Square, 520.0, 110.0, 0.18, 0.18));
+            }
+            Sfx::MossbackCall(_) | Sfx::StalkerGrowl(_) | Sfx::Moo(_) | Sfx::Bleat(_) | Sfx::Grunt(_) | Sfx::Cluck(_) => {
+                Self::creature_voice(v, s)
+            }
+            Sfx::MireDrone(_) | Sfx::MireHeave(_) | Sfx::ShardRattle(_) | Sfx::ShardBurst(_) | Sfx::StiltClack(_) | Sfx::StiltDraw(_) | Sfx::StiltSpit(_) => {
+                Self::night_voice(v, s)
+            }
+        }
+    }
+
+    fn creature_voice(v: &mut Vec<Voice>, s: Sfx) {
+        match s {
             Sfx::MossbackCall(g) => {
                 let mut a = Self::voice(Wave::Sine, 190.0, 150.0, 0.6, 0.3 * g);
                 a.vibrato = 7.0;
@@ -291,9 +321,6 @@ impl Synth {
                 n.lp = 0.05;
                 n.attack = 0.1;
                 v.push(n);
-            }
-            Sfx::MireDrone(_) | Sfx::MireHeave(_) | Sfx::ShardRattle(_) | Sfx::ShardBurst(_) | Sfx::StiltClack(_) | Sfx::StiltDraw(_) | Sfx::StiltSpit(_) => {
-                Self::night_voice(v, s)
             }
             Sfx::Moo(g) => {
                 let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
@@ -322,29 +349,7 @@ impl Synth {
                     v.push(cluck);
                 }
             }
-            Sfx::Craft => {
-                v.push(Self::voice(Wave::Sine, 660.0, 660.0, 0.1, 0.2));
-                let mut b = Self::voice(Wave::Sine, 990.0, 990.0, 0.14, 0.2);
-                b.delay = 0.09;
-                v.push(b);
-            }
-            Sfx::Splash => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.35, 0.3);
-                n.lp = 0.25;
-                v.push(n);
-            }
-            Sfx::Sling => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.3);
-                n.lp = 0.4;
-                v.push(n);
-                v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
-            }
-            Sfx::ToolBreak => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
-                n.lp = 0.65;
-                v.push(n);
-                v.push(Self::voice(Wave::Square, 520.0, 110.0, 0.18, 0.18));
-            }
+            _ => {}
         }
     }
 

@@ -146,6 +146,168 @@ fn get_voxel(r: &mut R) -> Result<Voxel, String> {
     Voxel(r.u16()?).known().ok_or_else(|| "unknown block".to_string())
 }
 
+fn put_welcome(w: &mut W, wl: &Welcome) {
+    w.u16(wl.id);
+    w.u64(wl.seed);
+    w.f32(wl.time);
+    for v in wl.spawn {
+        w.f32(v);
+    }
+    match &wl.saved {
+        Some(s) => {
+            w.u8(1);
+            put_state(w, s);
+        }
+        None => w.u8(0),
+    }
+    w.u32(wl.gen_hashes.len() as u32);
+    for &h in &wl.gen_hashes {
+        w.u64(h);
+    }
+    w.str(&wl.host_name);
+    w.u8(wl.pvp as u8);
+    w.u32(wl.players.len() as u32);
+    for (id, name) in &wl.players {
+        w.u16(*id);
+        w.str(name);
+    }
+}
+
+fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
+    let id = r.u16()?;
+    let seed = r.u64()?;
+    let time = r.f32()?;
+    let spawn = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
+    let saved = if r.u8()? == 1 { Some(get_state(r)?) } else { None };
+    let n = r.count(8)?;
+    let mut gen_hashes = Vec::with_capacity(n);
+    for _ in 0..n {
+        gen_hashes.push(r.u64()?);
+    }
+    let host_name = r.str()?;
+    let pvp = r.u8()? != 0;
+    let n = r.count(4)?;
+    let mut players = Vec::with_capacity(n);
+    for _ in 0..n {
+        players.push((r.u16()?, r.str()?));
+    }
+    Ok(Box::new(Welcome { id, seed, time, spawn, saved, gen_hashes, host_name, pvp, players }))
+}
+
+fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entities: &[NetEntity]) {
+    w.f32(host_t);
+    w.f32(time);
+    w.u32(players.len() as u32);
+    for p in players {
+        put_player(w, p);
+    }
+    w.u32(entities.len() as u32);
+    for e in entities {
+        put_entity(w, e);
+    }
+}
+
+fn get_snapshot(r: &mut R) -> Result<Msg, String> {
+    let host_t = r.f32()?;
+    let time = r.f32()?;
+    let n = r.count(43)?;
+    let mut players = Vec::with_capacity(n);
+    for _ in 0..n {
+        players.push(get_player(r)?);
+    }
+    let n = r.count(32)?;
+    let mut entities = Vec::with_capacity(n);
+    for _ in 0..n {
+        entities.push(get_entity(r)?);
+    }
+    Ok(Msg::Snapshot { host_t, time, players, entities })
+}
+
+fn put_inv_action(w: &mut W, action: InvAction) {
+    match action {
+        InvAction::Swap { a, b } => {
+            w.u8(1);
+            w.u8(a);
+            w.u8(b);
+        }
+        InvAction::MoveOrSwap { from, to } => {
+            w.u8(2);
+            w.u8(from);
+            w.u8(to);
+        }
+        InvAction::Split { from, to } => {
+            w.u8(3);
+            w.u8(from);
+            w.u8(to);
+        }
+        InvAction::Craft { recipe } => {
+            w.u8(4);
+            w.u16(recipe);
+        }
+        InvAction::Drop { slot, all } => {
+            w.u8(5);
+            w.u8(slot);
+            w.u8(all as u8);
+        }
+    }
+}
+
+fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
+    match r.u8()? {
+        1 => Ok(InvAction::Swap { a: r.u8()?, b: r.u8()? }),
+        2 => Ok(InvAction::MoveOrSwap { from: r.u8()?, to: r.u8()? }),
+        3 => Ok(InvAction::Split { from: r.u8()?, to: r.u8()? }),
+        4 => Ok(InvAction::Craft { recipe: r.u16()? }),
+        5 => Ok(InvAction::Drop { slot: r.u8()?, all: r.u8()? != 0 }),
+        k => Err(format!("unknown inventory action {k}")),
+    }
+}
+
+fn get_cells(r: &mut R) -> Result<Vec<(u32, Voxel)>, String> {
+    let n = r.count(6)?;
+    let mut cells = Vec::with_capacity(n);
+    for _ in 0..n {
+        cells.push((r.u32()?, get_voxel(r)?));
+    }
+    Ok(cells)
+}
+
+fn get_chunk_ids(r: &mut R) -> Result<Vec<u32>, String> {
+    let n = r.count(4)?;
+    let mut ids = Vec::with_capacity(n);
+    for _ in 0..n {
+        ids.push(r.u32()?);
+    }
+    Ok(ids)
+}
+
+fn get_chunk_data(r: &mut R) -> Result<Msg, String> {
+    let id = r.u32()?;
+    let cells = rle_decode(&r.bytes()?, MAX_CHUNK_CELLS).ok_or("bad chunk data")?;
+    if cells.iter().any(|v| v.known().is_none()) {
+        return Err("unknown block".into());
+    }
+    Ok(Msg::ChunkData { id, cells })
+}
+
+fn put_hurt(w: &mut W, damage: f32, from: Option<[f32; 3]>, knockback: f32) {
+    w.f32(damage);
+    match from {
+        Some(f) => {
+            w.u8(1);
+            w.v3(f);
+        }
+        None => w.u8(0),
+    }
+    w.f32(knockback);
+}
+
+fn get_hurt(r: &mut R) -> Result<Msg, String> {
+    let damage = r.f32()?;
+    let from = if r.u8()? == 1 { Some(r.v3()?) } else { None };
+    Ok(Msg::Hurt { damage, from, knockback: r.f32()? })
+}
+
 impl Msg {
     pub fn tag(&self) -> u8 {
         match self {
@@ -174,12 +336,7 @@ impl Msg {
         }
     }
 
-    /// Append this message as one frame to `out`.
-    pub fn encode_into(&self, out: &mut Vec<u8>) {
-        let start = out.len();
-        out.extend_from_slice(&[0; 4]);
-        let mut w = W(std::mem::take(out));
-        w.u8(self.tag());
+    fn encode_body(&self, w: &mut W) {
         match self {
             Msg::Hello { protocol, version, name, grid_hash } => {
                 w.0.extend_from_slice(&MAGIC);
@@ -189,32 +346,7 @@ impl Msg {
                 w.u64(*grid_hash);
             }
             Msg::Refuse { reason } | Msg::Notice { text: reason } => w.str(reason),
-            Msg::Welcome(wl) => {
-                w.u16(wl.id);
-                w.u64(wl.seed);
-                w.f32(wl.time);
-                for v in wl.spawn {
-                    w.f32(v);
-                }
-                match &wl.saved {
-                    Some(s) => {
-                        w.u8(1);
-                        put_state(&mut w, s);
-                    }
-                    None => w.u8(0),
-                }
-                w.u32(wl.gen_hashes.len() as u32);
-                for &h in &wl.gen_hashes {
-                    w.u64(h);
-                }
-                w.str(&wl.host_name);
-                w.u8(wl.pvp as u8);
-                w.u32(wl.players.len() as u32);
-                for (id, name) in &wl.players {
-                    w.u16(*id);
-                    w.str(name);
-                }
-            }
+            Msg::Welcome(wl) => put_welcome(w, wl),
             Msg::Cells { cells } => {
                 w.u32(cells.len() as u32);
                 for &(c, v) in cells {
@@ -233,33 +365,16 @@ impl Msg {
                 w.u32(*id);
                 w.bytes(&rle_encode(cells));
             }
-            Msg::Snapshot { host_t, time, players, entities } => {
-                w.f32(*host_t);
-                w.f32(*time);
-                w.u32(players.len() as u32);
-                for p in players {
-                    put_player(&mut w, p);
-                }
-                w.u32(entities.len() as u32);
-                for e in entities {
-                    put_entity(&mut w, e);
-                }
-            }
-            Msg::PlayerJoined { id, name } => {
+            Msg::Snapshot { host_t, time, players, entities } => put_snapshot(w, *host_t, *time, players, entities),
+            Msg::PlayerJoined { id, name } | Msg::PlayerLeft { id, reason: name } => {
                 w.u16(*id);
                 w.str(name);
             }
-            Msg::PlayerLeft { id, reason } => {
-                w.u16(*id);
-                w.str(reason);
-            }
             Msg::PlayerState { t, p } => {
                 w.f32(*t);
-                put_player(&mut w, p);
+                put_player(w, p);
             }
-            Msg::Inventory { slots } => {
-                put_slots(&mut w, slots);
-            }
+            Msg::Inventory { slots } => put_slots(w, slots),
             Msg::SetCell { cell, expect, to, slot } => {
                 w.u32(*cell);
                 w.u16(expect.0);
@@ -271,61 +386,35 @@ impl Msg {
                 w.u8(*slot);
                 w.v3(*from);
             }
-            Msg::Bed { cell } => w.u32(*cell),
+            Msg::HitPlayer { id, slot, from } => {
+                w.u16(*id);
+                w.u8(*slot);
+                w.v3(*from);
+            }
+            Msg::Hurt { damage, from, knockback } => put_hurt(w, *damage, *from, *knockback),
+            Msg::EntitySound { kind, pos, cry } => {
+                w.u16(*kind);
+                w.v3(*pos);
+                w.u8(*cry);
+            }
+            Msg::InvAction { action } => put_inv_action(w, *action),
             Msg::Shoot { slot, from, aim, power } => {
                 w.u8(*slot);
                 w.v3(*from);
                 w.v3(*aim);
                 w.f32(*power);
             }
-            Msg::HitPlayer { id, slot, from } => {
-                w.u16(*id);
-                w.u8(*slot);
-                w.v3(*from);
-            }
-            Msg::Hurt { damage, from, knockback } => {
-                w.f32(*damage);
-                match from {
-                    Some(f) => {
-                        w.u8(1);
-                        w.v3(*f);
-                    }
-                    None => w.u8(0),
-                }
-                w.f32(*knockback);
-            }
-            Msg::EntitySound { kind, pos, cry } => {
-                w.u16(*kind);
-                w.v3(*pos);
-                w.u8(*cry);
-            }
-            Msg::InvAction { action } => match *action {
-                InvAction::Drop { slot, all } => {
-                    w.u8(5);
-                    w.u8(slot);
-                    w.u8(all as u8);
-                }
-                InvAction::Swap { a, b } => {
-                    w.u8(1);
-                    w.u8(a);
-                    w.u8(b);
-                }
-                InvAction::MoveOrSwap { from, to } => {
-                    w.u8(2);
-                    w.u8(from);
-                    w.u8(to);
-                }
-                InvAction::Split { from, to } => {
-                    w.u8(3);
-                    w.u8(from);
-                    w.u8(to);
-                }
-                InvAction::Craft { recipe } => {
-                    w.u8(4);
-                    w.u16(recipe);
-                }
-            },
+            Msg::Bed { cell } => w.u32(*cell),
         }
+    }
+
+    /// Append this message as one frame to `out`.
+    pub fn encode_into(&self, out: &mut Vec<u8>) {
+        let start = out.len();
+        out.extend_from_slice(&[0; 4]);
+        let mut w = W(std::mem::take(out));
+        w.u8(self.tag());
+        self.encode_body(&mut w);
         *out = w.0;
         let len = (out.len() - start - 4) as u32;
         out[start..start + 4].copy_from_slice(&len.to_le_bytes());
@@ -356,66 +445,12 @@ impl Msg {
                 return Ok(Msg::Hello { protocol, version, name, grid_hash });
             }
             2 => Msg::Refuse { reason: r.str()? },
-            3 => {
-                let id = r.u16()?;
-                let seed = r.u64()?;
-                let time = r.f32()?;
-                let spawn = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
-                let saved = if r.u8()? == 1 { Some(get_state(&mut r)?) } else { None };
-                let n = r.count(8)?;
-                let mut gen_hashes = Vec::with_capacity(n);
-                for _ in 0..n {
-                    gen_hashes.push(r.u64()?);
-                }
-                let host_name = r.str()?;
-                let pvp = r.u8()? != 0;
-                let n = r.count(4)?;
-                let mut players = Vec::with_capacity(n);
-                for _ in 0..n {
-                    players.push((r.u16()?, r.str()?));
-                }
-                Msg::Welcome(Box::new(Welcome { id, seed, time, spawn, saved, gen_hashes, host_name, pvp, players }))
-            }
-            4 => {
-                let n = r.count(6)?;
-                let mut cells = Vec::with_capacity(n);
-                for _ in 0..n {
-                    cells.push((r.u32()?, get_voxel(&mut r)?));
-                }
-                Msg::Cells { cells }
-            }
+            3 => Msg::Welcome(get_welcome(&mut r)?),
+            4 => Msg::Cells { cells: get_cells(&mut r)? },
             5 => Msg::InitDone,
-            6 => {
-                let n = r.count(4)?;
-                let mut ids = Vec::with_capacity(n);
-                for _ in 0..n {
-                    ids.push(r.u32()?);
-                }
-                Msg::RequestChunks { ids }
-            }
-            7 => {
-                let id = r.u32()?;
-                let cells = rle_decode(&r.bytes()?, MAX_CHUNK_CELLS).ok_or("bad chunk data")?;
-                if cells.iter().any(|v| v.known().is_none()) {
-                    return Err("unknown block".into());
-                }
-                Msg::ChunkData { id, cells }
-            }
-            8 => {
-                let host_t = r.f32()?;
-                let time = r.f32()?;
-                let n = r.count(43)?;
-                let mut players = Vec::with_capacity(n);
-                for _ in 0..n {
-                    players.push(get_player(&mut r)?);
-                }
-                let n = r.count(32)?;
-                let mut entities = Vec::with_capacity(n);
-                for _ in 0..n {
-                    entities.push(get_entity(&mut r)?);
-                }
-                Msg::Snapshot { host_t, time, players, entities }
-            }
+            6 => Msg::RequestChunks { ids: get_chunk_ids(&mut r)? },
+            7 => get_chunk_data(&mut r)?,
+            8 => get_snapshot(&mut r)?,
             9 => Msg::PlayerJoined { id: r.u16()?, name: r.str()? },
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
@@ -423,27 +458,13 @@ impl Msg {
             13 => Msg::SetCell { cell: r.u32()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)?, slot: r.u8()? },
             14 => Msg::HitEntity { id: r.u32()?, slot: r.u8()?, from: r.v3()? },
             15 => Msg::HitPlayer { id: r.u16()?, slot: r.u8()?, from: r.v3()? },
-            16 => {
-                let damage = r.f32()?;
-                let from = if r.u8()? == 1 { Some(r.v3()?) } else { None };
-                Msg::Hurt { damage, from, knockback: r.f32()? }
-            }
+            16 => get_hurt(&mut r)?,
             17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()?, cry: r.u8()? },
             18 => Msg::Notice { text: r.str()? },
             19 => Msg::Bye,
-            20 => {
-                let action = match r.u8()? {
-                    1 => InvAction::Swap { a: r.u8()?, b: r.u8()? },
-                    2 => InvAction::MoveOrSwap { from: r.u8()?, to: r.u8()? },
-                    3 => InvAction::Split { from: r.u8()?, to: r.u8()? },
-                    5 => InvAction::Drop { slot: r.u8()?, all: r.u8()? != 0 },
-                    4 => InvAction::Craft { recipe: r.u16()? },
-                    k => return Err(format!("unknown inventory action {k}")),
-                };
-                Msg::InvAction { action }
-            }
-            22 => Msg::Bed { cell: r.u32()? },
+            20 => Msg::InvAction { action: get_inv_action(&mut r)? },
             21 => Msg::Shoot { slot: r.u8()?, from: r.v3()?, aim: r.v3()?, power: r.f32()? },
+            22 => Msg::Bed { cell: r.u32()? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

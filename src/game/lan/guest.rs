@@ -208,61 +208,14 @@ impl Game {
     }
 
     fn guest_handle(&mut self, m: Msg) {
-        let now = self.net_clock();
         match m {
             Msg::Cells { cells } => {
                 for (i, b) in cells {
                     self.world.set_synced(i, b);
                 }
             }
-            Msg::ChunkData { id, cells } => {
-                if (id as usize) < crate::mesh::chunk_count(&self.world) {
-                    let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
-                    if cells.len() == idx.len() {
-                        for (i, v) in idx.into_iter().zip(cells) {
-                            self.world.set_synced(i as u32, v);
-                        }
-                    }
-                }
-                if let Role::Guest(g) = &mut self.role {
-                    g.chunks_wanted = g.chunks_wanted.saturating_sub(1);
-                    if g.chunks_wanted == 0 {
-                        g.world_check = format!("World check: {} chunks differed and were copied from the host", g.mismatched_chunks);
-                    }
-                }
-                self.check_guest_ready();
-            }
-            Msg::Snapshot { host_t, time, players, entities } => {
-                let Role::Guest(g) = &mut self.role else { return };
-                g.clock.observe(host_t as f64, now);
-                let t = host_t as f64;
-                for p in &players {
-                    if p.id == g.id {
-                        continue;
-                    }
-                    let rp = g.players.entry(p.id).or_insert_with(|| RemotePlayer { name: format!("Player {}", p.id), track: Track::default(), view: RemoteView::new(p.id, "") });
-                    if rp.view.name.is_empty() {
-                        rp.view.name = rp.name.clone();
-                    }
-                    rp.track.push(t, Pose::of_player(p));
-                }
-                self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
-                self.shots.list = entities.iter().filter_map(crate::game::shots::read_shot).collect();
-                g.mob_ids.clear();
-                for e in &entities {
-                    let Some((kind, pose)) = mob_pose(e) else { continue };
-                    g.mob_ids.push(e.id);
-                    let mt = g.mobs.entry(e.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });
-                    mt.track.push(t, pose);
-                }
-                let ids = g.mob_ids.clone();
-                g.mobs.retain(|id, _| ids.contains(id));
-                // the host's time of day; small corrections only, so the sky does not jump
-                if time.is_finite() {
-                    let d = time - self.time;
-                    self.time += if d.abs() > 5.0 { d } else { d * 0.2 };
-                }
-            }
+            Msg::ChunkData { id, cells } => self.guest_chunk_data(id, cells),
+            Msg::Snapshot { host_t, time, players, entities } => self.guest_snapshot(host_t, time, &players, &entities),
             Msg::PlayerJoined { id, name } => {
                 if let Role::Guest(g) = &mut self.role {
                     let rp = g.players.entry(id).or_insert_with(|| RemotePlayer { name: name.clone(), track: Track::default(), view: RemoteView::new(id, &name) });
@@ -272,10 +225,10 @@ impl Game {
                 self.say(format!("{name} joined"));
             }
             Msg::PlayerLeft { id, .. } => {
-                let mut who = None;
-                if let Role::Guest(g) = &mut self.role {
-                    who = g.players.remove(&id).map(|p| p.name);
-                }
+                let who = match &mut self.role {
+                    Role::Guest(g) => g.players.remove(&id).map(|p| p.name),
+                    _ => None,
+                };
                 self.remotes.retain(|r| r.id != id);
                 if let Some(n) = who {
                     self.say(format!("{n} left"));
@@ -303,8 +256,58 @@ impl Game {
                     g.conn.close();
                 }
             }
-            Msg::InitDone | Msg::Welcome(_) => {}
             _ => {}
+        }
+    }
+
+    fn guest_chunk_data(&mut self, id: u32, cells: Vec<world::Voxel>) {
+        if (id as usize) < crate::mesh::chunk_count(&self.world) {
+            let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
+            if cells.len() == idx.len() {
+                for (i, v) in idx.into_iter().zip(cells) {
+                    self.world.set_synced(i as u32, v);
+                }
+            }
+        }
+        if let Role::Guest(g) = &mut self.role {
+            g.chunks_wanted = g.chunks_wanted.saturating_sub(1);
+            if g.chunks_wanted == 0 {
+                g.world_check = format!("World check: {} chunks differed and were copied from the host", g.mismatched_chunks);
+            }
+        }
+        self.check_guest_ready();
+    }
+
+    fn guest_snapshot(&mut self, host_t: f32, time: f32, players: &[NetPlayer], entities: &[crate::net::NetEntity]) {
+        let now = self.net_clock();
+        let Role::Guest(g) = &mut self.role else { return };
+        g.clock.observe(host_t as f64, now);
+        let t = host_t as f64;
+        for p in players {
+            if p.id == g.id {
+                continue;
+            }
+            let rp = g.players.entry(p.id).or_insert_with(|| RemotePlayer { name: format!("Player {}", p.id), track: Track::default(), view: RemoteView::new(p.id, "") });
+            if rp.view.name.is_empty() {
+                rp.view.name = rp.name.clone();
+            }
+            rp.track.push(t, Pose::of_player(p));
+        }
+        self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
+        self.shots.list = entities.iter().filter_map(crate::game::shots::read_shot).collect();
+        g.mob_ids.clear();
+        for e in entities {
+            let Some((kind, pose)) = mob_pose(e) else { continue };
+            g.mob_ids.push(e.id);
+            let mt = g.mobs.entry(e.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });
+            mt.track.push(t, pose);
+        }
+        let ids = g.mob_ids.clone();
+        g.mobs.retain(|id, _| ids.contains(id));
+        // the host's time of day; small corrections only, so the sky does not jump
+        if time.is_finite() {
+            let d = time - self.time;
+            self.time += if d.abs() > 5.0 { d } else { d * 0.2 };
         }
     }
 

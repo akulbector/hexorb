@@ -199,140 +199,146 @@ impl Game {
     }
 
     fn host_handle(&mut self, id: u16, m: Msg) {
-        let now = self.net_clock();
         match m {
-            Msg::PlayerState { t, p } => {
-                let world = &self.world;
-                let Role::Host(h) = &mut self.role else { return };
-                let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                if c.join_ms.is_none() {
-                    c.join_ms = Some(c.joined.elapsed().as_secs_f64() * 1000.0);
-                }
-                c.clock.observe(t as f64, now);
-                c.track.push(t as f64, Pose::of_player(&p));
-                let pos = Vec3::from(p.pos);
-                let y = planet::layer_of_radius(pos.length());
-                if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
-                    let dir = pos.normalize();
-                    let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
-                    c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
-                }
-                c.last = Some(NetPlayer { id, ..p });
-            }
-            Msg::InvAction { action } => {
-                let world = &self.world;
-                let Role::Host(h) = &mut self.role else { return };
-                let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                let mut notice: Option<String> = None;
-                match action {
-                    net::InvAction::Drop { slot, all } => {
-                        if let (Some(b), Some(last)) = (&c.body, &c.last) {
-                            self.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
-                        }
-                    }
-                    net::InvAction::Swap { a, b } => {
-                        c.inv.swap(a as usize, b as usize);
-                    }
-                    net::InvAction::MoveOrSwap { from, to } => {
-                        c.inv.move_or_swap(from as usize, to as usize);
-                    }
-                    net::InvAction::Split { from, to } => {
-                        c.inv.split(from as usize, to as usize);
-                    }
-                    net::InvAction::Craft { recipe } => {
-                        if let Some(r) = craft::RECIPES.get(recipe as usize) {
-                            let pos = c.body.as_ref().map(|b| (b.tile, b.y));
-                            let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
-                            if let Err(err) = c.inv.craft_with(r, check)
-                                && !matches!(err, craft::CraftError::MissingMaterials)
-                            {
-                                notice = Some(err.notice());
-                            }
-                        }
-                    }
-                }
-                if let Some(text) = notice {
-                    c.conn.send(&Msg::Notice { text });
-                }
-                c.sync_inventory();
-            }
+            Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
+            Msg::InvAction { action } => self.host_inv_action(id, action),
             Msg::Bed { cell } => self.guest_bed(id, cell),
             Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
-            Msg::SetCell { cell, expect, to: block, slot } => {
-                self.host_set_cell(id, cell, expect, block, slot as usize);
-            }
-            Msg::HitEntity { id: mid, slot, from } => {
-                let from = Vec3::from(from);
-                if !from.is_finite() {
-                    return;
-                }
-                let slot = slot as usize;
-                let hit = {
-                    let Role::Host(h) = &mut self.role else { return };
-                    let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    c.guest_swing(slot, from)
-                };
-                if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
-                    self.mobs.strike(i, &blow);
-                    if self.smoke {
-                        self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.mobs.list[i].state.health.max(0.0)));
-                    }
-                    let Role::Host(h) = &mut self.role else { return };
-                    if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                        c.wear_tool(slot, 1);
-                        c.sync_inventory();
-                    }
-                }
-            }
-            Msg::HitPlayer { id: target, slot, from } => {
-                let from = Vec3::from(from);
-                if !self.pvp || !from.is_finite() {
-                    return;
-                }
-                let slot = slot as usize;
-                let blow = {
-                    let Role::Host(h) = &mut self.role else { return };
-                    let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    let Some(blow) = c.guest_swing(slot, from) else { return };
-                    c.wear_tool(slot, 1);
-                    c.sync_inventory();
-                    blow
-                };
-                if target == 0 {
-                    self.strike(blow);
-                } else {
-                    self.hurt_guest(target, blow);
-                }
-            }
-            Msg::RequestChunks { ids } => {
-                let count = crate::mesh::chunk_count(&self.world);
-                let mut out = Vec::new();
-                for cid in ids.into_iter().take(count) {
-                    if (cid as usize) < count {
-                        let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.cells[i]).collect();
-                        out.push(Msg::ChunkData { id: cid, cells });
-                    }
-                }
-                let Role::Host(h) = &mut self.role else { return };
-                if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                    for m in &out {
-                        c.conn.send(m);
-                    }
-                }
-            }
-            Msg::Notice { text } => {
-                // "check <hash> <tile>": the guest's hash of the blocks around a tile
-                let parts: Vec<&str> = text.split_whitespace().collect();
-                if let ["check", hash, tile] = parts[..]
-                    && let Ok(t) = tile.parse::<u32>()
-                    && (t as usize) < planet::TILE_COUNT
-                {
-                    let mine = format!("{:016x}", region_hash(&self.world, t));
-                    self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
-                }
-            }
+            Msg::SetCell { cell, expect, to: block, slot } => self.host_set_cell(id, cell, expect, block, slot as usize),
+            Msg::HitEntity { id: mid, slot, from } => self.host_hit_entity(id, mid, slot as usize, Vec3::from(from)),
+            Msg::HitPlayer { id: target, slot, from } => self.host_hit_player(id, target, slot as usize, Vec3::from(from)),
+            Msg::RequestChunks { ids } => self.host_request_chunks(id, ids),
+            Msg::Notice { text } => self.host_check_notice(&text),
             Msg::Bye => self.host_remove(id, "left the game"),
             _ => {}
+        }
+    }
+
+    fn host_player_state(&mut self, id: u16, t: f32, p: NetPlayer) {
+        let now = self.net_clock();
+        let world = &self.world;
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        if c.join_ms.is_none() {
+            c.join_ms = Some(c.joined.elapsed().as_secs_f64() * 1000.0);
+        }
+        c.clock.observe(t as f64, now);
+        c.track.push(t as f64, Pose::of_player(&p));
+        let pos = Vec3::from(p.pos);
+        let y = planet::layer_of_radius(pos.length());
+        if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
+            let dir = pos.normalize();
+            let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
+            c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
+        }
+        c.last = Some(NetPlayer { id, ..p });
+    }
+
+    fn host_inv_action(&mut self, id: u16, action: net::InvAction) {
+        let world = &self.world;
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        let mut notice: Option<String> = None;
+        match action {
+            net::InvAction::Drop { slot, all } => {
+                if let (Some(b), Some(last)) = (&c.body, &c.last) {
+                    self.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
+                }
+            }
+            net::InvAction::Swap { a, b } => {
+                c.inv.swap(a as usize, b as usize);
+            }
+            net::InvAction::MoveOrSwap { from, to } => {
+                c.inv.move_or_swap(from as usize, to as usize);
+            }
+            net::InvAction::Split { from, to } => {
+                c.inv.split(from as usize, to as usize);
+            }
+            net::InvAction::Craft { recipe } => {
+                if let Some(r) = craft::RECIPES.get(recipe as usize) {
+                    let pos = c.body.as_ref().map(|b| (b.tile, b.y));
+                    let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
+                    if let Err(err) = c.inv.craft_with(r, check)
+                        && !matches!(err, craft::CraftError::MissingMaterials)
+                    {
+                        notice = Some(err.notice());
+                    }
+                }
+            }
+        }
+        if let Some(text) = notice {
+            c.conn.send(&Msg::Notice { text });
+        }
+        c.sync_inventory();
+    }
+
+    fn host_hit_entity(&mut self, id: u16, mid: u32, slot: usize, from: Vec3) {
+        if !from.is_finite() {
+            return;
+        }
+        let hit = {
+            let Role::Host(h) = &mut self.role else { return };
+            let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+            c.guest_swing(slot, from)
+        };
+        if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
+            self.mobs.strike(i, &blow);
+            if self.smoke {
+                self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.mobs.list[i].state.health.max(0.0)));
+            }
+            let Role::Host(h) = &mut self.role else { return };
+            if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+                c.wear_tool(slot, 1);
+                c.sync_inventory();
+            }
+        }
+    }
+
+    fn host_hit_player(&mut self, id: u16, target: u16, slot: usize, from: Vec3) {
+        if !self.pvp || !from.is_finite() {
+            return;
+        }
+        let blow = {
+            let Role::Host(h) = &mut self.role else { return };
+            let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+            let Some(blow) = c.guest_swing(slot, from) else { return };
+            c.wear_tool(slot, 1);
+            c.sync_inventory();
+            blow
+        };
+        if target == 0 {
+            self.strike(blow);
+        } else {
+            self.hurt_guest(target, blow);
+        }
+    }
+
+    fn host_request_chunks(&mut self, id: u16, ids: Vec<u32>) {
+        let count = crate::mesh::chunk_count(&self.world);
+        let mut out = Vec::new();
+        for cid in ids.into_iter().take(count) {
+            if (cid as usize) < count {
+                let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.cells[i]).collect();
+                out.push(Msg::ChunkData { id: cid, cells });
+            }
+        }
+        let Role::Host(h) = &mut self.role else { return };
+        if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+            for m in &out {
+                c.conn.send(m);
+            }
+        }
+    }
+
+    fn host_check_notice(&mut self, text: &str) {
+        // "check <hash> <tile>": the guest's hash of the blocks around a tile
+        let parts: Vec<&str> = text.split_whitespace().collect();
+        if let ["check", hash, tile] = parts[..]
+            && let Ok(t) = tile.parse::<u32>()
+            && (t as usize) < planet::TILE_COUNT
+        {
+            let mine = format!("{:016x}", region_hash(&self.world, t));
+            self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
         }
     }
 

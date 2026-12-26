@@ -116,46 +116,65 @@ impl Game {
             self.draw_help(hud);
             return;
         }
-        let (w, h) = (hud.w, hud.h);
-        let s = hud.scale;
         if self.craft_open {
             self.draw_inv_screen(hud);
             return;
         }
-        let white = [1.0, 1.0, 1.0, 1.0];
         if !self.orbit {
-            if self.eye_fluid == Some(false) {
-                hud.rect(0.0, 0.0, w, h, [0.1, 0.25, 0.6, 0.35]);
-            }
-            if self.eye_fluid == Some(true) {
-                hud.rect(0.0, 0.0, w, h, [1.0, 0.35, 0.05, 0.45]);
-            }
-            if self.sleeping {
-                hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);
-            }
-            if self.player.hurt_timer > 0.0 {
-                hud.rect(0.0, 0.0, w, h, [0.8, 0.0, 0.0, 0.35 * self.player.hurt_timer / 0.45]);
-            }
-            let (cx, cy) = (w * 0.5, h * 0.5);
-            let l = 10.0 * s;
-            let t = 1.5 * s;
-            let cc = if self.target_mob.is_some() { [1.0, 0.4, 0.3, 0.95] } else { [1.0, 1.0, 1.0, 0.85] };
-            hud.rect(cx - l, cy - t, cx + l, cy + t, cc);
-            hud.rect(cx - t, cy - l, cx + t, cy + l, cc);
-            // dig progress, or how far a launcher is drawn (white when a throw would fly)
-            let bar = match self.dig {
-                Some((_, p)) => Some((p, [1.0, 0.85, 0.3, 0.95])),
-                None => Some(self.draw_fraction()).filter(|&f| f > 0.0).map(|f| {
-                    (f, if f >= shots::MIN_POWER { [1.0, 1.0, 1.0, 0.95] } else { [0.6, 0.6, 0.6, 0.8] })
-                }),
-            };
-            if let Some((p, colour)) = bar {
-                let bw = 60.0 * s;
-                hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx + bw * 0.5, cy + 24.0 * s, [0.0, 0.0, 0.0, 0.6]);
-                hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx - bw * 0.5 + bw * p, cy + 24.0 * s, colour);
-            }
+            self.draw_screen_tints_and_crosshair(hud);
         }
-        // hotbar
+        let hotbar_top = self.draw_hotbar(hud);
+        self.draw_health(hud);
+        if self.debug {
+            self.draw_debug(hud);
+        }
+        let s = hud.scale;
+        let y = hotbar_top - 32. * s;
+        if self.message.1 > 0. {
+            self.draw_notice(hud, y);
+        } else if let Some(r) = self.remotes.iter().find(|r| Some(r.id) == self.target_player) {
+            let px = Hud::fit_px(&r.name, 2. * s, hud.w - 28. * s);
+            hud.text((hud.w - Hud::text_width(&r.name, px)) / 2., y, &r.name, px, [1.0; 4]);
+            Self::draw_durability_bar(hud, hud.w / 2. - 40. * s, y + 16. * s, 80. * s, 4. * s, r.health.ceil() as u16, MAX_HEALTH as u16);
+        }
+    }
+
+    fn draw_screen_tints_and_crosshair(&self, hud: &mut Hud) {
+        let (w, h, s) = (hud.w, hud.h, hud.scale);
+        if self.eye_fluid == Some(false) {
+            hud.rect(0.0, 0.0, w, h, [0.1, 0.25, 0.6, 0.35]);
+        }
+        if self.eye_fluid == Some(true) {
+            hud.rect(0.0, 0.0, w, h, [1.0, 0.35, 0.05, 0.45]);
+        }
+        if self.sleeping {
+            hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);
+        }
+        if self.player.hurt_timer > 0.0 {
+            hud.rect(0.0, 0.0, w, h, [0.8, 0.0, 0.0, 0.35 * self.player.hurt_timer / 0.45]);
+        }
+        let (cx, cy) = (w * 0.5, h * 0.5);
+        let l = 10.0 * s;
+        let t = 1.5 * s;
+        let cc = if self.target_mob.is_some() { [1.0, 0.4, 0.3, 0.95] } else { [1.0, 1.0, 1.0, 0.85] };
+        hud.rect(cx - l, cy - t, cx + l, cy + t, cc);
+        hud.rect(cx - t, cy - l, cx + t, cy + l, cc);
+        // dig progress, or how far a launcher is drawn (white when a throw would fly)
+        let bar = match self.dig {
+            Some((_, p)) => Some((p, [1.0, 0.85, 0.3, 0.95])),
+            None => Some(self.draw_fraction()).filter(|&f| f > 0.0).map(|f| {
+                (f, if f >= shots::MIN_POWER { [1.0, 1.0, 1.0, 0.95] } else { [0.6, 0.6, 0.6, 0.8] })
+            }),
+        };
+        if let Some((p, colour)) = bar {
+            let bw = 60.0 * s;
+            hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx + bw * 0.5, cy + 24.0 * s, [0.0, 0.0, 0.0, 0.6]);
+            hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx - bw * 0.5 + bw * p, cy + 24.0 * s, colour);
+        }
+    }
+
+    fn draw_hotbar(&self, hud: &mut Hud) -> f32 {
+        let (w, h, s) = (hud.w, hud.h, hud.scale);
         let slot = 44.0 * s;
         let gap = 6.0 * s;
         let total = 9.0 * slot + 8.0 * gap;
@@ -175,11 +194,15 @@ impl Game {
                 } else {
                     let t = format!("{}", st.count);
                     let tw = Hud::text_width(&t, s * 1.5);
-                    hud.text(x + slot - tw - 2.0 * s, y0 + slot - 12.0 * s, &t, s * 1.5, white);
+                    hud.text(x + slot - tw - 2.0 * s, y0 + slot - 12.0 * s, &t, s * 1.5, [1.0; 4]);
                 }
             }
         }
-        // health
+        y0
+    }
+
+    fn draw_health(&self, hud: &mut Hud) {
+        let s = hud.scale;
         let hp = self.player.health.max(0.0);
         for i in 0..10 {
             let x = 14.0 * s + i as f32 * 16.0 * s;
@@ -189,17 +212,6 @@ impl Game {
             if fill > 0.0 {
                 hud.rect(x, y, x + 13.0 * s * fill, y + 11.0 * s, [0.9, 0.12, 0.12, 1.0]);
             }
-        }
-        if self.debug {
-            self.draw_debug(hud);
-        }
-        let y = y0 - 32. * s;
-        if self.message.1 > 0. {
-            self.draw_notice(hud, y);
-        } else if let Some(r) = self.remotes.iter().find(|r| Some(r.id) == self.target_player) {
-            let px = Hud::fit_px(&r.name, 2. * s, w - 28. * s);
-            hud.text((w - Hud::text_width(&r.name, px)) / 2., y, &r.name, px, white);
-            Self::draw_durability_bar(hud, w / 2. - 40. * s, y + 16. * s, 80. * s, 4. * s, r.health.ceil() as u16, MAX_HEALTH as u16);
         }
     }
 

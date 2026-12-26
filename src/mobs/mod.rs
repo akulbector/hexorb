@@ -134,6 +134,74 @@ fn kin_near(places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
     (n > 0).then(|| sum.normalize())
 }
 
+struct StepCtx<'a> {
+    world: &'a World,
+    players: &'a [&'a Body],
+    safe: &'a [f32],
+    sun: Vec3,
+    places: &'a [(Kind, Vec3)],
+    dt: f32,
+}
+
+fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut Vec<MobEvent>) {
+    let dt = ctx.dt;
+    m.state.attack_cd = (m.state.attack_cd - dt).max(0.0);
+    m.state.guard.tick(dt);
+    m.state.hurt_flash = (m.state.hurt_flash - dt).max(0.0);
+    m.state.flee = (m.state.flee - dt).max(0.0);
+    m.state.think -= dt;
+    m.state.call_timer -= dt;
+    let hidden = |j: usize| ctx.safe.get(j).copied().unwrap_or(0.0) > SAFE_TIME - SAFE_HIDDEN;
+    let (target, dist) = ctx
+        .players
+        .iter()
+        .enumerate()
+        .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
+        .fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
+    let player = ctx.players[target];
+    if dist > DESPAWN_DIST {
+        m.state.alive = false;
+        return;
+    }
+    let def = m.state.kind.def();
+    let sunlit = m.body.dir.dot(ctx.sun) > 0.1 && m.body.y + 1. > ctx.world.surface_height(m.body.tile) as f32;
+    if sunlit {
+        m.state.health -= dt * def.sun_damage;
+    }
+    let prey = ctx
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| !hidden(*j))
+        .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let s = Senses { players: ctx.players, prey, sunlit, kin: kin_near(ctx.places, i), r, dt };
+    let speed = match def.behaviour {
+        Behaviour::Wander => ai::wander(m, ctx.world, player, r),
+        Behaviour::Chase => ai::chase(m, ctx.players, prey, r, dt, events),
+        Behaviour::Plod => plod::step(m, &s, events),
+        Behaviour::Ambush => ambush::step(m, &s, events),
+        Behaviour::Lob => lob::step(m, &s, events),
+    };
+    if m.state.call_timer <= 0. {
+        m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
+        if m.state.kind.def().call.is_some() {
+            events.push(m.cry(Cry::Call));
+        }
+    }
+    ai::advance(m, ctx.world, speed, dt);
+    if m.body.in_lava {
+        m.state.health -= dt * 4.0;
+    }
+    if m.state.health <= 0.0 {
+        m.state.alive = false;
+        events.push(MobEvent::Died {
+            kind: m.state.kind,
+            pos: m.body.world_at(0.5),
+        });
+    }
+}
+
 /// Sideways distance between two directions, in blocks.
 pub fn tangent_dist(a: Vec3, b: Vec3) -> f32 {
     a.angle_between(b) * R_SEA
@@ -311,61 +379,10 @@ impl Mobs {
             self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0.);
         }
         let places: Vec<(Kind, Vec3)> = self.list.iter().map(|m| (m.state.kind, m.body.dir)).collect();
+        let ctx = StepCtx { world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
-            let m = &mut self.list[i];
-            m.state.attack_cd = (m.state.attack_cd - dt).max(0.0);
-            m.state.guard.tick(dt);
-            m.state.hurt_flash = (m.state.hurt_flash - dt).max(0.0);
-            m.state.flee = (m.state.flee - dt).max(0.0);
-            m.state.think -= dt;
-            m.state.call_timer -= dt;
-            let (target, dist) = players
-                .iter()
-                .enumerate()
-                .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
-                .fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
-            let player = players[target];
-            if dist > DESPAWN_DIST {
-                m.state.alive = false;
-                continue;
-            }
-            let def = m.state.kind.def();
-            let sunlit = m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32;
-            if sunlit {
-                m.state.health -= dt * def.sun_damage;
-            }
-            let prey = players
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| !hidden(*j))
-                .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            let s = Senses { players, prey, sunlit, kin: kin_near(&places, i), r, dt };
-            let speed = match def.behaviour {
-                Behaviour::Wander => ai::wander(m, world, player, r),
-                Behaviour::Chase => ai::chase(m, players, prey, r, dt, &mut events),
-                Behaviour::Plod => plod::step(m, &s, &mut events),
-                Behaviour::Ambush => ambush::step(m, &s, &mut events),
-                Behaviour::Lob => lob::step(m, &s, &mut events),
-            };
-            if m.state.call_timer <= 0. {
-                m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
-                if m.state.kind.def().call.is_some() {
-                    events.push(m.cry(Cry::Call));
-                }
-            }
-            ai::advance(m, world, speed, dt);
-            if m.body.in_lava {
-                m.state.health -= dt * 4.0;
-            }
-            if m.state.health <= 0.0 {
-                m.state.alive = false;
-                events.push(MobEvent::Died {
-                    kind: m.state.kind,
-                    pos: m.body.world_at(0.5),
-                });
-            }
+            step_mob(&mut self.list[i], &ctx, i, r, &mut events);
         }
         self.list.retain(|m| m.state.alive);
         events

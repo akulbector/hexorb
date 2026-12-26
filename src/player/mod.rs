@@ -253,6 +253,56 @@ impl Body {
         !self.overlaps(world, self.dir, self.tile, self.y)
     }
 
+    fn step_vertical(&mut self, world: &World, dys: f32) {
+        let ny = self.y + dys;
+        if self.overlaps(world, self.dir, self.tile, ny) {
+            if dys < 0.0 {
+                self.on_ground = true;
+                let snapped = ny.floor() + 1.0 + 1e-4;
+                if !self.overlaps(world, self.dir, self.tile, snapped) && snapped <= self.y + 1e-3 {
+                    self.y = snapped;
+                }
+            } else {
+                let snapped = (ny + self.height).floor() - self.height - 1e-4;
+                if !self.overlaps(world, self.dir, self.tile, snapped) && snapped >= self.y - 1e-3 {
+                    self.y = snapped;
+                }
+            }
+            self.vy = 0.0;
+        } else {
+            self.y = ny;
+        }
+    }
+
+    fn step_sideways(&mut self, world: &World, hs_now: Vec3, was_on_ground: bool) -> Quat {
+        if hs_now.length_squared() <= 1e-12 {
+            return Quat::IDENTITY;
+        }
+        let saved = (self.dir, self.tile, self.vel);
+        let q = self.translate(world, hs_now);
+        if !self.overlaps(world, self.dir, self.tile, self.y) {
+            return q;
+        }
+        let ys = self.y.floor() + 1.0 + 1e-4;
+        let can_step = self.step_up
+            && (was_on_ground || self.on_ground)
+            && ys - self.y < 1.05
+            && !self.overlaps(world, self.dir, self.tile, ys)
+            && !self.overlaps(world, saved.0, saved.1, ys);
+        if can_step {
+            self.y = ys;
+            q
+        } else if self.push_out(world) {
+            Quat::from_rotation_arc(saved.0, self.dir)
+        } else {
+            self.dir = saved.0;
+            self.tile = saved.1;
+            self.vel = Vec3::ZERO;
+            self.blocked = true;
+            Quat::IDENTITY
+        }
+    }
+
     /// Advance by dt with gravity off (flying) or on. `mv.wish_vel` is the
     /// desired sideways velocity. Returns the total rotation applied.
     pub fn step(&mut self, world: &World, mv: Move, dt: f32) -> Quat {
@@ -278,52 +328,9 @@ impl Body {
         self.on_ground = false;
         self.blocked = false;
         for _ in 0..steps {
-            // vertical
-            let ny = self.y + dys;
-            if self.overlaps(world, self.dir, self.tile, ny) {
-                if dys < 0.0 {
-                    self.on_ground = true;
-                    let snapped = ny.floor() + 1.0 + 1e-4;
-                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped <= self.y + 1e-3 {
-                        self.y = snapped;
-                    }
-                } else {
-                    let snapped = (ny + self.height).floor() - self.height - 1e-4;
-                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped >= self.y - 1e-3 {
-                        self.y = snapped;
-                    }
-                }
-                self.vy = 0.0;
-            } else {
-                self.y = ny;
-            }
-            // sideways
+            self.step_vertical(world, dys);
             let hs_now = if steps > 1 { self.vel * (dt / steps as f32) } else { hs };
-            if hs_now.length_squared() > 1e-12 {
-                let saved = (self.dir, self.tile, self.vel);
-                let q = self.translate(world, hs_now);
-                if self.overlaps(world, self.dir, self.tile, self.y) {
-                    let ys = self.y.floor() + 1.0 + 1e-4;
-                    let can_step = self.step_up
-                        && (was_on_ground || self.on_ground)
-                        && ys - self.y < 1.05
-                        && !self.overlaps(world, self.dir, self.tile, ys)
-                        && !self.overlaps(world, saved.0, saved.1, ys);
-                    if can_step {
-                        self.y = ys;
-                        total = q * total;
-                    } else if self.push_out(world) {
-                        total = Quat::from_rotation_arc(saved.0, self.dir) * total;
-                    } else {
-                        self.dir = saved.0;
-                        self.tile = saved.1;
-                        self.vel = Vec3::ZERO;
-                        self.blocked = true;
-                    }
-                } else {
-                    total = q * total;
-                }
-            }
+            total = self.step_sideways(world, hs_now, was_on_ground) * total;
         }
         if self.y < -2.0 {
             self.y = planet::LAYERS as f32;

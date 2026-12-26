@@ -260,83 +260,60 @@ impl Menu {
         MenuAction::None
     }
 
-    pub fn draw(&mut self, hud: &mut Hud) {
-        let (w, h) = (hud.w, hud.h);
+    fn draw_field(hud: &mut Hud, [x0, y, bw, bh]: [f32; 4], label: &str, value: &str, focused: bool) -> [f32; 4] {
         let s = hud.scale;
         let px = 2.0 * s;
-        self.buttons.clear();
-        hud.rect(0.0, 0.0, w, h, [0.02, 0.03, 0.06, 0.55]);
-        let title = if self.screen == Screen::Main { "Hexorb" } else { "Join LAN" };
-        let title_px = Hud::fit_px(title, 6.0 * s, w * 0.8);
-        let tw = Hud::text_width(title, title_px);
-        hud.text((w - tw) * 0.5, h * 0.08, title, title_px, [1.0, 0.9, 0.5, 1.0]);
-        let bw = (360.0 * s).min(w - 32.0);
-        let bh = 30.0 * s;
-        let x0 = (w - bw) * 0.5;
-        let mut y = h * 0.08 + 7.0 * title_px + 20.0 * s;
-        let white = [1.0, 1.0, 1.0, 1.0];
-        let field = |hud: &mut Hud, y: f32, label: &str, value: &str, focused: bool| {
-            let lpx = Hud::fit_px(label, px * 0.8, bw);
-            hud.text(x0, y, label, lpx, [0.8, 0.85, 0.9, 1.0]);
-            let fy = y + 9.0 * lpx;
-            hud.rect(x0, fy, x0 + bw, fy + bh, if focused { [0.2, 0.25, 0.4, 0.95] } else { [0.1, 0.1, 0.15, 0.9] });
-            let shown = if focused { format!("{value}_") } else { value.to_string() };
-            let vpx = Hud::fit_px(&shown, px, bw - 12.0 * s);
-            hud.text(x0 + 6.0 * s, fy + (bh - 7.0 * vpx) * 0.5, &shown, vpx, white);
-            [x0, fy, x0 + bw, fy + bh]
-        };
-        match self.screen {
-            Screen::Main => {
-                let r = field(hud, y, "Name", &self.name, self.focus == Field::Name);
-                self.buttons.push((r, Btn::NameField));
-                y = r[3] + 18.0 * s;
-                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Quit] {
-                    self.buttons.push(([x0, y, x0 + bw, y + bh], b));
-                    y += bh + 10.0 * s;
-                }
-            }
-            Screen::Join => {
-                let found: Vec<(String, bool)> = self
-                    .found_games()
-                    .iter()
-                    .map(|g| {
-                        let ok = g.beacon.protocol == net::PROTOCOL && g.beacon.version == net::GAME_VERSION;
-                        (format!("{}   {}/{}", g.beacon.name, g.beacon.players, net::MAX_PLAYERS), ok)
-                    })
-                    .collect();
-                if found.is_empty() {
-                    let msg = match &self.finder_err {
-                        Some(_) => "Discovery unavailable",
-                        None => "Searching",
-                    };
-                    y += hud.text_wrapped_centered([w * 0.5, y], msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
-                    y += 6.0 * s;
-                }
-                for (i, _) in found.iter().enumerate().take(5) {
-                    self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Found(i)));
-                    y += bh + 6.0 * s;
-                }
-                y += 10.0 * s;
-                let r = field(hud, y, "Host address", &self.addr, self.focus == Field::Addr);
-                self.buttons.push((r, Btn::AddrField));
-                y = r[3] + 10.0 * s;
-                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::JoinAddr));
-                y += bh + 10.0 * s;
-                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
-                // labels for the found games
-                for (r, b) in self.buttons.clone() {
-                    if let Btn::Found(i) = b {
-                        let (label, ok) = &found[i];
-                        let lpx = Hud::fit_px(label, px * 0.8, bw - 12.0 * s);
-                        let c = if *ok { white } else { [0.7, 0.7, 0.7, 1.0] };
-                        hud.rect(r[0], r[1], r[2], r[3], [0.12, 0.2, 0.16, 0.9]);
-                        hud.text(r[0] + 6.0 * s, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, c);
-                    }
-                }
+        let lpx = Hud::fit_px(label, px * 0.8, bw);
+        hud.text(x0, y, label, lpx, [0.8, 0.85, 0.9, 1.0]);
+        let fy = y + 9.0 * lpx;
+        hud.rect(x0, fy, x0 + bw, fy + bh, if focused { [0.2, 0.25, 0.4, 0.95] } else { [0.1, 0.1, 0.15, 0.9] });
+        let shown = if focused { format!("{value}_") } else { value.to_string() };
+        let vpx = Hud::fit_px(&shown, px, bw - 12.0 * s);
+        hud.text(x0 + 6.0 * s, fy + (bh - 7.0 * vpx) * 0.5, &shown, vpx, [1.0; 4]);
+        [x0, fy, x0 + bw, fy + bh]
+    }
+
+    fn draw_join_screen(&mut self, hud: &mut Hud, x0: f32, mut y: f32, bw: f32, bh: f32) {
+        let s = hud.scale;
+        let px = 2.0 * s;
+        let found: Vec<(String, bool)> = self
+            .found_games()
+            .iter()
+            .map(|g| {
+                let ok = g.beacon.protocol == net::PROTOCOL && g.beacon.version == net::GAME_VERSION;
+                (format!("{}   {}/{}", g.beacon.name, g.beacon.players, net::MAX_PLAYERS), ok)
+            })
+            .collect();
+        if found.is_empty() {
+            let msg = if self.finder_err.is_some() { "Discovery unavailable" } else { "Searching" };
+            y += hud.text_wrapped_centered([hud.w * 0.5, y], msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
+            y += 6.0 * s;
+        }
+        for (i, _) in found.iter().enumerate().take(5) {
+            self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Found(i)));
+            y += bh + 6.0 * s;
+        }
+        y += 10.0 * s;
+        let r = Self::draw_field(hud, [x0, y, bw, bh], "Host address", &self.addr, self.focus == Field::Addr);
+        self.buttons.push((r, Btn::AddrField));
+        y = r[3] + 10.0 * s;
+        self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::JoinAddr));
+        y += bh + 10.0 * s;
+        self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
+        for &(r, b) in &self.buttons {
+            if let Btn::Found(i) = b {
+                let (label, ok) = &found[i];
+                let lpx = Hud::fit_px(label, px * 0.8, bw - 12.0 * s);
+                let c = if *ok { [1.0; 4] } else { [0.7, 0.7, 0.7, 1.0] };
+                hud.rect(r[0], r[1], r[2], r[3], [0.12, 0.2, 0.16, 0.9]);
+                hud.text(r[0] + 6.0 * s, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, c);
             }
         }
-        // plain buttons
-        let sel = self.sel;
+    }
+
+    fn draw_buttons(&self, hud: &mut Hud, bw: f32, bh: f32) {
+        let s = hud.scale;
+        let px = 2.0 * s;
         for (i, (r, b)) in self.buttons.iter().enumerate() {
             let label = match b {
                 Btn::Single => "Single player",
@@ -347,7 +324,7 @@ impl Menu {
                 Btn::JoinAddr => "Join",
                 _ => "",
             };
-            if i == sel {
+            if i == self.sel {
                 // a frame, not a filled box: a fill would cover the text of list rows and fields
                 let (t, c) = (3.0 * s, [1.0, 0.9, 0.5, 0.9]);
                 hud.rect(r[0] - t, r[1] - t, r[2] + t, r[1], c);
@@ -362,8 +339,35 @@ impl Menu {
             hud.rect(r[0], r[1], r[2], r[3], if dim { [0.15, 0.15, 0.17, 0.9] } else { [0.18, 0.22, 0.34, 0.95] });
             let lpx = Hud::fit_px(label, px, bw - 12.0 * s);
             let tw = Hud::text_width(label, lpx);
-            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { white });
+            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
         }
+    }
+
+    pub fn draw(&mut self, hud: &mut Hud) {
+        let (w, h, s) = (hud.w, hud.h, hud.scale);
+        let px = 2.0 * s;
+        self.buttons.clear();
+        hud.rect(0.0, 0.0, w, h, [0.02, 0.03, 0.06, 0.55]);
+        let title = if self.screen == Screen::Main { "Hexorb" } else { "Join LAN" };
+        let title_px = Hud::fit_px(title, 6.0 * s, w * 0.8);
+        hud.text((w - Hud::text_width(title, title_px)) * 0.5, h * 0.08, title, title_px, [1.0, 0.9, 0.5, 1.0]);
+        let bw = (360.0 * s).min(w - 32.0);
+        let bh = 30.0 * s;
+        let x0 = (w - bw) * 0.5;
+        let mut y = h * 0.08 + 7.0 * title_px + 20.0 * s;
+        match self.screen {
+            Screen::Main => {
+                let r = Self::draw_field(hud, [x0, y, bw, bh], "Name", &self.name, self.focus == Field::Name);
+                self.buttons.push((r, Btn::NameField));
+                y = r[3] + 18.0 * s;
+                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Quit] {
+                    self.buttons.push(([x0, y, x0 + bw, y + bh], b));
+                    y += bh + 10.0 * s;
+                }
+            }
+            Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
+        }
+        self.draw_buttons(hud, bw, bh);
         let fade = self.error_since.map_or(1., |at| ((2. - at.elapsed().as_secs_f32()) * 2.).clamp(0., 1.));
         if !self.status.is_empty() && fade > 0. {
             let y = self.buttons.last().map_or(h * 0.7, |b| b.0[3]) + 16. * s;
