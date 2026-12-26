@@ -14,6 +14,9 @@ pub struct SmokeNet {
     pub frame_times: Vec<f32>,
     /// the host has seen the guest's cuirass on its figure
     pub armour_seen: bool,
+    /// step at which the guest arrived in the core through a well, and
+    /// where this player was then
+    pub arrived: Option<(u64, Vec3)>,
 }
 
 impl SmokeNet {
@@ -29,6 +32,7 @@ impl SmokeNet {
             bytes_at_join: (0, 0),
             frame_times: Vec::new(),
             armour_seen: false,
+            arrived: None,
         }
     }
 }
@@ -157,6 +161,18 @@ impl Game {
                     c.sync_inventory();
                 }
             }
+            700 => {
+                // a lit well round the guest's feet, for it to go to the core
+                let at = match &self.role {
+                    Role::Host(h) => h.clients.first().and_then(|c| c.body.as_ref()).map(|b| (b.tile, b.y.floor() as i32)),
+                    _ => None,
+                };
+                if let Some(c) = at {
+                    self.build_well(c);
+                    self.wells.record((crate::defs::realms::RealmId::SURFACE, c.0, c.1));
+                    self.net_log(format!("host lit a well at the guest's feet, tile {} layer {}", c.0, c.1));
+                }
+            }
             226 => {
                 // kit for the guest's armour and sling check
                 let gid = self.remotes.first().expect("guest view").id;
@@ -171,7 +187,11 @@ impl Game {
             self.net_log("host sees the guest's iron cuirass".into());
         }
         let guest_gone = matches!(&self.role, Role::Host(h) if h.clients.is_empty());
-        if (j > 200 && guest_gone) || j > 1200 {
+        if self.guest_realms() == [crate::defs::realms::RealmId::CORE] && sn.arrived.is_none() {
+            sn.arrived = Some((j, self.player.body.dir));
+            self.net_log("host on the surface with the guest in Cinderdeep".into());
+        }
+        if (j > 200 && guest_gone) || j > 1800 {
             sn.finished = true;
         }
     }
@@ -263,9 +283,43 @@ impl Game {
                 assert_eq!(self.inv.count(craft::LOAF),0);
                 assert!((59. ..62.).contains(&self.needs.vitals.food));
                 self.net_log("host consumed the loaf and synchronized hunger".into());
-                sn.finished = true;
             }
             _ => {}
+        }
+        if j > 620 {
+            self.smoke_net_guest_well(sn, j);
+        }
+    }
+
+    /// After the other checks: the guest goes through the well the host
+    /// lit, walks about in the core and ends the run.
+    fn smoke_net_guest_well(&mut self, sn: &mut SmokeNet, j: u64) {
+        let core = crate::defs::realms::RealmId::CORE;
+        if sn.finished {
+            return;
+        }
+        match sn.arrived {
+            None if self.realm.id == core && self.travel.is_none() => {
+                sn.arrived = Some((j, self.player.body.dir));
+                let checks = match &self.role {
+                    Role::Guest(g) => g.checks_wanted,
+                    _ => 0,
+                };
+                self.net_log(format!("guest arrived in Cinderdeep through the host's well; {checks} region checks pending"));
+            }
+            None if j > 1500 => {
+                self.net_log("FAILED: the guest never arrived in Cinderdeep".into());
+                sn.finished = true;
+            }
+            Some((a, _)) if j < a + 120 => {}
+            Some((_, from)) => {
+                let w = &self.realm.world;
+                let below = w.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
+                let moved = w.spec().blocks_between(from, self.player.body.dir);
+                self.net_log(format!("guest walked {moved:.1} blocks in Cinderdeep and stands on {}", below.def().name));
+                sn.finished = true;
+            }
+            None => {}
         }
     }
 }

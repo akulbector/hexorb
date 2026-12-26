@@ -1,0 +1,254 @@
+//! Tests of the message encoding.
+
+use super::*;
+use crate::craft;
+use crate::world::{self, Voxel};
+
+#[test]
+fn bad_use_slots_are_rejected() {
+    // the host checks the cell against its own world
+    for bytes in [[6,9,0,0,0,0], [6,200,255,255,255,255]] {
+        assert!(get_inv_action(&mut R::new(&bytes)).is_err());
+    }
+}
+
+#[test]
+fn invalid_player_input_and_vitals_are_rejected(){
+    let mut w=W::default();
+    let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4],held:0};
+    for bad in [
+        NetPlayer{activity:16,..valid.clone()},
+        NetPlayer{slot:9,..valid.clone()},
+        NetPlayer{health:f32::NAN,..valid.clone()},
+        NetPlayer{held:9999,..valid.clone()},
+        NetPlayer{vitals:crate::world::Vitals{air:17.,food:5.},..valid.clone()},
+        NetPlayer{vitals:crate::world::Vitals{air:5.,food:f32::INFINITY},..valid.clone()}
+    ]{
+        w.0.clear();
+        put_player(&mut w,&bad);
+        assert!(get_player(&mut R::new(&w.0)).is_err());
+    }
+    for bad in [[8,1,0,0,0,4,1],[8,1,0,0,0,1,0],[8,1,0,0,0,1,33]]{assert!(get_inv_action(&mut R::new(&bad)).is_err());}
+    assert!(get_inv_action(&mut R::new(&[7,9,0,0,0,0])).is_err());
+}
+
+fn every_message() -> Vec<Msg> {
+    let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54], held: 30 };
+    let mut slots = [None; SLOTS];
+    slots[0] = Stack::new(craft::DIRT, 7);
+    slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
+    slots[8] = Stack::new(craft::GLIMMER, 3);
+    let save = SaveState { vitals:Default::default(), player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None, pitch: 0.0, hotbar: 0 };
+    vec![
+        Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
+        Msg::Refuse { reason: "Version mismatch".into() },
+        Msg::Welcome(Box::new(Welcome {
+            id: 2,
+            seed: 20261225,
+            time: 123.25,
+            spawn: [0.0, 0.6, 0.8, 101.01],
+            saved: Some(save.clone()),
+            freq: 2560,
+            host_name: "Host".into(),
+            pvp: true,
+            players: vec![(0, "Host".into()), (1, "Other".into())],
+            realm: 1,
+        })),
+        Msg::Welcome(Box::new(Welcome {
+            id: 1,
+            seed: 7,
+            time: 0.0,
+            spawn: [1.0, 0.0, 0.0, 99.0],
+            saved: None,
+            freq: 0,
+            host_name: String::new(),
+            pvp: false,
+            players: vec![],
+            realm: 0,
+        })),
+        Msg::Cells { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u64::MAX, world::water_flow(4))] },
+        Msg::InitDone,
+        Msg::RegionCheck { region: 41_599, hash: u64::MAX - 3 },
+        Msg::RegionData { region: 42, cells: vec![Voxel(1), Voxel(1), Voxel(1), Voxel(0), Voxel(0), world::lava_flow(2)] },
+        Msg::RegionDone { region: 7 },
+        Msg::RegionGone { region: 0 },
+        Msg::Snapshot {
+            host_t: 12.5,
+            time: 240.0,
+            players: vec![p.clone(), NetPlayer { id: 0, ..p.clone() }],
+            entities: vec![
+                NetEntity { id: 9, kind: 1, pos: [3.0, 4.0, 5.0], heading: [1.0, 0.0, 0.0], body: vec![1, 2, 3, 4] },
+                NetEntity { id: 10, kind: 900, pos: [0.0; 3], heading: [0.0, 0.0, 1.0], body: vec![] },
+            ],
+        },
+        Msg::PlayerJoined { id: 4, name: "Guest".into() },
+        Msg::PlayerLeft { id: 4, reason: "quit".into() },
+        Msg::PlayerState { t: 3.25, p },
+        Msg::Inventory { slots: Box::new(slots) },
+        Msg::SetCell { cell: 77, expect: Voxel(3), to: world::water_flow(1), slot: 2 },
+        Msg::HitEntity { id: 9, slot: 1, from: [0.0, 1.0, 0.0] },
+        Msg::HitPlayer { id: 1, slot: 0, from: [0.0, 0.0, 1.0] },
+        Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]), knockback: 7.0 },
+        Msg::Hurt { damage: 1.0, from: None, knockback: 0.0 },
+        Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5], cry: 1 },
+        Msg::Notice { text: "Guest joined".into() },
+        Msg::Bye,
+        Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
+        Msg::Bed { cell: 9_000_000_000 },
+        Msg::Weather { wet: 0.75, target: 1.0 },
+        Msg::Courts(vec![1]),
+        Msg::EnterWell { cell: 1 << 35 },
+        Msg::RingBell { cell: 12, slot: 8 },
+        Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
+        Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
+        Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
+        Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
+        Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
+        Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
+        Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
+        Msg::InvAction { action: InvAction::Craft { recipe: 4 } },
+        Msg::InvAction { action: InvAction::Drop { slot: 3, all: true } },
+    ]
+}
+
+#[test]
+fn every_message_round_trips() {
+    let all = every_message();
+    let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
+    tags.dedup();
+    assert_eq!(tags.len(), 29, "a message type is missing from the test");
+    let mut stream = Vec::new();
+    for m in &all {
+        let one = m.encode();
+        let len = u32::from_le_bytes(one[..4].try_into().unwrap()) as usize;
+        assert_eq!(len + 4, one.len());
+        assert_eq!(&Msg::decode(&one[4..]).unwrap(), m);
+        stream.extend_from_slice(&one);
+    }
+    // truncated frames are errors, not panics
+    for m in &all {
+        let one = m.encode();
+        for cut in 5..one.len() {
+            let _ = Msg::decode(&one[4..cut]);
+        }
+    }
+    // known bytes: the layout must not depend on the platform
+    let hello = Msg::Hello { protocol: 1, version: "v".into(), name: "n".into(), grid_hash: 2 }.encode();
+    assert_eq!(hello, [23, 0, 0, 0, 1, b'H', b'X', b'R', b'B', 1, 0, 0, 0, 1, 0, b'v', 1, 0, b'n', 2, 0, 0, 0, 0, 0, 0, 0]);
+    let cells = Msg::Cells { cells: vec![(0x01020304, Voxel::new(world::WATER, 3))] }.encode();
+    assert_eq!(cells, [15, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 0, 0, 0, 0, 5, 12]);
+    let f = Msg::HitEntity { id: 1, slot: 3, from: [0.0, -2.0, 0.5] }.encode();
+    assert_eq!(f[9], 3);
+}
+
+/// A whole region, even one with no two cells alike, fits one message;
+/// a cell more is refused.
+#[test]
+fn a_whole_region_fits_a_region_message() {
+    let cells: Vec<Voxel> = (0..MAX_REGION_CELLS).map(|i| Voxel((i % 2) as u16)).collect();
+    let one = Msg::RegionData { region: 3, cells: cells.clone() }.encode();
+    assert!(one.len() <= MAX_FRAME);
+    assert_eq!(Msg::decode(&one[4..]), Ok(Msg::RegionData { region: 3, cells: cells.clone() }));
+    let mut more = cells;
+    more.push(Voxel(0));
+    let one = Msg::RegionData { region: 3, cells: more }.encode();
+    assert!(Msg::decode(&one[4..]).is_err());
+}
+
+/// Cells with block ids this version lacks are refused, not stored.
+#[test]
+fn unknown_blocks_are_refused() {
+    for m in [
+        Msg::Cells { cells: vec![(5, Voxel(999))] },
+        Msg::SetCell { cell: 5, expect: Voxel(0), to: Voxel(999), slot: 0 },
+        Msg::RegionData { region: 1, cells: vec![Voxel(0), Voxel(999)] },
+    ] {
+        let one = m.encode();
+        assert_eq!(Msg::decode(&one[4..]), Err("unknown block".to_string()), "{m:?}");
+    }
+}
+
+#[test]
+fn hello_from_a_future_version_still_decodes_its_version() {
+    let mut body = vec![1u8];
+    body.extend_from_slice(&MAGIC);
+    body.extend_from_slice(&99u32.to_le_bytes());
+    body.extend_from_slice(&[3, 0, b'9', b'.', b'9']);
+    body.extend_from_slice(&[0xFF; 3]); // fields this version does not know
+    match Msg::decode(&body).unwrap() {
+        Msg::Hello { protocol, version, .. } => {
+            assert_eq!(protocol, 99);
+            assert_eq!(version, "9.9");
+        }
+        m => panic!("{m:?}"),
+    }
+}
+
+#[test]
+fn truncated_and_garbage_packets_are_refused() {
+    assert!(Msg::decode(&[]).is_err());
+    // unknown message tags
+    for tag in [0u8, 30, 127, 255] {
+        assert!(Msg::decode(&[tag]).is_err());
+        assert!(Msg::decode(&[tag, 1, 2, 3, 4]).is_err());
+    }
+    // invalid weather values must be rejected
+    for bad in [
+        Msg::Weather { wet: f32::NAN, target: 0.0 },
+        Msg::Weather { wet: f32::INFINITY, target: 0.0 },
+        Msg::Weather { wet: -0.1, target: 0.0 },
+        Msg::Weather { wet: 1.2, target: 0.0 },
+        Msg::Weather { wet: 0.5, target: 1.5 },
+    ] {
+        let one = bad.encode();
+        assert!(Msg::decode(&one[4..]).is_err(), "accepted bad weather {bad:?}");
+    }
+    for bad in [
+        Msg::Moved { realm: 1, dir: [f32::NAN, 0.0, 1.0], y: 90.0 },
+        Msg::Moved { realm: 1, dir: [0.0, 0.0, 0.0], y: 90.0 },
+        Msg::Moved { realm: 1, dir: [0.0, 1.0, 0.0], y: f32::INFINITY },
+    ] {
+        assert!(Msg::decode(&bad.encode()[4..]).is_err(), "accepted bad move {bad:?}");
+    }
+    // extra trailing bytes on valid messages (except Hello which allows forward fields)
+    for m in every_message() {
+        if matches!(m, Msg::Hello { .. }) {
+            continue;
+        }
+        let mut body = m.encode()[4..].to_vec();
+        body.push(0);
+        assert!(Msg::decode(&body).is_err(), "trailing byte accepted for {m:?}");
+    }
+    // bogus huge list counts must be rejected without allocating
+    let max = u32::MAX.to_le_bytes();
+    let huge_cases: &[Vec<u8>] = &[
+        [&[4u8][..], &max].concat(),                             // Cells
+        vec![6, 1, 0, 0, 0, 9, 9],                               // short RegionCheck
+        [&[7u8, 0, 0, 0, 0][..], &max].concat(),                 // RegionData
+        vec![23, 1, 0],                                          // short RegionDone
+        vec![24],                                                // empty RegionGone
+        vec![27, 1, 2, 3],                                       // short EnterWell
+        vec![28, 1, 0, 0, 0, 0, 0, 0, 0],                        // RingBell without a slot
+        vec![29, 1, 0, 0, 0, 0],                                 // short Moved
+        [&[8u8][..], &[0; 8], &max].concat(),                    // Snapshot players
+        [&[8u8][..], &[0; 8], &[0; 4], &max].concat(),           // Snapshot entities
+        vec![12, 0xFF, 0xFF],                                    // Inventory huge slot count
+        vec![20, 99],                                            // unknown InvAction
+        vec![7, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0],                // zero RLE run
+        vec![7, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0],                   // unaligned RLE bytes
+        vec![1, b'B', b'A', b'D', b'!', 0, 0, 0, 0, 0, 0],       // bad Hello magic
+    ];
+    for pkt in huge_cases {
+        assert!(Msg::decode(pkt).is_err(), "accepted bad packet {pkt:?}");
+    }
+    // deterministic garbage bytes of various lengths never panic
+    let mut s = 0x5EED_CAFE_1234_5678u64;
+    for len in 0..=64 {
+        let mut buf = Vec::with_capacity(len);
+        for _ in 0..len {
+            s = crate::noise::splitmix(s);
+            buf.push((s >> 56) as u8);
+        }
+        let _ = Msg::decode(&buf);
+    }
+}

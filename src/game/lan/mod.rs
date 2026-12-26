@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 mod guest;
 mod host;
 mod smoke;
+mod wells_net;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
@@ -269,6 +270,8 @@ pub struct Client {
     /// regions they asked about that are not loaded here yet, with the
     /// hash of their generated cells
     waiting: Vec<(u32, u64)>,
+    /// their journey through a well, until it arrives
+    journey: Option<wells_net::Journey>,
 }
 
 pub struct HostNet {
@@ -573,7 +576,9 @@ impl Game {
             Role::Single => {}
             Role::Host(_) => self.host_send(),
             Role::Guest(g) => {
-                if g.lost.is_none() && g.in_world_at.is_some() {
+                // no poses while sinking: the host moves the guest to the far realm
+                let sinking = self.travel.as_ref().is_some_and(|t| t.out.is_none());
+                if g.lost.is_none() && g.in_world_at.is_some() && !sinking {
                     g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } });
                 }
             }

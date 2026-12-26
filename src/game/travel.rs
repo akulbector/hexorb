@@ -4,11 +4,14 @@
 //! it), and the journey holds in the dark until that land is there. Then
 //! the player arrives standing in the partner well, which is built if it
 //! is new or was damaged, and the rings open again over `OUT` seconds once
-//! the land round them is drawn.
+//! the land round them is drawn. In a LAN game the host decides a guest's
+//! journey (lan/wells_net.rs); the guest holds in the dark until the host
+//! says where it arrived.
 
 use super::*;
 use crate::defs::blocks::WELL_LIGHT;
 use crate::defs::realms::RealmId;
+use crate::net::Msg;
 use wells::Spot;
 
 /// Seconds of sinking before the player can arrive.
@@ -17,6 +20,9 @@ const DOWN: f32 = 1.1;
 const OUT: f32 = 1.1;
 /// Longest wait after arrival for the land round the player to be drawn.
 const DRAW_WAIT: f32 = 3.0;
+/// Longest wait in the dark for the host to move a guest; after it the
+/// guest stays where it was.
+const GUEST_WAIT: f32 = 15.0;
 
 pub(super) struct Travel {
     /// seconds of sinking, up to `DOWN`
@@ -60,19 +66,29 @@ impl Game {
             self.well_lock = false;
             return;
         }
-        if self.well_lock || self.role.is_guest() {
+        if self.well_lock {
             return;
         }
         let from = (self.realm.id, t, k);
-        let to = wells::far_realm(self.realm.id);
-        self.ensure_realm(to);
-        let partner = self.wells.get(from).and_then(|w| w.partner);
-        let here = self.realm.world.grid.center(t);
-        let dir = partner.and_then(|p| self.in_realm(to, |g| g.realm.world.grid.center(p.1))).unwrap_or(here);
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&Msg::EnterWell { cell: self.realm.world.cell_index(t, k) });
+        }
+        let (to, dir, partner) = self.journey_from(from);
         self.audio.play(Sfx::WellDescend);
         self.player.flying = false;
         self.travel = Some(Travel { t: 0.0, from, to, dir, partner, out: None, wait: 0.0, elapsed: 0.0, held: 0.0 });
         self.smoke_note(|| format!("stepped into the well at {t}/{k}"));
+    }
+
+    /// Where a journey from the well at `from` goes: the realm, the
+    /// direction of the arrival, and the partner well if it has one.
+    pub(super) fn journey_from(&mut self, from: Spot) -> (RealmId, Vec3, Option<Spot>) {
+        let to = wells::far_realm(from.0);
+        self.ensure_realm(to);
+        let partner = self.wells.get(from).and_then(|w| w.partner);
+        let here = self.in_realm(from.0, |g| g.realm.world.grid.center(from.1)).unwrap_or(Vec3::Y);
+        let dir = partner.and_then(|p| self.in_realm(to, |g| g.realm.world.grid.center(p.1))).unwrap_or(here);
+        (to, dir, partner)
     }
 
     /// Each step of a journey. The player cannot move or be hurt.
@@ -86,8 +102,11 @@ impl Game {
                     tr.held += dt;
                 }
                 tr.t = (tr.t + dt).min(DOWN);
-                if tr.t >= DOWN {
+                if tr.t >= DOWN && !self.role.is_guest() {
                     self.arrive();
+                } else if tr.held > GUEST_WAIT {
+                    self.travel = None;
+                    self.well_lock = true;
                 }
             }
             Some(o) => {
@@ -108,10 +127,10 @@ impl Game {
         }
     }
 
-    /// Arrive in the far realm if the land round the arrival is loaded.
-    fn arrive(&mut self) {
-        let Some(tr) = &self.travel else { return };
-        let (to, dir, partner, from) = (tr.to, tr.dir, tr.partner, tr.from);
+    /// The centre of the well a journey to realm `to` arrives in and its
+    /// direction, once the land round `dir` is loaded there. The well is
+    /// built, or repaired, and paired with the one at `from`.
+    pub(super) fn land(&mut self, from: Spot, to: RealmId, dir: Vec3, partner: Option<Spot>) -> Option<(Cell, Vec3)> {
         let found = self.in_realm(to, |g| {
             let w = &g.realm.world;
             let t = w.grid.locate(dir);
@@ -122,12 +141,25 @@ impl Game {
                 Some(p) => (p.1, p.2),
                 None => wells::site_near(w, dir),
             };
-            Some((c, w.grid.center(c.0)))
+            g.build_well(c);
+            Some((c, g.realm.world.grid.center(c.0)))
         });
-        let Some(Some((c, at))) = found else { return };
-        self.enter_realm(to, at, c.1 as f32 + 0.01);
-        self.build_well(c);
+        let (c, at) = found.flatten()?;
         self.wells.link(from, (to, c.0, c.1));
+        Some((c, at))
+    }
+
+    /// Arrive in the far realm if the land round the arrival is loaded.
+    fn arrive(&mut self) {
+        let Some(tr) = &self.travel else { return };
+        let (to, dir, partner, from) = (tr.to, tr.dir, tr.partner, tr.from);
+        let Some((c, at)) = self.land(from, to, dir, partner) else { return };
+        self.arrived(to, at, c.1 as f32 + 0.01);
+    }
+
+    /// The player stands in the arrival well in realm `to`; the rings open.
+    pub(super) fn arrived(&mut self, to: RealmId, at: Vec3, y: f32) {
+        self.enter_realm(to, at, y);
         self.player.flying = false;
         self.well_lock = true;
         self.audio.play(Sfx::WellBell);

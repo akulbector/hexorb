@@ -81,7 +81,7 @@ The host saves courts and personal standing in world folders (version 7, also re
 
 ### Delving wells
 
-A well leads down to Cinderdeep and back. Build a ring of six wellstone (five round a pentagon tile) on the tiles round one open tile with solid ground under it. Wellstone is two stone, a corestone and a glimmer, which makes two. Rare ruined wells on the surface, paved in brick, still have four of their six stones. Once a court's crown is raised, its glimmer request turns into a delving bell for two corestone. Hold the bell and right-click the ring or the ground in its middle: the bell is used up and the middle fills with glowing light. A ring with a gap says how many stones it needs. Step into the light to sink through it. Rings close in over the screen, and after about two seconds you stand in a lit well in the other realm, which is built on dry, level ground the first time anyone goes through. After that each of the two wells leads to the other. Breaking a ring stone puts the well out; a new bell lights it again and it keeps its partner. In this version only the host or a single player can light and use wells. A wayglass (seam crystal, glass and a shard stalk) shows a mark at the top of the screen while held, left or right of centre as the nearest well in the loaded land lies.
+A well leads down to Cinderdeep and back. Build a ring of six wellstone (five round a pentagon tile) on the tiles round one open tile with solid ground under it. Wellstone is two stone, a corestone and a glimmer, which makes two. Rare ruined wells on the surface, paved in brick, still have four of their six stones. Once a court's crown is raised, its glimmer request turns into a delving bell for two corestone. Hold the bell and right-click the ring or the ground in its middle: the bell is used up and the middle fills with glowing light. A ring with a gap says how many stones it needs. Step into the light to sink through it. Rings close in over the screen, and after about two seconds you stand in a lit well in the other realm, which is built on dry, level ground the first time anyone goes through. After that each of the two wells leads to the other. Breaking a ring stone puts the well out; a new bell lights it again and it keeps its partner. In a LAN game guests light and use wells too, and players can be in different realms at once; a guest who left from Cinderdeep comes back there. A wayglass (seam crystal, glass and a shard stalk) shows a mark at the top of the screen while held, left or right of centre as the nearest well in the loaded land lies.
 
 ## What is in the game
 
@@ -123,9 +123,9 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 243 tests
+cargo test                        # 247 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
-cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
+cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, come back up; no window
 cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit
 ```

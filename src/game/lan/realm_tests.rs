@@ -60,3 +60,118 @@ fn the_host_simulates_a_realm_only_a_guest_is_in() {
     assert!(c.stream.is_none());
     assert!(c.parked_entities.values().flatten().any(|e| Some(e.id) == cow), "the cow waits with its region");
 }
+
+/// Step both games with streaming until `done`, or fail with `what`.
+fn until(h: &mut Game, g: &mut Game, what: &str, done: impl Fn(&Game, &Game) -> bool) {
+    let t = std::time::Instant::now();
+    while !done(h, g) {
+        assert!(t.elapsed() < Duration::from_secs(40), "{what}");
+        step_all(&mut [&mut *h, &mut *g], 1);
+        h.stream_step();
+        g.stream_step();
+    }
+}
+
+/// Wellstone round tile `t` at layer 41 of the flat ground, in both worlds.
+fn ring(h: &mut Game, g: &mut Game, t: u32) {
+    let ns: Vec<u32> = h.realm.world.grid.neighbors(t).into_iter().collect();
+    for n in ns {
+        h.realm.world.set_edit(n, 41, crate::defs::blocks::WELLSTONE);
+        g.realm.world.set_edit(n, 41, crate::defs::blocks::WELLSTONE);
+    }
+}
+
+fn stands_in_light(g: &Game) -> bool {
+    let b = &g.player.body;
+    g.travel.is_none() && g.realm.world.get(b.tile, b.y.floor() as i32) == crate::defs::blocks::WELL_LIGHT
+}
+
+#[test]
+fn a_guest_lights_a_well_goes_through_it_and_the_host_follows() {
+    use crate::defs::blocks::WELL_LIGHT;
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Deep", small());
+    step_all(&mut [&mut h, &mut g], 20);
+    let t = g.player.body.tile;
+    ring(&mut h, &mut g, t);
+    // the host hovers out of the way
+    h.player.flying = true;
+    h.player.body.y = 70.0;
+    // the guest rings a bell the host gave it, and the host lights the well
+    if let Role::Host(x) = &mut h.role {
+        x.clients[0].inv.add(craft::DELVING_BELL, 1);
+        x.clients[0].sync_inventory();
+    }
+    until(&mut h, &mut g, "the bell never reached the guest", |_, g| g.inv.count(craft::DELVING_BELL) == 1);
+    g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::DELVING_BELL).unwrap();
+    let n = g.realm.world.grid.neighbors(t).into_iter().next().unwrap();
+    g.target = Some(((n, 41), None));
+    g.player.body.y = 41.0;
+    g.well_lock = true;
+    assert!(g.ring_bell());
+    until(&mut h, &mut g, "the host never lit the guest's well", |h, g| h.realm.world.get(t, 41) == WELL_LIGHT && g.realm.world.get(t, 41) == WELL_LIGHT);
+    assert_eq!(g.inv.count(craft::DELVING_BELL), 0, "the host took the bell");
+    // the guest steps out and back in, and arrives in the core
+    g.player.body.y = 42.5;
+    step_all(&mut [&mut h, &mut g], 1);
+    g.player.body.y = 41.0;
+    until(&mut h, &mut g, "the guest never arrived in the core", |_, g| g.realm.id == RealmId::CORE && stands_in_light(g));
+    assert_eq!(h.realm.id, RealmId::SURFACE, "the host stays on the surface");
+    assert_eq!(h.guest_realms(), vec![RealmId::CORE]);
+    let arrival = (g.player.body.tile, g.player.body.y.floor() as i32);
+    assert_eq!(core(&h).world.get(arrival.0, arrival.1), WELL_LIGHT, "the host built the partner well");
+    assert_eq!(h.wells.get((RealmId::SURFACE, t, 41)).and_then(|w| w.partner), Some((RealmId::CORE, arrival.0, arrival.1)));
+    // in different realms at once: the host's edit in the core reaches the guest
+    let above = arrival.1 + 3;
+    h.in_realm(RealmId::CORE, |h| h.change_block(arrival.0, above, world::BRICK));
+    until(&mut h, &mut g, "a core edit never reached the guest", |_, g| g.realm.world.get(arrival.0, above) == world::BRICK);
+    h.in_realm(RealmId::CORE, |h| h.change_block(arrival.0, above, world::AIR));
+    // the host follows through the same well and arrives beside the guest
+    h.player.flying = false;
+    h.player.body = crate::player::Body::new(&h.realm.world, h.realm.world.grid.center(t), 41.0, h.player.body.half_w, h.player.body.height);
+    until(&mut h, &mut g, "the host never followed", |h, _| h.realm.id == RealmId::CORE && stands_in_light(h));
+    assert_eq!(h.player.body.tile, arrival.0, "the host arrives in the same partner well");
+    assert!(h.away.iter().any(|r| r.id == RealmId::SURFACE), "the surface waits aside");
+}
+
+#[test]
+fn a_guest_who_left_from_the_core_comes_back_there() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Deep", small());
+    step_all(&mut [&mut h, &mut g], 20);
+    set_guest_realm(&mut h, RealmId::CORE);
+    g.guest_leave();
+    let t = std::time::Instant::now();
+    while h.guest_realms().len() == 1 {
+        assert!(t.elapsed() < Duration::from_secs(10), "the host never saw the guest leave");
+        step_all(&mut [&mut h], 1);
+    }
+    assert_eq!(h.player_realms(), vec![(String::new(), RealmId::SURFACE), ("deep".into(), RealmId::CORE)]);
+    let mut back = join(&mut h, &addr, "Deep", small());
+    assert_eq!(back.realm.id, RealmId::CORE);
+    assert_eq!(h.guest_realms(), vec![RealmId::CORE]);
+    until(&mut h, &mut back, "the core's regions never matched", |_, g| matches!(&g.role, Role::Guest(x) if x.checks_wanted == 0));
+}
+
+#[test]
+fn a_ring_stone_a_guest_breaks_puts_the_well_out() {
+    use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Deep", small());
+    step_all(&mut [&mut h, &mut g], 20);
+    let t = g.player.body.tile;
+    ring(&mut h, &mut g, t);
+    h.light_well(t, 41);
+    until(&mut h, &mut g, "the light never reached the guest", |_, g| g.realm.world.get(t, 41) == WELL_LIGHT);
+    let n = g.realm.world.grid.neighbors(t).into_iter().next().unwrap();
+    let cell = g.realm.world.cell_index(n, 41);
+    let expect = g.realm.world.voxel(n, 41);
+    if let Role::Guest(x) = &mut g.role {
+        x.conn.send(&Msg::SetCell { cell, expect, to: world::Voxel::new(world::AIR, 0), slot: 0 });
+    }
+    until(&mut h, &mut g, "the well never went out", |h, g| h.realm.world.get(t, 41) == world::AIR && g.realm.world.get(t, 41) == world::AIR);
+    assert_ne!(h.realm.world.get(n, 41), WELLSTONE);
+}

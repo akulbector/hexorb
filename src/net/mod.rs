@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -104,6 +104,8 @@ pub struct Welcome {
     pub host_name: String,
     pub pvp: bool,
     pub players: Vec<(u16, String)>,
+    /// the realm the guest starts in; `spawn` is a place in it
+    pub realm: u8,
 }
 
 /// An inventory or crafting request sent from a guest to the authoritative host.
@@ -165,4 +167,12 @@ pub enum Msg {
     /// host -> guest: authoritative planet weather intensity and target (0..=1)
     Courts(Vec<u8>),
     Weather { wet: f32, target: f32 },
+    /// guest -> host: the guest stepped into the well light in `cell`
+    EnterWell { cell: u64 },
+    /// guest -> host: the guest rang the delving bell in hotbar `slot` at
+    /// the ring round the well centre `cell`
+    RingBell { cell: u64, slot: u8 },
+    /// host -> guest: the guest now stands in `realm` at direction `dir`
+    /// and layer `y`
+    Moved { realm: u8, dir: [f32; 3], y: f32 },
 }

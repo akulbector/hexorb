@@ -153,6 +153,7 @@ impl Game {
         // last, so light from this step's edits is ready for this frame's meshes
         self.realm.world.update_light(world::light::STEP_BUDGET);
         if !guest {
+            self.step_guest_journeys();
             self.step_away(dt);
         }
     }

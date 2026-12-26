@@ -107,17 +107,8 @@ impl Game {
     /// around `welcome_dir` loaded.
     pub fn new_guest(world: World, j: Joining, opts: crate::game::GameOpts) -> Game {
         let Joining { conn, welcome, early, started, name, .. } = j;
-        let mut conn = conn.expect("joined");
+        let conn = conn.expect("joined");
         let wl = welcome.expect("joined");
-        // ask the host about every region held; it sends each one's edits
-        let mut checks = 0;
-        for r in world.loaded_regions() {
-            if let Some(region) = world.region(r) {
-                conn.send(&Msg::RegionCheck { region: r as u32, hash: region.gen_hash });
-                checks += 1;
-            }
-        }
-        conn.flush();
         let mut game = Game::new(world, opts);
         game.name = name;
         // where to stand
@@ -146,9 +137,9 @@ impl Game {
             mobs: HashMap::new(),
             mob_ids: Vec::new(),
             mob_seen: std::collections::HashSet::new(),
-            world_check: format!("World check: waiting for {checks} regions"),
-            checks_wanted: checks,
-            checks_at_join: checks,
+            world_check: String::new(),
+            checks_wanted: 0,
+            checks_at_join: 0,
             join_started: started,
             join_ms: None,
             in_world_at: None,
@@ -156,6 +147,18 @@ impl Game {
             start: Instant::now(),
             regions_differed: 0,
         }));
+        if let Some(realm) = crate::defs::realms::RealmId::known(wl.realm).filter(|r| *r != game.realm.id) {
+            let (dir, y) = (game.player.body.dir, game.player.body.y);
+            game.enter_realm(realm, dir, y);
+            game.load_land_round_player();
+        }
+        // ask the host about every region held; it sends each one's edits
+        game.guest_check_held_regions();
+        if let Role::Guest(g) = &mut game.role {
+            g.checks_at_join = g.checks_wanted;
+            g.world_check = format!("World check: waiting for {} regions", g.checks_wanted);
+            g.conn.flush();
+        }
         for m in early {
             game.guest_handle(m);
         }
@@ -251,6 +254,7 @@ impl Game {
             Msg::Notice { text } => self.say(text),
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
             Msg::Weather { wet, target } => self.realm.weather.apply_net(wet, target),
+            Msg::Moved { realm, dir, y } => self.guest_moved(realm, dir, y),
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {
                     g.lost = Some(reason);

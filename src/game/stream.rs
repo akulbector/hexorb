@@ -19,6 +19,7 @@ impl Game {
         if let Role::Host(h) = &self.role {
             let id = self.realm.id;
             dirs.extend(h.clients.iter().filter(|c| c.realm == id).map(|c| c.body.as_ref().map_or(c.start_dir, |b| b.dir)));
+            dirs.extend(h.guest_journeys_to(id));
         }
         // the land a journey will arrive in loads before the player gets there
         if let Some(tr) = &self.travel

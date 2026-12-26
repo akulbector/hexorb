@@ -195,6 +195,8 @@ struct Game {
     pvp: bool,
     /// guests seen before, by lower-case name: (name, state)
     saved_players: HashMap<String, (String, world::SaveState)>,
+    /// the realm each guest seen before was in, by lower-case name
+    saved_realms: HashMap<String, crate::defs::realms::RealmId>,
     smoke_net: Option<lan::SmokeNet>,
     /// the world folder this game saves to; None in tests, smoke runs and on guests
     place: Option<Place>,
@@ -366,6 +368,7 @@ impl Game {
             target_player: None,
             pvp: false,
             saved_players: HashMap::new(),
+            saved_realms: HashMap::new(),
             smoke_net: None,
             place: None,
             settings: crate::settings::GraphicsSettings::default(),

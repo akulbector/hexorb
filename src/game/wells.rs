@@ -15,7 +15,7 @@ use super::*;
 use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
 use crate::defs::realms::RealmId;
 use crate::world::Block;
-use crate::net::{R, W};
+use crate::net::{Msg, R, W};
 
 pub(super) const SECTION: &str = "wells";
 /// Tiles searched round the matching direction for a safe place to arrive.
@@ -229,20 +229,27 @@ impl Game {
         if self.realm.world.get(t, k) == WELL_LIGHT {
             return true;
         }
-        if self.role.is_guest() {
-            self.say("Only the host can");
+        if let Role::Guest(g) = &mut self.role {
+            // the host takes the bell and lights the well
+            g.conn.send(&Msg::RingBell { cell: self.realm.world.cell_index(hit.0, hit.1), slot: self.hotbar as u8 });
+            self.audio.play(Sfx::WellBell);
             return true;
         }
         if self.inv.take_from_slot(self.hotbar, 1).is_none() {
             return true;
         }
+        self.light_well(t, k);
+        true
+    }
+
+    /// Light the well with centre `t`/`k` in the realm in place.
+    pub(super) fn light_well(&mut self, t: u32, k: i32) {
         self.change_block(t, k, WELL_LIGHT);
         self.wells.record((self.realm.id, t, k));
         self.audio.play(Sfx::WellBell);
         let pos = self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.5);
         self.particles.emit(crate::particles::ParticleKind::WellGlow, pos, None, self.settings.particles, t);
         self.smoke_note(|| format!("lit a well at {t}/{k}"));
-        true
     }
 
     /// A ring stone at `c` was broken: the well it was part of goes dark.

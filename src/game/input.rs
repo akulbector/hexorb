@@ -2,8 +2,15 @@ use super::*;
 
 impl Game {
     pub(super) fn input(&self) -> Input {
-        if self.smoke_net.is_some() {
-            return Input::none();
+        if let Some(sn) = &self.smoke_net {
+            let mut i = Input::none();
+            // at the end of the run the guest climbs out of the well and
+            // walks about in the core
+            if self.role.is_guest() && sn.arrived.is_some() {
+                i.forward = 1.0;
+                i.jump = true;
+            }
+            return i;
         }
         if self.smoke_state.size.on {
             return self.size_smoke_input();

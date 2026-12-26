@@ -17,7 +17,7 @@ pub(super) const SECTION: &str = "realms";
 const NAME_MAX: usize = 64;
 
 /// The `realms` section for these players and their realms.
-pub(super) fn encode(players: &[(&str, RealmId)]) -> Vec<u8> {
+pub(super) fn encode(players: &[(String, RealmId)]) -> Vec<u8> {
     let mut w = W::default();
     w.u8(1);
     w.u32(players.len() as u32);
@@ -57,11 +57,26 @@ impl realm::Realm {
 }
 
 impl Game {
+    /// The realm of every player to save: this computer's, then each guest
+    /// here now or seen before, by name.
+    pub(super) fn player_realms(&self) -> Vec<(String, RealmId)> {
+        let mut m = self.saved_realms.clone();
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                m.insert(c.name.to_lowercase(), c.realm);
+            }
+        }
+        let mut v: Vec<(String, RealmId)> = m.into_iter().collect();
+        v.sort();
+        v.insert(0, (String::new(), self.realm.id));
+        v
+    }
+
     /// Write the world folder at `dir`: the surface and every realm opened.
     pub(super) fn save_realms(&mut self, dir: &std::path::Path, about: &world::About) -> std::io::Result<()> {
         let players = self.all_player_saves();
         let state = self.save_state();
-        let section = encode(&[("", self.realm.id)]);
+        let section = encode(&self.player_realms());
         let wells = self.wells.encode();
         let surface = self.in_realm(RealmId::SURFACE, |g| {
             g.save_courts();
@@ -93,19 +108,26 @@ impl Game {
     pub(super) fn return_to_saved_realm(&mut self) {
         self.load_wells();
         let saved = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION).map(|(_, b)| decode(b));
-        let realm = match saved {
-            Some(Ok(m)) => m.get("").copied().unwrap_or(RealmId::SURFACE),
+        self.saved_realms = match saved {
+            Some(Ok(m)) => m,
             Some(Err(e)) => {
                 eprintln!("Skipped damaged realms: {e}");
-                RealmId::SURFACE
+                HashMap::new()
             }
-            None => RealmId::SURFACE,
+            None => HashMap::new(),
         };
+        let realm = self.saved_realms.remove("").unwrap_or(RealmId::SURFACE);
         if realm == RealmId::SURFACE {
             return;
         }
         let (dir, y) = (self.player.body.dir, self.player.body.y);
         self.enter_realm(realm, dir, y);
+        self.load_land_round_player();
+    }
+
+    /// Load the land round the player in the realm they are in now.
+    pub(super) fn load_land_round_player(&mut self) {
+        let dir = self.player.body.dir;
         let r = &mut self.realm;
         if let Some(s) = &r.stream {
             r.world.load_near(&s.map, &[dir], world::stream::LOAD_BLOCKS, THREADS);
@@ -119,7 +141,7 @@ mod tests {
 
     #[test]
     fn the_realms_section_reads_back_and_refuses_bad_input() {
-        let bytes = encode(&[("", RealmId::CORE), ("Ana", RealmId::SURFACE)]);
+        let bytes = encode(&[(String::new(), RealmId::CORE), ("Ana".into(), RealmId::SURFACE)]);
         let back = decode(&bytes).unwrap();
         assert_eq!(back.get(""), Some(&RealmId::CORE));
         assert_eq!(back.get("ana"), Some(&RealmId::SURFACE));
@@ -130,10 +152,10 @@ mod tests {
         huge.extend_from_slice(&u32::MAX.to_le_bytes());
         assert!(decode(&huge).is_err(), "a count larger than the data");
         assert!(decode(&[2, 0, 0, 0, 0]).is_err(), "unknown version");
-        let unknown = encode(&[("", RealmId(200))]);
+        let unknown = encode(&[(String::new(), RealmId(200))]);
         assert_eq!(decode(&unknown).unwrap().get(""), Some(&RealmId::SURFACE));
         let long = "x".repeat(NAME_MAX + 1);
-        assert!(decode(&encode(&[(&long, RealmId::CORE)])).is_err());
+        assert!(decode(&encode(&[(long, RealmId::CORE)])).is_err());
     }
 
     fn game() -> Game {
@@ -164,6 +186,39 @@ mod tests {
         let surface = back.in_realm(RealmId::SURFACE, |g| g.realm.world.get(t, 60));
         assert_eq!(surface, Some(world::BRICK));
         assert_eq!(back.wells, g.wells, "the wells and their partners come back");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A world folder written by the game before realms (commit 92e0314):
+    /// a brick at 5/60 and seven planks.
+    #[test]
+    fn a_world_folder_from_before_realms_loads_and_gains_the_core_on_first_entry() {
+        let dir = std::env::temp_dir().join(format!("hexorb-before-realms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("regions")).unwrap();
+        let files: [(&str, &[u8]); 4] = [
+            ("world.bin", include_bytes!("fixtures/before_realms/world.bin")),
+            ("players.bin", include_bytes!("fixtures/before_realms/players.bin")),
+            ("entities.bin", include_bytes!("fixtures/before_realms/entities.bin")),
+            ("regions/0.bin", include_bytes!("fixtures/before_realms/regions/0.bin")),
+        ];
+        for (name, bytes) in files {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        let mut g = game();
+        g.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert!(g.away.is_empty() && g.wells.list.is_empty());
+        assert_eq!(g.realm.world.get(5, 60), world::BRICK);
+        assert_eq!(g.inv.count(craft::PLANKS), 7);
+        let up = g.player.up();
+        g.enter_realm(RealmId::CORE, up, 80.0);
+        g.write_place().unwrap();
+        assert!(dir.join("realms/cinderdeep/regions").is_dir(), "the core gets its folder on first entry");
+        let mut back = game();
+        back.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(back.realm.id, RealmId::CORE);
+        assert_eq!(back.in_realm(RealmId::SURFACE, |g| g.realm.world.get(5, 60)), Some(world::BRICK));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
