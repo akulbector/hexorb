@@ -101,6 +101,9 @@ impl World {
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
                 Tick::Tree(home) => self.sapling(t, k, v, home),
+                Tick::Burnout(to) => {
+                    self.set_edit(t, k, to);
+                }
                 Tick::Smother => {
                     if self.get(t, k + 1).def().dim >= BLOCKS_LIGHT {
                         self.set_edit(t, k, DIRT);

@@ -48,7 +48,9 @@ impl Game {
         let Some(cell) = cell else {
             return false;
         };
-        if !self.realm.world.get(cell.0, cell.1).def().gate
+        let block = self.realm.world.get(cell.0, cell.1).def();
+        if !block.gate
+            && block.kindle.is_none_or(|(fuel, _)| fuel != self.held())
             && self.held().def().bucket.is_none()
             && !self.held().def().compost
             && !hoe(self.held())
@@ -134,6 +136,9 @@ pub(super) fn use_cell(
     }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
+    }
+    if let Some((fuel, lit)) = soil.def().kindle {
+        return item == fuel && inv.take_from_slot(slot, 1).is_some() && w.set_edit(t, k, lit);
     }
     if w.get(t, k + 1) != AIR {
         return false;

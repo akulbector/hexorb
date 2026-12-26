@@ -6,7 +6,8 @@
 //! of this computer) and a u8 realm. A player's saved position is in the
 //! realm they are in. Worlds saved before realms have no section, and
 //! everybody in them is on the surface. The wells and their partners are
-//! in the `wells` section (wells.rs).
+//! in the `wells` section (wells.rs), and whether the ember hearth is
+//! kindled in the `hearth` section (hearth.rs).
 
 use super::*;
 use crate::defs::realms::RealmId;
@@ -78,12 +79,14 @@ impl Game {
         let state = self.save_state();
         let section = encode(&self.player_realms());
         let wells = self.wells.encode();
+        let hearth = hearth::encode(self.kindled);
         let surface = self.in_realm(RealmId::SURFACE, |g| {
             g.save_courts();
             let kept = &mut g.realm.world.kept_sections;
-            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION);
+            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION);
             kept.push((SECTION.to_string(), section));
             kept.push((wells::SECTION.to_string(), wells));
+            kept.push((hearth::SECTION.to_string(), hearth));
             let entities = g.realm.saved_entities();
             g.realm.world.save_folder(dir, about, &state, &players, &entities)
         });
@@ -107,6 +110,7 @@ impl Game {
     /// saved in, with the regions around them loaded.
     pub(super) fn return_to_saved_realm(&mut self) {
         self.load_wells();
+        self.load_hearth();
         let saved = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION).map(|(_, b)| decode(b));
         self.saved_realms = match saved {
             Some(Ok(m)) => m,
@@ -176,6 +180,7 @@ mod tests {
         g.realm.world.load_near(&map, &[up], 20.0, 2);
         g.realm.world.set_edit(t, 70, world::LAMP);
         g.wells.link((RealmId::SURFACE, t, 51), (RealmId::CORE, t, 99));
+        g.kindled = true;
         g.write_place().unwrap();
         assert!(dir.join("realms/cinderdeep/regions").is_dir());
         let mut back = game();
@@ -186,6 +191,7 @@ mod tests {
         let surface = back.in_realm(RealmId::SURFACE, |g| g.realm.world.get(t, 60));
         assert_eq!(surface, Some(world::BRICK));
         assert_eq!(back.wells, g.wells, "the wells and their partners come back");
+        assert!(back.kindled, "the kindled hearth stays kindled");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

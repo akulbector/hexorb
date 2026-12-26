@@ -248,6 +248,7 @@ impl Game {
             self.grow_sparkles(changed_before);
         }
         self.realm.world.tick_fluids(dt);
+        self.step_hearth();
     }
 
     /// Sparkles on the crops near the player that grew this step.
@@ -272,7 +273,7 @@ impl Game {
         }
         const N: usize = crate::net::MAX_PLAYERS;
         let mut bodies = [&self.player.body; N];
-        let mut homes = [self.spawn.0; N];
+        let mut homes = [self.spawn.0; N + hearth::WARDS];
         let mut safe = [self.safe; N];
         let mut ids = [0; N];
         let (mut count, mut home_count) = (0, 0);
@@ -300,6 +301,10 @@ impl Game {
         }
         if count == 0 {
             return;
+        }
+        for w in self.wards() {
+            homes[home_count] = w;
+            home_count += 1;
         }
         let spawning = mobs::Spawning {
             on: !self.smoke,

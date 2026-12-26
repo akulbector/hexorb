@@ -157,6 +157,31 @@ pub fn ruins(ctx: &GenCtx, region: usize, mut visit: impl FnMut(Site)) {
     })
 }
 
+/// Tiles from the ember hearth to each of its three braziers.
+pub const HEARTH_REACH: i32 = 12;
+/// Tiles of brick floor round the hearth.
+const HEARTH_FLOOR: i32 = 2;
+
+/// Where Cinderdeep's one ember hearth stands: inside a face picked by the
+/// seed, a third of the way in from two of its edges, so the whole plan
+/// stays on that face.
+pub struct HearthPlan {
+    pub centre: u32,
+    pub floor: Vec<u32>,
+    pub braziers: [u32; 3],
+}
+
+pub fn hearth_plan(lat: &Lattice, seed: u64) -> HearthPlan {
+    let n = lat.n as i32;
+    let f = (crate::noise::splitmix(seed ^ 0x4EA27) % 20) as u8;
+    let at = |(q, r): Hex| lat.tile_id(Pt { f, i: (n / 3 + q).max(0) as u32, j: (n / 3 + r).max(0) as u32 });
+    HearthPlan {
+        centre: at((0, 0)),
+        floor: disk(HEARTH_FLOOR).map(at).collect(),
+        braziers: [0, 2, 4].map(|arm| at(rotate((HEARTH_REACH, 0), arm))),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Paint {
     Local,

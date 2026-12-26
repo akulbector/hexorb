@@ -106,7 +106,7 @@ mod tests {
     }
 
     /// The default world must not change by accident: saved edits are
-    /// stored against it, and LAN guests check it. Pinned for generator 5.
+    /// stored against it, and LAN guests check it. Pinned for generator 6, which changed only the core.
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);

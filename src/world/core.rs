@@ -207,25 +207,54 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Build the part of the ember hearth on tile `t`, whose ground is at
+/// layer `h`, and return the tile's new top layer. The hearth stands on a
+/// brick floor at layer `floor`; each brazier stands on its own plinth,
+/// above any lava. The hearth and brazier cells go in `marks`.
+fn hearth_column(plan: &structures::HearthPlan, floor: i32, t: u32, h: i32, cells: &mut [Voxel], marks: &mut Vec<(u32, i32)>) -> i32 {
+    let mut set = |from: i32, to: i32, b: Block| {
+        for k in from..=to {
+            cells[k as usize] = b.into();
+        }
+    };
+    if plan.floor.contains(&t) {
+        set(floor - 3, floor, blocks::CINDER_BRICK);
+        set(floor + 1, floor + 5, AIR);
+        if t != plan.centre {
+            return floor;
+        }
+        set(floor + 1, floor + 1, blocks::HEARTH);
+        marks.push((t, floor + 1));
+        return floor + 1;
+    }
+    if !plan.braziers.contains(&t) {
+        return h;
+    }
+    let top = h.max(POOL_TOP + 1);
+    set(h - 2, top, blocks::CINDER_BRICK);
+    set(top + 1, top + 1, blocks::BRAZIER);
+    set(top + 2, top + 4, AIR);
+    marks.push((t, top + 1));
+    top + 1
+}
+
 /// Region `geo` of the core realm.
 pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
     let f = Fields::new(ctx);
     let lay = ctx.spec.layers;
     let mut region = Region::blank(lay as usize);
     let mut heights = std::collections::HashMap::with_capacity(geo.tiles.len() * 2);
+    let plan = structures::hearth_plan(&ctx.lat, ctx.seed);
+    let hearth_floor = f.column(tile_geometry(&ctx.lat, plan.centre).center).height.max(POOL_TOP + 1);
     for &t in &geo.tiles {
         let Some(tg) = geo.tile(t) else { continue };
         let c = f.column(tg.center);
-        heights.insert(t, c.height);
         let s = slot(t);
-        f.fill(
-            t,
-            tg.center,
-            c,
-            lay,
-            &mut region.cells[s * lay as usize..(s + 1) * lay as usize],
-        );
-        region.heights[s] = c.height as u8;
+        let cells = &mut region.cells[s * lay as usize..(s + 1) * lay as usize];
+        f.fill(t, tg.center, c, lay, cells);
+        let top = hearth_column(&plan, hearth_floor, t, c.height, cells, &mut region.hearth);
+        heights.insert(t, top);
+        region.heights[s] = top as u8;
         region.biomes[s] = c.biome.0;
     }
     let mut floor = [u8::MAX; GROUPS_PER_REGION];

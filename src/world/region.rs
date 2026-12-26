@@ -10,6 +10,8 @@ pub struct Region {
     pub sites: Vec<structures::Site>,
     /// centres of the ruined wells the generator left in this region
     pub ruins: Vec<(u32, i32)>,
+    /// the ember hearth's centre and braziers that are in this region
+    pub hearth: Vec<(u32, i32)>,
     /// `SLOTS * layers` cells, column by column
     pub cells: Vec<Voxel>,
     /// generated surface layer per slot
@@ -37,6 +39,7 @@ impl Region {
         Region {
             sites:Vec::new(),
             ruins: Vec::new(),
+            hearth: Vec::new(),
             // block 0 is air, so zeroed memory is all air and comes from the system already zeroed
             cells: bytemuck::zeroed_vec(SLOTS * layers),
             heights: vec![0; SLOTS],

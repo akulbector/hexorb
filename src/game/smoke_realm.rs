@@ -1,8 +1,9 @@
 //! The short smoke run of the realms (`--smoke-realm`): look at a ruined
 //! well, build a well near the spawn point, light it with a bell and go
 //! down through it to the core. There, stand in each of its biomes for a
-//! picture and walk a while to time frames, then go back to the arrival
-//! well and up through it to the surface.
+//! picture and walk a while to time frames, go to the ember hearth with
+//! the core's creatures round it and kindle it, then go back to the
+//! arrival well and up through it to the surface.
 
 use super::smoke::footprint_mb;
 use super::*;
@@ -33,6 +34,9 @@ enum Stage {
     /// going to biome n of `CORE_BIOMES`
     Biome { n: usize, since: u32, landed: bool },
     Walk { since: u32 },
+    /// at the ember hearth: cold, then kindled
+    Hearth { since: u32, landed: bool },
+    Kindled { since: u32 },
     /// back to the arrival well to go home through it
     Return { since: u32 },
     Home { since: u32 },
@@ -47,6 +51,8 @@ enum Act {
     Light(Cell),
     StepIn(Cell),
     CoreBiome(usize),
+    ToHearth,
+    Kindle,
     ToArrivalWell,
 }
 
@@ -109,6 +115,8 @@ impl Game {
                 Act::Light(c) => self.light_test_well(c),
                 Act::StepIn(c) => self.step_into(c),
                 Act::CoreBiome(i) => self.go_to_core_biome(i),
+                Act::ToHearth => self.go_to_hearth(),
+                Act::Kindle => self.light_braziers(),
                 Act::ToArrivalWell => self.back_to_arrival_well(),
             }
             return;
@@ -144,10 +152,18 @@ impl Game {
                 }
                 (n >= since + WALK_FRAMES).then(|| {
                     self.realm_walk_results();
-                    self.smoke_state.realm.act = Some(Act::ToArrivalWell);
-                    Stage::Return { since: n + 1 }
+                    self.smoke_state.realm.act = Some(Act::ToHearth);
+                    Stage::Hearth { since: n + 1, landed: false }
                 })
             }
+            Stage::Hearth { since, landed } => self.hearth_step(since, landed),
+            Stage::Kindled { since } => (self.kindled && self.settled(since, 3) || n > since + LOAD_WAIT).then(|| {
+                self.realm.mobs.list.clear();
+                let kindled = self.kindled;
+                self.smoke_note(|| format!("hearth kindled {kindled}"));
+                self.shoot_then("realm_hearth_kindled.png", Act::ToArrivalWell);
+                Stage::Return { since: n + 1 }
+            }),
             Stage::Return { since } => self.return_step(since),
             Stage::Home { since } => self.settled(since, 3).then(|| self.home_step()),
             Stage::Done => None,
@@ -287,6 +303,64 @@ impl Game {
         let loaded = self.realm.world.loaded_count();
         let biomes_peak = r.peak_core;
         self.smoke_note(|| format!("core walk: avg frame {avg:.2} ms, worst {worst:.1} ms, {loaded} regions loaded, memory now {now:.0} MB, peak {peak:.0} MB ({biomes_peak:.0} MB by the last biome)"));
+    }
+
+    /// The ember hearth's cell, if its region is loaded.
+    fn hearth_cell(&self) -> Option<Cell> {
+        let w = &self.realm.world;
+        let plan = world::structures::hearth_plan(&w.grid.lat, w.seed);
+        w.region(Grid::region_of(plan.centre)).and_then(|r| r.hearth.iter().copied().find(|c| c.0 == plan.centre))
+    }
+
+    fn go_to_hearth(&mut self) {
+        if let Some(dir) = self.hearth_dir() {
+            self.enter_realm(RealmId::CORE, dir, self.realm.world.spec().layers as f32 - 6.0);
+            self.player.flying = true;
+        }
+    }
+
+    /// Wait for the hearth's land, then picture it cold with one of each
+    /// core creature in front of it.
+    fn hearth_step(&mut self, since: u32, landed: bool) -> Option<Stage> {
+        let n = self.frame_no;
+        if !landed {
+            let c = self.hearth_cell()?;
+            self.view_cell(c, 10.0, 4.0);
+            return Some(Stage::Hearth { since: n, landed: true });
+        }
+        if !self.settled(since, 3) {
+            return None;
+        }
+        let c = self.hearth_cell()?;
+        let w = &self.realm.world;
+        let (centre, eye) = (w.grid.center(c.0), self.player.up());
+        // on the hearth's floor, in a row in front of it, facing the eye
+        let front = mobs::toward(centre, eye);
+        let side = front.cross(centre);
+        let r = w.spec().r_sea;
+        for (i, kind) in [Kind::Ashwader, Kind::SlagRam, Kind::Shardshell, Kind::Cindermite].into_iter().enumerate() {
+            let along = (i as f32 - 1.5) * 1.25;
+            let dir = (centre + front * (1.4 / r) + side * (along / r)).normalize();
+            let m = self.realm.mobs.spawn(&self.realm.world, kind, dir, c.1 as f32 + 0.01);
+            self.realm.mobs.list[m].state.heading = mobs::toward(dir, eye);
+        }
+        self.shoot_then("realm_hearth_cold.png", Act::Kindle);
+        Some(Stage::Kindled { since: n + 1 })
+    }
+
+    /// Light the three braziers with cinders, standing by each in turn.
+    fn light_braziers(&mut self) {
+        let Some(c) = self.hearth_cell() else { return };
+        let w = &self.realm.world;
+        let braziers: Vec<Cell> = w.loaded_regions().flat_map(|r| w.region(r).into_iter().flat_map(|reg| reg.hearth.iter().copied())).filter(|&b| b != c).collect();
+        self.inv.add(craft::CINDER, 3);
+        let slot = (0..9).find(|&i| self.inv.hotbar_item(i) == craft::CINDER).unwrap_or(0);
+        let mut lit = 0;
+        for b in braziers {
+            let by = player::Body::new(&self.realm.world, self.realm.world.grid.center(b.0), b.1 as f32 + 1.0, 0.3, 1.8);
+            lit += farm::use_cell(&mut self.realm.world, &mut self.inv, slot, &by, b) as usize;
+        }
+        self.smoke_note(|| format!("lit {lit} braziers"));
     }
 
     /// Fly to the core end of the well the run came down, to go back up.

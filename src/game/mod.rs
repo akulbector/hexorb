@@ -7,6 +7,7 @@ mod blast;
 mod realm;
 mod realms;
 mod realm_save;
+mod hearth;
 mod travel;
 mod wells;
 mod rest;
@@ -98,6 +99,8 @@ struct Game {
     travel: Option<travel::Travel>,
     /// the player arrived standing in well light and has not left it yet
     well_lock: bool,
+    /// the ember hearth in Cinderdeep was kindled (hearth.rs)
+    kindled: bool,
     player: Player,
     inv: Inventory,
     audio: Audio,
@@ -293,6 +296,7 @@ impl Game {
             wells: Default::default(),
             travel: None,
             well_lock: false,
+            kindled: false,
             player,
             inv: Inventory::new(),
             // the audio device opens after startup (see start_audio)
