@@ -107,7 +107,7 @@ impl Game {
         self.hud_buf = hud.v;
     }
 
-    pub(super) fn paint_hud(&self, mut hud: &mut Hud) {
+    pub(super) fn paint_hud(&self, hud: &mut Hud) {
         if self.lost_reason().is_some() {
             draw_disconnected(hud);
             return;
@@ -169,9 +169,9 @@ impl Game {
                 hud.rect(x, y0, x + slot, y0 + slot, [0.15, 0.15, 0.15, 1.0]);
             }
             if let Some(st) = self.inv.slot(i) {
-                Self::draw_item_icon(&mut hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, st.item);
+                Self::draw_item_icon(hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, st.item);
                 if st.max_durability() > 0 {
-                    Self::draw_durability_bar(&mut hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
+                    Self::draw_durability_bar(hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
                 } else {
                     let t = format!("{}", st.count);
                     let tw = Hud::text_width(&t, s * 1.5);

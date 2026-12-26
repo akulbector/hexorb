@@ -140,12 +140,12 @@ impl Hud {
         if w <= max_w { px } else { px * max_w / w }
     }
 
-    /// Centred, wrapped text from `y` downward; returns the height used.
-    pub fn text_wrapped_centered(&mut self, cx: f32, y: f32, s: &str, px: f32, max_w: f32, line_h: f32, c: [f32; 4]) -> f32 {
+    /// Centred, wrapped text from `at` (`[cx, y]`) downward; returns the height used.
+    pub fn text_wrapped_centered(&mut self, at: [f32; 2], s: &str, px: f32, max_w: f32, line_h: f32, c: [f32; 4]) -> f32 {
         let lines = Self::wrap(s, px, max_w);
         for (i, l) in lines.iter().enumerate() {
             let tw = Self::text_width(l, px);
-            self.text(cx - tw * 0.5, y + i as f32 * line_h, l, px, c);
+            self.text(at[0] - tw * 0.5, at[1] + i as f32 * line_h, l, px, c);
         }
         lines.len() as f32 * line_h
     }
@@ -202,10 +202,10 @@ impl Hud {
     /// Text with a dark drop shadow.
     pub fn text(&mut self, x: f32, y: f32, s: &str, px: f32, c: [f32; 4]) {
         let o = (px * 0.5).max(1.0);
-        if let Some(labels) = &mut self.labels {
-            if !s.is_empty() {
-                labels.push(([x, y, x + Self::text_width(s, px), y + 7. * px + o], s.to_owned()));
-            }
+        if let Some(labels) = &mut self.labels
+            && !s.is_empty()
+        {
+            labels.push(([x, y, x + Self::text_width(s, px), y + 7. * px + o], s.to_owned()));
         }
         self.text_raw(x + o, y + o, s, px, [0.0, 0.0, 0.0, c[3] * 0.8]);
         self.text_raw(x, y, s, px, c);

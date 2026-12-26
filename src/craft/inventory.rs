@@ -216,17 +216,17 @@ impl Inventory {
             return false;
         }
         for idx in (0..INV_SLOTS).rev() {
-            if let Some(s) = &mut self.slots[idx] {
-                if s.item == item {
-                    let take = (s.count as u32).min(n) as u16;
-                    s.count -= take;
-                    n -= take as u32;
-                    if s.count == 0 {
-                        self.slots[idx] = None;
-                    }
-                    if n == 0 {
-                        return true;
-                    }
+            if let Some(s) = &mut self.slots[idx]
+                && s.item == item
+            {
+                let take = (s.count as u32).min(n) as u16;
+                s.count -= take;
+                n -= take as u32;
+                if s.count == 0 {
+                    self.slots[idx] = None;
+                }
+                if n == 0 {
+                    return true;
                 }
             }
         }
@@ -331,10 +331,10 @@ impl Inventory {
     }
 
     pub fn can_craft_with(&self, r: &Recipe, has_station: impl Fn(Block) -> bool) -> bool {
-        if let Some(st) = r.station {
-            if !has_station(st) {
-                return false;
-            }
+        if let Some(st) = r.station
+            && !has_station(st)
+        {
+            return false;
         }
         r.inputs().all(|(i, n)| self.count(i) >= n)
     }
@@ -343,10 +343,10 @@ impl Inventory {
     /// are missing, or the output cannot fit even after consuming inputs,
     /// nothing is changed.
     pub fn craft_with(&mut self, r: &Recipe, has_station: impl Fn(Block) -> bool) -> Result<(), CraftError> {
-        if let Some(st) = r.station {
-            if !has_station(st) {
-                return Err(CraftError::MissingStation(st));
-            }
+        if let Some(st) = r.station
+            && !has_station(st)
+        {
+            return Err(CraftError::MissingStation(st));
         }
         if !r.inputs().all(|(i, n)| self.count(i) >= n) {
             return Err(CraftError::MissingMaterials);
@@ -385,10 +385,10 @@ impl Inventory {
     pub fn from_legacy(items: &[(Item, u32)], hotbar: [Item; HOTBAR_SLOTS]) -> Inventory {
         let mut rem = vec![0u32; ITEMS.len()];
         for &(i, n) in items {
-            if i != NOTHING {
-                if let Some(c) = rem.get_mut(i.0 as usize) {
-                    *c = c.saturating_add(n);
-                }
+            if i != NOTHING
+                && let Some(c) = rem.get_mut(i.0 as usize)
+            {
+                *c = c.saturating_add(n);
             }
         }
         let mut inv = Inventory::new();
@@ -396,12 +396,12 @@ impl Inventory {
             if item == NOTHING {
                 continue;
             }
-            if let Some(r) = rem.get_mut(item.0 as usize) {
-                if *r > 0 {
-                    let take = (*r).min(item.def().max_stack as u32) as u16;
-                    inv.slots[slot_idx] = Stack::new(item, take);
-                    *r -= take as u32;
-                }
+            if let Some(r) = rem.get_mut(item.0 as usize)
+                && *r > 0
+            {
+                let take = (*r).min(item.def().max_stack as u32) as u16;
+                inv.slots[slot_idx] = Stack::new(item, take);
+                *r -= take as u32;
             }
         }
         for (id, &left) in rem.iter().enumerate() {

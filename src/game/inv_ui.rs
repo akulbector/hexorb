@@ -128,12 +128,12 @@ impl Game {
             if clear {
                 return;
             }
-            if let Some(id) = self.inv_ui.result() {
-                if self.craft(id) {
-                    self.inv_ui.held = None;
-                    self.inv_ui.cells = craft::EMPTY;
-                    self.inv_ui.ghost = Some(id);
-                }
+            if let Some(id) = self.inv_ui.result()
+                && self.craft(id)
+            {
+                self.inv_ui.held = None;
+                self.inv_ui.cells = craft::EMPTY;
+                self.inv_ui.ghost = Some(id);
             }
             return;
         }
@@ -228,11 +228,11 @@ impl Game {
                 }
             }
             _ => {
-                if let Some(hb) = digit_to_hotbar(code) {
-                    if self.inv_ui.focus == Slots {
-                        self.inv_ui.held = None;
-                        self.inv_swap(self.inv_ui.slot_cursor, hb);
-                    }
+                if let Some(hb) = digit_to_hotbar(code)
+                    && self.inv_ui.focus == Slots
+                {
+                    self.inv_ui.held = None;
+                    self.inv_swap(self.inv_ui.slot_cursor, hb);
                 }
             }
         }

@@ -225,9 +225,6 @@ impl Item {
     pub fn name(self) -> &'static str {
         self.def().name
     }
-    pub fn is_tool(self) -> bool {
-        self.def().tool.is_some()
-    }
     /// The item with this id, if this version has it.
     pub fn known(id: u16) -> Option<Item> {
         ((id as usize) < ITEMS.len()).then_some(Item(id))

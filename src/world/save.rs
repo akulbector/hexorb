@@ -89,13 +89,14 @@ pub fn put_slots(w: &mut W, slots: &[Option<Stack>; SLOTS]) {
 pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; SLOTS], String> {
     let n = r.u16()? as usize;
     let mut slots = [None; SLOTS];
-    for i in 0..n {
+    for slot in slots.iter_mut().take(n) {
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        if i < SLOTS
-            && let Some(item) = Item::known(id)
-        {
-            slots[i] = Stack::with_durability(item, count, dur);
+        if let Some(item) = Item::known(id) {
+            *slot = Stack::with_durability(item, count, dur);
         }
+    }
+    for _ in SLOTS..n {
+        let _ = (r.u16()?, r.u16()?, r.u16()?);
     }
     Ok(slots)
 }

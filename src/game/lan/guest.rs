@@ -97,12 +97,12 @@ impl Joining {
 
 impl Game {
     pub fn guest_leave(&mut self) {
-        if let Role::Guest(g) = &mut self.role {
-            if g.lost.is_none() {
-                g.conn.send(&Msg::Bye);
-                g.conn.flush_blocking(Duration::from_millis(300));
-                g.conn.close();
-            }
+        if let Role::Guest(g) = &mut self.role
+            && g.lost.is_none()
+        {
+            g.conn.send(&Msg::Bye);
+            g.conn.flush_blocking(Duration::from_millis(300));
+            g.conn.close();
         }
     }
 
@@ -177,11 +177,12 @@ impl Game {
     }
 
     fn check_guest_ready(&mut self) {
-        if let Role::Guest(g) = &mut self.role {
-            if g.chunks_wanted == 0 && g.in_world_at.is_none() {
-                g.in_world_at = Some(Instant::now());
-                g.join_ms = Some(g.join_started.elapsed().as_secs_f64() * 1000.0);
-            }
+        if let Role::Guest(g) = &mut self.role
+            && g.chunks_wanted == 0
+            && g.in_world_at.is_none()
+        {
+            g.in_world_at = Some(Instant::now());
+            g.join_ms = Some(g.join_started.elapsed().as_secs_f64() * 1000.0);
         }
     }
 
@@ -196,10 +197,10 @@ impl Game {
             self.guest_handle(m);
         }
         let Role::Guest(g) = &mut self.role else { return };
-        if g.lost.is_none() {
-            if let Some(e) = &g.conn.error {
-                g.lost = Some(format!("Lost the connection to the host: {e}."));
-            }
+        if g.lost.is_none()
+            && let Some(e) = &g.conn.error
+        {
+            g.lost = Some(format!("Lost the connection to the host: {e}."));
         }
         if let Some(l) = g.lost.clone() {
             self.net_log(l);

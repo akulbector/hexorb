@@ -58,6 +58,15 @@ fn polygon_closest(poly: &[Vec2]) -> Option<(f32, Vec2)> {
     if inside { None } else { Some(best) }
 }
 
+/// Forces and target velocity for one `Body::step`.
+pub struct Move {
+    pub wish_vel: Vec3,
+    pub accel: f32,
+    pub gravity: f32,
+    pub jump_vy: Option<f32>,
+    pub vy_override: Option<f32>,
+}
+
 impl Body {
     pub fn new(world: &World, dir: Vec3, y: f32, half_w: f32, height: f32) -> Body {
         let dir = dir.normalize();
@@ -244,18 +253,18 @@ impl Body {
         !self.overlaps(world, self.dir, self.tile, self.y)
     }
 
-    /// Advance by dt with gravity off (flying) or on. `wish_vel` is the
+    /// Advance by dt with gravity off (flying) or on. `mv.wish_vel` is the
     /// desired sideways velocity. Returns the total rotation applied.
-    pub fn step(&mut self, world: &World, wish_vel: Vec3, accel: f32, gravity: f32, jump_vy: Option<f32>, vy_override: Option<f32>, dt: f32) -> Quat {
+    pub fn step(&mut self, world: &World, mv: Move, dt: f32) -> Quat {
         let dt = dt.min(0.05);
-        let t = (accel * dt).min(1.0);
-        self.vel = self.vel.lerp(wish_vel, t);
+        let t = (mv.accel * dt).min(1.0);
+        self.vel = self.vel.lerp(mv.wish_vel, t);
         self.vel -= self.dir * self.vel.dot(self.dir);
-        if let Some(v) = vy_override {
+        if let Some(v) = mv.vy_override {
             self.vy = v;
         } else {
-            self.vy -= gravity * dt;
-            if let Some(j) = jump_vy {
+            self.vy -= mv.gravity * dt;
+            if let Some(j) = mv.jump_vy {
                 self.vy = j;
             }
         }
@@ -475,7 +484,7 @@ impl Player {
         let before = self.body.dir;
         // no automatic step-up for the player: a one-block ledge needs a jump
         self.body.step_up = false;
-        let q = self.body.step(world, wish * speed, accel, gravity, jump, over, dt);
+        let q = self.body.step(world, Move { wish_vel: wish * speed, accel, gravity, jump_vy: jump, vy_override: over }, dt);
         if !self.flying && self.body.vy < -55.0 {
             self.body.vy = -55.0;
         }

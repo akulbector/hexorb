@@ -30,7 +30,8 @@
 /// Return an error from a table check when a condition fails.
 macro_rules! ensure {
     ($cond:expr, $($msg:tt)+) => {
-        if !$cond {
+        if $cond {
+        } else {
             return Err(format!($($msg)+));
         }
     };

@@ -107,7 +107,11 @@ pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {
         (28.0, None)
     };
     let accel = if m.body.on_ground { 10.0 } else { 3.0 };
-    let q = m.body.step(world, wish, accel, gravity, jump, over, dt);
+    let q = m.body.step(
+        world,
+        crate::player::Move { wish_vel: wish, accel, gravity, jump_vy: jump, vy_override: over },
+        dt,
+    );
     m.state.heading = q * m.state.heading;
 }
 

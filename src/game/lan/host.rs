@@ -153,7 +153,7 @@ impl Game {
         for o in &mut h.clients {
             o.conn.send(&Msg::PlayerJoined { id, name: name.clone() });
         }
-        let inv = saved.map(|s| craft::Inventory::from_slots(s.slots)).unwrap_or_else(craft::Inventory::new);
+        let inv = saved.map(|s| craft::Inventory::from_slots(s.slots)).unwrap_or_default();
         h.clients.push(Client {
             id,
             name: name.clone(),
@@ -272,10 +272,10 @@ impl Game {
                     }
                     let Role::Host(h) = &mut self.role else { return };
                     if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                        if slot < craft::HOTBAR_SLOTS {
-                            if let Some(broken) = c.inv.damage_slot(slot, 1) {
-                                c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
-                            }
+                        if slot < craft::HOTBAR_SLOTS
+                            && let Some(broken) = c.inv.damage_slot(slot, 1)
+                        {
+                            c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
                         }
                         c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
                     }
@@ -290,10 +290,10 @@ impl Game {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
                     let Some(blow) = c.guest_swing(slot, Vec3::from(from)) else { return };
-                    if slot < craft::HOTBAR_SLOTS {
-                        if let Some(broken) = c.inv.damage_slot(slot, 1) {
-                            c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
-                        }
+                    if slot < craft::HOTBAR_SLOTS
+                        && let Some(broken) = c.inv.damage_slot(slot, 1)
+                    {
+                        c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
                     }
                     c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
                     blow
@@ -323,13 +323,12 @@ impl Game {
             Msg::Notice { text } => {
                 // "check <hash> <tile>": the guest's hash of the blocks around a tile
                 let parts: Vec<&str> = text.split_whitespace().collect();
-                if let ["check", hash, tile] = parts[..] {
-                    if let Ok(t) = tile.parse::<u32>() {
-                        if (t as usize) < planet::TILE_COUNT {
-                            let mine = format!("{:016x}", region_hash(&self.world, t));
-                            self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
-                        }
-                    }
+                if let ["check", hash, tile] = parts[..]
+                    && let Ok(t) = tile.parse::<u32>()
+                    && (t as usize) < planet::TILE_COUNT
+                {
+                    let mine = format!("{:016x}", region_hash(&self.world, t));
+                    self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
                 }
             }
             Msg::Bye => self.host_remove(id, "left the game"),
@@ -339,13 +338,13 @@ impl Game {
 
     pub(super) fn host_send(&mut self) {
         let mut cells = Vec::new();
-        if let Some(d) = &mut self.world.net_dirty {
-            if !d.is_empty() {
-                d.sort_unstable();
-                d.dedup();
-                cells = d.iter().map(|&i| (i, self.world.cells[i as usize])).collect();
-                d.clear();
-            }
+        if let Some(d) = &mut self.world.net_dirty
+            && !d.is_empty()
+        {
+            d.sort_unstable();
+            d.dedup();
+            cells = d.iter().map(|&i| (i, self.world.cells[i as usize])).collect();
+            d.clear();
         }
         let me = self.net_player(0);
         let entities = self.entities(false);
@@ -393,10 +392,10 @@ impl Game {
                             let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
                             self.drops.mined(&self.world, (t, k), item, miner);
                         }
-                        if slot < craft::HOTBAR_SLOTS {
-                            if let Some(broken) = c.inv.damage_slot(slot, 1) {
-                                notice = Some(format!("{} broke", broken.name()));
-                            }
+                        if slot < craft::HOTBAR_SLOTS
+                            && let Some(broken) = c.inv.damage_slot(slot, 1)
+                        {
+                            notice = Some(format!("{} broke", broken.name()));
                         }
                     }
                 } else if slot < craft::HOTBAR_SLOTS

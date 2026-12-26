@@ -306,11 +306,11 @@ impl App {
                 lan::JoinPoll::Ready => {
                     let j = self.joining.take().unwrap();
                     let mut w = self.take_world();
-                    if let Some(seed) = j.seed() {
-                        if seed != w.seed {
-                            // the host uses another seed: build that world instead
-                            w = World::generate(Grid::new(), seed, THREADS);
-                        }
+                    if let Some(seed) = j.seed()
+                        && seed != w.seed
+                    {
+                        // the host uses another seed: build that world instead
+                        w = World::generate(Grid::new(), seed, THREADS);
                     }
                     let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: false };
                     let mut g = Game::new_guest(w, j, opts);
@@ -475,10 +475,10 @@ impl App {
             // the frame without the screenshot work
             sn.frame_times.push(frame_ms);
             if sn.finished || lost.is_some() || sn.started.elapsed() > Duration::from_secs(75) {
-                if let Some(l) = lost {
-                    if !sn.finished {
-                        println!("[guest] FAILED: {l}");
-                    }
+                if let Some(l) = lost
+                    && !sn.finished
+                {
+                    println!("[guest] FAILED: {l}");
                 }
                 net_smoke_results(game, self.startup_ms);
                 if game.role.is_guest() {

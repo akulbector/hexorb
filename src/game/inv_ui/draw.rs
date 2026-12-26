@@ -130,12 +130,12 @@ impl Game {
             let px = Hud::fit_px(item.name(), 2.1 * lay.s, 490. * lay.s);
             hud.text(x - Hud::text_width(item.name(), px) / 2., y, item.name(), px, WHITE);
         }
-        if let Some((slot, split)) = ui.held {
-            if let Some(st) = free.slot(slot) {
-                let (x, y) = lay.xy(909., 356.);
-                icon(hud, x, y, 32. * lay.s, st.item, false);
-                count(hud, x + 48. * lay.s, y + 7. * lay.s, if split { st.count.div_ceil(2) } else { st.count }, lay.s);
-            }
+        if let Some((slot, split)) = ui.held
+            && let Some(st) = free.slot(slot)
+        {
+            let (x, y) = lay.xy(909., 356.);
+            icon(hud, x, y, 32. * lay.s, st.item, false);
+            count(hud, x + 48. * lay.s, y + 7. * lay.s, if split { st.count.div_ceil(2) } else { st.count }, lay.s);
         }
     }
 

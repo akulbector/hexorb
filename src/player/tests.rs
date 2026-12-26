@@ -184,7 +184,7 @@ fn creatures_still_step_over_a_ledge() {
             break;
         }
         h = (h - b.dir * h.dot(b.dir)).normalize();
-        let q = b.step(&world, h * 2.0, 10.0, GRAVITY, None, None, DT);
+        let q = b.step(&world, Move { wish_vel: h * 2.0, accel: 10.0, gravity: GRAVITY, jump_vy: None, vy_override: None }, DT);
         h = q * h;
     }
     assert!(b.y > 51.99, "creature did not get onto the ledge: layer {}", b.y);

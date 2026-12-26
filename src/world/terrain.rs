@@ -88,8 +88,8 @@ impl Terrain {
             let py = dy * r;
             let pz = dz * r;
             let a = self.pc1.noise4(px, py, pz).to_array();
-            for j in 0..4 {
-                if a[j].abs() <= 0.075 {
+            for (j, &v) in a.iter().enumerate() {
+                if v.abs() <= 0.075 {
                     let kj = k + j;
                     let p = d * cave_radii[kj];
                     if self.pc2.noise(p.x, p.y, p.z).abs() < 0.075 {

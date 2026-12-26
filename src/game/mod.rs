@@ -226,18 +226,18 @@ impl Game {
         let mut world = world;
         let mut save = None;
         let mut saved_players = HashMap::new();
-        if opts.load_save && !smoke {
-            if let Some(f) = World::read_save(SAVE_PATH) {
-                if f.seed == world.seed {
-                    world.apply_edits(&f.edits);
-                    world.kept_sections = f.kept;
-                    println!("Loaded save: {} edited blocks", f.edits.len());
-                    for (n, st) in f.players {
-                        saved_players.insert(n.to_lowercase(), (n, st));
-                    }
-                    save = Some((f.state, f.entities));
-                }
+        if opts.load_save
+            && !smoke
+            && let Some(f) = World::read_save(SAVE_PATH)
+            && f.seed == world.seed
+        {
+            world.apply_edits(&f.edits);
+            world.kept_sections = f.kept;
+            println!("Loaded save: {} edited blocks", f.edits.len());
+            for (n, st) in f.players {
+                saved_players.insert(n.to_lowercase(), (n, st));
             }
+            save = Some((f.state, f.entities));
         }
         world.changed.clear();
         // the audio device opens after startup (see start_audio)

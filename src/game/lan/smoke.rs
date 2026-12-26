@@ -79,15 +79,11 @@ impl Game {
         let j = s - sn.began.unwrap();
         let level = self.player.body.y.floor() as i32;
         if sn.host {
-            match j {
-                20..=200 => {
-                    if let Some(p) = self.remote_head() {
-                        if !(100..=130).contains(&j) {
-                            self.look_at(p);
-                        }
-                    }
-                }
-                _ => {}
+            if (20..=200).contains(&j)
+                && !(100..=130).contains(&j)
+                && let Some(p) = self.remote_head()
+            {
+                self.look_at(p);
             }
             match j {
                 5 => {
@@ -168,15 +164,11 @@ impl Game {
                 sn.finished = true;
             }
         } else {
-            match j {
-                20..=200 => {
-                    if !(80..=120).contains(&j) {
-                        if let Some(p) = self.remote_head() {
-                            self.look_at(p);
-                        }
-                    }
-                }
-                _ => {}
+            if (20..=200).contains(&j)
+                && !(80..=120).contains(&j)
+                && let Some(p) = self.remote_head()
+            {
+                self.look_at(p);
             }
             match j {
                 40 => {

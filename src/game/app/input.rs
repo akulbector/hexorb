@@ -116,10 +116,10 @@ impl ApplicationHandler for App {
                 if self.game.is_none() {
                     if event.state == ElementState::Pressed {
                         let a = self.menu.key(code);
-                        if let Some(t) = &event.text {
-                            if !matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Backspace | KeyCode::Tab | KeyCode::Escape) {
-                                self.menu.text(t);
-                            }
+                        if let Some(t) = &event.text
+                            && !matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Backspace | KeyCode::Tab | KeyCode::Escape)
+                        {
+                            self.menu.text(t);
                         }
                         self.menu_action(a);
                     }
@@ -224,12 +224,14 @@ impl ApplicationHandler for App {
     }
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
-        if let DeviceEvent::MouseMotion { delta } = event {
-            if let Some(g) = &mut self.game {
-                if g.grabbed && !g.smoke && !g.craft_open && !g.help {
-                    g.player.turn(delta.0 as f32 * 0.0025, delta.1 as f32 * 0.0025);
-                }
-            }
+        if let DeviceEvent::MouseMotion { delta } = event
+            && let Some(g) = &mut self.game
+            && g.grabbed
+            && !g.smoke
+            && !g.craft_open
+            && !g.help
+        {
+            g.player.turn(delta.0 as f32 * 0.0025, delta.1 as f32 * 0.0025);
         }
     }
 

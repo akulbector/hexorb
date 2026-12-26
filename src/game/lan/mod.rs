@@ -418,24 +418,24 @@ impl Game {
     /// The host decides a hit on a guest: none while they are newly
     /// respawned or still invulnerable from the last hit.
     pub fn hurt_guest(&mut self, id: u16, blow: Blow) {
-        if let Role::Host(h) = &mut self.role {
-            if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
-                    return;
-                }
-                let blow = match (&c.last, &c.body) {
-                    (Some(p), Some(b)) => combat::guard(blow, p.flags >> GUARD_BIT & 1 != 0, b.dir, Vec3::from(p.heading)),
-                    _ => blow,
-                };
-                let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
-                c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
-                // worn armour lost durability
-                if damage < blow.damage || !broken.is_empty() {
-                    c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
-                }
-                for b in broken {
-                    c.conn.send(&Msg::Notice { text: format!("{} broke", b.name()) });
-                }
+        if let Role::Host(h) = &mut self.role
+            && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
+        {
+            if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
+                return;
+            }
+            let blow = match (&c.last, &c.body) {
+                (Some(p), Some(b)) => combat::guard(blow, p.flags >> GUARD_BIT & 1 != 0, b.dir, Vec3::from(p.heading)),
+                _ => blow,
+            };
+            let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
+            c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
+            // worn armour lost durability
+            if damage < blow.damage || !broken.is_empty() {
+                c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+            }
+            for b in broken {
+                c.conn.send(&Msg::Notice { text: format!("{} broke", b.name()) });
             }
         }
     }
@@ -482,7 +482,7 @@ impl Game {
                 c.guard.tick(crate::game::STEP);
             }
         }
-        if self.sim_steps % SEND_EVERY != 0 {
+        if !self.sim_steps.is_multiple_of(SEND_EVERY) {
             return;
         }
         let me = self.net_player(0);
@@ -534,11 +534,11 @@ impl Game {
                 let rt = g.clock.remote_now(now);
                 let mut views = Vec::new();
                 for p in g.players.values_mut() {
-                    if let Some(rt) = rt {
-                        if let Some(pose) = p.track.at(rt - RENDER_DELAY) {
-                            p.view.update(&self.world, &pose);
-                            views.push(p.view.clone());
-                        }
+                    if let Some(rt) = rt
+                        && let Some(pose) = p.track.at(rt - RENDER_DELAY)
+                    {
+                        p.view.update(&self.world, &pose);
+                        views.push(p.view.clone());
                     }
                 }
                 views.sort_by_key(|v| v.id);
@@ -550,7 +550,10 @@ impl Game {
                         let Some(p) = mt.track.at(rt - RENDER_DELAY) else { continue };
                         let dir = p.pos.normalize_or(Vec3::Y);
                         let y = planet::layer_of_radius(p.pos.length());
-                        let mut m = mobs::Mobs::from_net(&self.world, *id, mt.kind, dir, y, p.heading, p.health, p.hurt, p.speed, mt.tile);
+                        let mut m = mobs::Mobs::from_net(
+                            &self.world,
+                            mobs::NetMob { id: *id, kind: mt.kind, dir, y, heading: p.heading, health: p.health, hurt: p.hurt, speed: p.speed, hint: mt.tile },
+                        );
                         m.state.charge = p.charge;
                         mt.tile = m.body.tile;
                         list.push(m);

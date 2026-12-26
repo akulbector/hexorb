@@ -32,7 +32,7 @@ impl VertexArena {
             return;
         }
         let used_quads = (self.bulk_verts.len() / 4) as u32;
-        let cap = if exact_fit { used_quads.max(1024).min(SLAB_QUADS) } else { SLAB_QUADS };
+        let cap = if exact_fit { used_quads.clamp(1024, SLAB_QUADS) } else { SLAB_QUADS };
         let byte_size = cap as u64 * 4 * std::mem::size_of::<Vertex>() as u64;
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(self.label),
@@ -147,11 +147,11 @@ impl VertexArena {
         } else {
             s.free.insert(pos, (start, len));
         }
-        if let Some(&(fs, fl)) = s.free.last() {
-            if fs + fl == s.used {
-                s.used = fs;
-                s.free.pop();
-            }
+        if let Some(&(fs, fl)) = s.free.last()
+            && fs + fl == s.used
+        {
+            s.used = fs;
+            s.free.pop();
         }
     }
 }

@@ -83,7 +83,7 @@ impl Game {
             Role::Single => ("Menu".into(), "Arrows / Tab   Select     Enter   Confirm     Esc   Back".into()),
         };
         hud.text(x, y, &label, Hud::fit_px(&label, 1.8 * s, 704. * s), GOLD);
-        hud.text_wrapped_centered(hud.w / 2., y + 23. * s, &details, 1.45 * s, 704. * s, 16. * s, WHITE);
+        hud.text_wrapped_centered([hud.w / 2., y + 23. * s], &details, 1.45 * s, 704. * s, 16. * s, WHITE);
     }
 
     pub(super) fn draw_debug(&self, hud: &mut Hud) {

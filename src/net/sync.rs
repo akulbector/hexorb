@@ -67,7 +67,7 @@ pub fn rle_encode(cells: &[Voxel]) -> Vec<u8> {
 
 /// None if the data is damaged or holds more than `max` cells.
 pub fn rle_decode(data: &[u8], max: usize) -> Option<Vec<Voxel>> {
-    if data.len() % 3 != 0 {
+    if !data.len().is_multiple_of(3) {
         return None;
     }
     let mut out = Vec::with_capacity(max.min(data.len() / 3 * 255));
@@ -78,6 +78,19 @@ pub fn rle_decode(data: &[u8], max: usize) -> Option<Vec<Voxel>> {
         out.extend(std::iter::repeat_n(Voxel(u16::from_le_bytes([p[1], p[2]])), p[0] as usize));
     }
     Some(out)
+}
+
+#[cfg(test)]
+impl Hasher64 {
+    /// The value for b"hexorb", computed once by hand from the definition.
+    fn known_hexorb() -> u64 {
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let w = u64::from_le_bytes([b'h', b'e', b'x', b'o', b'r', b'b', 0, 0]) ^ (6u64 << 56);
+        x = (x ^ w).wrapping_mul(0x0000_0100_0000_01B3 ^ 0xFF51_AFD7_ED55_8CCD).rotate_left(29);
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+        x ^ (x >> 29)
+    }
 }
 
 #[cfg(test)]
@@ -107,18 +120,5 @@ mod tests {
         let mut h = Hasher64::new();
         h.bytes(b"hexorb");
         assert_eq!(h.finish(), Hasher64::known_hexorb());
-    }
-}
-
-#[cfg(test)]
-impl Hasher64 {
-    /// The value for b"hexorb", computed once by hand from the definition.
-    fn known_hexorb() -> u64 {
-        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-        let w = u64::from_le_bytes([b'h', b'e', b'x', b'o', b'r', b'b', 0, 0]) ^ (6u64 << 56);
-        x = (x ^ w).wrapping_mul(0x0000_0100_0000_01B3 ^ 0xFF51_AFD7_ED55_8CCD).rotate_left(29);
-        x ^= x >> 33;
-        x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
-        x ^ (x >> 29)
     }
 }

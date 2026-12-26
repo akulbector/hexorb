@@ -175,6 +175,19 @@ impl Mob {
     }
 }
 
+/// Snapshot or saved fields needed to build a creature on a guest or on reload.
+pub struct NetMob {
+    pub id: u32,
+    pub kind: Kind,
+    pub dir: Vec3,
+    pub y: f32,
+    pub heading: Vec3,
+    pub health: f32,
+    pub hurt: f32,
+    pub speed: f32,
+    pub hint: u32,
+}
+
 impl Mobs {
     pub fn restore(&mut self, m: Mob) {
         self.next_id = self.next_id.max(m.id + 1);
@@ -232,24 +245,23 @@ impl Mobs {
     }
 
     /// A mob as a LAN guest sees it: position and look only, no behaviour.
-    #[allow(clippy::too_many_arguments)]
-    pub fn from_net(world: &World, id: u32, kind: Kind, dir: Vec3, y: f32, heading: Vec3, health: f32, hurt: f32, speed: f32, hint: u32) -> Mob {
-        let (hw, h) = (kind.def().half_width, kind.def().height);
-        let dir = dir.normalize_or(Vec3::Y);
-        let mut body = Body::new_at(world, dir, y, hw, h, hint);
-        body.vel = heading * speed;
+    pub fn from_net(world: &World, m: NetMob) -> Mob {
+        let (hw, h) = (m.kind.def().half_width, m.kind.def().height);
+        let dir = m.dir.normalize_or(Vec3::Y);
+        let mut body = Body::new_at(world, dir, m.y, hw, h, m.hint);
+        body.vel = m.heading * m.speed;
         Mob {
-            id,
+            id: m.id,
             body,
             state: Creature {
-                kind,
-                heading,
-                health,
+                kind: m.kind,
+                heading: m.heading,
+                health: m.health,
                 think: 0.0,
                 idle: false,
                 flee: 0.0,
                 attack_cd: 0.0,
-                hurt_flash: hurt,
+                hurt_flash: m.hurt,
                 call_timer: 0.0,
                 alive: true,
                 guard: Guard::default(),

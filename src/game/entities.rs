@@ -129,15 +129,17 @@ impl Game {
                 }
                 let mut m = Mobs::from_net(
                     &self.world,
-                    e.id,
-                    kind,
-                    p.pos.normalize(),
-                    y,
-                    p.heading,
-                    p.health,
-                    p.hurt,
-                    p.speed,
-                    planet::NONE,
+                    mobs::NetMob {
+                        id: e.id,
+                        kind,
+                        dir: p.pos.normalize(),
+                        y,
+                        heading: p.heading,
+                        health: p.health,
+                        hurt: p.hurt,
+                        speed: p.speed,
+                        hint: planet::NONE,
+                    },
                 );
                 if m.read_motion(&mut R::new(&e.body[MOB_PREFIX..])).is_ok() {
                     self.mobs.restore(m);

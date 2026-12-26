@@ -299,7 +299,7 @@ impl Menu {
                         Some(_) => "Discovery unavailable",
                         None => "Searching",
                     };
-                    y += hud.text_wrapped_centered(w * 0.5, y, msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
+                    y += hud.text_wrapped_centered([w * 0.5, y], msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
                     y += 6.0 * s;
                 }
                 for (i, _) in found.iter().enumerate().take(5) {

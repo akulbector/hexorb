@@ -339,11 +339,11 @@ impl Renderer {
                 pass_no += 1;
             }
         }
-        if want_ts {
-            if let (Some(qs), Some(rb)) = (&self.ts_query_set, &self.ts_resolve_buf) {
-                encoder.resolve_query_set(qs, 0..2, rb, self.ts_slot as u64 * 256);
-                self.ts_slot += 1;
-            }
+        if want_ts
+            && let (Some(qs), Some(rb)) = (&self.ts_query_set, &self.ts_resolve_buf)
+        {
+            encoder.resolve_query_set(qs, 0..2, rb, self.ts_slot as u64 * 256);
+            self.ts_slot += 1;
         }
         self.drawn_chunks = drawn_chunks;
         self.drawn_quads = drawn_quads;

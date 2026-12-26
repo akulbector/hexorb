@@ -78,10 +78,11 @@ impl Game {
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
             for r in &self.remotes {
-                if let Some(d) = mobs::ray_hits_figure(eye, look, 4.0 * scale, r.feet, r.up) {
-                    if block_dist.is_none_or(|bd| d < bd) && best.is_none_or(|b| d < b.1) {
-                        best = Some((r.id, d));
-                    }
+                if let Some(d) = mobs::ray_hits_figure(eye, look, 4.0 * scale, r.feet, r.up)
+                    && block_dist.is_none_or(|bd| d < bd)
+                    && best.is_none_or(|b| d < b.1)
+                {
+                    best = Some((r.id, d));
                 }
             }
             self.target_player = best.map(|b| b.0);

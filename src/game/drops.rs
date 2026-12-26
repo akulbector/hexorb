@@ -70,11 +70,13 @@ impl Drops {
             if !b.on_ground || b.vel.length_squared() > 0.0001 || !w.get(b.tile, b.y.floor() as i32 - 1).is_solid() {
                 b.step(
                     w,
-                    Vec3::ZERO,
-                    if b.on_ground { 11. } else { 1. },
-                    if b.in_water { 5. } else { 22. },
-                    None,
-                    None,
+                    player::Move {
+                        wish_vel: Vec3::ZERO,
+                        accel: if b.on_ground { 11. } else { 1. },
+                        gravity: if b.in_water { 5. } else { 22. },
+                        jump_vy: None,
+                        vy_override: None,
+                    },
                     dt,
                 );
             }

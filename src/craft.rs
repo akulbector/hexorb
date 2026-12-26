@@ -220,18 +220,19 @@ mod tests {
         loop {
             let mut progress = false;
             for &b in &natural_blocks {
-                if let Some(drop) = b.def().drop {
-                    if !have.contains(&drop) && have.iter().any(|&tool| b.def().can_harvest(tool)) {
-                        have.insert(drop);
-                        progress = true;
-                    }
+                if let Some(drop) = b.def().drop
+                    && !have.contains(&drop)
+                    && have.iter().any(|&tool| b.def().can_harvest(tool))
+                {
+                    have.insert(drop);
+                    progress = true;
                 }
             }
             for &item in &have {
-                if let Some(b) = item.def().places {
-                    if stations.insert(b) {
-                        progress = true;
-                    }
+                if let Some(b) = item.def().places
+                    && stations.insert(b)
+                {
+                    progress = true;
                 }
             }
             for (idx, r) in RECIPES.iter().enumerate() {

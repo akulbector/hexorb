@@ -59,12 +59,13 @@ impl Game {
 
     pub(super) fn smoke_script(&mut self) {
         let n = self.frame_no;
-        if let Some((_, p)) = self.dig {
-            if p >= 0.5 && !self.dig_shot_done {
-                self.dig_shot_done = true;
-                self.smoke_shot = Some("smoke_dig.png");
-                self.smoke_log.push(format!("dig shot: progress {p:.2}, damage stage {} of {}", mesh::dig_stage(p) + 1, mesh::DIG_STAGES));
-            }
+        if let Some((_, p)) = self.dig
+            && p >= 0.5
+            && !self.dig_shot_done
+        {
+            self.dig_shot_done = true;
+            self.smoke_shot = Some("smoke_dig.png");
+            self.smoke_log.push(format!("dig shot: progress {p:.2}, damage stage {} of {}", mesh::dig_stage(p) + 1, mesh::DIG_STAGES));
         }
         match n {
             145 => self.player.pitch = -0.7,
@@ -146,7 +147,7 @@ impl Game {
                     let p = m.body.world_at(1.2);
                     self.look_at(p);
                 }
-                if n % 8 == 0 {
+                if n.is_multiple_of(8) {
                     self.pending_attack = true;
                 }
             }
