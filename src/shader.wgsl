@@ -2,7 +2,7 @@ struct U {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>,
     cam: vec4<f32>,      // xyz camera position, w time
-    sun: vec4<f32>,      // xyz sun direction, w unused
+    sun: vec4<f32>,      // xyz sun direction, w light of the item the player holds (0..15)
     params: vec4<f32>,   // x altitude (0 surface .. 1 space), y camera under water (1) or lava (2), z r_sea, w fog_density
     fog_tint: vec4<f32>, // rgb biome sky/fog tint, w view_fade_dist (0 = disabled)
     coarse: vec4<f32>,   // x split_threshold, y base_face_blocks (freq), z orbit_rim_strength, w sea_radius
@@ -145,6 +145,31 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
     return col;
 }
 
+// Brightness of a light level given as 0..1 for 0..15: each level is 80%
+// of the one above, and level 0 is black.
+fn level(l: f32) -> f32 {
+    return max(pow(0.8, (1.0 - l) * 15.0) - 0.035, 0.0) / 0.965;
+}
+
+// Light the open sky gives a surface facing `n` at direction `up` from the
+// planet centre: sunlight by day, cool moonlight by night, warmer around
+// sunrise and sunset. `night_scale` dims the night side (from orbit).
+// Blocks (scaled by their sky light) and far terrain both use it, so the
+// change from one to the other does not show.
+fn open_sky_light(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> vec3<f32> {
+    let sun_up = dot(up, u.sun.xyz);
+    let day = smoothstep(-0.12, 0.2, sun_up);
+    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
+    let day_light = vec3<f32>(0.45 + 0.62 * sun_diff);
+    let moon_dir = normalize(-u.sun.xyz + up * 0.55);
+    let moon_diff = max(dot(n, moon_dir), 0.0);
+    let hemi = 0.5 + 0.5 * dot(n, up);
+    let night_light = vec3<f32>(0.76, 0.86, 1.08) * (0.28 + 0.07 * hemi + 0.17 * moon_diff) * night_scale;
+    let low_sun = exp(-pow((sun_up - 0.04) * 6.0, 2.0));
+    let warm = mix(vec3<f32>(1.0), vec3<f32>(1.22, 0.9, 0.7), low_sun * 0.7);
+    return mix(night_light, day_light, day) * warm;
+}
+
 fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, lv: vec2<f32>) -> vec3<f32> {
     var n = n_in;
     let diff = wpos - u.cam.xyz;
@@ -152,35 +177,20 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
     let to_cam = -diff / max(dist, 1e-6);
     if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
-    let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
-    let sky_open = lv.x;
-    let torch = lv.y;
     let ao_mul = 0.5 + 0.5 * ao / 3.0;
-
-    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
-    let day_light = vec3<f32>(0.45 + 0.62 * sun_diff);
-
-    // Cool moonlight and readable night sky under the open sky at midnight.
-    let moon_dir = normalize(-u.sun.xyz + up * 0.55);
-    let moon_diff = max(dot(n, moon_dir), 0.0);
-    let hemi = 0.5 + 0.5 * dot(n, up);
-    let night_level = 0.28 + 0.07 * hemi + 0.17 * moon_diff;
-    let night_light = vec3<f32>(0.76, 0.86, 1.08) * night_level;
-
-    let sky_light = mix(night_light, day_light, day) * sky_open;
-
-    // Caves without lamps stay darker than the moonlit surface, with soft near-player
-    // visibility so nearby walls and creatures are not pure black.
-    let cave_base = vec3<f32>(0.055, 0.06, 0.075) * (0.7 + 0.3 * hemi);
-    let near_weight = 1.0 - sky_open * (0.75 + 0.25 * day);
-    let near_fade = exp(-dist * 0.16) * (0.45 + 0.55 * max(dot(n, to_cam), 0.0));
-    let near_fill = vec3<f32>(0.16, 0.17, 0.20) * near_fade * near_weight;
-    let torch_light = vec3<f32>(1.05, 0.86, 0.58) * (0.85 * torch * torch + 0.22 * torch);
-
-    var light = (max(sky_light, cave_base) + near_fill + torch_light) * ao_mul;
+    let sky = open_sky_light(n, up, 1.0) * level(lv.x);
+    // a held light (u.sun.w, 0..15) lights what is near the player, fading one level a block
+    let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
+    let blk = vec3<f32>(1.0, 0.8, 0.56) * level(max(lv.y, held));
+    // block light adds less where the sky already lights a surface
+    let sky_luma = dot(sky, vec3<f32>(0.3, 0.5, 0.2));
+    var light = sky + blk * (1.0 - 0.5 * clamp(sky_luma, 0.0, 1.0));
+    // never pure black: a faint floor everywhere and a little more right around the player
+    let near = exp(-dist * 0.22) * (0.4 + 0.6 * max(dot(n, to_cam), 0.0));
+    light = max(light, vec3<f32>(0.03, 0.032, 0.04) + vec3<f32>(0.07, 0.075, 0.09) * near);
+    light = light * ao_mul;
     if emissive { light = vec3<f32>(1.25); }
-    let col = base * light;
-    return apply_atmosphere(col, diff, dist, sky_open);
+    return apply_atmosphere(base * light, diff, dist, lv.x);
 }
 
 fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
@@ -293,7 +303,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     // sun glint
     let up = normalize(wpos);
     let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
-    let sky_open = i.light.x;
+    let sky_open = level(i.light.x);
     let v = normalize(u.cam.xyz - wpos);
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }
@@ -457,22 +467,15 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
 
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.12, 0.2, sun_up);
-    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
-    let day_light = vec3<f32>(0.45 + 0.62 * sun_diff);
 
     // Night hemisphere: readable from ground, darker deep indigo when seen from orbit.
-    let moon_dir = normalize(-u.sun.xyz + up * 0.55);
-    let moon_diff = max(dot(n, moon_dir), 0.0);
-    let hemi = 0.5 + 0.5 * dot(n, up);
     let night_scale = mix(1.0, 0.18, u.coarse.z);
-    let night_level = (0.28 + 0.07 * hemi + 0.17 * moon_diff) * night_scale;
-    let night_light = vec3<f32>(0.76, 0.86, 1.08) * night_level;
 
     // Warm golden tint along the planet's twilight terminator when viewed from high up / orbit.
     let dusk_band = exp(-pow((sun_up - 0.03) * 5.5, 2.0)) * u.coarse.z;
     let terminator_tint = mix(vec3<f32>(1.0), vec3<f32>(1.28, 0.82, 0.62), dusk_band * 0.65);
 
-    var light = mix(night_light, day_light, day) * terminator_tint * i.color.a;
+    var light = open_sky_light(n, up, night_scale) * terminator_tint * i.color.a;
     if i.flags.y > 0.5 {
         let glow_floor = mix(0.92, 0.30, u.coarse.z);
         light = max(light, vec3<f32>(glow_floor));

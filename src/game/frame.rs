@@ -98,7 +98,7 @@ impl Game {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
-            sun: [sun.x, sun.y, sun.z, 0.0],
+            sun: [sun.x, sun.y, sun.z, if self.orbit { 0.0 } else { self.held_light() }],
             params: [alt, under, spec.r_sea, fog_density],
             fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
             coarse: [coarse::effective_split_threshold(self.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
@@ -112,6 +112,12 @@ impl Game {
             _ => self.crack_buf.clear(),
         }
         (u, vp, eye)
+    }
+
+    /// Light given off by the block the player holds, which lights the
+    /// player's surroundings a little.
+    fn held_light(&self) -> f32 {
+        self.held().def().places.map_or(0, |b| b.def().light) as f32
     }
 
     /// Update the coarse distant terrain cache and draw list for `(vp, eye)`.
