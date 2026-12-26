@@ -37,6 +37,11 @@ pub struct PlanetSize {
 
 /// Every size a new world can have, smallest first. Saves store `freq`, so
 /// a row's `freq` never changes; add new sizes as new rows.
+///
+/// Positions are f32 world coordinates from the planet's centre. On the
+/// Huge planet the surface is about 2,200 blocks out, where f32 steps are
+/// about 0.0002 blocks, far below a pixel, so meshes and the camera need no
+/// coordinates relative to the camera. A size 30 times larger would.
 pub const SIZES: &[PlanetSize] = &[
     PlanetSize { name: "Small", freq: 40 },
     PlanetSize::STANDARD,

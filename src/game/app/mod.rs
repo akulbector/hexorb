@@ -545,6 +545,8 @@ impl App {
     fn size_smoke_after_frame(game: &mut Game, renderer: &mut Renderer, startup_ms: f64) -> bool {
         if let Some(name) = game.smoke_state.size.shot.take() {
             Self::take_smoke_shot(game, renderer, &name);
+            let (opaque, water) = renderer.slab_counts();
+            println!("{name}: {} regions loaded, {} chunks on the GPU in {opaque}+{water} slabs", game.world.loaded_count(), renderer.loaded_chunks());
             if !game.smoke_state.size.done {
                 return false;
             }
