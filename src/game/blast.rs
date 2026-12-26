@@ -20,9 +20,9 @@ impl Game {
         };
         if let Some(b) = blow(self.player.body.world_at(0.9))
             && self.strike(b)
-            && self.smoke
         {
-            self.smoke_log.push(format!("burst hit the player for {:.1}: health {:.0}", b.damage, self.player.health));
+            let hp = self.player.health;
+            self.smoke_note(|| format!("burst hit the player for {:.1}: health {hp:.0}", b.damage));
         }
         let (bodies, ids, _) = self.guest_bodies();
         for (body, id) in bodies.iter().zip(ids) {

@@ -78,6 +78,100 @@ impl App {
             _ => {}
         }
     }
+    fn handle_keyboard(&mut self, event: winit::event::KeyEvent) {
+        let PhysicalKey::Code(code) = event.physical_key else { return };
+        if self.game.is_none() {
+            if event.state == ElementState::Pressed {
+                let a = self.menu.key(code);
+                if let Some(t) = &event.text
+                    && !matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Backspace | KeyCode::Tab | KeyCode::Escape)
+                {
+                    self.menu.text(t);
+                }
+                self.menu_action(a);
+            }
+        } else if event.state == ElementState::Pressed {
+            if !event.repeat {
+                self.key(code);
+            }
+            if let Some(g) = &mut self.game {
+                g.keys.insert(code);
+            }
+        } else if let Some(g) = &mut self.game {
+            g.keys.remove(&code);
+        }
+    }
+
+    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) {
+        if self.game.is_none() {
+            if state == ElementState::Pressed && button == MouseButton::Left {
+                let a = self.menu.click(self.cursor.0, self.cursor.1);
+                self.menu_action(a);
+            }
+            return;
+        }
+        let Some(g) = &mut self.game else { return };
+        if g.lost_reason().is_some() {
+            if state == ElementState::Pressed && button == MouseButton::Left {
+                let (w, h) = g.screen;
+                let (x, y) = self.cursor;
+                for (key, _, [l, t, r, b]) in hud::disconnect_buttons(w, h) {
+                    if x >= l && x <= r && y >= t && y <= b {
+                        self.key(key);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+        if g.help {
+            return;
+        }
+        if g.craft_open {
+            if state == ElementState::Pressed {
+                match button {
+                    MouseButton::Left => g.inv_click(g.cursor.0, g.cursor.1, false),
+                    MouseButton::Right => g.inv_click(g.cursor.0, g.cursor.1, true),
+                    _ => {}
+                }
+            }
+            return;
+        }
+        if !g.grabbed {
+            if state == ElementState::Pressed && g.lost_reason().is_none() {
+                self.set_grab(true);
+            }
+            return;
+        }
+        match (button, state) {
+            (MouseButton::Left, ElementState::Pressed) => {
+                g.mouse_left = true;
+                g.pending_attack = true;
+            }
+            (MouseButton::Left, ElementState::Released) => g.mouse_left = false,
+            (MouseButton::Right, ElementState::Pressed) => {
+                g.pending_place = true;
+                g.mouse_right = true;
+            }
+            (MouseButton::Right, ElementState::Released) => g.mouse_right = false,
+            _ => {}
+        }
+    }
+
+    fn handle_scroll(&mut self, delta: MouseScrollDelta) {
+        let Some(g) = &mut self.game else { return };
+        let d = match delta {
+            MouseScrollDelta::LineDelta(_, y) => y,
+            MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
+        };
+        if !g.help && d.abs() >= 0.5 {
+            if g.craft_open {
+                g.inv_scroll(d);
+            } else {
+                g.hotbar = ((g.hotbar as i32 - d.signum() as i32).rem_euclid(9)) as usize;
+            }
+        }
+    }
 }
 
 impl ApplicationHandler for App {
@@ -111,29 +205,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(false) => self.set_grab(false),
             _ if smoke => {}
-            WindowEvent::KeyboardInput { event, .. } => {
-                let PhysicalKey::Code(code) = event.physical_key else { return };
-                if self.game.is_none() {
-                    if event.state == ElementState::Pressed {
-                        let a = self.menu.key(code);
-                        if let Some(t) = &event.text
-                            && !matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Backspace | KeyCode::Tab | KeyCode::Escape)
-                        {
-                            self.menu.text(t);
-                        }
-                        self.menu_action(a);
-                    }
-                } else if event.state == ElementState::Pressed {
-                    if !event.repeat {
-                        self.key(code);
-                    }
-                    if let Some(g) = &mut self.game {
-                        g.keys.insert(code);
-                    }
-                } else if let Some(g) = &mut self.game {
-                    g.keys.remove(&code);
-                }
-            }
+            WindowEvent::KeyboardInput { event, .. } => self.handle_keyboard(event),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x as f32, position.y as f32);
                 if self.game.is_none() {
@@ -146,76 +218,8 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state, button, .. } => {
-                if self.game.is_none() {
-                    if state == ElementState::Pressed && button == MouseButton::Left {
-                        let a = self.menu.click(self.cursor.0, self.cursor.1);
-                        self.menu_action(a);
-                    }
-                    return;
-                }
-                let Some(g) = &mut self.game else { return };
-                if g.lost_reason().is_some() {
-                    if state == ElementState::Pressed && button == MouseButton::Left {
-                        let (w, h) = g.screen;
-                        let (x, y) = self.cursor;
-                        for (key, _, [l, t, r, b]) in hud::disconnect_buttons(w, h) {
-                            if x >= l && x <= r && y >= t && y <= b {
-                                self.key(key);
-                                break;
-                            }
-                        }
-                    }
-                    return;
-                }
-                if g.help {
-                    return;
-                }
-                if g.craft_open {
-                    if state == ElementState::Pressed {
-                        match button {
-                            MouseButton::Left => g.inv_click(g.cursor.0, g.cursor.1, false),
-                            MouseButton::Right => g.inv_click(g.cursor.0, g.cursor.1, true),
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                if !g.grabbed {
-                    if state == ElementState::Pressed && g.lost_reason().is_none() {
-                        self.set_grab(true);
-                    }
-                    return;
-                }
-                match (button, state) {
-                    (MouseButton::Left, ElementState::Pressed) => {
-                        g.mouse_left = true;
-                        g.pending_attack = true;
-                    }
-                    (MouseButton::Left, ElementState::Released) => g.mouse_left = false,
-                    (MouseButton::Right, ElementState::Pressed) => {
-                        g.pending_place = true;
-                        g.mouse_right = true;
-                    }
-                    (MouseButton::Right, ElementState::Released) => g.mouse_right = false,
-                    _ => {}
-                }
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                if let Some(g) = &mut self.game {
-                    let d = match delta {
-                        MouseScrollDelta::LineDelta(_, y) => y,
-                        MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
-                    };
-                    if !g.help && d.abs() >= 0.5 {
-                        if g.craft_open {
-                            g.inv_scroll(d);
-                        } else {
-                            g.hotbar = ((g.hotbar as i32 - d.signum() as i32).rem_euclid(9)) as usize;
-                        }
-                    }
-                }
-            }
+            WindowEvent::MouseInput { state, button, .. } => self.handle_mouse_input(state, button),
+            WindowEvent::MouseWheel { delta, .. } => self.handle_scroll(delta),
             _ => {}
         }
         if self.done {

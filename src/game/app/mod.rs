@@ -413,8 +413,25 @@ impl App {
         game.encode_times.push(renderer.last_encode_ms);
         game.drawn_quads_hist.push(renderer.drawn_quads as f32);
 
+        let frame_before = game.frame_no;
+        game.frame_no += 1;
+        if game.smoke && self.smoke_after_frame(fixed, frame_before) {
+            self.done = true;
+            return;
+        }
+        let is_net_smoke = self.game.as_ref().is_some_and(|g| g.smoke_net.is_some());
+        if !presented || self.cli.headless() && is_net_smoke {
+            let el = start.elapsed();
+            if el < Duration::from_millis(16) {
+                std::thread::sleep(Duration::from_millis(16) - el);
+            }
+        }
+    }
+
+    fn smoke_after_frame(&mut self, fixed: bool, frame_before: u32) -> bool {
+        let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return false };
         let shot = if fixed {
-            match game.frame_no {
+            match frame_before {
                 225 => Some("smoke_ground.png"),
                 240 => Some("smoke_craft.png"),
                 262 => Some("smoke_mob.png"),
@@ -422,39 +439,14 @@ impl App {
                 570 => Some("smoke_horizon.png"),
                 585 => Some("smoke_orbit.png"),
                 598 => Some("smoke_inventory.png"),
-                _ => game.smoke_shot.take(),
+                _ => game.smoke_state.shot.take(),
             }
         } else {
             game.smoke_net.as_mut().and_then(|s| s.shot.take())
         };
-        if let (true, Some(name)) = (game.smoke, shot) {
-            if matches!(name, "smoke_net_host.png" | "smoke_net_guest.png") {
-                game.lan_ui_shots(renderer);
-            }
-            // the ground and crafting shots are also taken at 706 x 881, the
-            // narrow window size from the playtest; inventory is also checked at 800 x 600
-            let extra: Option<(&str, u32, u32)> = match name {
-                "smoke_ground.png" => Some(("smoke_ground_706.png", 706, 881)),
-                "smoke_craft.png" => Some(("smoke_craft_706.png", 706, 881)),
-                "smoke_inventory.png" => Some(("smoke_inventory_800.png", 800, 600)),
-                _ => None,
-            };
-            for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(extra) {
-                let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
-                game.hud(sw as f32, sh as f32);
-                let frame =
-                    Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
-                match renderer.screenshot(&frame, sw, sh, name) {
-                    Ok(()) => println!(
-                        "{}screenshot saved: {name}",
-                        if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }
-                    ),
-                    Err(e) => println!("screenshot failed: {e}"),
-                }
-            }
+        if let Some(name) = shot {
+            Self::take_smoke_shot(game, renderer, name);
         }
-
-        game.frame_no += 1;
         if fixed && game.frame_no == ROUTE_FRAMES {
             smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
             game.gallery(renderer);
@@ -466,8 +458,7 @@ impl App {
         }
         if fixed && game.frame_no >= SMOKE_FRAMES + smoke_combat::COMBAT_LENGTH {
             game.combat_results(renderer);
-            self.done = true;
-            return;
+            return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());
         let frame_ms = game.frame_times.last().copied().unwrap_or(0.0);
@@ -490,14 +481,34 @@ impl App {
                         None => println!("[host] guest process did not exit in time; killing it"),
                     }
                 }
-                self.done = true;
-                return;
+                return true;
             }
         }
-        if !presented || self.cli.headless() && game.smoke_net.is_some() {
-            let el = start.elapsed();
-            if el < Duration::from_millis(16) {
-                std::thread::sleep(Duration::from_millis(16) - el);
+        false
+    }
+
+    fn take_smoke_shot(game: &mut Game, renderer: &mut Renderer, name: &str) {
+        if matches!(name, "smoke_net_host.png" | "smoke_net_guest.png") {
+            game.lan_ui_shots(renderer);
+        }
+        // the ground and crafting shots are also taken at 706 x 881, the
+        // narrow window size from the playtest; inventory is also checked at 800 x 600
+        let extra: Option<(&str, u32, u32)> = match name {
+            "smoke_ground.png" => Some(("smoke_ground_706.png", 706, 881)),
+            "smoke_craft.png" => Some(("smoke_craft_706.png", 706, 881)),
+            "smoke_inventory.png" => Some(("smoke_inventory_800.png", 800, 600)),
+            _ => None,
+        };
+        for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(extra) {
+            let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
+            game.hud(sw as f32, sh as f32);
+            let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+            match renderer.screenshot(&frame, sw, sh, name) {
+                Ok(()) => println!(
+                    "{}screenshot saved: {name}",
+                    if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }
+                ),
+                Err(e) => println!("screenshot failed: {e}"),
             }
         }
     }

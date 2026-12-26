@@ -100,20 +100,10 @@ struct Game {
     dig: Option<(Cell, f32)>,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
-    /// screenshot the smoke script asks for this frame
-    smoke_shot: Option<&'static str>,
-    dig_shot_done: bool,
     attack_cd: f32,
     lava_cd: f32,
     recovery: combat::Recovery,
     ambience_timer: f32,
-    smoke_log: Vec<String>,
-    /// where the combat part of the smoke log starts
-    combat_log: usize,
-    /// the smoke test has taken its picture of an ember in flight
-    ember_shot: bool,
-    /// the layer the smoke test's timed crowd stands on
-    crowd_y: f32,
     remesh: BTreeSet<ChunkKey>,
     remesh_lazy: BTreeSet<ChunkKey>,
     chunk_mode: Vec<u8>,
@@ -135,7 +125,7 @@ struct Game {
     /// an in-world interaction opened a screen; free the mouse
     ungrab: bool,
     kills: u32,
-    fluid_test: Option<(u32, u32)>,
+    smoke_state: smoke::SmokeState,
     hud_buf: Vec<render::HudVertex>,
     mob_buf: Vec<mesh::Vertex>,
     outline_buf: Vec<[f32; 3]>,
@@ -217,17 +207,17 @@ fn noon_at(up: Vec3) -> f32 {
     up.z.atan2(up.x).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * DAY_LENGTH
 }
 
+struct LoadedSave {
+    players: HashMap<String, (String, world::SaveState)>,
+    local: Option<(world::SaveState, Vec<crate::net::NetEntity>)>,
+}
+
 impl Game {
-    fn new(world: World, opts: GameOpts) -> Game {
-        let smoke = opts.smoke;
-        let spawn = find_spawn(&world, Vec3::new(0.2, 0.3, 1.0).normalize());
-        let player = Player::new(&world, spawn.0, spawn.1);
-        let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
-        let mut world = world;
-        let mut save = None;
-        let mut saved_players = HashMap::new();
+    fn load_saved(world: &mut World, opts: GameOpts) -> LoadedSave {
+        let mut players = HashMap::new();
+        let mut local = None;
         if opts.load_save
-            && !smoke
+            && !opts.smoke
             && let Some(f) = World::read_save(SAVE_PATH)
             && f.seed == world.seed
         {
@@ -235,13 +225,20 @@ impl Game {
             world.kept_sections = f.kept;
             println!("Loaded save: {} edited blocks", f.edits.len());
             for (n, st) in f.players {
-                saved_players.insert(n.to_lowercase(), (n, st));
+                players.insert(n.to_lowercase(), (n, st));
             }
-            save = Some((f.state, f.entities));
+            local = Some((f.state, f.entities));
         }
         world.changed.clear();
-        // the audio device opens after startup (see start_audio)
-        let audio = Audio::silent();
+        LoadedSave { players, local }
+    }
+
+    fn new(mut world: World, opts: GameOpts) -> Game {
+        let smoke = opts.smoke;
+        let spawn = find_spawn(&world, Vec3::new(0.2, 0.3, 1.0).normalize());
+        let player = Player::new(&world, spawn.0, spawn.1);
+        let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
+        let LoadedSave { players: saved_players, local: save } = Self::load_saved(&mut world, opts);
         let chunk_count = mesh::chunk_count(&world);
         let mut g = Game {
             world,
@@ -249,7 +246,8 @@ impl Game {
             mobs: Mobs::new(SEED),
             drops: drops::Drops::default(),
             inv: Inventory::new(),
-            audio,
+            // the audio device opens after startup (see start_audio)
+            audio: Audio::silent(),
             keys: HashSet::new(),
             grabbed: false,
             hotbar: 0,
@@ -280,16 +278,10 @@ impl Game {
             pending_attack: false,
             dig: None,
             eye_fluid: None,
-            smoke_shot: None,
-            dig_shot_done: false,
             attack_cd: 0.0,
             lava_cd: 0.0,
             recovery: combat::Recovery::default(),
             ambience_timer: 0.0,
-            smoke_log: Vec::new(),
-            combat_log: 0,
-            ember_shot: false,
-            crowd_y: 0.,
             remesh: BTreeSet::new(),
             remesh_lazy: BTreeSet::new(),
             chunk_mode: vec![0; chunk_count],
@@ -307,7 +299,7 @@ impl Game {
             regrab: false,
             ungrab: false,
             kills: 0,
-            fluid_test: None,
+            smoke_state: smoke::SmokeState::default(),
             hud_buf: Vec::with_capacity(8192),
             mob_buf: Vec::with_capacity(2048),
             outline_buf: Vec::with_capacity(48),
@@ -330,6 +322,13 @@ impl Game {
             g.apply_save_state(&st, true);
         }
         g
+    }
+
+    /// Record a line in the smoke test log when running a smoke test.
+    pub(super) fn smoke_note(&mut self, msg: impl FnOnce() -> String) {
+        if self.smoke {
+            self.smoke_state.log.push(msg());
+        }
     }
 
     /// Open the audio device. Done after startup so the stream does not

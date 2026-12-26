@@ -109,9 +109,7 @@ impl Game {
             let kind = self.mobs.list[i].state.kind;
             let was = self.mobs.list[i].state.health;
             self.strike_mob(i, blow);
-            if self.smoke {
-                self.smoke_log.push(format!("player hit {} for {}: health {:.0}", kind.name(), blow.damage, (was - blow.damage).max(0.0)));
-            }
+            self.smoke_note(|| format!("player hit {} for {}: health {:.0}", kind.name(), blow.damage, (was - blow.damage).max(0.0)));
         }
     }
 
@@ -148,14 +146,14 @@ impl Game {
                         }
                         self.wear_held_tool(1);
                         self.dig = None;
-                        if self.smoke {
-                            self.smoke_log.push(format!(
-                                "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{}",
+                        let count = drop.map(|i| self.inv.count(i)).unwrap_or(0);
+                        self.smoke_note(|| {
+                            format!(
+                                "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{count}",
                                 b.name(),
                                 drop.map(craft::Item::name).unwrap_or("-"),
-                                drop.map(|i| self.inv.count(i)).unwrap_or(0)
-                            ));
-                        }
+                            )
+                        });
                     } else {
                         self.dig = Some((cell, prog));
                     }
@@ -207,9 +205,7 @@ impl Game {
                 };
                 if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
                     self.say("Cannot place here");
-                    if self.smoke {
-                        self.smoke_log.push("place: cell overlaps player".into());
-                    }
+                    self.smoke_note(|| "place: cell overlaps player".into());
                 } else if self.mobs.list.iter().any(|m| m.body.intersects_cell(&self.world, cell.0, cell.1)) {
                     self.say("Creature blocking");
                 } else if self.remotes.iter().any(|r| r.body(&self.world).intersects_cell(&self.world, cell.0, cell.1)) {
@@ -219,13 +215,11 @@ impl Game {
                 } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
                     self.change_block(cell.0, cell.1, block);
                     self.audio.play(Sfx::Place);
-                    if self.smoke {
-                        let got = self.world.get(cell.0, cell.1);
-                        self.smoke_log.push(format!("placed {} at {cell:?}, world now has block {got}", item.name()));
-                    }
+                    let got = self.world.get(cell.0, cell.1);
+                    self.smoke_note(|| format!("placed {} at {cell:?}, world now has block {got}", item.name()));
                 }
-            } else if self.smoke {
-                self.smoke_log.push("place: no target".into());
+            } else {
+                self.smoke_note(|| "place: no target".into());
             }
         }
     }

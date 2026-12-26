@@ -132,9 +132,7 @@ impl Game {
         // health
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {
-            if self.smoke {
-                self.smoke_log.push("player died and respawned".into());
-            }
+            self.smoke_note(|| "player died and respawned".into());
             self.respawn();
         }
         self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH);
@@ -171,8 +169,9 @@ impl Game {
         for e in events {
             match e {
                 MobEvent::HitPlayer { blow, .. } => {
-                    if self.strike(blow) && self.smoke {
-                        self.smoke_log.push(format!("creature hit the player: health {:.0}", self.player.health));
+                    if self.strike(blow) {
+                        let hp = self.player.health;
+                        self.smoke_note(|| format!("creature hit the player: health {hp:.0}"));
                     }
                 }
                 MobEvent::Call { kind, pos, cry } => {
@@ -189,9 +188,7 @@ impl Game {
                     }
                     self.kills += 1;
                     self.audio.play(Sfx::MobHurt);
-                    if self.smoke {
-                        self.smoke_log.push(format!("{} died", kind.name()));
-                    }
+                    self.smoke_note(|| format!("{} died", kind.name()));
                 }
             }
         }

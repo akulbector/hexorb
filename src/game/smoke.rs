@@ -1,5 +1,16 @@
 use super::*;
 
+#[derive(Default)]
+pub(super) struct SmokeState {
+    pub shot: Option<&'static str>,
+    pub dig_shot_done: bool,
+    pub log: Vec<String>,
+    pub combat_log: usize,
+    pub ember_shot: bool,
+    pub crowd_y: f32,
+    pub fluid_test: Option<(u32, u32)>,
+}
+
 #[cfg(target_os = "macos")]
 pub(super) fn footprint_mb() -> (f64, f64) {
     unsafe extern "C" {
@@ -61,12 +72,29 @@ impl Game {
         let n = self.frame_no;
         if let Some((_, p)) = self.dig
             && p >= 0.5
-            && !self.dig_shot_done
+            && !self.smoke_state.dig_shot_done
         {
-            self.dig_shot_done = true;
-            self.smoke_shot = Some("smoke_dig.png");
-            self.smoke_log.push(format!("dig shot: progress {p:.2}, damage stage {} of {}", mesh::dig_stage(p) + 1, mesh::DIG_STAGES));
+            self.smoke_state.dig_shot_done = true;
+            self.smoke_state.shot = Some("smoke_dig.png");
+            self.smoke_state.log.push(format!("dig shot: progress {p:.2}, damage stage {} of {}", mesh::dig_stage(p) + 1, mesh::DIG_STAGES));
         }
+        match n {
+            145..=222 => self.smoke_dig_and_place(n),
+            230 | 245 => self.smoke_craft_phase(n),
+            248..=336 => self.smoke_mob_phase(n),
+            340..=441 => self.smoke_fluid_phase(n),
+            475..=575 => self.smoke_swim_and_pentagon(n),
+            592 | 602 => self.smoke_inventory_phase(n),
+            ROUTE_FRAMES => self.smoke_drops(),
+            634 => self.smoke_state.shot = Some("smoke_drops.png"),
+            640 => self.smoke_crowd(),
+            700 => self.smoke_state.shot = Some("smoke_crowd.png"),
+            n if n >= SMOKE_FRAMES => self.combat_script(n - SMOKE_FRAMES),
+            _ => {}
+        }
+    }
+
+    fn smoke_dig_and_place(&mut self, n: u32) {
         match n {
             145 => self.player.pitch = -0.7,
             150 => self.mouse_left = true,
@@ -76,38 +104,46 @@ impl Game {
                     self.hotbar = slot;
                     let before = self.inv.count(craft::DIRT);
                     self.pending_place = true;
-                    self.smoke_log.push(format!("place: holding Dirt x{before}"));
+                    self.smoke_state.log.push(format!("place: holding Dirt x{before}"));
                 } else {
                     panic!("mined dirt did not reach the hotbar before placement");
                 }
             }
-            222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(craft::DIRT))),
-            230 => {
-                for (i, c) in [(craft::LOG, 2), (craft::STONE, 6), (craft::GLIMMER, 5), (craft::SNOW, 4)] {
-                    self.inv.add(i, c);
-                }
-                self.craft_open = true;
-                for r in [0usize, 0, 1, 1, 2, 4, 5, 7, 8] {
-                    let ok = self.craft(r);
-                    self.smoke_log.push(format!("craft '{}': {}", craft::recipe_text(&RECIPES[r]), if ok { "ok" } else { "FAILED" }));
-                }
-                self.choose_pattern(2);
+            222 => self.smoke_state.log.push(format!("after place: Dirt x{}", self.inv.count(craft::DIRT))),
+            _ => {}
+        }
+    }
+
+    fn smoke_craft_phase(&mut self, n: u32) {
+        if n == 230 {
+            for (i, c) in [(craft::LOG, 2), (craft::STONE, 6), (craft::GLIMMER, 5), (craft::SNOW, 4)] {
+                self.inv.add(i, c);
             }
-            245 => {
-                self.close_craft();
-                let inv: Vec<String> = self.inv.items().iter().map(|(i, c)| format!("{} x{c}", i.name())).collect();
-                self.smoke_log.push(format!("inventory after crafting: {}", inv.join(", ")));
-                self.smoke_log.push(format!(
-                    "dig time for stone: hand {:.2} s, wood pick {:.2} s, stone pick {:.2} s, glimmer pick {:.2} s",
-                    craft::dig_time(world::STONE, NOTHING),
-                    craft::dig_time(world::STONE, craft::WOOD_PICK),
-                    craft::dig_time(world::STONE, craft::STONE_PICK),
-                    craft::dig_time(world::STONE, craft::GLIMMER_PICK)
-                ));
-                if let Some(slot) = self.inv.find_in_hotbar(craft::GLIMMER_PICK) {
-                    self.hotbar = slot;
-                }
+            self.craft_open = true;
+            for r in [0usize, 0, 1, 1, 2, 4, 5, 7, 8] {
+                let ok = self.craft(r);
+                self.smoke_state.log.push(format!("craft '{}': {}", craft::recipe_text(&RECIPES[r]), if ok { "ok" } else { "FAILED" }));
             }
+            self.choose_pattern(2);
+            return;
+        }
+        self.close_craft();
+        let inv: Vec<String> = self.inv.items().iter().map(|(i, c)| format!("{} x{c}", i.name())).collect();
+        self.smoke_state.log.push(format!("inventory after crafting: {}", inv.join(", ")));
+        self.smoke_state.log.push(format!(
+            "dig time for stone: hand {:.2} s, wood pick {:.2} s, stone pick {:.2} s, glimmer pick {:.2} s",
+            craft::dig_time(world::STONE, NOTHING),
+            craft::dig_time(world::STONE, craft::WOOD_PICK),
+            craft::dig_time(world::STONE, craft::STONE_PICK),
+            craft::dig_time(world::STONE, craft::GLIMMER_PICK)
+        ));
+        if let Some(slot) = self.inv.find_in_hotbar(craft::GLIMMER_PICK) {
+            self.hotbar = slot;
+        }
+    }
+
+    fn smoke_mob_phase(&mut self, n: u32) {
+        match n {
             248 => {
                 // move to open, level grass so the creatures are in view
                 let w = &self.world;
@@ -122,7 +158,7 @@ impl Game {
                     self.player = Player::new(&self.world, self.world.grid.centers[t as usize], h);
                     self.player.heading = heading;
                     self.player.fix_heading();
-                    self.smoke_log.push(format!("moved to open grass at tile {t}"));
+                    self.smoke_state.log.push(format!("moved to open grass at tile {t}"));
                 }
             }
             250 => {
@@ -133,7 +169,7 @@ impl Game {
                     let y = self.world.surface_height(t) as f32 + 1.5;
                     self.mobs.spawn(&self.world, kind, d, y);
                 }
-                self.smoke_log.push(format!("spawned {} mobs in front of the player", self.mobs.list.len()));
+                self.smoke_state.log.push(format!("spawned {} mobs in front of the player", self.mobs.list.len()));
             }
             251..=262 => {
                 if let Some(m) = self.mobs.list.first() {
@@ -152,13 +188,19 @@ impl Game {
                 }
             }
             336 => {
-                self.smoke_log.push(format!(
+                self.smoke_state.log.push(format!(
                     "after the fight: health {:.0}/{MAX_HEALTH}, mobs died {}, mobs left {}",
                     self.player.health,
                     self.kills,
                     self.mobs.list.len()
                 ));
             }
+            _ => {}
+        }
+    }
+
+    fn smoke_fluid_phase(&mut self, n: u32) {
+        match n {
             340 => {
                 // flatten a patch of ground, then put a lava pool and a
                 // water source on it 5 blocks apart
@@ -181,15 +223,15 @@ impl Game {
                     self.world.set_edit(t, level + 1, world::LAVA);
                 }
                 self.world.set_edit(wa, level + 1, world::WATER);
-                self.fluid_test = Some((la, wa));
-                self.smoke_log.push(format!(
+                self.smoke_state.fluid_test = Some((la, wa));
+                self.smoke_state.log.push(format!(
                     "fluids: flattened ground at layer {level}, lava pool of {} sources and a water source 5 blocks apart on layer {}",
                     pool.len(),
                     level + 1
                 ));
             }
             341..=440 => {
-                if let Some((la, wa)) = self.fluid_test {
+                if let Some((la, wa)) = self.smoke_state.fluid_test {
                     let a = self.world.grid.centers[la as usize] * planet::radius(self.player.body.y);
                     let b = self.world.grid.centers[wa as usize] * planet::radius(self.player.body.y);
                     self.look_at(a * 0.55 + b * 0.45);
@@ -197,7 +239,7 @@ impl Game {
                 }
             }
             441 => {
-                if let Some((la, _)) = self.fluid_test {
+                if let Some((la, _)) = self.smoke_state.fluid_test {
                     let area = self.world.grid.ring(la, 9);
                     let (mut wc, mut lc) = (0, 0);
                     for &t in &area {
@@ -207,31 +249,37 @@ impl Game {
                             lc += is_lava(b) as usize;
                         }
                     }
-                    self.smoke_log.push(format!(
+                    self.smoke_state.log.push(format!(
                         "fluids after 1.7 s: {wc} water cells, {lc} lava cells nearby, {} lava cells turned to stone, active fluid cells {}",
                         self.world.stone_made,
                         self.world.active_fluid_cells()
                     ));
                 }
             }
+            _ => {}
+        }
+    }
+
+    fn smoke_swim_and_pentagon(&mut self, n: u32) {
+        match n {
             475 => {
                 let start = self.player.body.tile;
                 let w = &self.world;
                 if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == planet::SEA_LEVEL && w.get(t, planet::SEA_LEVEL - 3) == world::WATER) {
                     self.player = Player::new(&self.world, self.world.grid.centers[t as usize], planet::SEA_LEVEL as f32 - 3.0);
                     self.player.health = MAX_HEALTH;
-                    self.smoke_log.push(format!("swim test start: layer {:.2}", self.player.body.y));
+                    self.smoke_state.log.push(format!("swim test start: layer {:.2}", self.player.body.y));
                 }
             }
-            476 => self.smoke_log.push(format!("swim test: in water {}", self.player.body.in_water)),
-            477 => self.smoke_shot = Some("smoke_underwater.png"),
-            478 => self.smoke_log.push(format!(
+            476 => self.smoke_state.log.push(format!("swim test: in water {}", self.player.body.in_water)),
+            477 => self.smoke_state.shot = Some("smoke_underwater.png"),
+            478 => self.smoke_state.log.push(format!(
                 "underwater shot: feet {:.2} below the surface, eye under water {}",
                 self.player.body.fluid_depth,
                 self.eye_fluid == Some(false)
             )),
-            533 => self.smoke_shot = Some("smoke_wading.png"),
-            534 => self.smoke_log.push(format!(
+            533 => self.smoke_state.shot = Some("smoke_wading.png"),
+            534 => self.smoke_state.log.push(format!(
                 "chest-deep shot: feet {:.2} below the surface, in water {}, eye under water {}",
                 self.player.body.fluid_depth,
                 self.player.body.in_water,
@@ -239,14 +287,13 @@ impl Game {
             )),
             535 => {
                 let p = &self.player.body;
-                self.smoke_log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
-                let pent = (0..planet::TILE_COUNT as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t));
-                let pent = pent.unwrap_or(0);
+                self.smoke_state.log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
+                let pent = (0..planet::TILE_COUNT as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t)).unwrap_or(0);
                 let h = self.world.surface_height(pent) as f32 + 1.01;
                 self.player = Player::new(&self.world, self.world.grid.centers[pent as usize], h);
                 self.player.pitch = -0.3;
-                self.fluid_test = Some((pent, pent));
-                self.smoke_log.push(format!(
+                self.smoke_state.fluid_test = Some((pent, pent));
+                self.smoke_state.log.push(format!(
                     "pentagon test start: tile {pent} sides {} layer {h:.2} top block {}",
                     self.world.grid.sides(pent),
                     self.world.get(pent, h as i32 - 1)
@@ -254,9 +301,9 @@ impl Game {
             }
             560 => {
                 let p = &self.player;
-                let pent = self.fluid_test.map(|f| f.0).unwrap_or(0);
+                let pent = self.smoke_state.fluid_test.map(|f| f.0).unwrap_or(0);
                 let d = p.up().angle_between(self.world.grid.centers[pent as usize]) * R_SEA;
-                self.smoke_log.push(format!(
+                self.smoke_state.log.push(format!(
                     "pentagon test end: walked {:.1} blocks, tile {} sides {} layer {:.2} on ground {}",
                     d,
                     p.body.tile,
@@ -272,49 +319,48 @@ impl Game {
                 self.time = noon_at(self.player.up()) - DAY_LENGTH * 0.06;
             }
             575 => self.orbit = true,
-            592 => {
-                self.orbit = false;
-                self.inv = Inventory::new();
-                let damaged_pick = craft::Stack::with_durability(craft::IRON_PICK, 1, 95).unwrap();
-                let damaged_sword = craft::Stack::with_durability(craft::IRON_SWORD, 1, 195).unwrap();
-                let worn_shovel = craft::Stack::with_durability(craft::STONE_SHOVEL, 1, 28).unwrap();
-                let damaged_axe = craft::Stack::with_durability(craft::GLIMMER_AXE, 1, 290).unwrap();
-                self.inv.add_stack(damaged_pick);
-                self.inv.add_stack(damaged_sword);
-                self.inv.add_stack(damaged_axe);
-                self.inv.add_stack(worn_shovel);
-                for (item, count) in [
-                    (craft::STONE, 64),
-                    (craft::PLANKS, 42),
-                    (craft::STICK, 18),
-                    (craft::IRON_BAR, 11),
-                    (craft::GLIMMER, 7),
-                    (craft::RAW_IRON, 14),
-                    (craft::FURNACE, 1),
-                    (craft::DIRT, 35),
-                ] {
-                    self.inv.add(item, count);
-                }
-                let split_ok = self.inv_split(4, 15);
-                let swap_ok = self.inv_swap(5, 18);
-                self.hotbar = 0;
-                self.open_inventory(inv_ui::InvFocus::Slots);
-                self.inv_ui.slot_cursor = 0;
-                self.smoke_log.push(format!(
-                    "inventory check: split={split_ok} swap={swap_ok} slot0={:?} slot4={:?} slot15={:?}",
-                    self.inv.slot(0),
-                    self.inv.slot(4),
-                    self.inv.slot(15)
-                ));
-            }
-            602 => self.close_craft(),
-            ROUTE_FRAMES => self.smoke_drops(),
-            634 => self.smoke_shot = Some("smoke_drops.png"),
-            640 => self.smoke_crowd(),
-            700 => self.smoke_shot = Some("smoke_crowd.png"),
-            n if n >= SMOKE_FRAMES => self.combat_script(n - SMOKE_FRAMES),
             _ => {}
         }
+    }
+
+    fn smoke_inventory_phase(&mut self, n: u32) {
+        if n == 602 {
+            self.close_craft();
+            return;
+        }
+        self.orbit = false;
+        self.inv = Inventory::new();
+        for stack in [
+            craft::Stack::with_durability(craft::IRON_PICK, 1, 95).unwrap(),
+            craft::Stack::with_durability(craft::IRON_SWORD, 1, 195).unwrap(),
+            craft::Stack::with_durability(craft::GLIMMER_AXE, 1, 290).unwrap(),
+            craft::Stack::with_durability(craft::STONE_SHOVEL, 1, 28).unwrap(),
+        ] {
+            self.inv.add_stack(stack);
+        }
+        for (item, count) in [
+            (craft::STONE, 64),
+            (craft::PLANKS, 42),
+            (craft::STICK, 18),
+            (craft::IRON_BAR, 11),
+            (craft::GLIMMER, 7),
+            (craft::RAW_IRON, 14),
+            (craft::FURNACE, 1),
+            (craft::DIRT, 35),
+        ] {
+            self.inv.add(item, count);
+        }
+        let split_ok = self.inv_split(4, 15);
+        let swap_ok = self.inv_swap(5, 18);
+        self.hotbar = 0;
+        self.open_inventory(inv_ui::InvFocus::Slots);
+        self.inv_ui.slot_cursor = 0;
+        self.smoke_state.log.push(format!(
+            "inventory check: split={split_ok} swap={swap_ok} slot0={:?} slot4={:?} slot15={:?}",
+            self.inv.slot(0),
+            self.inv.slot(4),
+            self.inv.slot(15)
+        ));
     }
 
     pub(super) fn circumnavigation_test(world: &World) -> String {
@@ -362,7 +408,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     let (avg, p95, _) = stats(&game.frame_times);
     let (uavg, up95, umax) = stats(&game.update_times);
     println!("--- smoke test results ---");
-    for l in &game.smoke_log {
+    for l in &game.smoke_state.log {
         println!("{l}");
     }
     println!("{}", Game::circumnavigation_test(&game.world));

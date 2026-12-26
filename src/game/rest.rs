@@ -90,9 +90,7 @@ impl Game {
         if all && let Some(t) = next_morning(self.time, &ups) {
             self.time = t;
             self.sleeping = false;
-            if self.smoke {
-                self.smoke_log.push(format!("everyone slept: night skipped to {t:.0}"));
-            }
+            self.smoke_note(|| format!("everyone slept: night skipped to {t:.0}"));
         }
         Input::none()
     }

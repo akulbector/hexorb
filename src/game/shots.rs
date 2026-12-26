@@ -202,9 +202,9 @@ impl Game {
                     self.recovery.fought();
                     self.audio.play(Sfx::MobHurt);
                 }
-                if self.smoke && landed {
-                    let m = &self.mobs.list[i];
-                    self.smoke_log.push(format!("projectile hit {}: health {:.0}", m.state.kind.name(), m.state.health.max(0.0)));
+                if landed {
+                    let (name, hp) = (self.mobs.list[i].state.kind.name(), self.mobs.list[i].state.health.max(0.0));
+                    self.smoke_note(|| format!("projectile hit {name}: health {hp:.0}"));
                 }
             }
             Struck::Player(0) => {

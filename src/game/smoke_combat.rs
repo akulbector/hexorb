@@ -25,16 +25,16 @@ impl Game {
                 self.mouse_right = true;
             }
             54 => self.mouse_right = false,
-            58 => self.smoke_shot = Some("smoke_sling.png"),
+            58 => self.smoke_state.shot = Some("smoke_sling.png"),
             200 => self.combat_report(),
             210 => self.crowd_scene(),
-            230 => self.smoke_shot = Some("smoke_combat_crowd.png"),
+            230 => self.smoke_state.shot = Some("smoke_combat_crowd.png"),
             _ => {}
         }
-        if (1..200).contains(&k) && self.shots.list.iter().any(|s| matches!(s.owner, Owner::Creature(_)) && s.age > 0.3) && !self.ember_shot {
-            self.ember_shot = true;
-            self.smoke_shot = Some("smoke_ember.png");
-            self.smoke_log.push("an ember is in flight".into());
+        if (1..200).contains(&k) && self.shots.list.iter().any(|s| matches!(s.owner, Owner::Creature(_)) && s.age > 0.3) && !self.smoke_state.ember_shot {
+            self.smoke_state.ember_shot = true;
+            self.smoke_state.shot = Some("smoke_ember.png");
+            self.smoke_state.log.push("an ember is in flight".into());
         }
         if k >= 210 {
             self.keep_crowd();
@@ -47,7 +47,7 @@ impl Game {
         self.shots.list.clear();
         self.message.1 = 0.;
         self.safe = 0.;
-        self.combat_log = self.smoke_log.len();
+        self.smoke_state.combat_log = self.smoke_state.log.len();
         let w = &self.world;
         let t = bfs(w, self.player.body.tile, 60000, |t| {
             let h = w.surface_height(t);
@@ -79,13 +79,13 @@ impl Game {
         let i = self.mobs.spawn(w, Kind::Cow, cow, y);
         self.mobs.list[i].state.heading = self.player.right();
         self.mobs.spawn(w, Kind::Cinderstilt, stilt, y);
-        self.smoke_log.push(format!("combat scene: wearing {:?}", self.inv.worn().map(Item::name)));
+        self.smoke_state.log.push(format!("combat scene: wearing {:?}", self.inv.worn().map(Item::name)));
     }
 
     fn combat_report(&mut self) {
         let body = self.inv.slot(craft::armour_slot(craft::ArmourSlot::Body)).map_or(0, |s| s.durability);
         let full = craft::IRON_CUIRASS.def().durability;
-        self.smoke_log.push(format!(
+        self.smoke_state.log.push(format!(
             "after the fight: health {:.1}, cuirass durability {body} of {full}, sling stones left {}",
             self.player.health,
             self.inv.count(craft::SLING_STONE)
@@ -96,7 +96,7 @@ impl Game {
     fn crowd_scene(&mut self) {
         self.mobs.list.clear();
         self.shots.list.clear();
-        self.crowd_y = self.player.body.y;
+        self.smoke_state.crowd_y = self.player.body.y;
         self.keep_crowd();
         self.player.flying = true;
         self.player.body.y += 6.;
@@ -112,7 +112,7 @@ impl Game {
             let a = i as f32 * 2.4;
             let r = 3. + (i % 10) as f32 * 0.9;
             let dir = self.ahead(8. + r * a.cos(), r * a.sin());
-            self.mobs.spawn(&self.world, kinds[i % kinds.len()], dir, self.crowd_y);
+            self.mobs.spawn(&self.world, kinds[i % kinds.len()], dir, self.smoke_state.crowd_y);
         }
         let mut n = self.shots.list.len() as u32;
         while n < 20 {
@@ -126,7 +126,7 @@ impl Game {
     /// Print what the combat part found and take its last screenshots.
     pub(super) fn combat_results(&mut self, renderer: &mut Renderer) {
         println!("--- combat checks ---");
-        for l in &self.smoke_log[self.combat_log.min(self.smoke_log.len())..] {
+        for l in &self.smoke_state.log[self.smoke_state.combat_log.min(self.smoke_state.log.len())..] {
             println!("{l}");
         }
         let start = (SMOKE_FRAMES + TIMED.start) as usize;
