@@ -182,7 +182,7 @@ mod tests {
     /// order, and of the surface heights.
     fn world_hash(w: &World) -> u64 {
         let mut h = crate::net::Hasher64::new();
-        let ids: Vec<u8> = (0..TILE_COUNT as u32).flat_map(|t| (0..LAYERS).map(move |k| (t, k))).map(|(t, k)| w.get(t, k)).collect();
+        let ids: Vec<u8> = (0..TILE_COUNT as u32).flat_map(|t| (0..LAYERS).map(move |k| (t, k))).map(|(t, k)| w.get(t, k).0).collect();
         h.bytes(&ids);
         h.bytes(&w.heights);
         h.finish()

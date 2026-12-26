@@ -12,80 +12,17 @@ pub mod terrain;
 pub use fluids::*;
 pub use save::*;
 
-pub type Block = u8;
-pub const AIR: Block = 0;
-pub const STONE: Block = 1;
-pub const DIRT: Block = 2;
-pub const GRASS: Block = 3;
-pub const SAND: Block = 4;
-pub const WATER: Block = 5;
-pub const LOG: Block = 6;
-pub const LEAVES: Block = 7;
-pub const SNOW: Block = 8;
-pub const BEDROCK: Block = 9;
-pub const PLANKS: Block = 10;
-pub const BRICK: Block = 11;
-pub const ORE: Block = 12;
-pub const LAMP: Block = 13;
-pub const LAVA: Block = 14;
+pub use crate::defs::blocks::*;
+
 /// Flowing water with level 1..=7 is block 15 + level.
-pub const WATER_FLOW_MIN: Block = 16;
-pub const WATER_FLOW_MAX: Block = 22;
+pub const WATER_FLOW_MIN: Block = Block(16);
+pub const WATER_FLOW_MAX: Block = Block(22);
 /// Flowing lava with level 1..=3 is block 23 + level.
-pub const LAVA_FLOW_MIN: Block = 24;
-pub const LAVA_FLOW_MAX: Block = 26;
+pub const LAVA_FLOW_MIN: Block = Block(24);
+pub const LAVA_FLOW_MAX: Block = Block(26);
 
 pub const WATER_SOURCE_LEVEL: u8 = 8;
 pub const LAVA_SOURCE_LEVEL: u8 = 4;
-
-pub fn is_solid(b: Block) -> bool {
-    b != AIR && !is_fluid(b)
-}
-/// Faces next to an opaque block are hidden.
-pub fn is_opaque(b: Block) -> bool {
-    is_solid(b)
-}
-
-pub fn block_name(b: Block) -> &'static str {
-    match b {
-        STONE => "Stone",
-        DIRT => "Dirt",
-        GRASS => "Grass",
-        SAND => "Sand",
-        WATER => "Water",
-        LOG => "Log",
-        LEAVES => "Leaves",
-        SNOW => "Snow",
-        BEDROCK => "Bedrock",
-        PLANKS => "Planks",
-        BRICK => "Brick",
-        ORE => "Glimmer ore",
-        LAMP => "Lamp",
-        LAVA => "Lava",
-        _ => "?",
-    }
-}
-
-/// RGB colour for a block, used for HUD icons.
-pub fn block_color(b: Block) -> [f32; 3] {
-    match b {
-        STONE => [0.50, 0.50, 0.52],
-        DIRT => [0.47, 0.33, 0.22],
-        GRASS => [0.33, 0.62, 0.25],
-        SAND => [0.86, 0.80, 0.55],
-        WATER => [0.20, 0.40, 0.80],
-        LOG => [0.45, 0.32, 0.18],
-        LEAVES => [0.20, 0.48, 0.18],
-        SNOW => [0.95, 0.96, 0.98],
-        BEDROCK => [0.15, 0.15, 0.16],
-        PLANKS => [0.74, 0.58, 0.36],
-        BRICK => [0.66, 0.28, 0.22],
-        ORE => [0.40, 0.55, 0.60],
-        LAMP => [1.00, 0.86, 0.45],
-        LAVA => [1.00, 0.45, 0.10],
-        _ => [1.0, 0.0, 1.0],
-    }
-}
 
 #[inline]
 pub fn cell_index(t: u32, k: i32) -> usize {
@@ -183,7 +120,7 @@ impl World {
         let ku = k.clamp(0, LAYERS - 1) as u8;
         let g = self.grid.group_of[t as usize] as usize;
         self.group_edited[g] = true;
-        if !is_opaque(b) {
+        if !b.is_opaque() {
             if ku < self.min_nbr_height[t as usize] {
                 self.min_nbr_height[t as usize] = ku;
             }
@@ -293,7 +230,7 @@ impl World {
         let mut h = crate::net::Hasher64::new();
         for &t in &self.grid.groups[g] {
             let base = t as usize * LAYERS as usize + cy * cl;
-            h.bytes(&self.blocks[base..base + cl]);
+            h.bytes(bytemuck::cast_slice(&self.blocks[base..base + cl]));
         }
         h.finish()
     }

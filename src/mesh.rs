@@ -5,7 +5,8 @@
 //! written as a quad with a repeated corner.
 
 use crate::planet::{self, LAYER_RADII, LAYERS};
-use crate::world::{fluid_surface, is_fluid, is_lava, is_opaque, is_water, Block, World, AIR};
+use crate::defs::looks::Material;
+use crate::world::{fluid_surface, is_fluid, is_lava, is_water, Block, World, AIR};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::sync::LazyLock;
@@ -89,11 +90,11 @@ pub struct MeshData {
 
 fn face_visible(b: Block, nb: Block) -> bool {
     if is_water(b) {
-        !is_water(nb) && !is_opaque(nb)
+        !is_water(nb) && !nb.is_opaque()
     } else if is_lava(b) {
-        !is_lava(nb) && !is_opaque(nb)
+        !is_lava(nb) && !nb.is_opaque()
     } else {
-        !is_opaque(nb)
+        !nb.is_opaque()
     }
 }
 
@@ -126,8 +127,8 @@ fn tight_bounds(opaque: &[Vertex], water: &[Vertex]) -> (Vec3, f32, f32, f32) {
 }
 
 #[inline]
-fn vert_packed(p: Vec3, uv_packed: u32, b: Block, kind: u32, ao: u32) -> Vertex {
-    Vertex { pos: p.to_array(), data: b as u32 | (kind << 8) | (ao << 10) | uv_packed }
+fn vert_packed(p: Vec3, uv_packed: u32, m: Material, kind: u32, ao: u32) -> Vertex {
+    Vertex { pos: p.to_array(), data: m as u32 | (kind << 8) | (ao << 10) | uv_packed }
 }
 
 pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
@@ -172,7 +173,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         } else if k >= LAYERS {
             0
         } else {
-            is_opaque(blocks[t as usize * lay + k as usize]) as u32
+            blocks[t as usize * lay + k as usize].is_opaque() as u32
         }
     };
     for &t in tiles {
@@ -197,6 +198,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 continue;
             }
             let fluid = is_fluid(b);
+            let m = b.material();
             let top_h = if fluid { fluid_surface(world, t, k, b) } else { 1.0 };
             let rb = radii[k as usize];
             let rt = if fluid && top_h != 1.0 {
@@ -208,23 +210,23 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let ao_ok = !fluid;
             // top
             let above = if k + 1 < LAYERS { col[k as usize + 1] } else { AIR };
-            if face_visible(b, above) || (fluid && top_h < 1.0 && !is_opaque(above)) {
+            if face_visible(b, above) || (fluid && top_h < 1.0 && !above.is_opaque()) {
                 let mut v = [Vertex::zeroed(); 6];
                 if ao_ok && k + 1 < LAYERS {
                     let kp1 = (k + 1) as usize;
                     let mut nb_op = [0u32; 6];
                     for i in 0..n {
-                        nb_op[i] = is_opaque(blocks[nb[i] as usize * lay + kp1]) as u32;
+                        nb_op[i] = blocks[nb[i] as usize * lay + kp1].is_opaque() as u32;
                     }
                     for i in 0..n {
                         let a1 = nb_op[(i + n - 1) % n];
                         let a2 = nb_op[i];
                         let ao = 3 - a1 - a2 - (a1 & a2);
-                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], b, 0, ao);
+                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], m, 0, ao);
                     }
                 } else {
                     for i in 0..n {
-                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], b, 0, 3);
+                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], m, 0, 3);
                     }
                 }
                 emit_polygon_ccw(target, &v[..n], true);
@@ -235,7 +237,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 if face_visible(b, below) {
                     let mut v = [Vertex::zeroed(); 6];
                     for i in 0..n {
-                        v[i] = vert_packed(cs[i] * rb, uv_tab[i], b, 1, 2);
+                        v[i] = vert_packed(cs[i] * rb, uv_tab[i], m, 1, 2);
                     }
                     emit_polygon_ccw(target, &v[..n], false);
                 }
@@ -258,18 +260,18 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                     let right = nb[j];
                     let up = op(other, k + 1);
                     let dn = op(other, k - 1);
-                    let l = is_opaque(blocks[left as usize * lay + k as usize]) as u32;
-                    let r = is_opaque(blocks[right as usize * lay + k as usize]) as u32;
+                    let l = blocks[left as usize * lay + k as usize].is_opaque() as u32;
+                    let r = blocks[right as usize * lay + k as usize].is_opaque() as u32;
                     let f = |a: u32, c: u32| 3 - a - c - (a & c);
                     (f(dn, l), f(dn, r), f(up, r), f(up, l))
                 } else {
                     (3, 3, 3, 3)
                 };
                 let mut q = [
-                    vert_packed(cs[i] * rb, 0, b, 2, ao_bl),
-                    vert_packed(cs[j] * rb, 255 << 12, b, 2, ao_br),
-                    vert_packed(cs[j] * rt, (255 << 12) | v_top_packed, b, 2, ao_tr),
-                    vert_packed(cs[i] * rt, v_top_packed, b, 2, ao_tl),
+                    vert_packed(cs[i] * rb, 0, m, 2, ao_bl),
+                    vert_packed(cs[j] * rb, 255 << 12, m, 2, ao_br),
+                    vert_packed(cs[j] * rt, (255 << 12) | v_top_packed, m, 2, ao_tr),
+                    vert_packed(cs[i] * rt, v_top_packed, m, 2, ao_tl),
                 ];
                 if ao_bl + ao_tr < ao_br + ao_tl {
                     q.rotate_left(1);
@@ -289,10 +291,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
 }
 
 #[inline]
-pub fn vert(p: Vec3, uv: [f32; 2], b: Block, kind: u32, ao: u32) -> Vertex {
+pub fn vert(p: Vec3, uv: [f32; 2], m: Material, kind: u32, ao: u32) -> Vertex {
     let u = (uv[0].clamp(0.0, 1.0) * 255.0).round() as u32;
     let v = (uv[1].clamp(0.0, 1.0) * 255.0).round() as u32;
-    Vertex { pos: p.to_array(), data: b as u32 | (kind << 8) | (ao << 10) | (u << 12) | (v << 20) }
+    Vertex { pos: p.to_array(), data: m as u32 | (kind << 8) | (ao << 10) | (u << 12) | (v << 20) }
 }
 
 /// Write a quad, flipping it if needed so it faces `outward`, and turning
@@ -371,7 +373,7 @@ pub fn cell_outline_into(world: &World, t: u32, k: i32, pts: &mut Vec<[f32; 3]>)
 /// Number of damage stages drawn on a block being dug.
 pub const DIG_STAGES: u8 = 10;
 /// Block id the crack overlay uses for stage 0; stage s is CRACK_ID + s.
-pub const CRACK_ID: u8 = 240;
+pub const CRACK_ID: Material = crate::defs::looks::CRACK_MATERIAL_BASE as Material;
 
 /// Damage stage 0..DIG_STAGES-1 for dig progress 0..1.
 pub fn dig_stage(progress: f32) -> u8 {
@@ -390,16 +392,16 @@ pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<V
     let at = |i: usize, y: f32| c + (cs[i] * planet::radius(y) - c) * 1.004;
     let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
     let (b0, b1) = (k as f32, k as f32 + 1.0);
-    if !is_opaque(world.get(t, k + 1)) {
+    if !world.get(t, k + 1).is_opaque() {
         let v: Vec<Vertex> = (0..n).map(|i| vert_packed(at(i, b1), uv_tab[i], id, 0, 3)).collect();
         emit_polygon_ccw(out, &v, true);
     }
-    if !is_opaque(world.get(t, k - 1)) {
+    if !world.get(t, k - 1).is_opaque() {
         let v: Vec<Vertex> = (0..n).map(|i| vert_packed(at(i, b0), uv_tab[i], id, 1, 3)).collect();
         emit_polygon_ccw(out, &v, false);
     }
     for i in 0..n {
-        if is_opaque(world.get(g.neighbors(t)[i], k)) {
+        if world.get(g.neighbors(t)[i], k).is_opaque() {
             continue;
         }
         let j = (i + 1) % n;
@@ -412,8 +414,8 @@ pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<V
     }
 }
 
-/// An oriented box from a centre and three half-axis vectors, drawn as block `id`.
-pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Block) {
+/// An oriented box from a centre and three half-axis vectors, drawn with material `id`.
+pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Material) {
     for axis in 0..3 {
         for sign in [-1.0f32, 1.0] {
             let n = a[axis] * sign;

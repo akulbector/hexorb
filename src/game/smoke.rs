@@ -71,18 +71,18 @@ impl Game {
             150 => self.mouse_left = true,
             215 => self.mouse_left = false,
             220 => {
-                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == world::DIRT) {
+                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == world::DIRT.0) {
                     self.hotbar = slot;
-                    let before = self.inv.count(world::DIRT);
+                    let before = self.inv.count(world::DIRT.0);
                     self.pending_place = true;
                     self.smoke_log.push(format!("place: holding Dirt x{before}"));
                 } else {
                     self.smoke_log.push("place: no dirt in hotbar".into());
                 }
             }
-            222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(world::DIRT))),
+            222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(world::DIRT.0))),
             230 => {
-                for (i, c) in [(world::LOG, 2), (world::STONE, 6), (craft::GLIMMER, 5), (world::SNOW, 4)] {
+                for (i, c) in [(world::LOG.0, 2), (world::STONE.0, 6), (craft::GLIMMER, 5), (world::SNOW.0, 4)] {
                     self.inv.add(i, c);
                 }
                 self.craft_open = true;

@@ -38,72 +38,58 @@ fn hash2(p: vec2<f32>) -> f32 {
     return fract(sin(h) * 43758.5453);
 }
 
-fn block_base(b: u32, kind: u32, uv: vec2<f32>) -> vec3<f32> {
+// Per-material look, filled from the block table and the figure part
+// table (see defs/looks.rs). `pattern` numbers match `Pattern` there.
+struct Look {
+    a: vec4<f32>,     // rgb, w: speckle base
+    b: vec4<f32>,     // rgb, w: speckle amount
+    c: vec4<f32>,     // rgb
+    info: vec4<u32>,  // x pattern, y glow
+};
+
+@group(0) @binding(1) var<uniform> looks: array<Look, 256>;
+
+fn block_base(m: u32, kind: u32, uv: vec2<f32>) -> vec3<f32> {
     let px = floor(uv * 8.0);
-    let n = hash2(px + vec2<f32>(f32(b) * 13.0, f32(kind) * 7.0));
-    var c = vec3<f32>(1.0, 0.0, 1.0);
-    switch b {
-        case 1u: { c = vec3<f32>(0.50, 0.50, 0.52) * (0.85 + 0.25 * n); }
-        case 2u: { c = vec3<f32>(0.47, 0.33, 0.22) * (0.85 + 0.25 * n); }
-        case 3u: {
-            if kind == 0u {
-                c = vec3<f32>(0.33, 0.62, 0.25) * (0.85 + 0.25 * n);
-            } else if kind == 2u && uv.y > 0.78 - 0.12 * hash2(vec2<f32>(px.x, 3.0)) {
-                c = vec3<f32>(0.33, 0.60, 0.25) * (0.85 + 0.25 * n);
-            } else {
-                c = vec3<f32>(0.47, 0.33, 0.22) * (0.85 + 0.25 * n);
+    let n = hash2(px + vec2<f32>(f32(m) * 13.0, f32(kind) * 7.0));
+    let l = looks[m];
+    let speck = l.a.w + l.b.w * n;
+    var c = l.a.rgb * speck;
+    switch l.info.x {
+        case 1u: {
+            if kind == 2u && uv.y > 0.78 - 0.12 * hash2(vec2<f32>(px.x, 3.0)) {
+                c = l.b.rgb * speck;
+            } else if kind != 0u {
+                c = l.c.rgb * speck;
             }
         }
-        case 4u: { c = vec3<f32>(0.86, 0.80, 0.55) * (0.92 + 0.12 * n); }
-        case 6u: {
+        case 2u: {
             if kind == 2u {
                 let stripe = 0.8 + 0.2 * step(0.5, fract(uv.x * 4.0 + 0.3 * n));
-                c = vec3<f32>(0.42, 0.30, 0.17) * stripe;
+                c = l.a.rgb * stripe;
             } else {
                 let d = length(uv - vec2<f32>(0.5));
-                c = mix(vec3<f32>(0.72, 0.56, 0.34), vec3<f32>(0.55, 0.40, 0.22), step(0.5, fract(d * 6.0)));
+                c = mix(l.b.rgb, l.c.rgb, step(0.5, fract(d * 6.0)));
             }
         }
-        case 7u: { c = vec3<f32>(0.20, 0.48, 0.18) * (0.6 + 0.5 * n); }
-        case 8u: { c = vec3<f32>(0.93, 0.95, 0.98) * (0.95 + 0.06 * n); }
-        case 9u: { c = vec3<f32>(0.15, 0.15, 0.16) * (0.6 + 0.6 * n); }
-        case 10u: {
+        case 3u: {
             let line = step(0.92, fract(uv.y * 4.0));
-            c = vec3<f32>(0.74, 0.58, 0.36) * (0.9 + 0.15 * n) * (1.0 - 0.35 * line);
+            c = l.a.rgb * speck * (1.0 - 0.35 * line);
         }
-        case 11u: {
+        case 4u: {
             let row = floor(uv.y * 4.0);
             let off = select(0.0, 0.5, (u32(row) & 1u) == 1u);
             let mortar = max(step(0.85, fract(uv.y * 4.0)), step(0.9, fract(uv.x * 2.0 + off)));
-            c = mix(vec3<f32>(0.66, 0.28, 0.22) * (0.9 + 0.15 * n), vec3<f32>(0.75, 0.73, 0.68), mortar);
+            c = mix(l.a.rgb * speck, l.b.rgb, mortar);
         }
-        case 12u: {
-            c = vec3<f32>(0.50, 0.50, 0.52) * (0.85 + 0.25 * n);
-            if n > 0.78 { c = vec3<f32>(0.45, 0.88, 0.98); }
+        case 5u: {
+            if n > 0.78 { c = l.b.rgb; }
         }
-        case 14u, 24u, 25u, 26u: {
+        case 6u: {
             let t = u.cam.w;
             let w = 0.5 + 0.5 * sin(uv.x * 9.0 + t * 0.9 + n * 2.0) * sin(uv.y * 7.0 - t * 0.7);
-            c = mix(vec3<f32>(0.85, 0.22, 0.03), vec3<f32>(1.0, 0.75, 0.2), w * (0.7 + 0.3 * n));
+            c = mix(l.a.rgb, l.b.rgb, w * (0.7 + 0.3 * n));
         }
-        case 200u: { c = vec3<f32>(0.72, 0.62, 0.45) * (0.9 + 0.15 * n); }
-        case 201u: { c = vec3<f32>(0.30, 0.55, 0.22) * (0.75 + 0.4 * n); }
-        case 202u: { c = vec3<f32>(0.58, 0.48, 0.34); }
-        case 203u: { c = vec3<f32>(0.40, 0.32, 0.22); }
-        case 204u: { c = vec3<f32>(0.05, 0.05, 0.05); }
-        case 205u: { c = vec3<f32>(0.20, 0.12, 0.28) * (0.85 + 0.25 * n); }
-        case 206u: { c = vec3<f32>(0.70, 0.55, 0.95); }
-        case 207u: { c = vec3<f32>(1.0, 0.25, 0.15); }
-        case 208u: { c = vec3<f32>(0.95, 0.25, 0.2); }
-        case 209u: { c = vec3<f32>(0.18, 0.36, 0.72); }
-        case 210u: { c = vec3<f32>(0.36, 0.26, 0.18); }
-        case 211u: { c = vec3<f32>(0.86, 0.68, 0.52); }
-        case 212u: { c = vec3<f32>(0.08, 0.08, 0.10); }
-        case 213u: { c = vec3<f32>(0.90, 0.20, 0.20); }
-        case 214u: { c = vec3<f32>(0.95, 0.80, 0.20); }
-        case 215u: { c = vec3<f32>(0.25, 0.80, 0.35); }
-        case 216u: { c = vec3<f32>(0.85, 0.40, 0.90); }
-        case 13u: { c = vec3<f32>(1.0, 0.86, 0.45) * (0.9 + 0.1 * n); }
         default: {}
     }
     return c;
@@ -156,13 +142,12 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
 
 @fragment
 fn fs_block(i: VOut) -> @location(0) vec4<f32> {
-    let b = i.data & 255u;
+    let m = i.data & 255u;
     let kind = (i.data >> 8u) & 3u;
-    let base = block_base(b, kind, i.uv);
+    let base = block_base(m, kind, i.uv);
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    let glow = b == 13u || b == 14u || (b >= 24u && b <= 26u) || b == 207u;
-    let col = shade(wpos, n, base, i.wpos_ao.w, glow);
+    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u);
     return vec4<f32>(lin(col), 1.0);
 }
 

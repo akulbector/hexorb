@@ -157,7 +157,7 @@ impl Game {
         if self.player.stride > 1.7 {
             self.player.stride = 0.0;
             let below = self.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
-            self.audio.play(Sfx::Step(brightness(below)));
+            self.audio.play(Sfx::Step(below.def().sound.brightness()));
         }
         self.ambience_timer -= dt;
         if self.ambience_timer <= 0.0 {

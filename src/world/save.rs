@@ -33,7 +33,7 @@ impl World {
         edits.sort_unstable_by_key(|e| e.0);
         for (i, b) in edits {
             out.extend_from_slice(&i.to_le_bytes());
-            out.push(b);
+            out.push(b.0);
         }
         let mut w = crate::net::W(out);
         w.u32(players.len() as u32);
@@ -71,7 +71,7 @@ impl World {
         for _ in 0..ne {
             let i = r.u32().ok()?;
             let b = r.u8().ok()?;
-            edits.push((i, b));
+            edits.push((i, Block(b)));
         }
         let mut players = Vec::new();
         if version >= 2 {
@@ -116,7 +116,7 @@ mod tests {
         w.set_edit(1000, 45, LAMP);
         let state = SaveState {
             player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
-            inventory: vec![(PLANKS, 12), (101, 1)],
+            inventory: vec![(PLANKS.0, 12), (101, 1)],
             hotbar: [10, 101, 0, 0, 0, 0, 0, 0, 3],
         };
         let path = std::env::temp_dir().join("hexorb_save_test.bin");
@@ -152,7 +152,7 @@ mod tests {
         data.extend_from_slice(&2u32.to_le_bytes());
         for (i, b) in [(5u32, BRICK), (900u32, AIR)] {
             data.extend_from_slice(&i.to_le_bytes());
-            data.push(b);
+            data.push(b.0);
         }
         let f = World::parse_save(&data).unwrap();
         assert_eq!(f.seed, 77);
@@ -170,7 +170,7 @@ mod tests {
     fn reads_old_fixture_files() {
         let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
         let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
-        let edits: Vec<(u32, Block)> = vec![(5, BRICK), (900, AIR), (12_345, LAMP), (40_001, WATER), (40_002, 18), (40_003, LAVA), (40_004, 25), (2_000_000, PLANKS)];
+        let edits: Vec<(u32, Block)> = vec![(5, BRICK), (900, AIR), (12_345, LAMP), (40_001, WATER), (40_002, Block(18)), (40_003, LAVA), (40_004, Block(25)), (2_000_000, PLANKS)];
         let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], inventory: vec![(10, 12), (14, 1), (100, 4), (101, 1), (105, 3)], hotbar: [10, 101, 105, 0, 0, 0, 0, 100, 14] };
         let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(2, 7), (102, 1)], hotbar: [2, 102, 0, 0, 0, 0, 0, 0, 0] };
         for f in [&v1, &v2] {

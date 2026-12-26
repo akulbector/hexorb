@@ -1,13 +1,23 @@
 use super::*;
 
+/// The table row for a block id: flowing fluid ids use their source's row.
+pub fn canonical(b: Block) -> Block {
+    if (WATER_FLOW_MIN..=WATER_FLOW_MAX).contains(&b) {
+        WATER
+    } else if (LAVA_FLOW_MIN..=LAVA_FLOW_MAX).contains(&b) {
+        LAVA
+    } else {
+        b
+    }
+}
 pub fn is_water(b: Block) -> bool {
-    b == WATER || (WATER_FLOW_MIN..=WATER_FLOW_MAX).contains(&b)
+    b.def().fluid == Some(Fluid::Water)
 }
 pub fn is_lava(b: Block) -> bool {
-    b == LAVA || (LAVA_FLOW_MIN..=LAVA_FLOW_MAX).contains(&b)
+    b.def().fluid == Some(Fluid::Lava)
 }
 pub fn is_fluid(b: Block) -> bool {
-    is_water(b) || is_lava(b)
+    b.def().fluid.is_some()
 }
 pub fn is_source(b: Block) -> bool {
     b == WATER || b == LAVA
@@ -16,16 +26,16 @@ pub fn fluid_level(b: Block) -> u8 {
     match b {
         WATER => WATER_SOURCE_LEVEL,
         LAVA => LAVA_SOURCE_LEVEL,
-        WATER_FLOW_MIN..=WATER_FLOW_MAX => b - 15,
-        LAVA_FLOW_MIN..=LAVA_FLOW_MAX => b - 23,
+        _ if is_water(b) => b.0 - 15,
+        _ if is_lava(b) => b.0 - 23,
         _ => 0,
     }
 }
 pub fn water_flow(level: u8) -> Block {
-    15 + level.clamp(1, 7)
+    Block(15 + level.clamp(1, 7))
 }
 pub fn lava_flow(level: u8) -> Block {
-    23 + level.clamp(1, 3)
+    Block(23 + level.clamp(1, 3))
 }
 /// Height of a fluid surface within its cell, 0..1: 1 when the same fluid
 /// is above, 0.88 for a source, otherwise in proportion to the flow level.

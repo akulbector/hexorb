@@ -173,7 +173,7 @@ fn bfs(world: &World, start: u32, limit: usize, ok: impl Fn(u32) -> bool) -> Opt
 fn is_dry_land(world: &World, t: u32) -> bool {
     let h = world.surface_height(t);
     let top = world.get(t, h);
-    h > planet::SEA_LEVEL && !is_fluid(top) && top != world::LEAVES && top != world::LOG
+    h > planet::SEA_LEVEL && top.def().spawn_on
 }
 
 fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
@@ -181,16 +181,6 @@ fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
     match bfs(world, start, 200_000, |t| is_dry_land(world, t)) {
         Some(t) => (world.grid.centers[t as usize], world.surface_height(t) as f32 + 1.01),
         None => (world.grid.centers[start as usize], planet::LAYERS as f32),
-    }
-}
-
-/// How bright a block sounds when stepped on or broken.
-fn brightness(b: world::Block) -> f32 {
-    match b {
-        world::STONE | world::BRICK | world::ORE | world::BEDROCK | world::LAMP => 1.0,
-        world::LOG | world::PLANKS => 0.6,
-        world::SAND | world::SNOW => 0.35,
-        _ => 0.1,
     }
 }
 

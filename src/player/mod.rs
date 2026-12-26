@@ -8,7 +8,7 @@
 //! around the planet.
 
 use crate::planet::{self, tangent_frame, R_SEA};
-use crate::world::{fluid_at, is_lava, is_solid, World};
+use crate::world::{fluid_at, is_lava, World};
 use glam::{Quat, Vec2, Vec3};
 
 pub const MAX_FLY_LAYER: f32 = 430.0;
@@ -117,7 +117,7 @@ impl Body {
     }
 
     fn column_solid(world: &World, t: u32, k0: i32, k1: i32) -> bool {
-        (k0..=k1).any(|k| is_solid(world.get(t, k)))
+        (k0..=k1).any(|k| world.get(t, k).is_solid())
     }
 
     /// Tiles near direction `dir` (its own tile and the ring around it) with

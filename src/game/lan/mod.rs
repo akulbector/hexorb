@@ -519,7 +519,7 @@ pub fn region_hash(world: &World, t: u32) -> u64 {
     let mut h = net::Hasher64::new();
     for t in tiles {
         let base = t as usize * planet::LAYERS as usize;
-        h.bytes(&world.blocks[base + 70..base + planet::LAYERS as usize]);
+        h.bytes(bytemuck::cast_slice(&world.blocks[base + 70..base + planet::LAYERS as usize]));
     }
     h.finish()
 }

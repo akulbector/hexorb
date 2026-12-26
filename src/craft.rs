@@ -3,7 +3,7 @@
 //! Item ids below 64 are blocks and can be placed. Ids from 100 up are
 //! materials and tools that exist only in the inventory.
 
-use crate::world::{self, Block};
+use crate::world::{self, Block, Drop, ToolClass};
 
 pub type Item = u8;
 pub const NOTHING: Item = 0;
@@ -31,7 +31,7 @@ pub fn item_name(i: Item) -> &'static str {
         WOOD_SHOVEL => "Wood shovel",
         GLIMMER => "Glimmer",
         NOTHING => "Empty hand",
-        b => world::block_name(b),
+        b => Block(b).name(),
     }
 }
 
@@ -41,7 +41,7 @@ pub fn item_color(i: Item) -> [f32; 3] {
         WOOD_PICK | WOOD_SHOVEL => [0.74, 0.58, 0.36],
         STONE_PICK => [0.55, 0.55, 0.58],
         GLIMMER_PICK | GLIMMER => [0.45, 0.85, 0.95],
-        b => world::block_color(b),
+        b => Block(b).def().icon,
     }
 }
 
@@ -51,16 +51,16 @@ pub struct Recipe {
 }
 
 pub const RECIPES: &[Recipe] = &[
-    Recipe { inputs: &[(world::LOG, 1)], output: (world::PLANKS, 4) },
-    Recipe { inputs: &[(world::PLANKS, 2)], output: (STICK, 4) },
-    Recipe { inputs: &[(world::PLANKS, 3), (STICK, 2)], output: (WOOD_PICK, 1) },
-    Recipe { inputs: &[(world::PLANKS, 1), (STICK, 2)], output: (WOOD_SHOVEL, 1) },
-    Recipe { inputs: &[(world::STONE, 3), (STICK, 2)], output: (STONE_PICK, 1) },
+    Recipe { inputs: &[(world::LOG.0, 1)], output: (world::PLANKS.0, 4) },
+    Recipe { inputs: &[(world::PLANKS.0, 2)], output: (STICK, 4) },
+    Recipe { inputs: &[(world::PLANKS.0, 3), (STICK, 2)], output: (WOOD_PICK, 1) },
+    Recipe { inputs: &[(world::PLANKS.0, 1), (STICK, 2)], output: (WOOD_SHOVEL, 1) },
+    Recipe { inputs: &[(world::STONE.0, 3), (STICK, 2)], output: (STONE_PICK, 1) },
     Recipe { inputs: &[(GLIMMER, 3), (STICK, 2)], output: (GLIMMER_PICK, 1) },
-    Recipe { inputs: &[(world::DIRT, 2), (world::SAND, 2)], output: (world::BRICK, 2) },
-    Recipe { inputs: &[(GLIMMER, 1), (world::PLANKS, 1)], output: (world::LAMP, 2) },
-    Recipe { inputs: &[(world::SNOW, 4)], output: (world::WATER, 1) },
-    Recipe { inputs: &[(world::STONE, 4), (GLIMMER, 1)], output: (world::LAVA, 1) },
+    Recipe { inputs: &[(world::DIRT.0, 2), (world::SAND.0, 2)], output: (world::BRICK.0, 2) },
+    Recipe { inputs: &[(GLIMMER, 1), (world::PLANKS.0, 1)], output: (world::LAMP.0, 2) },
+    Recipe { inputs: &[(world::SNOW.0, 4)], output: (world::WATER.0, 1) },
+    Recipe { inputs: &[(world::STONE.0, 4), (GLIMMER, 1)], output: (world::LAVA.0, 1) },
 ];
 
 pub fn recipe_text(r: &Recipe) -> String {
@@ -145,38 +145,25 @@ impl Inventory {
 
 /// What breaking a block gives.
 pub fn drop_of(b: Block) -> Option<Item> {
-    match b {
-        world::GRASS => Some(world::DIRT),
-        world::ORE => Some(GLIMMER),
-        world::BEDROCK | world::AIR => None,
-        b if world::is_fluid(b) => None,
-        b => Some(b),
+    match b.def().drop {
+        Drop::Nothing => None,
+        Drop::Itself => Some(b.0),
+        Drop::Item(i) => Some(i),
     }
 }
 
 /// Seconds to dig block `b` with item `held` in hand.
 pub fn dig_time(b: Block, held: Item) -> f32 {
-    let rocky = matches!(b, world::STONE | world::BRICK | world::ORE | world::LAMP);
-    let soft = matches!(b, world::DIRT | world::GRASS | world::SAND | world::SNOW);
-    let base = match b {
-        world::LEAVES => 0.3,
-        world::DIRT | world::GRASS | world::SAND | world::SNOW => 0.75,
-        world::LOG | world::PLANKS => 1.5,
-        world::STONE => 3.0,
-        world::BRICK => 3.5,
-        world::ORE => 4.5,
-        world::LAMP => 0.8,
+    let def = b.def();
+    let speed = match (held, def.tool) {
+        (WOOD_PICK, ToolClass::Pick) => 2.0,
+        (STONE_PICK, ToolClass::Pick) => 3.5,
+        (GLIMMER_PICK, ToolClass::Pick) => 6.0,
+        (GLIMMER_PICK, ToolClass::Shovel) => 1.5,
+        (WOOD_SHOVEL, ToolClass::Shovel) => 3.0,
         _ => 1.0,
     };
-    let speed = match held {
-        WOOD_PICK if rocky => 2.0,
-        STONE_PICK if rocky => 3.5,
-        GLIMMER_PICK if rocky => 6.0,
-        GLIMMER_PICK if soft => 1.5,
-        WOOD_SHOVEL if soft => 3.0,
-        _ => 1.0,
-    };
-    base / speed
+    def.hardness / speed
 }
 
 #[cfg(test)]
@@ -211,14 +198,14 @@ mod tests {
     #[test]
     fn crafting_chain_from_logs_to_pick() {
         let mut inv = Inventory::new();
-        inv.add(world::LOG, 2);
+        inv.add(world::LOG.0, 2);
         assert!(inv.craft(&RECIPES[0]));
         assert!(inv.craft(&RECIPES[0]));
-        assert_eq!(inv.count(world::PLANKS), 8);
+        assert_eq!(inv.count(world::PLANKS.0), 8);
         assert!(inv.craft(&RECIPES[1]));
         assert!(inv.craft(&RECIPES[2]));
         assert_eq!(inv.count(WOOD_PICK), 1);
-        assert_eq!(inv.count(world::PLANKS), 3);
+        assert_eq!(inv.count(world::PLANKS.0), 3);
         assert_eq!(inv.count(STICK), 2);
     }
 
@@ -236,11 +223,11 @@ mod tests {
     #[test]
     fn placing_uses_up_items() {
         let mut inv = Inventory::new();
-        inv.add(world::STONE, 2);
-        let slot = inv.hotbar.iter().position(|&s| s == world::STONE).unwrap();
-        assert!(inv.remove(world::STONE, 1));
-        assert!(inv.remove(world::STONE, 1));
-        assert!(!inv.remove(world::STONE, 1));
+        inv.add(world::STONE.0, 2);
+        let slot = inv.hotbar.iter().position(|&s| s == world::STONE.0).unwrap();
+        assert!(inv.remove(world::STONE.0, 1));
+        assert!(inv.remove(world::STONE.0, 1));
+        assert!(!inv.remove(world::STONE.0, 1));
         assert_eq!(inv.hotbar[slot], NOTHING);
     }
 }

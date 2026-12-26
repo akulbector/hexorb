@@ -1,0 +1,131 @@
+//! How blocks and figure parts are drawn. The shader has one small function
+//! per `Pattern`; each block row picks a pattern and gives its colours.
+//!
+//! Every vertex carries an 8-bit material index into one palette that the
+//! shader reads from a uniform buffer:
+//! - 0 to 199: blocks, by block id (so block ids must stay below 200);
+//! - 200 to 239: creature and player body parts, from `FIGURE_LOOKS`;
+//! - 240 to 249: dig damage stages, drawn by their own shader entry point.
+//!
+//! The index also seeds the per-pixel noise, so changing a block's id or a
+//! figure part's index changes its speckle.
+
+use bytemuck::{Pod, Zeroable};
+
+/// Index into the shader's material palette.
+pub type Material = u8;
+pub const PALETTE_SIZE: usize = 256;
+pub const FIGURE_MATERIAL_BASE: usize = 200;
+pub const CRACK_MATERIAL_BASE: usize = 240;
+
+/// Pattern kinds known to `block_base` in shader.wgsl. The numbers must
+/// match the `switch` there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub enum Pattern {
+    /// `a` scaled per 8x8 pixel by `lo + amp * noise`.
+    Speckle = 0,
+    /// Top `a`, a ragged band of `b` at the top of the sides, `c` below and
+    /// underneath, all speckled.
+    Capped = 1,
+    /// Sides striped `a`, ends with rings of `b` and `c`.
+    Rings = 2,
+    /// Speckled `a` with dark lines across.
+    Boards = 3,
+    /// Speckled `a` in offset rows with `b` mortar.
+    Bricks = 4,
+    /// Speckled `a` with bright flecks of `b`.
+    Flecks = 5,
+    /// Moving glow between `a` and `b`.
+    Molten = 6,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Look {
+    pub pattern: Pattern,
+    pub a: [f32; 3],
+    pub b: [f32; 3],
+    pub c: [f32; 3],
+    /// speckle brightness is `lo + amp * noise`, noise in 0..1
+    pub lo: f32,
+    pub amp: f32,
+    /// drawn at full brightness, ignoring sun and shade
+    pub glow: bool,
+}
+
+const MAGENTA: [f32; 3] = [1.0, 0.0, 1.0];
+
+impl Look {
+    pub const fn speckle(a: [f32; 3], lo: f32, amp: f32) -> Look {
+        Look { pattern: Pattern::Speckle, a, b: MAGENTA, c: MAGENTA, lo, amp, glow: false }
+    }
+    pub const fn flat(a: [f32; 3]) -> Look {
+        Look::speckle(a, 1.0, 0.0)
+    }
+    pub const fn with(self, pattern: Pattern, b: [f32; 3], c: [f32; 3]) -> Look {
+        Look { pattern, b, c, ..self }
+    }
+    pub const fn glowing(self) -> Look {
+        Look { glow: true, ..self }
+    }
+}
+
+/// Creature and player body parts, by material index from
+/// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
+pub const FIGURE_LOOKS: &[(Material, Look)] = &[
+    (200, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)),  // Mossback body
+    (201, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
+    (202, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
+    (203, Look::flat([0.40, 0.32, 0.22])),                // Mossback legs
+    (204, Look::flat([0.05, 0.05, 0.05])),                // eyes
+    (205, Look::speckle([0.20, 0.12, 0.28], 0.85, 0.25)), // Gloomstalker body and limbs
+    (206, Look::flat([0.70, 0.55, 0.95])),                // Gloomstalker spines
+    (207, Look::flat([1.0, 0.25, 0.15]).glowing()),       // Gloomstalker eyes
+    (208, Look::flat([0.95, 0.25, 0.2])),                 // any creature while hurt
+    (209, Look::flat([0.18, 0.36, 0.72])),                // player shirt
+    (210, Look::flat([0.36, 0.26, 0.18])),                // player trousers
+    (211, Look::flat([0.86, 0.68, 0.52])),                // player skin
+    (212, Look::flat([0.08, 0.08, 0.10])),                // player eye band
+    (213, Look::flat([0.90, 0.20, 0.20])),                // player caps, one per player id
+    (214, Look::flat([0.95, 0.80, 0.20])),
+    (215, Look::flat([0.25, 0.80, 0.35])),
+    (216, Look::flat([0.85, 0.40, 0.90])),
+];
+
+/// One palette entry as the shader reads it.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct GpuLook {
+    /// rgb and `lo`
+    a: [f32; 4],
+    /// rgb and `amp`
+    b: [f32; 4],
+    c: [f32; 4],
+    /// pattern, glow (0 or 1), unused, unused
+    info: [u32; 4],
+}
+
+impl GpuLook {
+    fn of(l: &Look) -> GpuLook {
+        let [ar, ag, ab] = l.a;
+        let [br, bg, bb] = l.b;
+        let [cr, cg, cb] = l.c;
+        GpuLook { a: [ar, ag, ab, l.lo], b: [br, bg, bb, l.amp], c: [cr, cg, cb, 0.0], info: [l.pattern as u32, l.glow as u32, 0, 0] }
+    }
+}
+
+/// The whole palette, from the block table and `FIGURE_LOOKS`; unused
+/// entries are magenta so a missing look is easy to spot.
+pub fn palette() -> Vec<GpuLook> {
+    let mut p = vec![GpuLook::of(&Look::flat(MAGENTA)); PALETTE_SIZE];
+    for (i, entry) in p.iter_mut().enumerate().take(FIGURE_MATERIAL_BASE) {
+        let b = crate::world::canonical(super::Block(i as u8));
+        if let Some(def) = super::BLOCKS.get(b.0 as usize) {
+            *entry = GpuLook::of(&Look { glow: def.look.glow || def.light > 0, ..def.look });
+        }
+    }
+    for (m, look) in FIGURE_LOOKS {
+        p[*m as usize] = GpuLook::of(look);
+    }
+    p
+}

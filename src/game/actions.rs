@@ -118,7 +118,7 @@ impl Game {
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
                         self.change_block(cell.0, cell.1, AIR);
-                        self.audio.play(Sfx::Break(brightness(b)));
+                        self.audio.play(Sfx::Break(b.def().sound.brightness()));
                         self.burst(cell, b);
                         if let Some(item) = craft::drop_of(b) {
                             self.inv.add(item, 1);
@@ -127,7 +127,7 @@ impl Game {
                         if self.smoke {
                             self.smoke_log.push(format!(
                                 "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{}",
-                                world::block_name(b),
+                                b.name(),
                                 craft::drop_of(b).map(craft::item_name).unwrap_or("-"),
                                 craft::drop_of(b).map(|i| self.inv.count(i)).unwrap_or(0)
                             ));
@@ -161,7 +161,7 @@ impl Game {
                 } else if self.lost_reason().is_some() {
                     self.say("Not connected to the host");
                 } else if self.inv.remove(item, 1) {
-                    self.change_block(cell.0, cell.1, item);
+                    self.change_block(cell.0, cell.1, world::Block(item));
                     self.audio.play(Sfx::Place);
                     if self.smoke {
                         let got = self.world.get(cell.0, cell.1);

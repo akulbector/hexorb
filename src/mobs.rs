@@ -7,7 +7,7 @@ use crate::mesh::{emit_quad, vert, Vertex};
 use crate::noise::splitmix;
 use crate::planet::{self, tangent_frame, R_SEA};
 use crate::player::Body;
-use crate::world::{self, is_solid, World};
+use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
 pub const MAX_MOBS: usize = 14;
@@ -164,7 +164,7 @@ impl Mobs {
             // look for a cave floor near the player's depth
             let k0 = player_y as i32;
             for k in (k0 - 6..=k0 + 6).rev() {
-                if is_solid(world.get(t, k - 1)) && world.get(t, k) == world::AIR && world.get(t, k + 1) == world::AIR {
+                if world.get(t, k - 1).is_solid() && world.get(t, k) == world::AIR && world.get(t, k + 1) == world::AIR {
                     self.spawn(world, Kind::Gloomstalker, world.grid.centers[t as usize], k as f32 + 0.01);
                     return;
                 }
@@ -172,7 +172,7 @@ impl Mobs {
             return;
         }
         let top = world.get(t, h);
-        if !is_solid(top) || top == world::LEAVES || top == world::LOG {
+        if !top.def().spawn_on {
             return;
         }
         if want_hostile {

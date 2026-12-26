@@ -1,4 +1,5 @@
 mod craft;
+mod defs;
 mod game;
 mod menu;
 mod mesh;

@@ -325,4 +325,4 @@ fn tint_only_when_the_eye_is_under_the_surface() {
     assert_eq!(eye_fluid(&world, t0, 42.95, None), None);
 }
 
-const STONE_T: u8 = crate::world::STONE;
+const STONE_T: crate::world::Block = crate::world::STONE;
