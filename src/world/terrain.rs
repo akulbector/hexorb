@@ -173,3 +173,26 @@ impl World {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hash of the block id in every cell, one byte per cell in cell index
+    /// order, and of the surface heights.
+    fn world_hash(w: &World) -> u64 {
+        let mut h = crate::net::Hasher64::new();
+        let ids: Vec<u8> = (0..TILE_COUNT as u32).flat_map(|t| (0..LAYERS).map(move |k| (t, k))).map(|(t, k)| w.get(t, k)).collect();
+        h.bytes(&ids);
+        h.bytes(&w.heights);
+        h.finish()
+    }
+
+    /// The default world must not change when the block storage changes:
+    /// saved edits are stored against it, and LAN guests check it.
+    #[test]
+    fn default_world_is_unchanged() {
+        let w = World::generate(Grid::new(), 20261225, 4);
+        assert_eq!(world_hash(&w), 0xd985_450d_fedc_9f39);
+    }
+}

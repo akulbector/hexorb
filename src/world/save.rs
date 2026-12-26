@@ -163,4 +163,22 @@ mod tests {
         assert!(f.players.is_empty());
         assert!(World::parse_save(&data[..data.len() - 1]).is_none());
     }
+
+    /// Files written by the game before format 3. They must keep loading
+    /// with the same edits, player and inventory.
+    #[test]
+    fn reads_old_fixture_files() {
+        let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
+        let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
+        let edits: Vec<(u32, Block)> = vec![(5, BRICK), (900, AIR), (12_345, LAMP), (40_001, WATER), (40_002, 18), (40_003, LAVA), (40_004, 25), (2_000_000, PLANKS)];
+        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], inventory: vec![(10, 12), (14, 1), (100, 4), (101, 1), (105, 3)], hotbar: [10, 101, 105, 0, 0, 0, 0, 100, 14] };
+        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(2, 7), (102, 1)], hotbar: [2, 102, 0, 0, 0, 0, 0, 0, 0] };
+        for f in [&v1, &v2] {
+            assert_eq!(f.seed, 1);
+            assert_eq!(f.edits, edits);
+            assert_eq!(f.state, state);
+        }
+        assert!(v1.players.is_empty());
+        assert_eq!(v2.players, vec![("Guest".to_string(), guest)]);
+    }
 }
