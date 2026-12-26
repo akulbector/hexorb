@@ -29,10 +29,10 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 | Esc | Free the mouse; Esc again saves and quits |
 | Mouse | Look |
 | W A S D | Move |
-| Space | Jump, swim up, or rise when flying |
+| Space | Jump (one-block ledges need a jump), swim up, climb out of water onto a bank (hold forward too), or rise when flying |
 | Shift | Descend when flying |
 | Ctrl | Sprint |
-| Hold left mouse | Dig. A bar under the crosshair shows progress |
+| Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
 | Right mouse | Place the selected block |
 | 1–9 or wheel | Select a hotbar slot |
@@ -77,7 +77,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 28 tests
+cargo test                        # 39 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

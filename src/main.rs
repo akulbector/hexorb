@@ -37,7 +37,7 @@ const SEED: u64 = 20261225;
 const THREADS: usize = 4;
 const SAVE_PATH: &str = "planet_save.bin";
 const DAY_LENGTH: f32 = 480.0;
-const SMOKE_FRAMES: u32 = 560;
+const SMOKE_FRAMES: u32 = 590;
 /// One simulation step. The game always simulates at 60 steps per second,
 /// whatever the frame rate.
 pub const STEP: f32 = 1.0 / 60.0;
@@ -48,6 +48,23 @@ const HELP1: &str = "WASD move  Space jump/swim  Ctrl sprint  LMB dig/hit  RMB p
 const HELP2: &str = "C craft  F fly  O orbit  M mute  T fast time  P save  Esc free mouse, Esc again quit";
 
 type Cell = (u32, i32);
+
+/// A bit of a broken block.
+struct Particle {
+    pos: Vec3,
+    vel: Vec3,
+    life: f32,
+    b: world::Block,
+}
+
+/// Dig progress after `dt` more seconds of digging `cell`, which takes
+/// `need` seconds. Progress starts over when the target changes.
+fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f32 {
+    match prev {
+        Some((c, p)) if c == cell => p + dt / need,
+        _ => dt / need,
+    }
+}
 
 struct Game {
     world: World,
@@ -80,6 +97,9 @@ struct Game {
     dig: Option<(Cell, f32)>,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
+    /// screenshot the smoke script asks for this frame
+    smoke_shot: Option<&'static str>,
+    dig_shot_done: bool,
     attack_cd: f32,
     lava_cd: f32,
     regen: f32,
@@ -106,6 +126,10 @@ struct Game {
     hud_buf: Vec<render::HudVertex>,
     mob_buf: Vec<mesh::Vertex>,
     outline_buf: Vec<[f32; 3]>,
+    /// dig damage overlay on the block being dug
+    crack_buf: Vec<mesh::Vertex>,
+    /// bits of a broken block flying apart
+    particles: Vec<Particle>,
     // ---- LAN play
     role: Role,
     name: String,
@@ -352,6 +376,8 @@ impl Game {
             pending_attack: false,
             dig: None,
             eye_fluid: None,
+            smoke_shot: None,
+            dig_shot_done: false,
             attack_cd: 0.0,
             lava_cd: 0.0,
             regen: 0.0,
@@ -376,6 +402,8 @@ impl Game {
             hud_buf: Vec::with_capacity(8192),
             mob_buf: Vec::with_capacity(2048),
             outline_buf: Vec::with_capacity(48),
+            crack_buf: Vec::with_capacity(64),
+            particles: Vec::new(),
             role: Role::Single,
             name: lan::default_name(),
             sim_steps: 0,
@@ -502,10 +530,10 @@ impl Game {
         if self.smoke {
             let n = self.frame_no;
             let mut i = Input::none();
-            if (60..140).contains(&n) || (506..530).contains(&n) {
+            if (60..140).contains(&n) || (536..560).contains(&n) {
                 i.forward = 1.0;
             }
-            if (100..106).contains(&n) || (476..506).contains(&n) {
+            if (100..106).contains(&n) || (476..536).contains(&n) {
                 i.jump = true;
             }
             return i;
@@ -706,6 +734,13 @@ impl Game {
 
     fn smoke_script(&mut self) {
         let n = self.frame_no;
+        if let Some((_, p)) = self.dig {
+            if p >= 0.5 && !self.dig_shot_done {
+                self.dig_shot_done = true;
+                self.smoke_shot = Some("smoke_dig.png");
+                self.smoke_log.push(format!("dig shot: progress {p:.2}, damage stage {} of {}", mesh::dig_stage(p) + 1, mesh::DIG_STAGES));
+            }
+        }
         match n {
             145 => self.player.pitch = -0.7,
             150 => self.mouse_left = true,
@@ -863,7 +898,20 @@ impl Game {
                 }
             }
             476 => self.smoke_log.push(format!("swim test: in water {}", self.player.body.in_water)),
-            505 => {
+            477 => self.smoke_shot = Some("smoke_underwater.png"),
+            478 => self.smoke_log.push(format!(
+                "underwater shot: feet {:.2} below the surface, eye under water {}",
+                self.player.body.fluid_depth,
+                self.eye_fluid == Some(false)
+            )),
+            533 => self.smoke_shot = Some("smoke_wading.png"),
+            534 => self.smoke_log.push(format!(
+                "chest-deep shot: feet {:.2} below the surface, in water {}, eye under water {}",
+                self.player.body.fluid_depth,
+                self.player.body.in_water,
+                self.eye_fluid == Some(false)
+            )),
+            535 => {
                 let p = &self.player.body;
                 self.smoke_log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
                 let pent = (0..planet::TILE_COUNT as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t));
@@ -878,7 +926,7 @@ impl Game {
                     self.world.get(pent, h as i32 - 1)
                 ));
             }
-            530 => {
+            560 => {
                 let p = &self.player;
                 let pent = self.fluid_test.map(|f| f.0).unwrap_or(0);
                 let d = p.up().angle_between(self.world.grid.centers[pent as usize]) * R_SEA;
@@ -891,13 +939,13 @@ impl Game {
                     p.body.on_ground
                 ));
             }
-            531 => {
+            561 => {
                 self.player.flying = true;
                 self.player.body.y = planet::SEA_LEVEL as f32 + 45.0;
                 self.player.pitch = -0.6;
                 self.time = noon_at(self.player.up()) - DAY_LENGTH * 0.06;
             }
-            545 => self.orbit = true,
+            575 => self.orbit = true,
             _ => {}
         }
     }
@@ -1070,13 +1118,11 @@ impl Game {
                     self.dig = None;
                 } else {
                     let need = craft::dig_time(b, self.held());
-                    let prog = match self.dig {
-                        Some((c, p)) if c == cell => p + dt / need,
-                        _ => dt / need,
-                    };
+                    let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(brightness(b)));
+                        self.burst(cell, b);
                         if let Some(item) = craft::drop_of(b) {
                             self.inv.add(item, 1);
                         }
@@ -1129,6 +1175,15 @@ impl Game {
             }
         }
 
+        // bits of broken blocks fall and fade
+        for q in &mut self.particles {
+            let up = q.pos.normalize();
+            q.vel -= up * 20.0 * dt;
+            q.pos += q.vel * dt;
+            q.life -= dt;
+        }
+        self.particles.retain(|q| q.life > 0.0);
+
         // health
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {
@@ -1173,6 +1228,19 @@ impl Game {
         self.collect_changes();
         self.remesh_some(renderer, REMESH_PER_FRAME);
         self.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
+    }
+
+    /// A few small bits of block `b` flying out of cell `c` when it breaks.
+    fn burst(&mut self, c: Cell, b: world::Block) {
+        let up = self.world.grid.centers[c.0 as usize];
+        let centre = up * planet::radius(c.1 as f32 + 0.5);
+        let (e1, e2) = planet::tangent_frame(up);
+        for i in 0..10 {
+            let a = i as f32 * 2.4 + self.frame_no as f32 * 0.37;
+            let side = e1 * a.cos() + e2 * a.sin();
+            let r = (i as f32 * 0.618).fract();
+            self.particles.push(Particle { pos: centre + side * 0.25 * r, vel: side * (1.0 + 1.5 * r) + up * (2.5 + 2.0 * r), life: 0.5 + 0.3 * r, b });
+        }
     }
 
     fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
@@ -1444,6 +1512,12 @@ impl Game {
             }
             mobs::mesh_player_into(&mut self.mob_buf, r.feet, r.up, r.heading, r.pitch, r.walk, (r.id % 4) as u8, r.hurt);
         }
+        for q in &self.particles {
+            let up = q.pos.normalize();
+            let (e1, e2) = planet::tangent_frame(up);
+            let s = 0.07 * (q.life / 0.4).min(1.0);
+            mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.b);
+        }
     }
 
     fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {
@@ -1472,6 +1546,10 @@ impl Game {
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
             _ => self.outline_buf.clear(),
+        }
+        match self.dig {
+            Some(((t, k), p)) if !self.orbit => mesh::cell_crack_into(&self.world, t, k, mesh::dig_stage(p), &mut self.crack_buf),
+            _ => self.crack_buf.clear(),
         }
         (u, vp, eye)
     }
@@ -1965,6 +2043,7 @@ impl App {
             view_proj: vp,
             cam: eye,
             outline: &[],
+            crack: &[],
             mobs: &[],
             hud: &self.hud_buf,
         };
@@ -2006,7 +2085,7 @@ impl App {
         game.hud(renderer.config.width as f32, renderer.config.height as f32);
         game.mesh_figures();
         game.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
-        let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, hud: &game.hud_buf };
+        let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
         let presented = renderer.render(&frame);
         game.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
         game.acquire_times.push(renderer.last_acquire_ms);
@@ -2019,9 +2098,9 @@ impl App {
                 240 => Some("smoke_craft.png"),
                 262 => Some("smoke_mob.png"),
                 440 => Some("smoke_fluids.png"),
-                540 => Some("smoke_horizon.png"),
-                555 => Some("smoke_orbit.png"),
-                _ => None,
+                570 => Some("smoke_horizon.png"),
+                585 => Some("smoke_orbit.png"),
+                _ => game.smoke_shot.take(),
             }
         } else {
             game.smoke_net.as_mut().and_then(|s| s.shot.take())
@@ -2037,7 +2116,7 @@ impl App {
             for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(narrow.map(|n| (n, 706, 881))) {
                 let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
                 game.hud(sw as f32, sh as f32);
-                let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, hud: &game.hud_buf };
+                let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
                 match renderer.screenshot(&frame, sw, sh, name) {
                     Ok(()) => println!("{}screenshot saved: {name}", if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }),
                     Err(e) => println!("screenshot failed: {e}"),
@@ -2466,6 +2545,50 @@ fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: &Renderer) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dig_damage_grows_in_stages_and_resets() {
+        use mesh::{dig_stage, DIG_STAGES};
+        let a: Cell = (10, 50);
+        let b: Cell = (11, 50);
+        let need = 1.0;
+        let dt = 1.0 / 60.0;
+        let mut dig: Option<(Cell, f32)> = None;
+        let mut stages = Vec::new();
+        for _ in 0..59 {
+            let p = dig_progress(dig, a, dt, need);
+            dig = Some((a, p));
+            stages.push(dig_stage(p));
+        }
+        assert!(stages.windows(2).all(|w| w[0] <= w[1]), "stages went backwards");
+        assert_eq!(stages[0], 0);
+        assert_eq!(*stages.last().unwrap(), DIG_STAGES - 1);
+        let distinct: std::collections::BTreeSet<_> = stages.iter().collect();
+        assert_eq!(distinct.len(), DIG_STAGES as usize);
+        assert_eq!(dig_stage(0.5), 5);
+        // a different block starts over
+        let p = dig_progress(dig, b, dt, need);
+        assert!(p < 0.02 && dig_stage(p) == 0);
+        // releasing the button clears `dig`, and the next press starts over
+        assert!(dig_progress(None, a, dt, need) < 0.02);
+    }
+
+    #[test]
+    fn crack_overlay_covers_the_visible_faces_just_outside_the_block() {
+        let mut world = World::flat(Grid::new(), 50);
+        let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        let mut v = Vec::new();
+        // only the top is open: a hexagon top is two quads
+        mesh::cell_crack_into(&world, t, 50, 3, &mut v);
+        assert_eq!(v.len(), 8);
+        let top = planet::radius(51.0);
+        assert!(v.iter().all(|q| Vec3::from(q.pos).length() > top));
+        assert!(v.iter().all(|q| (q.data & 255) as u8 == mesh::CRACK_ID + 3));
+        // open one neighbour and its side face appears too
+        world.set_raw(world.grid.neighbors(t)[0], 50, AIR);
+        mesh::cell_crack_into(&world, t, 50, 3, &mut v);
+        assert_eq!(v.len(), 12);
+    }
 
     /// The crafting screen's two columns and its message line never overlap
     /// each other or the hotbar label, at any window at least 640 wide.

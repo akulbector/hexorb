@@ -183,6 +183,41 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(lin(col), 0.68);
 }
 
+// ---------------------------------------------------------------- dig damage
+
+// Cracks drawn over the faces of the block being dug. Block ids 240..249
+// are stages 0..9: the cracks spread out from the middle of each face and
+// the face darkens as the stage grows.
+@fragment
+fn fs_crack(i: VOut) -> @location(0) vec4<f32> {
+    let stage = f32((i.data & 255u) - 240u);
+    let amount = (stage + 1.0) / 10.0;
+    // pixelated like the block textures
+    let p = (floor(i.uv * 16.0) + 0.5) / 16.0;
+    // edges of a random cell pattern make the crack lines
+    let g = p * 3.0;
+    let cell = floor(g);
+    var f1 = 9.0;
+    var f2 = 9.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let o = cell + vec2<f32>(f32(x), f32(y));
+            let r = o + vec2<f32>(hash2(o), hash2(o + vec2<f32>(17.3, 5.1)));
+            let d = length(g - r);
+            if d < f1 {
+                f2 = f1;
+                f1 = d;
+            } else if d < f2 {
+                f2 = d;
+            }
+        }
+    }
+    let reach = length(p - vec2<f32>(0.5)) * 1.5;
+    let line = step(f2 - f1, 0.10 + 0.08 * amount) * step(reach, amount * 1.1);
+    let a = max(line * 0.9, 0.06 + 0.3 * amount);
+    return vec4<f32>(lin(vec3<f32>(0.04, 0.03, 0.03)), a);
+}
+
 // ---------------------------------------------------------------- sky
 
 struct SkyOut {

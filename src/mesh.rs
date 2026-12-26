@@ -367,3 +367,66 @@ pub fn cell_outline_into(world: &World, t: u32, k: i32, pts: &mut Vec<[f32; 3]>)
         pts.push(at(i, b1));
     }
 }
+
+/// Number of damage stages drawn on a block being dug.
+pub const DIG_STAGES: u8 = 10;
+/// Block id the crack overlay uses for stage 0; stage s is CRACK_ID + s.
+pub const CRACK_ID: u8 = 240;
+
+/// Damage stage 0..DIG_STAGES-1 for dig progress 0..1.
+pub fn dig_stage(progress: f32) -> u8 {
+    ((progress.clamp(0.0, 1.0) * DIG_STAGES as f32) as u8).min(DIG_STAGES - 1)
+}
+
+/// Quads covering the visible faces of cell (t, k), pushed out slightly from
+/// the prism, for drawing dig damage at `stage`.
+pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<Vertex>) {
+    out.clear();
+    let g = &world.grid;
+    let n = g.sides(t);
+    let cs = &g.corners[t as usize];
+    let id = CRACK_ID + stage.min(DIG_STAGES - 1);
+    let c = g.centers[t as usize] * planet::radius(k as f32 + 0.5);
+    let at = |i: usize, y: f32| c + (cs[i] * planet::radius(y) - c) * 1.004;
+    let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
+    let (b0, b1) = (k as f32, k as f32 + 1.0);
+    if !is_opaque(world.get(t, k + 1)) {
+        let v: Vec<Vertex> = (0..n).map(|i| vert_packed(at(i, b1), uv_tab[i], id, 0, 3)).collect();
+        emit_polygon_ccw(out, &v, true);
+    }
+    if !is_opaque(world.get(t, k - 1)) {
+        let v: Vec<Vertex> = (0..n).map(|i| vert_packed(at(i, b0), uv_tab[i], id, 1, 3)).collect();
+        emit_polygon_ccw(out, &v, false);
+    }
+    for i in 0..n {
+        if is_opaque(world.get(g.neighbors(t)[i], k)) {
+            continue;
+        }
+        let j = (i + 1) % n;
+        out.extend_from_slice(&[
+            vert(at(i, b0), [0.0, 0.0], id, 2, 3),
+            vert(at(j, b0), [1.0, 0.0], id, 2, 3),
+            vert(at(j, b1), [1.0, 1.0], id, 2, 3),
+            vert(at(i, b1), [0.0, 1.0], id, 2, 3),
+        ]);
+    }
+}
+
+/// An oriented box from a centre and three half-axis vectors, drawn as block `id`.
+pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Block) {
+    for axis in 0..3 {
+        for sign in [-1.0f32, 1.0] {
+            let n = a[axis] * sign;
+            let u = a[(axis + 1) % 3];
+            let v = a[(axis + 2) % 3];
+            let fc = c + n;
+            let q = [
+                vert(fc - u - v, [0.0, 0.0], id, 2, 3),
+                vert(fc + u - v, [1.0, 0.0], id, 2, 3),
+                vert(fc + u + v, [1.0, 1.0], id, 2, 3),
+                vert(fc - u + v, [0.0, 1.0], id, 2, 3),
+            ];
+            emit_quad(out, q, n);
+        }
+    }
+}

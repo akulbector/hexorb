@@ -10,6 +10,7 @@ use winit::window::Window;
 
 const SLAB_QUADS: u32 = 65_536; // 4 MB per slab (262,144 x 16B vertices)
 const MAX_QUADS: u32 = SLAB_QUADS;
+const CRACK_QUADS: usize = 16;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 #[repr(C)]
@@ -213,12 +214,14 @@ pub struct Renderer {
     water_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
+    crack_pipeline: wgpu::RenderPipeline,
     hud_pipeline: wgpu::RenderPipeline,
     index_buf: wgpu::Buffer,
     line_buf: wgpu::Buffer,
     hud_buf: wgpu::Buffer,
     hud_cap: usize,
     mob_buf: wgpu::Buffer,
+    crack_buf: wgpu::Buffer,
     mob_cap: usize,
     chunks: Vec<Option<GpuChunk>>,
     loaded_ids: Vec<u32>,
@@ -261,6 +264,8 @@ pub struct Frame<'a> {
     pub cam: Vec3,
     pub outline: &'a [[f32; 3]],
     pub mobs: &'a [Vertex],
+    /// dig damage overlay on one block (quads, at most CRACK_QUADS)
+    pub crack: &'a [Vertex],
     pub hud: &'a [HudVertex],
 }
 
@@ -551,10 +556,20 @@ impl Renderer {
             "water",
             "vs_block",
             "fs_water",
-            &[Some(block_vbl)],
+            &[Some(block_vbl.clone())],
             T::TriangleList,
             None,
             Some((false, C::Greater)),
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+        );
+        let crack_pipeline = make(
+            "crack",
+            "vs_block",
+            "fs_crack",
+            &[Some(block_vbl.clone())],
+            T::TriangleList,
+            None,
+            Some((false, C::GreaterEqual)),
             Some(wgpu::BlendState::ALPHA_BLENDING),
         );
         let sky_pipeline = make("sky", "vs_sky", "fs_sky", &[], T::TriangleList, None, Some((false, C::Always)), None);
@@ -607,6 +622,12 @@ impl Renderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let crack_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("crack"),
+            size: (CRACK_QUADS * 4 * std::mem::size_of::<Vertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let mut chunks = Vec::with_capacity(chunk_count);
         chunks.resize_with(chunk_count, || None);
         let ts_cap = 600u32;
@@ -640,12 +661,14 @@ impl Renderer {
             water_pipeline,
             sky_pipeline,
             line_pipeline,
+            crack_pipeline,
             hud_pipeline,
             index_buf,
             line_buf,
             hud_buf,
             hud_cap: 65536,
             mob_buf,
+            crack_buf,
             mob_cap: 16384,
             chunks,
             loaded_ids: Vec::with_capacity(2048),
@@ -845,6 +868,10 @@ impl Renderer {
 
     fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, color: &wgpu::TextureView, depth: &wgpu::TextureView, frame: &Frame, record_ts: bool) {
         self.queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&frame.uniforms));
+        let crack_quads = (frame.crack.len() / 4).min(CRACK_QUADS) as u32;
+        if crack_quads > 0 {
+            self.queue.write_buffer(&self.crack_buf, 0, bytemuck::cast_slice(&frame.crack[..crack_quads as usize * 4]));
+        }
         let line_count = frame.outline.len().min(64) as u32;
         if line_count > 0 {
             self.queue.write_buffer(&self.line_buf, 0, bytemuck::cast_slice(&frame.outline[..line_count as usize]));
@@ -1017,6 +1044,11 @@ impl Renderer {
                 mob_draw = 1;
                 drawn_quads += mob_quads.min(MAX_QUADS) as u64;
             }
+            if crack_quads > 0 {
+                rp.set_pipeline(&self.crack_pipeline);
+                rp.set_vertex_buffer(0, self.crack_buf.slice(..));
+                rp.draw_indexed(0..crack_quads * 6, 0, 0..1);
+            }
             rp.set_pipeline(&self.water_pipeline);
             let mut bound_wslab: Option<u16> = None;
             for &(slab, first_quad, quads) in &self.water_runs {
@@ -1103,6 +1135,11 @@ impl Renderer {
                         mob_draw = 1;
                         drawn_quads += mob_quads.min(MAX_QUADS) as u64;
                     }
+                    if crack_quads > 0 {
+                        rp.set_pipeline(&self.crack_pipeline);
+                        rp.set_vertex_buffer(0, self.crack_buf.slice(..));
+                        rp.draw_indexed(0..crack_quads * 6, 0, 0..1);
+                    }
                     rp.set_pipeline(&self.water_pipeline);
                     let mut bound_wslab: Option<u16> = None;
                     for &(slab, first_quad, quads) in &self.water_runs {
@@ -1139,6 +1176,7 @@ impl Renderer {
             + self.water_runs.len()
             + 1
             + (line_count > 0) as usize
+            + (crack_quads > 0) as usize
             + (hud_len > 0) as usize;
     }
 
