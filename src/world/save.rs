@@ -1,0 +1,166 @@
+use super::*;
+use std::io::{Read, Write};
+
+/// What a save file holds besides the world edits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SaveState {
+    pub player: [f32; 8], // position xyz, heading xyz, time, health
+    pub inventory: Vec<(u8, u32)>,
+    pub hotbar: [u8; 9],
+}
+
+/// A save file: the world edits, the local player, and (from version 2 on)
+/// every LAN guest by name.
+pub struct SaveFile {
+    pub seed: u64,
+    pub state: SaveState,
+    pub edits: Vec<(u32, Block)>,
+    pub players: Vec<(String, SaveState)>,
+}
+
+impl World {
+    /// Write the save file (format 2: format 1 plus a list of LAN players).
+    pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)]) -> std::io::Result<()> {
+        let mut out = Vec::with_capacity(128 + self.edits.len() * 5);
+        out.extend_from_slice(b"HEXW0002");
+        out.extend_from_slice(&self.seed.to_le_bytes());
+        let mut w = crate::net::W(out);
+        crate::net::put_save(&mut w, state);
+        let mut out = w.0;
+        out.extend_from_slice(&(self.edits.len() as u32).to_le_bytes());
+        // sorted so the file does not depend on hash map order
+        let mut edits: Vec<(u32, Block)> = self.edits.iter().map(|(&i, &b)| (i, b)).collect();
+        edits.sort_unstable_by_key(|e| e.0);
+        for (i, b) in edits {
+            out.extend_from_slice(&i.to_le_bytes());
+            out.push(b);
+        }
+        let mut w = crate::net::W(out);
+        w.u32(players.len() as u32);
+        for (name, st) in players {
+            w.str(name);
+            crate::net::put_save(&mut w, st);
+        }
+        let tmp = format!("{path}.tmp");
+        std::fs::File::create(&tmp)?.write_all(&w.0)?;
+        std::fs::rename(tmp, path)
+    }
+
+    /// Load a save file of format 1 (single player) or 2 (with LAN players).
+    pub fn read_save(path: &str) -> Option<SaveFile> {
+        let mut data = Vec::new();
+        std::fs::File::open(path).ok()?.read_to_end(&mut data).ok()?;
+        Self::parse_save(&data)
+    }
+
+    pub fn parse_save(data: &[u8]) -> Option<SaveFile> {
+        if data.len() < 16 {
+            return None;
+        }
+        let version = match &data[..8] {
+            b"HEXW0001" => 1,
+            b"HEXW0002" => 2,
+            _ => return None,
+        };
+        let seed = u64::from_le_bytes(data[8..16].try_into().ok()?);
+        let mut r = crate::net::R::new(&data[16..]);
+        // format 1 wrote the same fields in the same order as put_save
+        let state = crate::net::get_save(&mut r).ok()?;
+        let ne = r.u32().ok()? as usize;
+        let mut edits = Vec::with_capacity(ne.min(1 << 24));
+        for _ in 0..ne {
+            let i = r.u32().ok()?;
+            let b = r.u8().ok()?;
+            edits.push((i, b));
+        }
+        let mut players = Vec::new();
+        if version >= 2 {
+            let n = r.u32().ok()? as usize;
+            for _ in 0..n.min(10_000) {
+                let name = r.str().ok()?;
+                let st = crate::net::get_save(&mut r).ok()?;
+                players.push((name, st));
+            }
+        }
+        Some(SaveFile { seed, state, edits, players })
+    }
+
+    pub fn apply_edits(&mut self, edits: &[(u32, Block)]) {
+        for &(i, b) in edits {
+            if (i as usize) < self.blocks.len() {
+                self.blocks[i as usize] = b;
+                self.edits.insert(i, b);
+                if let Some(d) = &mut self.net_dirty {
+                    d.push(i);
+                }
+                let t = i / LAYERS as u32;
+                let k = (i % LAYERS as u32) as i32;
+                self.note_edit_visibility(t, k, b);
+                if is_fluid(b) && !is_source(b) {
+                    self.wake(t, k);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let mut w = World::flat(Grid::new(), 40);
+        w.set_edit(5, 41, BRICK);
+        w.set_edit(77, 40, AIR);
+        w.set_edit(1000, 45, LAMP);
+        let state = SaveState {
+            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
+            inventory: vec![(PLANKS, 12), (101, 1)],
+            hotbar: [10, 101, 0, 0, 0, 0, 0, 0, 3],
+        };
+        let path = std::env::temp_dir().join("hexorb_save_test.bin");
+        let path = path.to_str().unwrap();
+        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], inventory: vec![(3, 2)], hotbar: [3, 0, 0, 0, 0, 0, 0, 0, 0] })];
+        w.save(path, &state, &others).unwrap();
+        let f = World::read_save(path).unwrap();
+        let _ = std::fs::remove_file(path);
+        let (seed, st, edits) = (f.seed, f.state, f.edits);
+        assert_eq!(seed, w.seed);
+        assert_eq!(st, state);
+        assert_eq!(f.players, others);
+        let mut w2 = World::flat(Grid::new(), 40);
+        w2.apply_edits(&edits);
+        assert_eq!(w2.get(5, 41), BRICK);
+        assert_eq!(w2.get(77, 40), AIR);
+        assert_eq!(w2.get(1000, 45), LAMP);
+        assert_eq!(w2.blocks, w.blocks);
+    }
+
+    /// A file written by the single-player game before LAN play existed.
+    #[test]
+    fn reads_format_1_save_files() {
+        let mut data = b"HEXW0001".to_vec();
+        data.extend_from_slice(&77u64.to_le_bytes());
+        for v in [1.0f32, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
+        data.extend_from_slice(&[10, 101, 0, 0, 0, 0, 0, 0, 3]);
+        data.extend_from_slice(&1u32.to_le_bytes());
+        data.push(10);
+        data.extend_from_slice(&12u32.to_le_bytes());
+        data.extend_from_slice(&2u32.to_le_bytes());
+        for (i, b) in [(5u32, BRICK), (900u32, AIR)] {
+            data.extend_from_slice(&i.to_le_bytes());
+            data.push(b);
+        }
+        let f = World::parse_save(&data).unwrap();
+        assert_eq!(f.seed, 77);
+        assert_eq!(f.state.player[6], 55.0);
+        assert_eq!(f.state.inventory, vec![(10, 12)]);
+        assert_eq!(f.state.hotbar[1], 101);
+        assert_eq!(f.edits, vec![(5, BRICK), (900, AIR)]);
+        assert!(f.players.is_empty());
+        assert!(World::parse_save(&data[..data.len() - 1]).is_none());
+    }
+}

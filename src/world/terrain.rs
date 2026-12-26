@@ -1,0 +1,175 @@
+use super::*;
+
+pub struct Terrain {
+    pn: Perlin,
+    pm: Perlin,
+    pc1: Perlin,
+    pc2: Perlin,
+}
+
+impl Terrain {
+    pub fn new(seed: u64) -> Self {
+        Terrain {
+            pn: Perlin::new(seed),
+            pm: Perlin::new(seed.wrapping_add(1)),
+            pc1: Perlin::new(seed.wrapping_add(2)),
+            pc2: Perlin::new(seed.wrapping_add(3)),
+        }
+    }
+
+    /// Surface layer for a column direction.
+    pub fn height(&self, d: Vec3) -> i32 {
+        let p = d * planet::R_SEA;
+        let cont = self.pn.fbm(p.x / 95.0, p.y / 95.0, p.z / 95.0, 4);
+        let detail = self.pn.fbm(p.x / 23.0 + 50.0, p.y / 23.0, p.z / 23.0, 3);
+        let ridge = 1.0 - self.pm.fbm(p.x / 40.0, p.y / 40.0, p.z / 40.0, 3).abs();
+        let land = (cont + 0.1).max(0.0);
+        let h = SEA_LEVEL as f32 + (cont + 0.08) * 16.0 + detail * 3.5 + ridge.powi(3) * 30.0 * land.min(0.6);
+        (h.round() as i32).clamp(SEA_LEVEL - 28, LAYERS - 12)
+    }
+
+    #[inline(always)]
+    fn cave_scaled(&self, p: Vec3) -> bool {
+        let a = self.pc1.noise(p.x, p.y, p.z);
+        if a.abs() > 0.075 {
+            return false;
+        }
+        let b = self.pc2.noise(p.x, p.y, p.z);
+        b.abs() < 0.075
+    }
+
+    fn fill_column(&self, t: u32, d: Vec3, col: &mut [Block], seed: u64, cave_radii: &[f32; LAYERS as usize]) -> u8 {
+        let h = self.height(d);
+        let fill_top = h.max(SEA_LEVEL);
+        let h_sub3 = h - 3;
+        let h_sub6 = h - 6;
+        let beach = h <= SEA_LEVEL + 1;
+        let sub_top = if beach { SAND } else { DIRT };
+        let surf_block = if beach {
+            SAND
+        } else if h >= SEA_LEVEL + 22 {
+            SNOW
+        } else if h >= SEA_LEVEL + 17 {
+            STONE
+        } else {
+            GRASS
+        };
+        for k in 0..=fill_top {
+            let b = if k <= 1 {
+                BEDROCK
+            } else if k < h_sub3 {
+                if k < h_sub6 && hash01(t as i64, k as i64, 7, seed) < 0.015 {
+                    ORE
+                } else {
+                    STONE
+                }
+            } else if k < h {
+                sub_top
+            } else if k == h {
+                surf_block
+            } else {
+                WATER
+            };
+            col[k as usize] = b;
+        }
+        // caves, kept away from the sea floor so they do not flood;
+        // the deepest cave cells hold still lava pools
+        let top = if h > SEA_LEVEL + 1 { h - 1 } else { (h - 8).min(SEA_LEVEL - 30) };
+        let k_end = top.max(4) as usize;
+        let mut k = 4usize;
+        let dx = glam::Vec4::splat(d.x);
+        let dy = glam::Vec4::splat(d.y);
+        let dz = glam::Vec4::splat(d.z);
+        while k + 4 <= k_end {
+            let r = glam::Vec4::new(cave_radii[k], cave_radii[k + 1], cave_radii[k + 2], cave_radii[k + 3]);
+            let px = dx * r;
+            let py = dy * r;
+            let pz = dz * r;
+            let a = self.pc1.noise4(px, py, pz).to_array();
+            for j in 0..4 {
+                if a[j].abs() <= 0.075 {
+                    let kj = k + j;
+                    let p = d * cave_radii[kj];
+                    if self.pc2.noise(p.x, p.y, p.z).abs() < 0.075 {
+                        col[kj] = if kj <= 22 { LAVA } else { AIR };
+                    }
+                }
+            }
+            k += 4;
+        }
+        while k < k_end {
+            let p = d * cave_radii[k];
+            if self.cave_scaled(p) {
+                col[k] = if k <= 22 { LAVA } else { AIR };
+            }
+            k += 1;
+        }
+        h as u8
+    }
+}
+
+impl World {
+    pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
+        let mut w = World::empty(grid, seed);
+        let terrain = Terrain::new(seed);
+        let mut cave_radii = [0.0f32; LAYERS as usize];
+        let half = &*planet::LAYER_RADII_HALF;
+        for k in 0..LAYERS as usize {
+            cave_radii[k] = half[k] * (1.0 / 18.0);
+        }
+        let per = TILE_COUNT.div_ceil(threads.max(1));
+        let lay = LAYERS as usize;
+        let mut iter = w.blocks.chunks_mut(per * lay).zip(w.heights.chunks_mut(per)).enumerate();
+        let first = iter.next();
+        let grid = &w.grid;
+        let terrain_ref = &terrain;
+        let cave_ref = &cave_radii;
+        std::thread::scope(|s| {
+            for (ti, (bchunk, hchunk)) in iter {
+                s.spawn(move || {
+                    for (i, col) in bchunk.chunks_mut(lay).enumerate() {
+                        let t = (ti * per + i) as u32;
+                        hchunk[i] = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                    }
+                });
+            }
+            if let Some((ti, (bchunk, hchunk))) = first {
+                for (i, col) in bchunk.chunks_mut(lay).enumerate() {
+                    let t = (ti * per + i) as u32;
+                    hchunk[i] = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                }
+            }
+        });
+        w.plant_trees();
+        w.compute_surface_floors();
+        w
+    }
+
+    fn plant_trees(&mut self) {
+        for t in 0..TILE_COUNT as u32 {
+            let h = self.heights[t as usize] as i32;
+            if self.get(t, h) != GRASS || hash01(t as i64, 3, 5, self.seed ^ 77) > 0.012 {
+                continue;
+            }
+            let tall = 4 + (hash01(t as i64, 9, 1, self.seed ^ 99) * 3.0) as i32;
+            let r2 = self.grid.ring(t, 2);
+            let r1 = self.grid.ring(t, 1);
+            for dy in -2..=1i32 {
+                let k = h + tall + dy;
+                let tiles = if dy <= -1 { &r2 } else { &r1 };
+                for &n in tiles {
+                    if self.get(n, k) == AIR {
+                        self.set_raw(n, k, LEAVES);
+                    }
+                }
+            }
+            if self.get(t, h + tall + 2) == AIR {
+                self.set_raw(t, h + tall + 2, LEAVES);
+            }
+            for d in 1..=tall {
+                self.set_raw(t, h + d, LOG);
+            }
+            self.set_raw(t, h, DIRT);
+        }
+    }
+}
