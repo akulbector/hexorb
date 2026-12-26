@@ -24,7 +24,7 @@ mod discovery;
 mod socket;
 mod sync;
 
-pub use codec::{R, W, get_save, put_save};
+pub use codec::{R, W, get_save};
 pub use discovery::*;
 pub use socket::*;
 pub use sync::*;

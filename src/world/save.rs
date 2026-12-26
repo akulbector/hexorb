@@ -1,8 +1,38 @@
+//! Save files.
+//!
+//! Format 3 is the 8-byte header `HEXW0003` followed by sections until the
+//! end of the file. A section is its name (u16 length and UTF-8), then a
+//! u32 byte length, then its body. A reader skips sections it does not
+//! know and keeps them, so that saving again writes them back unchanged.
+//! Inside a known section a reader reads the fields it knows and ignores
+//! any bytes after them, so later versions may add fields at the end.
+//!
+//! Sections in format 3:
+//! - `world`: the seed (u64).
+//! - `player`: the local player (see `put_state`).
+//! - `players`: u32 count, then a name and a player for each LAN guest.
+//! - `edits`: u16 dimension (0 is the planet), u32 count, then a u32 cell
+//!   index and a u16 cell value for every cell changed since generation.
+//!   Edits of other dimensions are kept like unknown sections.
+//!
+//! To save something new, add a section name below, write it in `save`
+//! and read it in `parse_v3`. Formats 1 and 2 are read by save_legacy.rs.
+
 use super::*;
-use crate::craft::{self, Item};
+use crate::craft::{Item, NOTHING};
+use crate::net::{R, W};
 use std::io::{Read, Write};
 
-/// What a save file holds besides the world edits.
+const MAGIC_V3: &[u8; 8] = b"HEXW0003";
+
+mod section {
+    pub const WORLD: &str = "world";
+    pub const PLAYER: &str = "player";
+    pub const PLAYERS: &str = "players";
+    pub const EDITS: &str = "edits";
+}
+
+/// What a save file holds about one player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveState {
     pub player: [f32; 8], // position xyz, heading xyz, time, health
@@ -10,93 +40,97 @@ pub struct SaveState {
     pub hotbar: [Item; 9],
 }
 
-/// Item ids as save formats 1 and 2 wrote them: a placeable item by the id
-/// of its block, the others from 100 up.
-const LEGACY_ITEMS: [(u8, Item); 6] = [
-    (100, craft::STICK),
-    (101, craft::WOOD_PICK),
-    (102, craft::STONE_PICK),
-    (103, craft::GLIMMER_PICK),
-    (104, craft::WOOD_SHOVEL),
-    (105, craft::GLIMMER),
-];
-
-pub fn legacy_item_id(i: Item) -> u8 {
-    match i.def().places {
-        Some(b) => b.0 as u8,
-        None => LEGACY_ITEMS.iter().find(|(_, it)| *it == i).map_or(0, |(id, _)| *id),
-    }
-}
-
-/// The item a format 1 or 2 id stands for; None for ids no item has.
-pub fn item_from_legacy(id: u8) -> Option<Item> {
-    match id {
-        0 => Some(craft::NOTHING),
-        1..64 => Item::placing(Block(id as u16)),
-        _ => LEGACY_ITEMS.iter().find(|(l, _)| *l == id).map(|(_, i)| *i),
-    }
-}
-
-/// One cell as formats 1 and 2 wrote it: the block id, except flowing
-/// water of level 1..=7 as 15 + level and flowing lava of level 1..=3 as
-/// 23 + level.
-/// Values no block ever had become air.
-pub fn voxel_from_legacy(b: u8) -> Voxel {
-    match b {
-        16..=22 => water_flow(b - 15),
-        24..=26 => lava_flow(b - 23),
-        _ if b <= LAVA.0 as u8 => Block(b as u16).into(),
-        _ => AIR.into(),
-    }
-}
-
-pub fn legacy_voxel(v: Voxel) -> u8 {
-    let b = v.block();
-    match b.def().fluid {
-        Some(Fluid::Water) if v.state() > 0 => 15 + v.state(),
-        Some(Fluid::Lava) if v.state() > 0 => 23 + v.state(),
-        _ => b.0 as u8,
-    }
-}
-
-/// A save file: the world edits, the local player, and (from version 2 on)
-/// every LAN guest by name.
+/// A save file: the world edits, the local player and every LAN guest by
+/// name.
 pub struct SaveFile {
     pub seed: u64,
     pub state: SaveState,
     pub edits: Vec<(u32, Voxel)>,
     pub players: Vec<(String, SaveState)>,
+    /// sections this version does not read, to be written back as they are
+    pub kept: Vec<(String, Vec<u8>)>,
+}
+
+/// A player in format 3: 8 floats, 9 hotbar item ids (u16), then a u32
+/// count of (u16 item id, u32 count) pairs. Items this version does not
+/// know are left out.
+pub fn put_state(w: &mut W, s: &SaveState) {
+    for v in s.player {
+        w.f32(v);
+    }
+    for i in s.hotbar {
+        w.u16(i.0);
+    }
+    w.u32(s.inventory.len() as u32);
+    for &(i, n) in &s.inventory {
+        w.u16(i.0);
+        w.u32(n);
+    }
+}
+
+pub fn get_state(r: &mut R) -> Result<SaveState, String> {
+    let mut player = [0f32; 8];
+    for p in player.iter_mut() {
+        *p = r.f32()?;
+    }
+    let mut hotbar = [NOTHING; 9];
+    for h in hotbar.iter_mut() {
+        *h = Item::known(r.u16()?).unwrap_or(NOTHING);
+    }
+    let n = r.u32()? as usize;
+    let mut inventory = Vec::with_capacity(n.min(4096));
+    for _ in 0..n {
+        let (id, count) = (r.u16()?, r.u32()?);
+        if let Some(i) = Item::known(id) {
+            inventory.push((i, count));
+        }
+    }
+    Ok(SaveState { player, inventory, hotbar })
+}
+
+/// One section: name, then the body with its length.
+fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
+    let mut b = W::default();
+    body(&mut b);
+    out.str(name);
+    out.bytes(&b.0);
 }
 
 impl World {
-    /// Write the save file (format 2: format 1 plus a list of LAN players).
+    /// Write the save file in format 3.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)]) -> std::io::Result<()> {
-        let mut out = Vec::with_capacity(128 + self.edits.len() * 5);
-        out.extend_from_slice(b"HEXW0002");
-        out.extend_from_slice(&self.seed.to_le_bytes());
-        let mut w = crate::net::W(out);
-        crate::net::put_save(&mut w, state);
-        let mut out = w.0;
-        out.extend_from_slice(&(self.edits.len() as u32).to_le_bytes());
-        // sorted so the file does not depend on hash map order
-        let mut edits: Vec<(u32, Voxel)> = self.edits.iter().map(|(&i, &v)| (i, v)).collect();
-        edits.sort_unstable_by_key(|e| e.0);
-        for (i, v) in edits {
-            out.extend_from_slice(&i.to_le_bytes());
-            out.push(legacy_voxel(v));
-        }
-        let mut w = crate::net::W(out);
-        w.u32(players.len() as u32);
-        for (name, st) in players {
-            w.str(name);
-            crate::net::put_save(&mut w, st);
+        let mut out = W(Vec::with_capacity(256 + self.edits.len() * 6));
+        out.0.extend_from_slice(MAGIC_V3);
+        put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
+        put_section(&mut out, section::PLAYER, |w| put_state(w, state));
+        put_section(&mut out, section::PLAYERS, |w| {
+            w.u32(players.len() as u32);
+            for (name, st) in players {
+                w.str(name);
+                put_state(w, st);
+            }
+        });
+        put_section(&mut out, section::EDITS, |w| {
+            // sorted so the file does not depend on hash map order
+            let mut edits: Vec<(u32, Voxel)> = self.edits.iter().map(|(&i, &v)| (i, v)).collect();
+            edits.sort_unstable_by_key(|e| e.0);
+            w.u16(0);
+            w.u32(edits.len() as u32);
+            for (i, v) in edits {
+                w.u32(i);
+                w.u16(v.0);
+            }
+        });
+        for (name, body) in &self.kept_sections {
+            out.str(name);
+            out.bytes(body);
         }
         let tmp = format!("{path}.tmp");
-        std::fs::File::create(&tmp)?.write_all(&w.0)?;
+        std::fs::File::create(&tmp)?.write_all(&out.0)?;
         std::fs::rename(tmp, path)
     }
 
-    /// Load a save file of format 1 (single player) or 2 (with LAN players).
+    /// Load a save file of any format this version can read.
     pub fn read_save(path: &str) -> Option<SaveFile> {
         let mut data = Vec::new();
         std::fs::File::open(path).ok()?.read_to_end(&mut data).ok()?;
@@ -104,35 +138,13 @@ impl World {
     }
 
     pub fn parse_save(data: &[u8]) -> Option<SaveFile> {
-        if data.len() < 16 {
-            return None;
+        let (magic, body) = data.split_at_checked(8)?;
+        match magic {
+            b"HEXW0001" => parse_v1_v2(1, body),
+            b"HEXW0002" => parse_v1_v2(2, body),
+            m if m == MAGIC_V3 => parse_v3(body),
+            _ => None,
         }
-        let version = match &data[..8] {
-            b"HEXW0001" => 1,
-            b"HEXW0002" => 2,
-            _ => return None,
-        };
-        let seed = u64::from_le_bytes(data[8..16].try_into().ok()?);
-        let mut r = crate::net::R::new(&data[16..]);
-        // format 1 wrote the same fields in the same order as put_save
-        let state = crate::net::get_save(&mut r).ok()?;
-        let ne = r.u32().ok()? as usize;
-        let mut edits = Vec::with_capacity(ne.min(1 << 24));
-        for _ in 0..ne {
-            let i = r.u32().ok()?;
-            let b = r.u8().ok()?;
-            edits.push((i, voxel_from_legacy(b)));
-        }
-        let mut players = Vec::new();
-        if version >= 2 {
-            let n = r.u32().ok()? as usize;
-            for _ in 0..n.min(10_000) {
-                let name = r.str().ok()?;
-                let st = crate::net::get_save(&mut r).ok()?;
-                players.push((name, st));
-            }
-        }
-        Some(SaveFile { seed, state, edits, players })
     }
 
     pub fn apply_edits(&mut self, edits: &[(u32, Voxel)]) {
@@ -153,122 +165,160 @@ impl World {
     }
 }
 
+fn parse_v3(data: &[u8]) -> Option<SaveFile> {
+    let mut r = R::new(data);
+    let (mut seed, mut state) = (None, None);
+    let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    while !r.done() {
+        let name = r.str().ok()?;
+        let body = r.bytes().ok()?;
+        let mut b = R::new(&body);
+        match name.as_str() {
+            section::WORLD => seed = Some(b.u64().ok()?),
+            section::PLAYER => state = Some(get_state(&mut b).ok()?),
+            section::PLAYERS => {
+                let n = b.u32().ok()?;
+                for _ in 0..n {
+                    let name = b.str().ok()?;
+                    players.push((name, get_state(&mut b).ok()?));
+                }
+            }
+            section::EDITS if b.u16().ok()? == 0 => {
+                let n = b.u32().ok()? as usize;
+                edits.reserve(n.min(1 << 24));
+                for _ in 0..n {
+                    let i = b.u32().ok()?;
+                    edits.push((i, Voxel(b.u16().ok()?).known().unwrap_or(AIR.into())));
+                }
+            }
+            _ => kept.push((name, body)),
+        }
+    }
+    Some(SaveFile { seed: seed?, state: state?, edits, players, kept })
+}
+
+/// A hotbar holding `first` in its first slots, for tests.
+#[cfg(test)]
+pub fn hotbar(first: &[Item]) -> [Item; 9] {
+    let mut h = [NOTHING; 9];
+    h[..first.len()].copy_from_slice(first);
+    h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::craft;
 
-    fn hotbar(first: &[Item]) -> [Item; 9] {
-        let mut h = [craft::NOTHING; 9];
-        h[..first.len()].copy_from_slice(first);
-        h
-    }
-
-    #[test]
-    fn save_and_load_round_trip() {
+    fn sample_world() -> (World, SaveState) {
         let mut w = World::flat(Grid::new(), 40);
         w.set_edit(5, 41, BRICK);
         w.set_edit(77, 40, AIR);
         w.set_edit(1000, 45, LAMP);
+        w.set_edit(2000, 41, water_flow(5));
         let state = SaveState {
             player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
             inventory: vec![(craft::PLANKS, 12), (craft::WOOD_PICK, 1)],
             hotbar: hotbar(&[craft::PLANKS, craft::WOOD_PICK]),
         };
-        let path = std::env::temp_dir().join("hexorb_save_test.bin");
-        let path = path.to_str().unwrap();
+        (w, state)
+    }
+
+    fn temp_path(name: &str) -> String {
+        std::env::temp_dir().join(name).to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let (w, state) = sample_world();
+        let path = temp_path("hexorb_save_test.bin");
         let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], inventory: vec![(craft::SAND, 2)], hotbar: hotbar(&[craft::SAND]) })];
-        w.save(path, &state, &others).unwrap();
-        let f = World::read_save(path).unwrap();
-        let _ = std::fs::remove_file(path);
-        let (seed, st, edits) = (f.seed, f.state, f.edits);
-        assert_eq!(seed, w.seed);
-        assert_eq!(st, state);
+        w.save(&path, &state, &others).unwrap();
+        let data = std::fs::read(&path).unwrap();
+        let f = World::read_save(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(&data[..8], MAGIC_V3);
+        assert_eq!(f.seed, w.seed);
+        assert_eq!(f.state, state);
         assert_eq!(f.players, others);
+        assert!(f.kept.is_empty());
         let mut w2 = World::flat(Grid::new(), 40);
-        w2.apply_edits(&edits);
+        w2.apply_edits(&f.edits);
         assert_eq!(w2.get(5, 41), BRICK);
         assert_eq!(w2.get(77, 40), AIR);
         assert_eq!(w2.get(1000, 45), LAMP);
+        assert_eq!(fluid_level(w2.voxel(2000, 41)), 5);
         assert_eq!(w2.cells, w.cells);
     }
 
-    /// A file written by the single-player game before LAN play existed.
+    /// Sections from a later version, and fields added at the end of a
+    /// known section, do not stop the file loading, and unknown sections
+    /// are written back when it is saved again.
     #[test]
-    fn reads_format_1_save_files() {
-        let mut data = b"HEXW0001".to_vec();
-        data.extend_from_slice(&77u64.to_le_bytes());
-        for v in [1.0f32, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0] {
-            data.extend_from_slice(&v.to_le_bytes());
-        }
-        data.extend_from_slice(&[10, 101, 0, 0, 0, 0, 0, 0, 3]);
-        data.extend_from_slice(&1u32.to_le_bytes());
-        data.push(10);
-        data.extend_from_slice(&12u32.to_le_bytes());
-        data.extend_from_slice(&2u32.to_le_bytes());
-        for (i, b) in [(5u32, BRICK), (900u32, AIR)] {
-            data.extend_from_slice(&i.to_le_bytes());
-            data.push(b.0 as u8);
-        }
+    fn unknown_sections_are_skipped_and_kept() {
+        let (mut w, state) = sample_world();
+        let path = temp_path("hexorb_save_sections.bin");
+        w.save(&path, &state, &[]).unwrap();
+        let mut data = std::fs::read(&path).unwrap();
+        let mut extra = W::default();
+        put_section(&mut extra, "creatures", |b| b.0.extend_from_slice(b"later data"));
+        put_section(&mut extra, section::EDITS, |b| {
+            b.u16(1);
+            b.u32(1);
+            b.u32(42);
+            b.u16(BRICK.0);
+        });
+        put_section(&mut extra, section::WORLD, |b| {
+            b.u64(w.seed);
+            b.u32(0xFFFF_FFFF);
+        });
+        data.extend_from_slice(&extra.0);
         let f = World::parse_save(&data).unwrap();
-        assert_eq!(f.seed, 77);
-        assert_eq!(f.state.player[6], 55.0);
-        assert_eq!(f.state.inventory, vec![(craft::PLANKS, 12)]);
-        assert_eq!(f.state.hotbar[1], craft::WOOD_PICK);
-        assert_eq!(f.edits, vec![(5, BRICK.into()), (900, AIR.into())]);
+        assert_eq!(f.state, state);
+        assert_eq!(f.edits.len(), w.edits.len(), "edits of another dimension are not applied here");
+        assert_eq!(f.kept.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["creatures", "edits"]);
+        w.kept_sections = f.kept;
+        w.save(&path, &state, &[]).unwrap();
+        let again = World::read_save(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(again.kept, w.kept_sections);
+    }
+
+    #[test]
+    fn damaged_or_unknown_files_are_refused() {
+        let (w, state) = sample_world();
+        let path = temp_path("hexorb_save_damaged.bin");
+        w.save(&path, &state, &[]).unwrap();
+        let data = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        for cut in [0, 7, 9, 20, data.len() - 1] {
+            assert!(World::parse_save(&data[..cut]).is_none(), "cut at {cut}");
+        }
+        let mut newer = data.clone();
+        newer[..8].copy_from_slice(b"HEXW0009");
+        assert!(World::parse_save(&newer).is_none());
+    }
+
+    /// Cells and items with ids this version does not have (from a later
+    /// version) load as air and are left out of the inventory.
+    #[test]
+    fn unknown_blocks_and_items_are_dropped() {
+        let (w, state) = sample_world();
+        let mut out = W(MAGIC_V3.to_vec());
+        put_section(&mut out, section::WORLD, |b| b.u64(w.seed));
+        put_section(&mut out, section::PLAYER, |b| {
+            put_state(b, &SaveState { inventory: vec![(Item(9999), 1), (craft::SAND, 3)], hotbar: hotbar(&[Item(9999)]), ..state.clone() })
+        });
+        put_section(&mut out, section::EDITS, |b| {
+            b.u16(0);
+            b.u32(1);
+            b.u32(9);
+            b.u16(999);
+        });
+        let f = World::parse_save(&out.0).unwrap();
+        assert_eq!(f.edits, vec![(9, AIR.into())]);
+        assert_eq!(f.state.inventory, vec![(craft::SAND, 3)]);
+        assert_eq!(f.state.hotbar, [NOTHING; 9]);
         assert!(f.players.is_empty());
-        assert!(World::parse_save(&data[..data.len() - 1]).is_none());
-    }
-
-    /// Files written by the game before format 3. They must keep loading
-    /// with the same edits, player and inventory.
-    #[test]
-    fn reads_old_fixture_files() {
-        let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
-        let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
-        let edits: Vec<(u32, Voxel)> = vec![(5, BRICK.into()), (900, AIR.into()), (12_345, LAMP.into()), (40_001, WATER.into()), (40_002, water_flow(3)), (40_003, LAVA.into()), (40_004, lava_flow(2)), (2_000_000, PLANKS.into())];
-        use craft::{GLIMMER, NOTHING, STICK, STONE_PICK, WOOD_PICK};
-        let state = SaveState {
-            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
-            inventory: vec![(craft::PLANKS, 12), (craft::LAVA, 1), (STICK, 4), (WOOD_PICK, 1), (GLIMMER, 3)],
-            hotbar: [craft::PLANKS, WOOD_PICK, GLIMMER, NOTHING, NOTHING, NOTHING, NOTHING, STICK, craft::LAVA],
-        };
-        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(craft::DIRT, 7), (STONE_PICK, 1)], hotbar: hotbar(&[craft::DIRT, STONE_PICK]) };
-        for f in [&v1, &v2] {
-            assert_eq!(f.seed, 1);
-            assert_eq!(f.edits, edits);
-            assert_eq!(f.state, state);
-        }
-        assert!(v1.players.is_empty());
-        assert_eq!(v2.players, vec![("Guest".to_string(), guest)]);
-    }
-
-    /// Every item that formats 1 and 2 could hold maps to its old id and
-    /// back; ids no item ever had are refused.
-    #[test]
-    fn old_item_ids_map_both_ways() {
-        for i in 0..craft::ITEMS.len() as u16 {
-            let item = Item(i);
-            let old = legacy_item_id(item);
-            assert_eq!(item_from_legacy(old), Some(item), "{}", item.name());
-        }
-        assert_eq!(legacy_item_id(craft::GLIMMER), 105);
-        assert_eq!(legacy_item_id(craft::BRICK), BRICK.0 as u8);
-        assert_eq!(item_from_legacy(GRASS.0 as u8), None);
-        assert_eq!(item_from_legacy(106), None);
-    }
-
-    /// Flowing fluid levels, stored as extra block ids in formats 1 and 2,
-    /// come back as the fluid block with the level in its state.
-    #[test]
-    fn old_fluid_ids_become_state() {
-        assert_eq!(voxel_from_legacy(18), water_flow(3));
-        assert_eq!(fluid_level(voxel_from_legacy(18)), 3);
-        assert_eq!(voxel_from_legacy(25), lava_flow(2));
-        assert_eq!(voxel_from_legacy(WATER.0 as u8), Voxel::from(WATER));
-        for b in (0..=14u8).chain(16..=22).chain(24..=26) {
-            assert_eq!(legacy_voxel(voxel_from_legacy(b)), b);
-        }
-        assert_eq!(voxel_from_legacy(15), Voxel::from(AIR));
-        assert_eq!(voxel_from_legacy(200), Voxel::from(AIR));
     }
 }

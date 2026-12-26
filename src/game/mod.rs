@@ -203,6 +203,7 @@ impl Game {
             if let Some(f) = World::read_save(SAVE_PATH) {
                 if f.seed == world.seed {
                     world.apply_edits(&f.edits);
+                    world.kept_sections = f.kept;
                     loaded = format!("Loaded save: {} edited blocks", f.edits.len());
                     println!("{loaded}");
                     for (n, st) in f.players {

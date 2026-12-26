@@ -7,10 +7,12 @@ use std::collections::{HashMap, HashSet};
 
 mod fluids;
 mod save;
+mod save_legacy;
 pub mod terrain;
 
 pub use fluids::*;
 pub use save::*;
+pub use save_legacy::*;
 
 pub use crate::defs::blocks::*;
 
@@ -42,6 +44,11 @@ impl Voxel {
     #[inline]
     pub const fn state(self) -> u8 {
         (self.0 >> ID_BITS) as u8
+    }
+    /// This value, if its block is one this version has (a file or a host
+    /// from a later version may hold others).
+    pub fn known(self) -> Option<Voxel> {
+        ((self.block().0 as usize) < BLOCKS.len()).then_some(self)
     }
 }
 
@@ -89,6 +96,8 @@ pub struct World {
     pub fluid_updates_last: usize,
     /// number of lava cells that touched water and became stone
     pub stone_made: usize,
+    /// save file sections this version does not read, written back on save
+    pub kept_sections: Vec<(String, Vec<u8>)>,
     /// When set (on a LAN host), every cell index whose block changed is
     /// pushed here so it can be sent to the guests.
     pub net_dirty: Option<Vec<u32>>,
@@ -118,6 +127,7 @@ impl World {
             lava_timer: 0.0,
             fluid_updates_last: 0,
             stone_made: 0,
+            kept_sections: Vec::new(),
             net_dirty: None,
         }
     }

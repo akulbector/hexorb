@@ -111,6 +111,10 @@ impl Item {
     pub fn is_tool(self) -> bool {
         self.def().tool.is_some()
     }
+    /// The item with this id, if this version has it.
+    pub fn known(id: u16) -> Option<Item> {
+        ((id as usize) < ITEMS.len()).then_some(Item(id))
+    }
     /// The item that places block `b`, if there is one.
     pub fn placing(b: Block) -> Option<Item> {
         ITEMS.iter().position(|d| d.places == Some(b)).map(|i| Item(i as u16))
