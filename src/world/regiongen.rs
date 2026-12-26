@@ -20,7 +20,7 @@ pub struct GenCtx {
     pub lat: Arc<Lattice>,
     pub spec: PlanetSpec,
     pub seed: u64,
-    terrain: Terrain,
+    pub(super) terrain: Terrain,
 }
 
 impl GenCtx {
@@ -308,6 +308,7 @@ fn finish_region(s: &mut Scratch<'_>, region: &mut Region) {
     let rings = s.rings_around(COLUMN_RINGS);
     ores::place_region_veins(s, region, &rings);
     flora::plant_region(s, region, &rings);
+    structures::stamp(s.ctx, s.geo.region, region);
     surface_floors(s, region);
 }
 

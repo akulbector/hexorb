@@ -23,6 +23,7 @@ pub mod terrain;
 mod region;
 pub use region::Region;
 pub mod regiongen;
+pub mod structures;
 mod residency;
 pub mod stream;
 pub mod weather;

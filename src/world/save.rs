@@ -41,7 +41,7 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// changes so older saves keep player state while dropping mismatched edits.
 /// Version 3 makes trees and ore veins depend only on nearby tiles, so whole
 /// regions can be made on their own.
-pub const GENERATOR_VERSION: u32 = 3;
+pub const GENERATOR_VERSION: u32 = 4;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, so edits from version 2 are kept.
 pub const OLDEST_KEPT_GENERATOR: u32 = 2;
