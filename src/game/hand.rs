@@ -98,115 +98,82 @@ pub fn hand_pose(st: &HandState) -> HandPose {
     HandPose { offset: off, rot }
 }
 
-/// Push a 3D item (small block, fixture, or extruded 3D icon with thickness)
-/// centered at `origin` with orthonormal right/up/forward basis scaled by `scale`.
-pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item: Item, scale: f32, draw_frac: f32) {
-    let [rx, ry, rz] = basis.map(|v| v * scale);
-    let mut box_at = |c: [f32; 3], h: [f32; 3], mat: Material, shade: bool| {
-        let center = origin + rx * c[0] + ry * c[1] + rz * c[2];
-        mesh::push_box(out, center, [rx * h[0], ry * h[1], rz * h[2]], mat, shade);
-    };
-    let def = item.def();
-    if let Some(block) = def.places {
-        if let Some(fix) = &block.def().fixture {
-            let ((sw, sh), (hw, hh)) = (fix.stem, fix.head);
-            let k = 0.42;
-            box_at([0.0, -0.10 + sh * k, 0.0], [sw * k, sh * k, sw * k], fix.stem_look.material(), false);
-            box_at([0.0, -0.10 + (2.0 * sh + hh) * k, 0.0], [hw * k, hh * k, hw * k], block.material(), false);
-            return;
-        }
-        if block.is_plant() {
-            box_at([0.0, 0.0, 0.0], [0.13, 0.16, 0.025], block.material(), false);
-            return;
-        }
-        box_at([0.0, 0.0, 0.0], [0.14, 0.14, 0.14], block.material(), true);
-        return;
+struct ItemBoxer<'a> {
+    out: &'a mut Vec<Vertex>,
+    origin: Vec3,
+    rx: Vec3,
+    ry: Vec3,
+    rz: Vec3,
+}
+
+impl ItemBoxer<'_> {
+    fn push(&mut self, c: [f32; 3], h: [f32; 3], mat: Material, shade: bool) {
+        let center = self.origin + self.rx * c[0] + self.ry * c[1] + self.rz * c[2];
+        mesh::push_box(self.out, center, [self.rx * h[0], self.ry * h[1], self.rz * h[2]], mat, shade);
     }
 
-    if let Some(kind) = def.summons {
-        box_at([0., 0., 0.], [0.09, 0.10, 0.055], kind.def().model[0].look, false);
-        for side in [-1., 1.] {
-            box_at([0.10*side, 0.035, 0.], [0.026, 0.12, 0.04], looks::GOLD, false);
-            box_at([0.04*side, 0.02, 0.], [0.017, 0.025, 0.06], looks::SEAM_GLOW, false);
+    fn handle(&mut self, x0: f32, slope: f32, y0: f32, half: [f32; 3]) {
+        for i in 0..5 {
+            let t = (i as f32 - 2.0) * 0.048;
+            self.push([x0 + t * slope, t + y0, 0.0], half, looks::HOOF, false);
         }
-        return;
     }
-    let mat = looks::drop_material(item);
+}
+
+fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32) {
     let wood = looks::HOOF;
     let thick = 0.024;
-    if def.bucket.is_some() || def.returns.is_some() {
-        box_at([0.0, -0.02, 0.0], [0.105, 0.095, 0.085], looks::LEATHER_WORN, false);
-        box_at([0.0, 0.07, 0.0], [0.115, 0.02, 0.095], looks::GOLD, false);
-        let fill_mat = if def.bucket == Some(AIR) { looks::SLATE } else { mat };
-        box_at([0.0, 0.04, 0.0], [0.088, 0.035, 0.068], fill_mat, false);
-        return;
-    }
-
-    match def.icon {
-        Icon::Block => box_at([0.0, 0.0, 0.0], [0.12, 0.12, 0.12], mat, false),
-        Icon::Stick => {
-            for i in 0..5 {
-                let t = (i as f32 - 2.0) * 0.048;
-                box_at([t * 0.55, t, 0.0], [0.024, 0.036, thick], wood, false);
-            }
-        }
+    match icon {
+        Icon::Block => b.push([0.0, 0.0, 0.0], [0.12, 0.12, 0.12], mat, false),
+        Icon::Stick => b.handle(0.0, 0.55, 0.0, [0.024, 0.036, thick]),
         Icon::Pick(_) => {
             // Angled handle + curved 3-part pickaxe head with thickness.
-            for i in 0..5 {
-                let t = (i as f32 - 2.0) * 0.048;
-                box_at([-0.03 + t * 0.4, t - 0.02, 0.0], [0.022, 0.035, thick], wood, false);
-            }
-            box_at([0.04, 0.12, 0.0], [0.095, 0.026, thick * 1.15], mat, false);
-            box_at([-0.07, 0.085, 0.0], [0.032, 0.032, thick * 1.05], mat, false);
-            box_at([0.135, 0.065, 0.0], [0.028, 0.052, thick * 1.05], mat, false);
+            b.handle(-0.03, 0.4, -0.02, [0.022, 0.035, thick]);
+            b.push([0.04, 0.12, 0.0], [0.095, 0.026, thick * 1.15], mat, false);
+            b.push([-0.07, 0.085, 0.0], [0.032, 0.032, thick * 1.05], mat, false);
+            b.push([0.135, 0.065, 0.0], [0.028, 0.052, thick * 1.05], mat, false);
         }
         Icon::Axe(_) => {
-            for i in 0..5 {
-                let t = (i as f32 - 2.0) * 0.048;
-                box_at([-0.02 + t * 0.3, t - 0.02, 0.0], [0.022, 0.035, thick], wood, false);
-            }
-            box_at([0.07, 0.09, 0.0], [0.075, 0.058, thick * 1.2], mat, false);
-            box_at([0.11, 0.03, 0.0], [0.042, 0.036, thick], mat, false);
+            b.handle(-0.02, 0.3, -0.02, [0.022, 0.035, thick]);
+            b.push([0.07, 0.09, 0.0], [0.075, 0.058, thick * 1.2], mat, false);
+            b.push([0.11, 0.03, 0.0], [0.042, 0.036, thick], mat, false);
         }
         Icon::Shovel(_) => {
-            for i in 0..5 {
-                let t = (i as f32 - 2.0) * 0.048;
-                box_at([0.0, t - 0.04, 0.0], [0.022, 0.035, thick], wood, false);
-            }
-            box_at([0.0, 0.12, 0.0], [0.068, 0.075, thick * 0.9], mat, false);
+            b.handle(0.0, 0.0, -0.04, [0.022, 0.035, thick]);
+            b.push([0.0, 0.12, 0.0], [0.068, 0.075, thick * 0.9], mat, false);
         }
         Icon::Sword(_) => {
             // Pommel, grip, crossguard, and thick tapered blade.
-            box_at([0.0, -0.15, 0.0], [0.030, 0.026, thick * 1.1], looks::SLATE, false);
-            box_at([0.0, -0.10, 0.0], [0.022, 0.052, thick], wood, false);
-            box_at([0.0, -0.04, 0.0], [0.088, 0.022, thick * 1.2], wood, false);
-            box_at([0.0, 0.095, 0.0], [0.034, 0.125, thick * 0.85], mat, false);
-            box_at([0.0, 0.235, 0.0], [0.020, 0.032, thick * 0.7], mat, false);
+            b.push([0.0, -0.15, 0.0], [0.030, 0.026, thick * 1.1], looks::SLATE, false);
+            b.push([0.0, -0.10, 0.0], [0.022, 0.052, thick], wood, false);
+            b.push([0.0, -0.04, 0.0], [0.088, 0.022, thick * 1.2], wood, false);
+            b.push([0.0, 0.095, 0.0], [0.034, 0.125, thick * 0.85], mat, false);
+            b.push([0.0, 0.235, 0.0], [0.020, 0.032, thick * 0.7], mat, false);
         }
         Icon::Sling(_) => {
             let pull = draw_frac.clamp(0.0, 1.0);
-            box_at([-0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
-            box_at([0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
-            box_at([0.0, -0.04 - 0.04 * pull, -0.07 * pull], [0.062, 0.038, 0.032], mat, false);
+            b.push([-0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
+            b.push([0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
+            b.push([0.0, -0.04 - 0.04 * pull, -0.07 * pull], [0.062, 0.038, 0.032], mat, false);
             if pull > 0.08 {
-                box_at([0.0, -0.02 - 0.04 * pull, -0.06 * pull], [0.036, 0.036, 0.036], looks::PEBBLE, false);
+                b.push([0.0, -0.02 - 0.04 * pull, -0.06 * pull], [0.036, 0.036, 0.036], looks::PEBBLE, false);
             }
         }
         Icon::Gem(_) => {
-            box_at([0.0, 0.0, 0.0], [0.055, 0.105, 0.045], mat, false);
-            box_at([0.0, 0.0, 0.0], [0.095, 0.055, 0.045], mat, false);
+            b.push([0.0, 0.0, 0.0], [0.055, 0.105, 0.045], mat, false);
+            b.push([0.0, 0.0, 0.0], [0.095, 0.055, 0.045], mat, false);
         }
         Icon::Chunk(_) => {
-            box_at([0.0, 0.0, 0.0], [0.095, 0.078, 0.062], mat, false);
-            box_at([0.045, 0.035, 0.012], [0.055, 0.048, 0.048], mat, false);
+            b.push([0.0, 0.0, 0.0], [0.095, 0.078, 0.062], mat, false);
+            b.push([0.045, 0.035, 0.012], [0.055, 0.048, 0.048], mat, false);
         }
         Icon::Ingot(_) => {
-            box_at([0.0, -0.01, 0.0], [0.11, 0.046, 0.062], mat, false);
-            box_at([0.0, 0.035, 0.0], [0.085, 0.018, 0.048], mat, false);
+            b.push([0.0, -0.01, 0.0], [0.11, 0.046, 0.062], mat, false);
+            b.push([0.0, 0.035, 0.0], [0.085, 0.018, 0.048], mat, false);
         }
         Icon::Seed(_) => {
             for (dx, dy, dz) in [(-0.045, -0.02, 0.01), (0.015, 0.035, -0.01), (0.055, -0.03, 0.015)] {
-                box_at([dx, dy, dz], [0.032, 0.042, 0.022], mat, false);
+                b.push([dx, dy, dz], [0.032, 0.042, 0.022], mat, false);
             }
         }
         Icon::Armour(slot, _) => {
@@ -217,10 +184,50 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
                 ArmourSlot::Feet => &[[-0.09, -0.07, -0.02, 0.02], [0.02, -0.07, 0.09, 0.02]],
             };
             for &[x0, y0, x1, y1] in rects {
-                box_at([(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0], [(x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.032], mat, false);
+                b.push([(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0], [(x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.032], mat, false);
             }
         }
     }
+}
+
+/// Push a 3D item (small block, fixture, or extruded 3D icon with thickness)
+/// centered at `origin` with orthonormal right/up/forward basis scaled by `scale`.
+pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item: Item, scale: f32, draw_frac: f32) {
+    let [rx, ry, rz] = basis.map(|v| v * scale);
+    let mut b = ItemBoxer { out, origin, rx, ry, rz };
+    let def = item.def();
+    if let Some(block) = def.places {
+        if let Some(fix) = &block.def().fixture {
+            let ((sw, sh), (hw, hh)) = (fix.stem, fix.head);
+            let k = 0.42;
+            b.push([0.0, -0.10 + sh * k, 0.0], [sw * k, sh * k, sw * k], fix.stem_look.material(), false);
+            b.push([0.0, -0.10 + (2.0 * sh + hh) * k, 0.0], [hw * k, hh * k, hw * k], block.material(), false);
+            return;
+        }
+        if block.is_plant() {
+            b.push([0.0, 0.0, 0.0], [0.13, 0.16, 0.025], block.material(), false);
+            return;
+        }
+        b.push([0.0, 0.0, 0.0], [0.14, 0.14, 0.14], block.material(), true);
+        return;
+    }
+    if let Some(kind) = def.summons {
+        b.push([0., 0., 0.], [0.09, 0.10, 0.055], kind.def().model[0].look, false);
+        for side in [-1., 1.] {
+            b.push([0.10 * side, 0.035, 0.], [0.026, 0.12, 0.04], looks::GOLD, false);
+            b.push([0.04 * side, 0.02, 0.], [0.017, 0.025, 0.06], looks::SEAM_GLOW, false);
+        }
+        return;
+    }
+    let mat = looks::drop_material(item);
+    if def.bucket.is_some() || def.returns.is_some() {
+        b.push([0.0, -0.02, 0.0], [0.105, 0.095, 0.085], looks::LEATHER_WORN, false);
+        b.push([0.0, 0.07, 0.0], [0.115, 0.02, 0.095], looks::GOLD, false);
+        let fill_mat = if def.bucket == Some(AIR) { looks::SLATE } else { mat };
+        b.push([0.0, 0.04, 0.0], [0.088, 0.035, 0.068], fill_mat, false);
+        return;
+    }
+    push_icon_3d(&mut b, def.icon, mat, draw_frac);
 }
 
 /// Build the first-person arm and held item into `out` in world space around

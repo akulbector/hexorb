@@ -389,26 +389,14 @@ fn build_shadow_pipeline(
     })
 }
 
-fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat, scene_depth_view: &wgpu::TextureView) -> Pipelines {
-    let shader_src = concat!(
-        include_str!("../shaders/common.wgsl"),
-        "\n",
-        include_str!("../shaders/blocks.wgsl"),
-        "\n",
-        include_str!("../shaders/water.wgsl"),
-        "\n",
-        include_str!("../shaders/sky.wgsl"),
-        "\n",
-        include_str!("../shaders/coarse.wgsl"),
-        "\n",
-        include_str!("../shaders/effects.wgsl"),
-        "\n",
-        include_str!("../shaders/hud.wgsl"),
-    );
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("shader"),
-        source: wgpu::ShaderSource::Wgsl(shader_src.into()),
-    });
+struct UniformResources {
+    uniform_buf: wgpu::Buffer,
+    shadow_uniform_buf: wgpu::Buffer,
+    bgl: wgpu::BindGroupLayout,
+    bind_group: wgpu::BindGroup,
+}
+
+fn create_uniform_resources(device: &wgpu::Device) -> UniformResources {
     let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("uniforms"),
         size: std::mem::size_of::<Uniforms>() as u64,
@@ -444,51 +432,34 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
             wgpu::BindGroupEntry { binding: 2, resource: shadow_uniform_buf.as_entire_binding() },
         ],
     });
+    UniformResources { uniform_buf, shadow_uniform_buf, bgl, bind_group }
+}
+
+struct SceneResources {
+    scene_bgl: wgpu::BindGroupLayout,
+    scene_bg: wgpu::BindGroup,
+    shadow_sampler: wgpu::Sampler,
+    noise_view: wgpu::TextureView,
+    noise_sampler: wgpu::Sampler,
+    shadow_res: shadows::ShadowResources,
+}
+
+fn create_scene_resources(device: &wgpu::Device, queue: &wgpu::Queue, scene_depth_view: &wgpu::TextureView) -> SceneResources {
+    let frag_entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty,
+        count: None,
+    };
+    let tex_ty = |sample_type, view_dimension| wgpu::BindingType::Texture { sample_type, view_dimension, multisampled: false };
     let scene_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scene_bgl"),
         entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2Array,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 2,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 3,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D3,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 4,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
+            frag_entry(0, tex_ty(wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2Array)),
+            frag_entry(1, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison)),
+            frag_entry(2, tex_ty(wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2)),
+            frag_entry(3, tex_ty(wgpu::TextureSampleType::Float { filterable: true }, wgpu::TextureViewDimension::D3)),
+            frag_entry(4, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ],
     });
     let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -504,15 +475,40 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
     let (noise_view, noise_sampler) = create_noise_resources(device, queue);
     let shadow_res = shadows::ShadowResources::new(device, crate::settings::ShadowQuality::Off);
     let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler, scene_depth_view, &noise_view, &noise_sampler);
+    SceneResources { scene_bgl, scene_bg, shadow_sampler, noise_view, noise_sampler, shadow_res }
+}
+
+fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat, scene_depth_view: &wgpu::TextureView) -> Pipelines {
+    let shader_src = concat!(
+        include_str!("../shaders/common.wgsl"),
+        "\n",
+        include_str!("../shaders/blocks.wgsl"),
+        "\n",
+        include_str!("../shaders/water.wgsl"),
+        "\n",
+        include_str!("../shaders/sky.wgsl"),
+        "\n",
+        include_str!("../shaders/coarse.wgsl"),
+        "\n",
+        include_str!("../shaders/effects.wgsl"),
+        "\n",
+        include_str!("../shaders/hud.wgsl"),
+    );
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("shader"),
+        source: wgpu::ShaderSource::Wgsl(shader_src.into()),
+    });
+    let ures = create_uniform_resources(device);
+    let sres = create_scene_resources(device, queue, scene_depth_view);
 
     let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("shadow_layout"),
-        bind_group_layouts: &[Some(&bgl)],
+        bind_group_layouts: &[Some(&ures.bgl)],
         immediate_size: 0,
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("layout"),
-        bind_group_layouts: &[Some(&bgl), Some(&scene_bgl)],
+        bind_group_layouts: &[Some(&ures.bgl), Some(&sres.scene_bgl)],
         immediate_size: 0,
     });
 
@@ -531,23 +527,19 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
     use wgpu::PrimitiveTopology as T;
     let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
     let make = |spec| build_pipeline(device, &layout, &shader, format, spec);
-    let block_buf = [Some(block_vbl)];
-    let coarse_buf = [Some(coarse_vbl)];
-    let line_buf = [Some(line_vbl)];
-    let hud_buf = [Some(hud_vbl)];
-    let part_buf = [Some(part_vbl)];
+    let (block_buf, coarse_buf, line_buf, hud_buf, part_buf) = ([Some(block_vbl)], [Some(coarse_vbl)], [Some(line_vbl)], [Some(hud_vbl)], [Some(part_vbl)]);
     let shadow_c0 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c0", &block_buf);
     let shadow_c1 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c1", &block_buf);
     Pipelines {
-        uniform_buf,
-        shadow_uniform_buf,
-        bind_group,
-        scene_bgl,
-        scene_bg,
-        shadow_sampler,
-        noise_view,
-        noise_sampler,
-        shadow_res,
+        uniform_buf: ures.uniform_buf,
+        shadow_uniform_buf: ures.shadow_uniform_buf,
+        bind_group: ures.bind_group,
+        scene_bgl: sres.scene_bgl,
+        scene_bg: sres.scene_bg,
+        shadow_sampler: sres.shadow_sampler,
+        noise_view: sres.noise_view,
+        noise_sampler: sres.noise_sampler,
+        shadow_res: sres.shadow_res,
         shadow_c0,
         shadow_c1,
         block: make(PipelineSpec { label: "blocks", vs: "vs_block", fs: "fs_block", buffers: &block_buf, topology: T::TriangleList, cull: Some(wgpu::Face::Back), depth: Some((true, C::Greater)), blend: None }),
