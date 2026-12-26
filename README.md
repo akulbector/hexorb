@@ -9,7 +9,7 @@ A first-person block sandbox on a small round planet, written in Rust. The plane
 
 ## Run it
 
-You need [Rust](https://rustup.rs) 1.85 or newer.
+You need [Rust](https://rustup.rs) 1.88 or newer.
 
 ```sh
 git clone https://github.com/akulbector/hexorb.git
@@ -90,7 +90,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 108 tests
+cargo test                        # 112 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

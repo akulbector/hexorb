@@ -62,8 +62,7 @@ pub struct BlockDef {
     pub min_tier: u8,
     /// what breaking it gives
     pub drop: Option<Item>,
-    /// light given off, 0 to 15; for now only blocks that give light are
-    /// drawn at full brightness
+    /// light given off, 0 to 15; blocks with light > 0 are drawn at full brightness
     pub light: u8,
     pub look: Look,
     /// colour of the inventory icon
