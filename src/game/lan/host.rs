@@ -318,7 +318,7 @@ impl Game {
             c.guest_swing(slot, from)
         };
         if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
-            self.mobs.strike(i, &blow);
+            if self.mobs.strike(i, &blow){self.note_hit(i,id);}
             if self.smoke {
                 self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.mobs.list[i].state.health.max(0.0)));
             }
@@ -464,6 +464,7 @@ impl Game {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
                         apply = true;
+                        self.courts.broken(&self.world,(t,k),cb,&c.name.to_lowercase());
                         let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
                         if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             let miner = c.body.as_ref().map_or(self.world.grid.center(t), |b| b.dir);

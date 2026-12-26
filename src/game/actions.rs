@@ -150,6 +150,7 @@ impl Game {
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
                         let drop = craft::block_drop_rolled(b, held, roll);
                         if !self.role.is_guest() {
+                            self.courts.broken(&self.world,cell,b,"");
                             self.drops.bonus(&self.world,cell,roll,self.player.up());
                         }
                         self.change_block(cell.0, cell.1, AIR);

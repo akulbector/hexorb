@@ -14,6 +14,7 @@ pub(super) struct Courts {
     indices: HashMap<u32, usize>,
 }
 pub(super) struct Court {
+    pub standing: HashMap<String, i8>,
     pub stock: [u8; 6],
     pub restock: f32,
     pub biome: world::Biome,
@@ -25,6 +26,7 @@ pub(super) struct Court {
 impl Court {
     fn settle(w: &World, m: &mut Mobs, s: Site) -> Self {
         let mut town = Self {
+            standing: HashMap::new(),
             stock: [4; 6],
             restock: 0.,
             biome: s.biome,

@@ -246,13 +246,13 @@ impl Game {
     fn draw_deal(&self,hud:&mut Hud,d:barter::Deal){
         let Some(t)=self.courts.merchant(d.id) else{return};
         let Some(c)=self.courts.records.get(&t) else{return};
-        let Some(q)=c.quote(d) else{return};
+        let Some(q)=c.quote(d,"") else{return};
         let (x,y)=(hud.w*0.5,hud.h*0.5);
         let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;
         let tint=if fair {READY}else{[0.98,0.38,0.25,1.]};
         hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
         for row in 0..3{
-            let Some(r)=c.quote(barter::Deal{row,..d}) else{continue};
+            let Some(r)=c.quote(barter::Deal{row,..d},"") else{continue};
             let a=x+100.*(row as f32-1.);
             hud.hex(a,y-100.,40.,if d.row==row {GOLD}else{EDGE});
             hud.hex(a,y-100.,37.,BASE);
@@ -264,6 +264,11 @@ impl Game {
             hud.hex(a,y+30.,59.,BASE);
             icon(hud,a,y+30.,64.,item,false);
             count(hud,a+34.,y+62.,n.into(),1.5);
+        }
+        let score=c.score("");
+        for j in -2i8..=2 {
+            let color=if j==score/6 {if score<0 {tint}else{GOLD}}else{EDGE};
+            hud.hex(x+j as f32*15.,y+110.,if j==score/6 {8.}else{5.},color);
         }
         for i in 0..4 {hud.hex(x+100.+20.*i as f32,y+112.,7.,if i<q.left{GOLD}else{EDGE});}
         count(hud,x-116.,y+119.,self.inv.count(q.want) as u16,1.6);

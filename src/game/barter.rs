@@ -25,7 +25,15 @@ impl Quote {
 }
 
 impl Court {
-    pub fn quote(&self, d: Deal) -> Option<Quote> {
+    pub fn score(&self, name: &str) -> i8 {
+        self.standing.get(name).copied().unwrap_or(0)
+    }
+    pub fn reward(&mut self, name: &str, delta: i8) {
+        let score = (self.score(name) + delta).clamp(-12, 12);
+        self.standing.insert(name.to_owned(), score);
+    }
+
+    pub fn quote(&self, d: Deal, name: &str) -> Option<Quote> {
         let job = self.people.iter().position(|&id| id != 0 && id == d.id)? % 6;
         let (material, offer) = GOODS[job];
         let left = self.stock[job];
@@ -35,16 +43,21 @@ impl Court {
             2 => (LOAF, if self.food < 5 { 2 } else { 4 }),
             _ => return None,
         };
+        let rep = self.score(name);
+        let cost = base + (4 - left) + u8::from(rep < 0);
+        let left = if rep <= -6 { 0 } else { left };
         Some(Quote {
             want,
-            need: base + (4 - left),
+            need: cost - u8::from(rep >= 5),
             offer,
             left,
         })
     }
 
-    fn exchange(&mut self, inv: &mut Inventory, d: Deal) -> bool {
-        let Some(q) = self.quote(d) else { return false };
+    fn exchange(&mut self, inv: &mut Inventory, d: Deal, name: &str) -> bool {
+        let Some(q) = self.quote(d, name) else {
+            return false;
+        };
         if !q.fair(d.give) {
             return false;
         }
@@ -55,6 +68,14 @@ impl Court {
         let Some(job) = GOODS.iter().position(|&(_, reward)| reward == q.offer) else {
             return false;
         };
+        self.reward(
+            name,
+            if self.food < 5 && q.want.def().nutrition > 0 {
+                3
+            } else {
+                1
+            },
+        );
         self.stock[job] -= 1;
         if q.want.def().nutrition > 0 {
             self.food = self.food.saturating_add(d.give)
@@ -78,6 +99,7 @@ impl Courts {
         p: &player::Body,
         inv: &mut Inventory,
         d: Deal,
+        name: &str,
     ) -> bool {
         let Some(i) = m.index_of(d.id) else {
             return false;
@@ -94,7 +116,9 @@ impl Courts {
         let Some(t) = self.merchant(d.id) else {
             return false;
         };
-        self.records.get_mut(&t).is_some_and(|c| c.exchange(inv, d))
+        self.records
+            .get_mut(&t)
+            .is_some_and(|c| c.exchange(inv, d, name))
     }
 }
 
@@ -110,6 +134,7 @@ impl Game {
         if self.courts.merchant(id).is_none() {
             return false;
         }
+        self.ungrab = true;
         self.open_inventory(inv_ui::InvFocus::Slots);
         self.inv_ui.deal = Some(Deal {
             id,
@@ -137,9 +162,14 @@ impl Game {
                 };
             } else if (x - 130.).abs() < 55.
                 && !right
-                && self
-                    .courts
-                    .trade(&self.world, &self.mobs, &self.player.body, &mut self.inv, d)
+                && self.courts.trade(
+                    &self.world,
+                    &self.mobs,
+                    &self.player.body,
+                    &mut self.inv,
+                    d,
+                    "",
+                )
             {
                 d.give = 1;
                 self.audio.play(Sfx::Place);
@@ -149,12 +179,82 @@ impl Game {
     }
 }
 
+impl Courts {
+    fn near(&mut self, w: &World, t: u32) -> Option<&mut Court> {
+        let dir = w.grid.center(t);
+        let site = w
+            .region(Grid::region_of(t))?
+            .sites
+            .iter()
+            .map(|s| s.tile(&w.grid.lat, (0, 0)))
+            .find(|&id| w.spec().blocks_between(dir, w.grid.center(id)) < 11.)?;
+        self.records.get_mut(&site)
+    }
+
+    pub fn broken(&mut self, w: &World, (t, k): (u32, i32), b: world::Block, name: &str) {
+        if w.edits.contains_key(&w.cell_index(t, k)) || (k - w.height(t) as i32).abs() > 12 {
+            return;
+        }
+        if let Some(c) = self.near(w, t) {
+            if b == world::CACHE {
+                c.food = c.food.saturating_sub(2);
+                c.reward(name, -5);
+            } else if matches!(
+                b,
+                world::BED
+                    | world::SHUTTER
+                    | world::LAMP
+                    | world::PLANKS
+                    | world::TIDE_TILE
+                    | world::SUN_TILE
+                    | world::BRICK
+                    | world::WINDOW
+                    | world::FURNACE
+                    | world::LOOM
+                    | world::PRESS
+                    | world::LENS
+                    | world::DYE
+                    | world::RACK
+            ) {
+                c.reward(name, -2);
+            }
+        }
+    }
+}
+impl Game {
+    pub(super) fn note_hit(&mut self, i: usize, player: u16) {
+        let m = &self.mobs.list[i];
+        let name = match (&self.role, player) {
+            (_, 0) => String::new(),
+            (Role::Host(h), id) => {
+                let Some(c) = h.clients.iter().find(|c| c.id == id) else {
+                    return;
+                };
+                c.name.to_lowercase()
+            }
+            _ => return,
+        };
+        if let Some(t) = self.courts.merchant(m.id)
+            && let Some(c) = self.courts.records.get_mut(&t)
+        {
+            c.reward(&name, -6);
+        } else if m.state.kind.hostile()
+            && m.state.health <= 0.
+            && m.body.dir.dot(self.sun_dir()) < 0.
+            && let Some(c) = self.courts.near(&self.world, m.body.tile)
+        {
+            c.reward(&name, 3);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn every_job_checks_the_offer_and_pays_from_finite_stock() {
         let mut c = Court {
+            standing: HashMap::new(),
             people: [1, 2, 3, 4, 5, 6, 0],
             food: 0,
             growth: 0.,
@@ -163,25 +263,33 @@ mod tests {
             biome: world::biomes::MEADOW,
         };
         for id in 1..=6 {
+            c.standing.clear();
+            c.reward("visitor",-6);
+            let sample=Deal{id,row:0,give:4};
+            assert!(!c.quote(sample,"visitor").unwrap().fair(4));
+            assert!(c.quote(sample,"").unwrap().fair(4));
+            c.reward("friend",6);
+            assert!(c.quote(sample,"friend").unwrap().fair(3));
             let mut inv = Inventory::new();
             let mut d = Deal {
                 id,
                 row: 0,
                 give: 1,
             };
-            let q = c.quote(d).unwrap();
+            let q = c.quote(d, "").unwrap();
             inv.add(q.want, 12);
-            assert!(!c.exchange(&mut inv, d));
+            assert!(!c.exchange(&mut inv, d, ""));
             assert_eq!(inv.count(q.want), 12);
             d.give = q.need;
-            assert!(c.exchange(&mut inv, d));
+            assert!(c.exchange(&mut inv, d, ""));
             assert_eq!(inv.count(q.offer), 1);
-            assert!(c.quote(d).unwrap().need > q.need);
+            assert!(c.quote(d, "").unwrap().need > q.need);
             d.row = 2;
             c.food = 0;
-            let hungry = c.quote(d).unwrap();
+            let hungry = c.quote(d, "").unwrap();
             c.food = 9;
-            assert!(c.quote(d).unwrap().need > hungry.need);
+            assert!(c.quote(d, "").unwrap().need > hungry.need);
         }
     }
 }
+

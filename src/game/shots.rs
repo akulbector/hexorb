@@ -260,6 +260,7 @@ impl Game {
             }
             Struck::Creature(i) => {
                 let landed = self.mobs.strike(i, &blow);
+                if landed && let Owner::Player(id)=s.owner {self.note_hit(i,id);}
                 if landed && s.owner == Owner::Player(0) {
                     self.recovery.fought();
                     self.audio.play(Sfx::MobHurt);

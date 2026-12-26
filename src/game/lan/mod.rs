@@ -446,8 +446,8 @@ impl Game {
             let m = &mut self.mobs.list[i];
             m.state.hurt_flash = 0.3;
             g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: blow.from.into() });
-        } else {
-            self.mobs.strike(i, &blow);
+        } else if self.mobs.strike(i, &blow) {
+            self.note_hit(i,0);
         }
     }
 
