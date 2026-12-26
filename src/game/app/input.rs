@@ -7,9 +7,7 @@ impl App {
             return;
         }
         if grab {
-            let _ = window
-                .set_cursor_grab(CursorGrabMode::Locked)
-                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
+            let _ = window.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
             window.set_cursor_visible(false);
             game.grabbed = true;
         } else {
@@ -25,15 +23,16 @@ impl App {
         if game.lost_reason().is_some() {
             match code {
                 KeyCode::Enter | KeyCode::NumpadEnter => {
-                    let why = game.lost_reason().map(|s| s.to_string());
-                    self.back_to_menu(why);
+                    self.back_to_menu(None);
                 }
                 KeyCode::Escape => self.done = true,
                 _ => {}
             }
             return;
         }
-        if game.overlay_key(code) { return; }
+        if game.overlay_key(code) {
+            return;
+        }
         if game.craft_open {
             if game.inv_key(code) {
                 self.set_grab(true);
@@ -62,7 +61,7 @@ impl App {
             KeyCode::KeyP => game.save(),
             KeyCode::KeyM => {
                 let m = game.audio.toggle_mute();
-                game.say(if m { "Sound muted" } else { "Sound on" });
+                game.say(if m { "Muted" } else { "Sound on" });
             }
             KeyCode::Digit1 => game.hotbar = 0,
             KeyCode::Digit2 => game.hotbar = 1,
@@ -83,9 +82,7 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
-        let mut attrs = Window::default_attributes()
-            .with_title("Hexorb")
-            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
+        let mut attrs = Window::default_attributes().with_title("Hexorb").with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
         if self.cli.any_smoke() {
             attrs = attrs.with_active(false);
         }
@@ -155,7 +152,22 @@ impl ApplicationHandler for App {
                     return;
                 }
                 let Some(g) = &mut self.game else { return };
-                if g.help { return; }
+                if g.lost_reason().is_some() {
+                    if state == ElementState::Pressed && button == MouseButton::Left {
+                        let (w, h) = g.screen;
+                        let (x, y) = self.cursor;
+                        for (key, _, [l, t, r, b]) in hud::disconnect_buttons(w, h) {
+                            if x >= l && x <= r && y >= t && y <= b {
+                                self.key(key);
+                                break;
+                            }
+                        }
+                    }
+                    return;
+                }
+                if g.help {
+                    return;
+                }
                 if g.craft_open {
                     if state == ElementState::Pressed {
                         match button {

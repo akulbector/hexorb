@@ -81,14 +81,22 @@ impl Game {
         self.hud_buf = hud.v;
     }
 
-    pub(super) fn paint_hud(&self,mut hud:&mut Hud) {
-        if self.help && self.lost_reason().is_none() {
+    pub(super) fn paint_hud(&self, mut hud: &mut Hud) {
+        if self.lost_reason().is_some() {
+            draw_disconnected(hud);
+            return;
+        }
+        if self.help {
             self.draw_help(hud);
             return;
         }
-        let (w,h)=(hud.w,hud.h);
+        let (w, h) = (hud.w, hud.h);
         let s = hud.scale;
-        let px = 2.0 * s;
+        if self.craft_open {
+            self.draw_inv_screen(hud);
+            self.draw_notice(hud, inv_ui::inv_layout(w, h).msg_y);
+            return;
+        }
         let white = [1.0, 1.0, 1.0, 1.0];
         if !self.orbit {
             if self.eye_fluid == Some(false) {
@@ -135,75 +143,60 @@ impl Game {
                     hud.text(x + slot - tw - 2.0 * s, y0 + slot - 12.0 * s, &t, s * 1.5, white);
                 }
             }
-            hud.text(x + 3.0 * s, y0 + 3.0 * s, &format!("{}", i + 1), s, [1.0, 1.0, 1.0, 0.6]);
         }
         // health
         let hp = self.player.health.max(0.0);
-        hud.text(14.0 * s, 14.0 * s, &format!("Health {:.0}/{MAX_HEALTH:.0}", hp.ceil()), px, white);
         for i in 0..10 {
             let x = 14.0 * s + i as f32 * 16.0 * s;
-            let y = 34.0 * s;
+            let y = 14.0 * s;
             let fill = ((hp - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
             hud.rect(x, y, x + 13.0 * s, y + 11.0 * s, [0.2, 0.0, 0.0, 0.7]);
             if fill > 0.0 {
                 hud.rect(x, y, x + 13.0 * s * fill, y + 11.0 * s, [0.9, 0.12, 0.12, 1.0]);
             }
         }
-        // selected item
-        let sel = match self.inv.slot(self.hotbar) {
-            None => "Empty hand".to_string(),
-            Some(st) if st.item.is_tool() => format!("{} ({}/{})", st.item.name(), st.durability, st.max_durability()),
-            Some(st) => format!("{} x{}", st.item.name(), st.count),
-        };
-        let tw = Hud::text_width(&sel, px);
-        hud.text((w - tw) * 0.5, y0 - 26.0 * s, &sel, px, white);
-        if self.debug && !self.craft_open && self.lost_reason().is_none() { self.draw_debug(hud); }
-        // names over other players
-        if !self.orbit {
-            let eye = self.player.eye_world();
-            for r in &self.remotes {
-                let top = r.up * planet::radius(r.y + 2.15);
-                let dist = (top - eye).length();
-                if dist > 80.0 {
-                    continue;
-                }
-                let c = self.last_vp * top.extend(1.0);
-                if c.w <= 0.01 {
-                    continue;
-                }
-                let (nx, ny) = (c.x / c.w, c.y / c.w);
-                if nx.abs() > 1.2 || ny.abs() > 1.2 {
-                    continue;
-                }
-                let npx = (px * 6.0 / dist.max(3.0)).clamp(px * 0.6, px);
-                let label = if self.pvp { format!("{} {:.0}", r.name, r.health.max(0.0).ceil()) } else { r.name.clone() };
-                let tw = Hud::text_width(&label, npx);
-                let (sx, sy) = ((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h - 8.0 * npx);
-                hud.rect(sx - tw * 0.5 - 3.0 * s, sy - 3.0 * s, sx + tw * 0.5 + 3.0 * s, sy + 7.0 * npx + 3.0 * s, [0.0, 0.0, 0.0, 0.45]);
-                hud.text(sx - tw * 0.5, sy, &label, npx, white);
-            }
+        if self.debug {
+            self.draw_debug(hud);
         }
-        if self.craft_open {
-            self.draw_inv_screen(&mut hud);
+        let y = y0 - 32. * s;
+        if self.message.1 > 0. {
+            self.draw_notice(hud, y);
+        } else if let Some(r) = self.remotes.iter().find(|r| Some(r.id) == self.target_player) {
+            let px = Hud::fit_px(&r.name, 2. * s, w - 28. * s);
+            hud.text((w - Hud::text_width(&r.name, px)) / 2., y, &r.name, px, white);
+            Self::draw_durability_bar(hud, w / 2. - 40. * s, y + 16. * s, 80. * s, 4. * s, r.health.ceil() as u16, MAX_HEALTH as u16);
         }
-        if self.message.1 > 0.0 {
-            let c = [1.0, 0.95, 0.6, self.message.1.min(1.0)];
-            if self.craft_open {
-                // one line of its own between the panel and the hotbar label
-                let y = inv_ui::inv_layout(w, h).msg_y;
-                let mpx = Hud::fit_px(&self.message.0, px, w - 28.0 * s);
-                let tw = Hud::text_width(&self.message.0, mpx);
-                hud.text((w - tw) * 0.5, y, &self.message.0, mpx, c);
-            } else {
-                hud.text_wrapped_centered(w * 0.5, h * 0.3, &self.message.0, px, w - 28.0 * s, 10.0 * px, c);
-            }
+    }
+
+    fn draw_notice(&self, hud: &mut Hud, y: f32) {
+        let (msg, ttl) = &self.message;
+        if *ttl <= 0. {
+            return;
         }
-        if let Some(why) = self.lost_reason() {
-            let why = why.to_string();
-            hud.rect(0.0, h * 0.35, w, h * 0.62, [0.0, 0.0, 0.0, 0.75]);
-            let mut y = h * 0.38;
-            y += hud.text_wrapped_centered(w * 0.5, y, &why, px, w - 40.0 * s, 10.0 * px, [1.0, 0.7, 0.5, 1.0]);
-            hud.text_wrapped_centered(w * 0.5, y + 6.0 * s, "Press Enter for the main menu or Esc to quit", px, w - 40.0 * s, 10.0 * px, white);
-        }
+        let s = hud.scale;
+        let px = Hud::fit_px(msg, 2. * s, hud.w - 36. * s);
+        let x = (hud.w - Hud::text_width(msg, px)) / 2.;
+        let alpha = (ttl * 2.).min(1.);
+        hud.rect(x - 8. * s, y - 4. * s, hud.w - x + 8. * s, y + 7. * px + 4. * s, [0., 0., 0., 0.72 * alpha]);
+        hud.text(x, y, msg, px, [1., 0.95, 0.6, alpha]);
+    }
+}
+
+pub(super) fn disconnect_buttons(w: f32, h: f32) -> [(KeyCode, &'static str, [f32; 4]); 2] {
+    let s = text::ui_scale(w, h);
+    [(KeyCode::Enter, "Menu", -138.), (KeyCode::Escape, "Quit", 8.)].map(|(key, label, dx)| {
+        let x = w / 2. + dx * s;
+        (key, label, [x, h / 2., x + 130. * s, h / 2. + 42. * s])
+    })
+}
+
+fn draw_disconnected(hud: &mut Hud) {
+    let (w, h, s) = (hud.w, hud.h, hud.scale);
+    hud.rect(0., h / 2. - 74. * s, w, h / 2. + 68. * s, [0., 0., 0., 0.8]);
+    let title = "Disconnected";
+    hud.text((w - Hud::text_width(title, 2.5 * s)) / 2., h / 2. - 41. * s, title, 2.5 * s, [1., 0.7, 0.5, 1.]);
+    for (_, label, [x, y, r, b]) in disconnect_buttons(w, h) {
+        hud.rect(x, y, r, b, [0.18, 0.25, 0.36, 1.]);
+        hud.text((x + r - Hud::text_width(label, 2. * s)) / 2., y + 14. * s, label, 2. * s, [1.; 4]);
     }
 }

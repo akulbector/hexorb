@@ -299,7 +299,6 @@ impl Game {
                 self.hotbar = 0;
                 self.open_inventory(inv_ui::InvFocus::Slots);
                 self.inv_ui.slot_cursor = 0;
-                self.say("Iron pick worn to 95/250");
                 self.smoke_log.push(format!(
                     "inventory check: split={split_ok} swap={swap_ok} slot0={:?} slot4={:?} slot15={:?}",
                     self.inv.slot(0),

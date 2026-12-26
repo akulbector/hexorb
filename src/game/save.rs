@@ -38,7 +38,7 @@ impl Game {
 
     pub(super) fn save(&mut self) {
         if self.role.is_guest() {
-            self.say("The host saves the world and your items");
+            self.say("Host saves");
             return;
         }
         if self.smoke || self.no_disk {
@@ -49,11 +49,11 @@ impl Game {
             Ok(()) => {
                 let m = format!("Saved {} edited blocks to {SAVE_PATH}", self.world.edits.len());
                 println!("{m}");
-                self.say(m);
+                self.say("Saved");
             }
             Err(e) => {
                 eprintln!("Save failed: {e}");
-                self.say(format!("Save failed: {e}"));
+                self.say("Save failed");
             }
         }
     }

@@ -39,7 +39,7 @@ impl Game {
         // it), and for a few seconds no stalker targets or hurts the player
         self.mobs.clear_stalkers_near(self.player.body.dir);
         self.safe = mobs::SAFE_TIME;
-        self.say("You died. Back at the spawn point; your items are kept.");
+        self.say("You died");
     }
 
     /// One simulation step of `dt` seconds (always STEP outside tests).

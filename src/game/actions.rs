@@ -43,16 +43,14 @@ impl Game {
             Ok(()) => {
                 self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
                 self.audio.play(Sfx::Craft);
-                let (i, c) = RECIPES[r].output;
-                self.say(format!("Made {c} {}", i.name()));
                 true
             }
             Err(craft::CraftError::MissingMaterials) => {
-                self.say("Not enough materials");
+                self.say("Missing materials");
                 false
             }
             Err(craft::CraftError::MissingStation(st)) => {
-                self.say(format!("Needs a {} nearby", st.name()));
+                self.say(format!("Needs {}", st.name()));
                 false
             }
             Err(craft::CraftError::InventoryFull) => {
@@ -152,7 +150,7 @@ impl Game {
                                 self.drops.mined(&self.world, cell, item, self.player.up());
                             }
                         } else if def.drop.is_some() {
-                            self.say(format!("Needs a tier {} tool", def.min_tier));
+                            self.say(format!("Needs tier {}", def.min_tier));
                         }
                         self.wear_held_tool(1);
                         self.dig = None;
@@ -188,20 +186,21 @@ impl Game {
             if let Some((_, Some(cell))) = self.target {
                 let Some(block) = item.def().places else {
                     if item != NOTHING {
-                        self.say(format!("{} cannot be placed", item.name()));
+                        self.say("Cannot place here");
                     }
                     return;
                 };
                 if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
+                    self.say("Cannot place here");
                     if self.smoke {
                         self.smoke_log.push("place: cell overlaps player".into());
                     }
                 } else if self.mobs.list.iter().any(|m| m.body.intersects_cell(&self.world, cell.0, cell.1)) {
-                    self.say("A creature is in the way");
+                    self.say("Creature blocking");
                 } else if self.remotes.iter().any(|r| r.body(&self.world).intersects_cell(&self.world, cell.0, cell.1)) {
-                    self.say("Another player is in the way");
+                    self.say("Player blocking");
                 } else if self.lost_reason().is_some() {
-                    self.say("Not connected to the host");
+                    self.say("Disconnected");
                 } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
                     self.change_block(cell.0, cell.1, block);
                     self.audio.play(Sfx::Place);

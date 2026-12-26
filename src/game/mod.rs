@@ -141,7 +141,6 @@ struct Game {
     smoke_net: Option<lan::SmokeNet>,
     /// never write the save file (tests)
     no_disk: bool,
-    last_vp: Mat4,
 }
 
 /// How a game starts.
@@ -206,7 +205,6 @@ impl Game {
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
         let mut world = world;
-        let mut loaded = String::new();
         let mut save = None;
         let mut saved_players = HashMap::new();
         if opts.load_save && !smoke {
@@ -214,8 +212,7 @@ impl Game {
                 if f.seed == world.seed {
                     world.apply_edits(&f.edits);
                     world.kept_sections = f.kept;
-                    loaded = format!("Loaded save: {} edited blocks", f.edits.len());
-                    println!("{loaded}");
+                    println!("Loaded save: {} edited blocks", f.edits.len());
                     for (n, st) in f.players {
                         saved_players.insert(n.to_lowercase(), (n, st));
                     }
@@ -276,7 +273,7 @@ impl Game {
             inv_ui: inv_ui::InvUi::new(),
             cursor: (0.0, 0.0),
             screen: (1280.0, 720.0),
-            message: (if loaded.is_empty() { "Click to play. Press C to craft.".into() } else { loaded }, 5.0),
+            message: (String::new(), 0.0),
             spawn,
             deaths: 0,
             safe: 0.0,
@@ -300,7 +297,6 @@ impl Game {
             grid_hash: 0,
             smoke_net: None,
             no_disk: smoke,
-            last_vp: Mat4::IDENTITY,
         };
         if let Some((st, entities)) = save {
             g.restore_entities(&entities);
@@ -327,7 +323,7 @@ impl Game {
     }
 
     fn say(&mut self, s: impl Into<String>) {
-        self.message = (s.into(), 3.0);
+        self.message = (s.into(), 2.0);
     }
 
     fn sun_dir(&self) -> Vec3 {

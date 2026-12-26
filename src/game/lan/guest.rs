@@ -173,7 +173,6 @@ impl Game {
         }
         game.world.changed.clear();
         game.check_guest_ready();
-        game.message = (format!("Joined {}'s world. Click to play. Press C to craft.", wl.host_name), 5.0);
         game
     }
 
@@ -268,14 +267,14 @@ impl Game {
                 }
                 self.say(format!("{name} joined"));
             }
-            Msg::PlayerLeft { id, reason } => {
+            Msg::PlayerLeft { id, .. } => {
                 let mut who = None;
                 if let Role::Guest(g) = &mut self.role {
                     who = g.players.remove(&id).map(|p| p.name);
                 }
                 self.remotes.retain(|r| r.id != id);
                 if let Some(n) = who {
-                    self.say(format!("{n} left ({reason})"));
+                    self.say(format!("{n} left"));
                 }
             }
             Msg::Inventory { slots } => {

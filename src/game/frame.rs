@@ -52,7 +52,6 @@ impl Game {
             Some(false) => 1.0,
             Some(true) => 2.0,
         };
-        self.last_vp = vp;
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),

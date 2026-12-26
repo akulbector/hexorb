@@ -184,7 +184,7 @@ impl Game {
             self.saved_players.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inv)));
         }
         self.remotes.retain(|r| r.id != id);
-        self.say(format!("{} left ({why})", c.name));
+        self.say(format!("{} left", c.name));
         self.net_log(format!("{} left: {why}", c.name));
         // keep their position and items on disk straight away
         self.save_quiet();
@@ -237,7 +237,7 @@ impl Game {
                             let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
                             match c.inv.craft_with(r, check) {
                                 Ok(()) => {}
-                                Err(craft::CraftError::MissingStation(st)) => notice = Some(format!("Needs a {} nearby", st.name())),
+                                Err(craft::CraftError::MissingStation(st)) => notice = Some(format!("Needs {}", st.name())),
                                 Err(craft::CraftError::InventoryFull) => notice = Some("Inventory full".into()),
                                 Err(craft::CraftError::MissingMaterials) => {}
                             }
