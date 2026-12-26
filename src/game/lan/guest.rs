@@ -258,8 +258,10 @@ impl Game {
                 let ids = g.mob_ids.clone();
                 g.mobs.retain(|id, _| ids.contains(id));
                 // the host's time of day; small corrections only, so the sky does not jump
-                let d = time - self.time;
-                self.time += if d.abs() > 5.0 { d } else { d * 0.2 };
+                if time.is_finite() {
+                    let d = time - self.time;
+                    self.time += if d.abs() > 5.0 { d } else { d * 0.2 };
+                }
             }
             Msg::PlayerJoined { id, name } => {
                 if let Role::Guest(g) = &mut self.role {
@@ -283,7 +285,12 @@ impl Game {
                 self.inv.set_slots(*slots);
                 self.reconcile_grid();
             }
-            Msg::Hurt { damage, from, knockback } => self.hurt(damage, from.map(|f| (Vec3::from(f), knockback))),
+            Msg::Hurt { damage, from, knockback } => {
+                if damage.is_finite() && knockback.is_finite() {
+                    let push = from.map(Vec3::from).filter(|v| v.is_finite()).map(|v| (v, knockback));
+                    self.hurt(damage, push);
+                }
+            }
             Msg::EntitySound { kind, pos, cry } => {
                 if let (Some(kind), Some(cry)) = (Kind::from_net_kind(kind), mobs::Cry::from_u8(cry)) {
                     self.hear_mob(kind, Vec3::from(pos), cry);

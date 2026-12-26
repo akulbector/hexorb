@@ -53,17 +53,26 @@ impl<'a> R<'a> {
         self.o += n;
         Ok(&self.b[self.o - n..self.o])
     }
+    fn take_array<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        let s = self.take(N)?;
+        let mut a = [0u8; N];
+        a.copy_from_slice(s);
+        Ok(a)
+    }
+    pub fn remaining(&self) -> usize {
+        self.b.len() - self.o
+    }
     pub fn u8(&mut self) -> Result<u8, String> {
         Ok(self.take(1)?[0])
     }
     pub fn u16(&mut self) -> Result<u16, String> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        Ok(u16::from_le_bytes(self.take_array()?))
     }
     pub fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.take_array()?))
     }
     pub fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.take_array()?))
     }
     pub fn f32(&mut self) -> Result<f32, String> {
         Ok(f32::from_bits(self.u32()?))
@@ -580,6 +589,52 @@ mod tests {
                 assert_eq!(version, "9.9");
             }
             m => panic!("{m:?}"),
+        }
+    }
+
+    #[test]
+    fn truncated_and_garbage_packets_are_refused() {
+        assert!(Msg::decode(&[]).is_err());
+        // unknown message tags
+        for tag in [0u8, 23, 24, 127, 255] {
+            assert!(Msg::decode(&[tag]).is_err());
+            assert!(Msg::decode(&[tag, 1, 2, 3, 4]).is_err());
+        }
+        // extra trailing bytes on valid messages (except Hello which allows forward fields)
+        for m in every_message() {
+            if matches!(m, Msg::Hello { .. }) {
+                continue;
+            }
+            let mut body = m.encode()[4..].to_vec();
+            body.push(0);
+            assert!(Msg::decode(&body).is_err(), "trailing byte accepted for {m:?}");
+        }
+        // bogus huge list counts must be rejected without allocating
+        let max = u32::MAX.to_le_bytes();
+        let huge_cases: &[Vec<u8>] = &[
+            [&[4u8][..], &max].concat(),                             // Cells
+            [&[6u8][..], &max].concat(),                             // RequestChunks
+            [&[7u8, 0, 0, 0, 0][..], &max].concat(),                 // ChunkData
+            [&[8u8][..], &[0; 8], &max].concat(),                    // Snapshot players
+            [&[8u8][..], &[0; 8], &[0; 4], &max].concat(),           // Snapshot entities
+            vec![12, 0xFF, 0xFF],                                    // Inventory huge slot count
+            vec![20, 99],                                            // unknown InvAction
+            vec![7, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0],                // zero RLE run
+            vec![7, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0],                   // unaligned RLE bytes
+            vec![1, b'B', b'A', b'D', b'!', 0, 0, 0, 0, 0, 0],       // bad Hello magic
+        ];
+        for pkt in huge_cases {
+            assert!(Msg::decode(pkt).is_err(), "accepted bad packet {pkt:?}");
+        }
+        // deterministic garbage bytes of various lengths never panic
+        let mut s = 0x5EED_CAFE_1234_5678u64;
+        for len in 0..=64 {
+            let mut buf = Vec::with_capacity(len);
+            for _ in 0..len {
+                s = crate::noise::splitmix(s);
+                buf.push((s >> 56) as u8);
+            }
+            let _ = Msg::decode(&buf);
         }
     }
 }

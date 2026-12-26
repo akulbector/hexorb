@@ -16,7 +16,11 @@ impl Game {
             }
         };
         let announcer = match beacon_targets {
-            Some(t) => net::Announcer::new(if bind.ip().is_loopback() { bind.ip() } else { "0.0.0.0".parse().unwrap() }, t).ok(),
+            Some(t) => net::Announcer::new(
+                if bind.ip().is_loopback() { bind.ip() } else { std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED) },
+                t,
+            )
+            .ok(),
             None => None,
         };
         self.world.net_dirty = Some(Vec::new());
@@ -207,9 +211,9 @@ impl Game {
                 c.clock.observe(t as f64, now);
                 c.track.push(t as f64, Pose::of_player(&p));
                 let pos = Vec3::from(p.pos);
-                if pos.is_finite() && pos.length() > 1.0 {
+                let y = planet::layer_of_radius(pos.length());
+                if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
                     let dir = pos.normalize();
-                    let y = planet::layer_of_radius(pos.length());
                     let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
                     c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
                 }
@@ -259,11 +263,15 @@ impl Game {
                 self.host_set_cell(id, cell, expect, block, slot as usize);
             }
             Msg::HitEntity { id: mid, slot, from } => {
+                let from = Vec3::from(from);
+                if !from.is_finite() {
+                    return;
+                }
                 let slot = slot as usize;
                 let hit = {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    c.guest_swing(slot, Vec3::from(from))
+                    c.guest_swing(slot, from)
                 };
                 if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
                     self.mobs.strike(i, &blow);
@@ -282,14 +290,15 @@ impl Game {
                 }
             }
             Msg::HitPlayer { id: target, slot, from } => {
-                if !self.pvp {
+                let from = Vec3::from(from);
+                if !self.pvp || !from.is_finite() {
                     return;
                 }
                 let slot = slot as usize;
                 let blow = {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    let Some(blow) = c.guest_swing(slot, Vec3::from(from)) else { return };
+                    let Some(blow) = c.guest_swing(slot, from) else { return };
                     if slot < craft::HOTBAR_SLOTS
                         && let Some(broken) = c.inv.damage_slot(slot, 1)
                     {

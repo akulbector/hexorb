@@ -99,7 +99,7 @@ impl Conn {
         }
         let mut o = 0usize;
         while self.rbuf.len() - o >= 4 {
-            let len = u32::from_le_bytes(self.rbuf[o..o + 4].try_into().unwrap()) as usize;
+            let len = u32::from_le_bytes([self.rbuf[o], self.rbuf[o + 1], self.rbuf[o + 2], self.rbuf[o + 3]]) as usize;
             if len == 0 || len > MAX_FRAME {
                 self.fail(format!("bad message length {len}"));
                 break;

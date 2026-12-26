@@ -49,7 +49,7 @@ fn get_v1_state(r: &mut R) -> Result<SaveState, String> {
     for h in hotbar.iter_mut() {
         *h = item_from_legacy(r.u8()?).unwrap_or(craft::NOTHING);
     }
-    let n = r.u32()? as usize;
+    let n = r.count(5)?;
     let mut inventory = Vec::with_capacity(n.min(4096));
     for _ in 0..n {
         let (id, count) = (r.u8()?, r.u32()?);
@@ -66,7 +66,7 @@ pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
     let mut r = R::new(data);
     let seed = r.u64().ok()?;
     let state = get_v1_state(&mut r).ok()?;
-    let ne = r.u32().ok()? as usize;
+    let ne = r.count(5).ok()?;
     let mut edits = Vec::with_capacity(ne.min(1 << 24));
     for _ in 0..ne {
         let i = r.u32().ok()?;
@@ -75,7 +75,7 @@ pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
     }
     let mut players = Vec::new();
     if version >= 2 {
-        let n = r.u32().ok()? as usize;
+        let n = r.count(47).ok()?;
         for _ in 0..n.min(10_000) {
             let name = r.str().ok()?;
             let st = get_v1_state(&mut r).ok()?;

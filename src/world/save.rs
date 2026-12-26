@@ -88,6 +88,9 @@ pub fn put_slots(w: &mut W, slots: &[Option<Stack>; SLOTS]) {
 
 pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; SLOTS], String> {
     let n = r.u16()? as usize;
+    if n.saturating_mul(6) > r.remaining() {
+        return Err("slot list longer than message".into());
+    }
     let mut slots = [None; SLOTS];
     for slot in slots.iter_mut().take(n) {
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
@@ -143,7 +146,7 @@ fn put_legacy_inventory(w: &mut W, items: &[(Item, u32)]) {
 }
 
 fn get_legacy_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
-    let n = r.u32()? as usize;
+    let n = r.count(6)?;
     let mut items = Vec::with_capacity(n.min(4096));
     for _ in 0..n {
         let (id, count) = (r.u16()?, r.u32()?);
@@ -293,7 +296,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             section::WORLD => seed = Some(b.u64().ok()?),
             section::PLAYER => state = Some(get_legacy_state(&mut b).ok()?),
             section::PLAYERS => {
-                let n = b.u32().ok()?;
+                let n = b.count(56).ok()?;
                 for _ in 0..n {
                     let name = b.str().ok()?;
                     players.push((name, get_legacy_state(&mut b).ok()?));
@@ -313,7 +316,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             }
             section::SLOTS => {
                 let mine = get_slots(&mut b).ok()?;
-                let n = b.u32().ok()? as usize;
+                let n = b.count(4).ok()?;
                 let mut others = Vec::with_capacity(n.min(1024));
                 for _ in 0..n {
                     let name = b.str().ok()?;
@@ -322,7 +325,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
                 saved_slots = Some((mine, others));
             }
             section::EDITS if b.u16().ok()? == 0 => {
-                let n = b.u32().ok()? as usize;
+                let n = b.count(6).ok()?;
                 edits.reserve(n.min(1 << 24));
                 for _ in 0..n {
                     let i = b.u32().ok()?;
@@ -553,5 +556,64 @@ mod tests {
         let back = get_slots(&mut R::new(&w.0)).unwrap();
         assert_eq!(back, state.slots);
         assert_eq!(Inventory::from_slots(back).worn()[1], craft::IRON_CUIRASS);
+    }
+
+    #[test]
+    fn truncated_and_garbage_save_sections_are_refused() {
+        let base = || {
+            let mut w = W(MAGIC_V3.to_vec());
+            put_section(&mut w, section::WORLD, |b| b.u64(1));
+            put_section(&mut w, section::PLAYER, |b| {
+                for v in [0.0f32; 8] {
+                    b.f32(v);
+                }
+                put_legacy_hotbar(b, &[NOTHING; HOTBAR_SLOTS]);
+                put_legacy_inventory(b, &[]);
+            });
+            w
+        };
+        // bogus huge counts in every section must be refused without panicking or OOM
+        for (name, body) in [
+            (section::WORLD, vec![1, 2, 3]),
+            (section::PLAYER, vec![0; 10]),
+            (section::PLAYERS, u32::MAX.to_le_bytes().to_vec()),
+            (section::SLOTS, vec![0xFF, 0xFF]),
+            (section::ENTITIES, u32::MAX.to_le_bytes().to_vec()),
+            (section::SPAWNS, u32::MAX.to_le_bytes().to_vec()),
+            (section::EDITS, [0u8, 0, 0xFF, 0xFF, 0xFF, 0xFF].to_vec()),
+        ] {
+            let mut w = base();
+            put_section(&mut w, name, |b| b.0.extend_from_slice(&body));
+            assert!(World::parse_save(&w.0).is_none(), "accepted bad section {name}");
+        }
+        // NaN spawn coordinates are ignored rather than kept
+        let mut w = base();
+        put_section(&mut w, section::SPAWNS, |b| {
+            b.u32(1);
+            b.str("");
+            for v in [f32::NAN, 1.0, 0.0, 50.0] {
+                b.f32(v);
+            }
+        });
+        let f = World::parse_save(&w.0).unwrap();
+        assert_eq!(f.state.spawn, None);
+        // v1 and v2 files with bogus huge counts are refused
+        for magic in [b"HEXW0001", b"HEXW0002"] {
+            let mut bad = magic.to_vec();
+            bad.extend_from_slice(&1u64.to_le_bytes());
+            bad.extend_from_slice(&[0u8; 32 + 9]);
+            bad.extend_from_slice(&u32::MAX.to_le_bytes());
+            assert!(World::parse_save(&bad).is_none());
+        }
+        // garbage bytes with valid v3 header never panic
+        let mut s = 0x1234_5678_9ABC_DEF0u64;
+        for len in 0..=64 {
+            let mut buf = MAGIC_V3.to_vec();
+            for _ in 0..len {
+                s = crate::noise::splitmix(s);
+                buf.push((s >> 56) as u8);
+            }
+            let _ = World::parse_save(&buf);
+        }
     }
 }

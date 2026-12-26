@@ -39,12 +39,19 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     let kind = Kind::from_net_kind(e.kind)?;
     let mut r = R::new(&e.body);
     let (health, hurt, speed) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?);
+    let (pos, heading) = (Vec3::from(e.pos), Vec3::from(e.heading));
+    if !health.is_finite() || !hurt.is_finite() || !speed.is_finite() || !pos.is_finite() || !heading.is_finite() {
+        return None;
+    }
     let charge = if e.body.len() == MOB_PREFIX + 4 { r.f32().ok()?.clamp(0.0, 1.0) } else { 0.0 };
+    if !charge.is_finite() {
+        return None;
+    }
     Some((
         kind,
         Pose {
-            pos: Vec3::from(e.pos),
-            heading: Vec3::from(e.heading),
+            pos,
+            heading,
             pitch: 0.0,
             health,
             hurt,
@@ -85,12 +92,13 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
     let (age, delay, vy, hint) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?, r.u32().ok()?);
     let pos = Vec3::from(e.pos);
     let vel = Vec3::from(e.heading);
+    if !pos.is_finite() || !vel.is_finite() || !vy.is_finite() {
+        return None;
+    }
     let y = planet::layer_of_radius(pos.length());
     if !(0.0..LIFETIME).contains(&age)
         || !(0.0..=1.).contains(&delay)
         || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y)
-        || !vel.is_finite()
-        || !vy.is_finite()
     {
         return None;
     }
@@ -180,5 +188,21 @@ mod tests {
         assert_ne!(g.drops.spawn(&g.world, g.player.feet_world(), stack).id, saved[1].id);
         let j = g.mobs.spawn(&g.world, Kind::Pig, up, 101.);
         assert_ne!(g.mobs.list[j].id, saved[0].id);
+    }
+
+    #[test]
+    fn malformed_entities_are_skipped_without_panicking() {
+        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        let bad = vec![
+            NetEntity { id: 1, kind: 0, pos: [f32::NAN; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 40] },
+            NetEntity { id: 2, kind: 0, pos: [0.0; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 4] },
+            NetEntity { id: 1 << 31 | 3, kind: ITEM_KIND, pos: [f32::INFINITY; 3], heading: [0.0; 3], body: vec![0; 30] },
+            NetEntity { id: 3 << 30 | 4, kind: shots::SHOT_KIND, pos: [f32::NAN; 3], heading: [0.0; 3], body: vec![0; 20] },
+            NetEntity { id: 5, kind: 999, pos: [0.0, 140.0, 0.0], heading: [1.0, 0.0, 0.0], body: vec![1, 2, 3] },
+        ];
+        g.restore_entities(&bad);
+        assert!(g.mobs.list.is_empty());
+        assert!(g.drops.list.is_empty());
+        assert!(g.shots.list.is_empty());
     }
 }
