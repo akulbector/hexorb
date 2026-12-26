@@ -77,6 +77,15 @@ impl Game {
                 _ => {}
             }
             match j {
+                5 => {
+                    let cid = match &self.role {
+                        Role::Host(h) => h.clients.first().map(|c| c.id),
+                        _ => None,
+                    };
+                    if let Some(cid) = cid {
+                        self.give_guest_item(cid, craft::LAMP, 4);
+                    }
+                }
                 30 => {
                     let t = self.tile_beside(0.0, 2.0);
                     for k in level..level + 4 {
@@ -135,8 +144,12 @@ impl Game {
             }
             match j {
                 40 => {
+                    if let Some(slot) = self.inv.find_in_hotbar(craft::LAMP) {
+                        self.hotbar = slot;
+                    }
                     let t = self.tile_beside(0.0, 2.0);
                     for k in level..level + 4 {
+                        self.inv.take_from_slot(self.hotbar, 1);
                         self.change_block(t, k, world::LAMP);
                     }
                     let d = self.tile_beside(1.5, -1.5);

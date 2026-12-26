@@ -1,10 +1,10 @@
 //! LAN play on top of `net`: what the host and the guests do with messages.
 //!
-//! The host owns the world: blocks, fluid flow, mobs and the time of day.
-//! Each player owns their own position, health and inventory and tells the
-//! host about them. Guests change blocks locally at once and send the change
-//! to the host, which checks it, applies it and sends the result to everyone
-//! (a refused change is corrected the same way).
+//! The host owns the world and every player's inventory: blocks, fluid flow,
+//! mobs, time of day, slot contents, tool durability and combat damage.
+//! Guests predict block edits and inventory changes locally and send the
+//! action with their selected hotbar slot to the host, which validates it,
+//! applies it and sends back authoritative cell updates and `Msg::Inventory`.
 //!
 //! The game simulates at a fixed 60 steps per second. Every third step
 //! (20 Hz) the host sends a snapshot of players, mobs and time, plus every
@@ -206,8 +206,10 @@ pub struct Client {
     pub view: Option<RemoteView>,
     pub body: Option<Body>,
     pub last: Option<NetPlayer>,
-    pub inventory: Vec<(craft::Item, u32)>,
-    pub hotbar: [craft::Item; 9],
+    /// Authoritative slot inventory held by the host for this guest.
+    pub inv: craft::Inventory,
+    /// Remaining weapon swing cooldown on the host for this guest.
+    pub attack_cd: f32,
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
@@ -258,7 +260,6 @@ pub struct GuestNet {
     pub in_world_at: Option<Instant>,
     pub lost: Option<String>,
     start: Instant,
-    last_inv: (Vec<(craft::Item, u32)>, [craft::Item; 9]),
     pub mismatched_chunks: usize,
 }
 
@@ -277,8 +278,8 @@ pub fn default_name() -> String {
     clean_name(&std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "Player".into()))
 }
 
-fn save_of(p: &NetPlayer, inventory: &[(craft::Item, u32)], hotbar: [craft::Item; 9]) -> SaveState {
-    SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], inventory: inventory.to_vec(), hotbar }
+fn save_of(p: &NetPlayer, inv: &craft::Inventory) -> SaveState {
+    SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], slots: *inv.slots() }
 }
 
 impl Game {
@@ -316,10 +317,27 @@ impl Game {
             let i = world::cell_index(t, k) as u32;
             let old = self.world.voxel(t, k);
             self.world.set_synced(i, b);
-            g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b });
+            g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
             self.world.set_edit(t, k, b);
         }
+    }
+
+    /// Ask the host to perform an inventory or crafting action (guest only).
+    pub fn send_inv_action(&mut self, action: net::InvAction) {
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&Msg::InvAction { action });
+        }
+    }
+
+    /// Add `count` of `item` to guest `id`'s authoritative inventory on the host
+    /// and sync the updated slots to that guest.
+    pub fn give_guest_item(&mut self, id: u16, item: craft::Item, count: u32) -> u32 {
+        let Role::Host(h) = &mut self.role else { return count };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return count };
+        let left = c.inv.add(item, count);
+        c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+        left
     }
 
     /// Damage a mob this player hit.
@@ -333,7 +351,7 @@ impl Game {
         if let Role::Guest(g) = &mut self.role {
             let m = &mut self.mobs.list[i];
             m.hurt_flash = 0.3;
-            g.conn.send(&Msg::HitEntity { id: m.id, damage: dmg, from: from.into() });
+            g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: from.into() });
         } else {
             self.mobs.hit_with_knockback(i, dmg, from, knockback);
         }
@@ -346,7 +364,7 @@ impl Game {
         }
         let from = self.player.up();
         match &mut self.role {
-            Role::Guest(g) => g.conn.send(&Msg::HitPlayer { id, damage: dmg, from: from.into() }),
+            Role::Guest(g) => g.conn.send(&Msg::HitPlayer { id, slot: self.hotbar as u8, from: from.into() }),
             Role::Host(h) => {
                 if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
                     c.conn.send(&Msg::Hurt { damage: dmg, from: Some(from.into()) });
@@ -402,7 +420,7 @@ impl Game {
         if let Role::Host(h) = &self.role {
             for c in &h.clients {
                 if let Some(p) = &c.last {
-                    m.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inventory, c.hotbar)));
+                    m.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inv)));
                 }
             }
         }
@@ -423,6 +441,11 @@ impl Game {
     /// Network work done once per simulation step.
     pub fn net_step(&mut self) {
         self.sim_steps += 1;
+        if let Role::Host(h) = &mut self.role {
+            for c in &mut h.clients {
+                c.attack_cd = (c.attack_cd - crate::game::STEP).max(0.0);
+            }
+        }
         if self.sim_steps % SEND_EVERY != 0 {
             return;
         }
@@ -434,11 +457,6 @@ impl Game {
             Role::Guest(g) => {
                 if g.lost.is_none() && g.in_world_at.is_some() {
                     g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } });
-                    let inv = (self.inv.items(), self.inv.hotbar_items());
-                    if inv != g.last_inv {
-                        g.conn.send(&Msg::Inventory { items: inv.0.clone(), hotbar: inv.1 });
-                        g.last_inv = inv;
-                    }
                 }
             }
         }

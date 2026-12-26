@@ -105,7 +105,19 @@ fn host_and_guests_reach_the_same_world() {
     }
     step_all(&mut [&mut h, &mut g1], 20);
     assert_eq!(h.world.cells, g1.world.cells, "guest has the edited world after joining");
-    // edits from both sides
+    // host gives the guest a lamp to place and a wood axe (4 dmg) for combat
+    let g1_id = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(g1_id, craft::LAMP, 1);
+    h.give_guest_item(g1_id, craft::WOOD_AXE, 1);
+    step_all(&mut [&mut h, &mut g1], 10);
+    assert_eq!(g1.inv.hotbar_item(0), craft::LAMP);
+    assert_eq!(g1.inv.hotbar_item(1), craft::WOOD_AXE);
+    // edits from both sides (guest places from slot 0, digs with slot 0)
+    g1.hotbar = 0;
+    g1.inv.take_from_slot(0, 1);
     g1.change_block(ring[60], 101, world::LAMP);
     g1.change_block(ring[61], 100, world::AIR);
     h.change_block(ring[62], 101, world::PLANKS);
@@ -118,6 +130,7 @@ fn host_and_guests_reach_the_same_world() {
     let mid = h.mobs.list[mi].id;
     step_all(&mut [&mut h, &mut g1], 30);
     let gi = g1.mobs.index_of(mid).expect("guest sees the mob");
+    g1.hotbar = 1;
     g1.hit_mob(gi, 4.0);
     let hi = h.mobs.index_of(mid).unwrap();
     h.hit_mob(hi, 3.0);
@@ -147,14 +160,20 @@ fn host_and_guests_reach_the_same_world() {
     let hp = h.player.feet_world();
     let seen = g2.remotes.iter().find(|r| r.id == 0).unwrap().feet;
     assert!((seen - hp).length() < 0.5);
-    // a refused change is corrected
+    // a refused change is corrected (bedrock cannot be dug, and placing an item the guest lacks is refused)
     let bed = world::cell_index(ring[5], 0) as u32;
     g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
-        g.conn.send(&Msg::SetCell { cell: bed, expect: world::BEDROCK.into(), to: world::AIR.into() });
+        g.conn.send(&Msg::SetCell { cell: bed, expect: world::BEDROCK.into(), to: world::AIR.into(), slot: 0 });
+    }
+    let fake_place = world::cell_index(ring[6], 101) as u32;
+    g1.world.set_synced(fake_place, world::LAMP.into());
+    if let Role::Guest(g) = &mut g1.role {
+        g.conn.send(&Msg::SetCell { cell: fake_place, expect: world::AIR.into(), to: world::LAMP.into(), slot: 0 });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
     assert_eq!(g1.world.cells[bed as usize].block(), world::BEDROCK);
+    assert_eq!(g1.world.cells[fake_place as usize].block(), world::AIR, "host refused unowned block placement");
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);
@@ -172,24 +191,49 @@ fn rejoin_restores_player_state() {
     let target = h.world.grid.centers[h.world.grid.ring(h.player.body.tile, 9)[200] as usize];
     g.player = crate::player::Player::new(&g.world, target, 101.01);
     g.player.health = 13.0;
-    g.inv.add(craft::BRICK, 7);
-    g.inv.add(craft::STONE_PICK, 1);
+    let cid = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    // host authoritatively gives Dana logs, bricks and a stone pick; Dana crafts,
+    // splits a stack, and digs a block (wearing the pick's durability by 1)
+    h.give_guest_item(cid, craft::BRICK, 7);
+    h.give_guest_item(cid, craft::STONE_PICK, 1);
+    h.give_guest_item(cid, craft::LOG, 2);
+    step_all(&mut [&mut h, &mut g], 15);
+    assert!(g.craft(0)); // 1 log -> 4 planks
+    assert!(g.inv_split(0, 12)); // split 7 bricks -> 3 in slot 0, 4 in slot 12
+    g.hotbar = 1; // stone pick
+    let dig_tile = h.world.grid.ring(h.player.body.tile, 4)[10];
+    g.change_block(dig_tile, 100, world::AIR);
     step_all(&mut [&mut h, &mut g], 30);
+    let expected_dur = craft::STONE_PICK.def().durability - 1;
+    assert_eq!(g.inv.slot(1).unwrap().durability, expected_dur, "host synced tool wear to guest");
+    assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
+    assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
+    assert_eq!(g.inv.count(craft::PLANKS), 4);
+    assert_eq!(g.inv.count(craft::DIRT), 1);
     let pos = g.player.feet_world();
     // a clean quit
     g.guest_leave();
     drop(g);
     step_all(&mut [&mut h], 5);
     assert!(matches!(&h.role, Role::Host(x) if x.clients.is_empty()));
-    let g = join(&mut h, &addr, "dana", flat_world());
+    let mut g = join(&mut h, &addr, "dana", flat_world());
     assert!((g.player.feet_world() - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
-    assert_eq!(g.inv.count(craft::BRICK), 7);
-    assert_eq!(g.inv.count(craft::STONE_PICK), 1);
+    assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
+    assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
+    assert_eq!(g.inv.slot(1).unwrap().durability, expected_dur, "partial tool durability restored");
+    assert_eq!(g.inv.count(craft::PLANKS), 4);
     // losing the network (socket dropped without a goodbye)
-    let mut g = g;
-    g.inv.add(craft::SAND, 3);
+    let cid2 = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(cid2, craft::SAND, 3);
     step_all(&mut [&mut h, &mut g], 10);
+    assert_eq!(g.inv.count(craft::SAND), 3);
     drop(g);
     let t = Instant::now();
     while matches!(&h.role, Role::Host(x) if !x.clients.is_empty()) && t.elapsed() < Duration::from_secs(5) {
@@ -198,9 +242,15 @@ fn rejoin_restores_player_state() {
     let g = join(&mut h, &addr, "Dana", flat_world());
     assert_eq!(g.inv.count(craft::SAND), 3);
     assert_eq!(g.inv.count(craft::BRICK), 7);
-    // the host's save holds the guest
+    assert_eq!(g.inv.slot(1).unwrap().durability, expected_dur);
+    // the host's save holds the guest's exact slots and durability
     let saves = h.all_player_saves();
-    assert!(saves.iter().any(|(n, s)| n.eq_ignore_ascii_case("dana") && s.inventory.contains(&(craft::SAND, 3))), "{saves:?}");
+    assert!(
+        saves.iter().any(|(n, s)| n.eq_ignore_ascii_case("dana")
+            && s.slots[1].is_some_and(|st| st.item == craft::STONE_PICK && st.durability == expected_dur)
+            && craft::Inventory::from_slots(s.slots).count(craft::SAND) == 3),
+        "{saves:?}"
+    );
 }
 
 /// Stalkers next to a body, for the respawn tests.

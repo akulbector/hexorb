@@ -18,7 +18,7 @@ impl Game {
             if p[7] > 0.0 && p[7] <= MAX_HEALTH {
                 self.player.health = p[7];
             }
-            self.inv.set_all(&st.inventory, st.hotbar);
+            self.inv.set_slots(st.slots);
             // A save made in mid-air (fly mode) must not drop the player to their death.
             let ground = self.world.surface_height(self.player.body.tile) as f32;
             if self.player.body.y > ground + 3.0 {
@@ -32,8 +32,7 @@ impl Game {
         let h = self.player.heading;
         world::SaveState {
             player: [p.x, p.y, p.z, h.x, h.y, h.z, self.time, self.player.health],
-            inventory: self.inv.items(),
-            hotbar: self.inv.hotbar_items(),
+            slots: *self.inv.slots(),
         }
     }
 

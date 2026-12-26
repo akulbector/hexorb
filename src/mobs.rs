@@ -363,6 +363,7 @@ impl Mobs {
     }
 
     /// Damage mob i and knock it away from `from` (a direction).
+    #[cfg(test)]
     pub fn hit(&mut self, i: usize, damage: f32, from: Vec3) {
         self.hit_with_knockback(i, damage, from, 6.0);
     }

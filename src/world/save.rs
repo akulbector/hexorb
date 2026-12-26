@@ -9,8 +9,10 @@
 //!
 //! Sections in format 3:
 //! - `world`: the seed (u64).
-//! - `player`: the local player (see `put_state`).
-//! - `players`: u32 count, then a name and a player for each LAN guest.
+//! - `player`: the local player (8 floats, legacy hotbar and item counts).
+//! - `players`: u32 count, then a name and a legacy player for each LAN guest.
+//! - `slots`: exact slot inventories (item id, count, durability) for the
+//!   local player and every named LAN guest.
 //! - `edits`: u16 dimension (0 is the planet), u32 count, then a u32 cell
 //!   index and a u16 cell value for every cell changed since generation.
 //!   Edits of other dimensions are kept like unknown sections.
@@ -19,7 +21,7 @@
 //! and read it in `parse_v3`. Formats 1 and 2 are read by save_legacy.rs.
 
 use super::*;
-use crate::craft::{Item, NOTHING};
+use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, INV_SLOTS, NOTHING};
 use crate::net::{R, W};
 use std::io::{Read, Write};
 
@@ -29,6 +31,7 @@ mod section {
     pub const WORLD: &str = "world";
     pub const PLAYER: &str = "player";
     pub const PLAYERS: &str = "players";
+    pub const SLOTS: &str = "slots";
     pub const EDITS: &str = "edits";
 }
 
@@ -36,8 +39,7 @@ mod section {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveState {
     pub player: [f32; 8], // position xyz, heading xyz, time, health
-    pub inventory: Vec<(Item, u32)>,
-    pub hotbar: [Item; 9],
+    pub slots: [Option<Stack>; INV_SLOTS],
 }
 
 /// A save file: the world edits, the local player and every LAN guest by
@@ -51,15 +53,65 @@ pub struct SaveFile {
     pub kept: Vec<(String, Vec<u8>)>,
 }
 
+/// Exact slot inventory: u16 slot count, then (u16 item, u16 count, u16 durability)
+/// per slot. Unknown item ids and broken tools become empty slots.
+pub fn put_slots(w: &mut W, slots: &[Option<Stack>; INV_SLOTS]) {
+    w.u16(INV_SLOTS as u16);
+    for s in slots {
+        match s {
+            Some(st) => {
+                w.u16(st.item.0);
+                w.u16(st.count);
+                w.u16(st.durability);
+            }
+            None => {
+                w.u16(0);
+                w.u16(0);
+                w.u16(0);
+            }
+        }
+    }
+}
+
+pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; INV_SLOTS], String> {
+    let n = r.u16()? as usize;
+    let mut slots = [None; INV_SLOTS];
+    for i in 0..n {
+        let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
+        if i < INV_SLOTS {
+            if let Some(item) = Item::known(id) {
+                slots[i] = Stack::with_durability(item, count, dur);
+            }
+        }
+    }
+    Ok(slots)
+}
+
+/// A player in LAN messages (protocol 3): 8 floats and the exact slot array.
+pub fn put_state(w: &mut W, s: &SaveState) {
+    for v in s.player {
+        w.f32(v);
+    }
+    put_slots(w, &s.slots);
+}
+
+pub fn get_state(r: &mut R) -> Result<SaveState, String> {
+    let mut player = [0f32; 8];
+    for p in player.iter_mut() {
+        *p = r.f32()?;
+    }
+    Ok(SaveState { player, slots: get_slots(r)? })
+}
+
 /// Nine item ids (u16); ids this version does not know become empty.
-pub fn put_hotbar(w: &mut W, hotbar: &[Item; 9]) {
+fn put_legacy_hotbar(w: &mut W, hotbar: &[Item; HOTBAR_SLOTS]) {
     for i in hotbar {
         w.u16(i.0);
     }
 }
 
-pub fn get_hotbar(r: &mut R) -> Result<[Item; 9], String> {
-    let mut hotbar = [NOTHING; 9];
+fn get_legacy_hotbar(r: &mut R) -> Result<[Item; HOTBAR_SLOTS], String> {
+    let mut hotbar = [NOTHING; HOTBAR_SLOTS];
     for h in hotbar.iter_mut() {
         *h = Item::known(r.u16()?).unwrap_or(NOTHING);
     }
@@ -68,7 +120,7 @@ pub fn get_hotbar(r: &mut R) -> Result<[Item; 9], String> {
 
 /// A u32 count of (u16 item id, u32 count) pairs; items this version does
 /// not know are left out.
-pub fn put_inventory(w: &mut W, items: &[(Item, u32)]) {
+fn put_legacy_inventory(w: &mut W, items: &[(Item, u32)]) {
     w.u32(items.len() as u32);
     for &(i, n) in items {
         w.u16(i.0);
@@ -76,7 +128,7 @@ pub fn put_inventory(w: &mut W, items: &[(Item, u32)]) {
     }
 }
 
-pub fn get_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
+fn get_legacy_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
     let n = r.u32()? as usize;
     let mut items = Vec::with_capacity(n.min(4096));
     for _ in 0..n {
@@ -88,22 +140,26 @@ pub fn get_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
     Ok(items)
 }
 
-/// A player in format 3 and in LAN messages: 8 floats, the hotbar, then
-/// the inventory.
-pub fn put_state(w: &mut W, s: &SaveState) {
+/// Legacy v3 player encoding (8 floats, 9 hotbar ids, count-per-item list),
+/// kept in `player` and `players` so old v3 readers and old v3 files still work.
+fn put_legacy_state(w: &mut W, s: &SaveState) {
+    let inv = Inventory::from_slots(s.slots);
     for v in s.player {
         w.f32(v);
     }
-    put_hotbar(w, &s.hotbar);
-    put_inventory(w, &s.inventory);
+    put_legacy_hotbar(w, &inv.hotbar_items());
+    put_legacy_inventory(w, &inv.items());
 }
 
-pub fn get_state(r: &mut R) -> Result<SaveState, String> {
+fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     let mut player = [0f32; 8];
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    Ok(SaveState { player, hotbar: get_hotbar(r)?, inventory: get_inventory(r)? })
+    let hotbar = get_legacy_hotbar(r)?;
+    let items = get_legacy_inventory(r)?;
+    let inv = Inventory::from_legacy(&items, hotbar);
+    Ok(SaveState { player, slots: *inv.slots() })
 }
 
 /// One section: name, then the body with its length.
@@ -117,15 +173,23 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 impl World {
     /// Write the save file in format 3.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)]) -> std::io::Result<()> {
-        let mut out = W(Vec::with_capacity(256 + self.edits.len() * 6));
+        let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V3);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
-        put_section(&mut out, section::PLAYER, |w| put_state(w, state));
+        put_section(&mut out, section::PLAYER, |w| put_legacy_state(w, state));
         put_section(&mut out, section::PLAYERS, |w| {
             w.u32(players.len() as u32);
             for (name, st) in players {
                 w.str(name);
-                put_state(w, st);
+                put_legacy_state(w, st);
+            }
+        });
+        put_section(&mut out, section::SLOTS, |w| {
+            put_slots(w, &state.slots);
+            w.u32(players.len() as u32);
+            for (name, st) in players {
+                w.str(name);
+                put_slots(w, &st.slots);
             }
         });
         put_section(&mut out, section::EDITS, |w| {
@@ -187,19 +251,30 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let mut r = R::new(data);
     let (mut seed, mut state) = (None, None);
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    let mut saved_slots: Option<([Option<Stack>; INV_SLOTS], Vec<(String, [Option<Stack>; INV_SLOTS])>)> = None;
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
         let mut b = R::new(&body);
         match name.as_str() {
             section::WORLD => seed = Some(b.u64().ok()?),
-            section::PLAYER => state = Some(get_state(&mut b).ok()?),
+            section::PLAYER => state = Some(get_legacy_state(&mut b).ok()?),
             section::PLAYERS => {
                 let n = b.u32().ok()?;
                 for _ in 0..n {
                     let name = b.str().ok()?;
-                    players.push((name, get_state(&mut b).ok()?));
+                    players.push((name, get_legacy_state(&mut b).ok()?));
                 }
+            }
+            section::SLOTS => {
+                let mine = get_slots(&mut b).ok()?;
+                let n = b.u32().ok()? as usize;
+                let mut others = Vec::with_capacity(n.min(1024));
+                for _ in 0..n {
+                    let name = b.str().ok()?;
+                    others.push((name, get_slots(&mut b).ok()?));
+                }
+                saved_slots = Some((mine, others));
             }
             section::EDITS if b.u16().ok()? == 0 => {
                 let n = b.u32().ok()? as usize;
@@ -212,15 +287,16 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             _ => kept.push((name, body)),
         }
     }
-    Some(SaveFile { seed: seed?, state: state?, edits, players, kept })
-}
-
-/// A hotbar holding `first` in its first slots, for tests.
-#[cfg(test)]
-pub fn hotbar(first: &[Item]) -> [Item; 9] {
-    let mut h = [NOTHING; 9];
-    h[..first.len()].copy_from_slice(first);
-    h
+    let mut state = state?;
+    if let Some((mine, others)) = saved_slots {
+        state.slots = mine;
+        for (name, sl) in others {
+            if let Some((_, p)) = players.iter_mut().find(|(n, _)| *n == name) {
+                p.slots = sl;
+            }
+        }
+    }
+    Some(SaveFile { seed: seed?, state, edits, players, kept })
 }
 
 #[cfg(test)]
@@ -234,11 +310,12 @@ mod tests {
         w.set_edit(77, 40, AIR);
         w.set_edit(1000, 45, LAMP);
         w.set_edit(2000, 41, water_flow(5));
-        let state = SaveState {
-            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
-            inventory: vec![(craft::PLANKS, 12), (craft::WOOD_PICK, 1)],
-            hotbar: hotbar(&[craft::PLANKS, craft::WOOD_PICK]),
-        };
+        let mut slots = [None; INV_SLOTS];
+        slots[0] = Stack::new(craft::PLANKS, 12);
+        slots[1] = Stack::with_durability(craft::IRON_PICK, 1, 117);
+        slots[14] = Stack::new(craft::PLANKS, 5); // split stack in storage
+        slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
+        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots };
         (w, state)
     }
 
@@ -250,7 +327,11 @@ mod tests {
     fn save_and_load_round_trip() {
         let (w, state) = sample_world();
         let path = temp_path("hexorb_save_test.bin");
-        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], inventory: vec![(craft::SAND, 2)], hotbar: hotbar(&[craft::SAND]) })];
+        let mut gslots = [None; INV_SLOTS];
+        gslots[0] = Stack::new(craft::SAND, 2);
+        gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
+        gslots[20] = Stack::new(craft::IRON_BAR, 16);
+        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots })];
         w.save(&path, &state, &others).unwrap();
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();
@@ -259,6 +340,9 @@ mod tests {
         assert_eq!(f.seed, w.seed);
         assert_eq!(f.state, state);
         assert_eq!(f.players, others);
+        assert_eq!(f.state.slots[1].unwrap().durability, 117);
+        assert_eq!(f.state.slots[14], Stack::new(craft::PLANKS, 5));
+        assert_eq!(f.players[0].1.slots[4].unwrap().durability, 41);
         assert!(f.kept.is_empty());
         let mut w2 = World::flat(Grid::new(), 40);
         w2.apply_edits(&f.edits);
@@ -267,6 +351,46 @@ mod tests {
         assert_eq!(w2.get(1000, 45), LAMP);
         assert_eq!(fluid_level(w2.voxel(2000, 41)), 5);
         assert_eq!(w2.cells, w.cells);
+    }
+
+    /// A v3 save from before slot inventories (no `slots` section, only
+    /// count-per-item `player` and `players` sections) still loads cleanly
+    /// into slots, splitting counts above max_stack.
+    #[test]
+    fn old_v3_save_without_slots_loads_into_slots() {
+        let mut out = W(MAGIC_V3.to_vec());
+        put_section(&mut out, section::WORLD, |b| b.u64(42));
+        put_section(&mut out, section::PLAYER, |b| {
+            for v in [1.0f32, 2.0, 3.0, 0.0, 1.0, 0.0, 10.0, 20.0] {
+                b.f32(v);
+            }
+            let mut hb = [NOTHING; HOTBAR_SLOTS];
+            hb[0] = craft::STONE;
+            hb[2] = craft::WOOD_PICK;
+            put_legacy_hotbar(b, &hb);
+            put_legacy_inventory(b, &[(craft::STONE, 150), (craft::WOOD_PICK, 1), (craft::DIRT, 9)]);
+        });
+        put_section(&mut out, section::PLAYERS, |b| {
+            b.u32(1);
+            b.str("Ada");
+            for v in [4.0f32; 8] {
+                b.f32(v);
+            }
+            let mut hb = [NOTHING; HOTBAR_SLOTS];
+            hb[1] = craft::SAND;
+            put_legacy_hotbar(b, &hb);
+            put_legacy_inventory(b, &[(craft::SAND, 70)]);
+        });
+        let f = World::parse_save(&out.0).unwrap();
+        let inv = Inventory::from_slots(f.state.slots);
+        assert_eq!(inv.slot(0), Stack::new(craft::STONE, 64));
+        assert_eq!(inv.slot(2), Stack::new(craft::WOOD_PICK, 1));
+        assert_eq!(inv.count(craft::STONE), 150);
+        assert_eq!(inv.count(craft::DIRT), 9);
+        assert_eq!(f.players.len(), 1);
+        let ginv = Inventory::from_slots(f.players[0].1.slots);
+        assert_eq!(ginv.slot(1), Stack::new(craft::SAND, 64));
+        assert_eq!(ginv.count(craft::SAND), 70);
     }
 
     /// Sections from a later version, and fields added at the end of a
@@ -325,7 +449,21 @@ mod tests {
         let mut out = W(MAGIC_V3.to_vec());
         put_section(&mut out, section::WORLD, |b| b.u64(w.seed));
         put_section(&mut out, section::PLAYER, |b| {
-            put_state(b, &SaveState { inventory: vec![(Item(9999), 1), (craft::SAND, 3)], hotbar: hotbar(&[Item(9999)]), ..state.clone() })
+            for v in state.player {
+                b.f32(v);
+            }
+            put_legacy_hotbar(b, &[Item(9999), NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING]);
+            put_legacy_inventory(b, &[(Item(9999), 1), (craft::SAND, 3)]);
+        });
+        put_section(&mut out, section::SLOTS, |b| {
+            b.u16(2);
+            b.u16(9999);
+            b.u16(1);
+            b.u16(0);
+            b.u16(craft::SAND.0);
+            b.u16(3);
+            b.u16(0);
+            b.u32(0);
         });
         put_section(&mut out, section::EDITS, |b| {
             b.u16(0);
@@ -335,8 +473,8 @@ mod tests {
         });
         let f = World::parse_save(&out.0).unwrap();
         assert_eq!(f.edits, vec![(9, AIR.into())]);
-        assert_eq!(f.state.inventory, vec![(craft::SAND, 3)]);
-        assert_eq!(f.state.hotbar, [NOTHING; 9]);
+        assert_eq!(f.state.slots[0], None);
+        assert_eq!(f.state.slots[1], Stack::new(craft::SAND, 3));
         assert!(f.players.is_empty());
     }
 }

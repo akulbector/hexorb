@@ -213,15 +213,27 @@ impl Game {
     }
 
     pub(super) fn inv_swap(&mut self, a: usize, b: usize) -> bool {
-        self.inv.swap(a, b)
+        let ok = self.inv.swap(a, b);
+        if ok {
+            self.send_inv_action(crate::net::InvAction::Swap { a: a as u8, b: b as u8 });
+        }
+        ok
     }
 
     pub(super) fn inv_move_or_swap(&mut self, from: usize, to: usize) -> bool {
-        self.inv.move_or_swap(from, to)
+        let ok = self.inv.move_or_swap(from, to);
+        if ok {
+            self.send_inv_action(crate::net::InvAction::MoveOrSwap { from: from as u8, to: to as u8 });
+        }
+        ok
     }
 
     pub(super) fn inv_split(&mut self, from: usize, to: usize) -> bool {
-        self.inv.split(from, to)
+        let ok = self.inv.split(from, to);
+        if ok {
+            self.send_inv_action(crate::net::InvAction::Split { from: from as u8, to: to as u8 });
+        }
+        ok
     }
 
     pub(super) fn inv_hover(&mut self, x: f32, y: f32) {

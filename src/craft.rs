@@ -101,8 +101,20 @@ impl Inventory {
         Inventory { slots: [None; INV_SLOTS] }
     }
 
+    pub fn from_slots(slots: [Option<Stack>; INV_SLOTS]) -> Inventory {
+        Inventory { slots }
+    }
+
     pub fn slot(&self, idx: usize) -> Option<Stack> {
         self.slots.get(idx).copied().flatten()
+    }
+
+    pub fn slots(&self) -> &[Option<Stack>; INV_SLOTS] {
+        &self.slots
+    }
+
+    pub fn set_slots(&mut self, slots: [Option<Stack>; INV_SLOTS]) {
+        self.slots = slots;
     }
 
     pub fn hotbar_item(&self, idx: usize) -> Item {
@@ -409,10 +421,6 @@ impl Inventory {
             }
         }
         inv
-    }
-
-    pub fn set_all(&mut self, items: &[(Item, u32)], hotbar: [Item; HOTBAR_SLOTS]) {
-        *self = Inventory::from_legacy(items, hotbar);
     }
 }
 

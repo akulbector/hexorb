@@ -41,6 +41,7 @@ impl Game {
         let (tile, y) = (self.player.body.tile, self.player.body.y);
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
+                self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
                 self.audio.play(Sfx::Craft);
                 let (i, c) = RECIPES[r].output;
                 self.say(format!("Made {c} {}", i.name()));

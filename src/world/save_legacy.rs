@@ -57,7 +57,8 @@ fn get_v1_state(r: &mut R) -> Result<SaveState, String> {
             inventory.push((i, count));
         }
     }
-    Ok(SaveState { player, inventory, hotbar })
+    let inv = craft::Inventory::from_legacy(&inventory, hotbar);
+    Ok(SaveState { player, slots: *inv.slots() })
 }
 
 /// Read a format 1 or 2 file; `data` starts after the 8-byte header.
@@ -87,7 +88,6 @@ pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::save::hotbar;
 
     /// A file written by the single-player game before LAN play existed.
     #[test]
@@ -109,27 +109,33 @@ mod tests {
         let f = World::parse_save(&data).unwrap();
         assert_eq!(f.seed, 77);
         assert_eq!(f.state.player[6], 55.0);
-        assert_eq!(f.state.inventory, vec![(craft::PLANKS, 12)]);
-        assert_eq!(f.state.hotbar[1], craft::WOOD_PICK);
+        assert_eq!(f.state.slots[0], craft::Stack::new(craft::PLANKS, 12));
+        // hotbar slot 1 pointed at WOOD_PICK which had count 0, so it becomes empty
+        assert_eq!(f.state.slots[1], None);
         assert_eq!(f.edits, vec![(5, BRICK.into()), (900, AIR.into())]);
         assert!(f.players.is_empty());
         assert!(World::parse_save(&data[..data.len() - 1]).is_none());
     }
 
     /// Files written by the game before format 3. They must keep loading
-    /// with the same edits, player and inventory.
+    /// with the same edits, player and inventory mapped into slots.
     #[test]
     fn reads_old_fixture_files() {
         let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
         let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
         let edits: Vec<(u32, Voxel)> = vec![(5, BRICK.into()), (900, AIR.into()), (12_345, LAMP.into()), (40_001, WATER.into()), (40_002, water_flow(3)), (40_003, LAVA.into()), (40_004, lava_flow(2)), (2_000_000, PLANKS.into())];
-        use craft::{GLIMMER, NOTHING, STICK, STONE_PICK, WOOD_PICK};
-        let state = SaveState {
-            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
-            inventory: vec![(craft::PLANKS, 12), (craft::LAVA, 1), (STICK, 4), (WOOD_PICK, 1), (GLIMMER, 3)],
-            hotbar: [craft::PLANKS, WOOD_PICK, GLIMMER, NOTHING, NOTHING, NOTHING, NOTHING, STICK, craft::LAVA],
-        };
-        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(craft::DIRT, 7), (STONE_PICK, 1)], hotbar: hotbar(&[craft::DIRT, STONE_PICK]) };
+        use craft::{GLIMMER, INV_SLOTS, STICK, STONE_PICK, WOOD_PICK};
+        let mut slots = [None; INV_SLOTS];
+        slots[0] = craft::Stack::new(craft::PLANKS, 12);
+        slots[1] = craft::Stack::new(WOOD_PICK, 1);
+        slots[2] = craft::Stack::new(GLIMMER, 3);
+        slots[7] = craft::Stack::new(STICK, 4);
+        slots[8] = craft::Stack::new(craft::LAVA, 1);
+        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots };
+        let mut gslots = [None; INV_SLOTS];
+        gslots[0] = craft::Stack::new(craft::DIRT, 7);
+        gslots[1] = craft::Stack::new(STONE_PICK, 1);
+        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], slots: gslots };
         for f in [&v1, &v2] {
             assert_eq!(f.seed, 1);
             assert_eq!(f.edits, edits);

@@ -1,5 +1,5 @@
 use super::*;
-use crate::world::{get_hotbar, get_inventory, get_state, put_hotbar, put_inventory, put_state};
+use crate::world::{get_slots, get_state, put_slots, put_state};
 
 #[derive(Default)]
 pub struct W(pub Vec<u8>);
@@ -148,6 +148,7 @@ impl Msg {
             Msg::EntitySound { .. } => 17,
             Msg::Notice { .. } => 18,
             Msg::Bye => 19,
+            Msg::InvAction { .. } => 20,
         }
     }
 
@@ -234,23 +235,23 @@ impl Msg {
                 w.f32(*t);
                 put_player(&mut w, p);
             }
-            Msg::Inventory { items, hotbar } => {
-                put_inventory(&mut w, items);
-                put_hotbar(&mut w, hotbar);
+            Msg::Inventory { slots } => {
+                put_slots(&mut w, slots);
             }
-            Msg::SetCell { cell, expect, to } => {
+            Msg::SetCell { cell, expect, to, slot } => {
                 w.u32(*cell);
                 w.u16(expect.0);
                 w.u16(to.0);
+                w.u8(*slot);
             }
-            Msg::HitEntity { id, damage, from } => {
+            Msg::HitEntity { id, slot, from } => {
                 w.u32(*id);
-                w.f32(*damage);
+                w.u8(*slot);
                 w.v3(*from);
             }
-            Msg::HitPlayer { id, damage, from } => {
+            Msg::HitPlayer { id, slot, from } => {
                 w.u16(*id);
-                w.f32(*damage);
+                w.u8(*slot);
                 w.v3(*from);
             }
             Msg::Hurt { damage, from } => {
@@ -267,6 +268,27 @@ impl Msg {
                 w.u16(*kind);
                 w.v3(*pos);
             }
+            Msg::InvAction { action } => match *action {
+                InvAction::Swap { a, b } => {
+                    w.u8(1);
+                    w.u8(a);
+                    w.u8(b);
+                }
+                InvAction::MoveOrSwap { from, to } => {
+                    w.u8(2);
+                    w.u8(from);
+                    w.u8(to);
+                }
+                InvAction::Split { from, to } => {
+                    w.u8(3);
+                    w.u8(from);
+                    w.u8(to);
+                }
+                InvAction::Craft { recipe } => {
+                    w.u8(4);
+                    w.u16(recipe);
+                }
+            },
         }
         *out = w.0;
         let len = (out.len() - start - 4) as u32;
@@ -361,10 +383,10 @@ impl Msg {
             9 => Msg::PlayerJoined { id: r.u16()?, name: r.str()? },
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
-            12 => Msg::Inventory { items: get_inventory(&mut r)?, hotbar: get_hotbar(&mut r)? },
-            13 => Msg::SetCell { cell: r.u32()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)? },
-            14 => Msg::HitEntity { id: r.u32()?, damage: r.f32()?, from: r.v3()? },
-            15 => Msg::HitPlayer { id: r.u16()?, damage: r.f32()?, from: r.v3()? },
+            12 => Msg::Inventory { slots: Box::new(get_slots(&mut r)?) },
+            13 => Msg::SetCell { cell: r.u32()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)?, slot: r.u8()? },
+            14 => Msg::HitEntity { id: r.u32()?, slot: r.u8()?, from: r.v3()? },
+            15 => Msg::HitPlayer { id: r.u16()?, slot: r.u8()?, from: r.v3()? },
             16 => {
                 let damage = r.f32()?;
                 let from = if r.u8()? == 1 { Some(r.v3()?) } else { None };
@@ -373,6 +395,16 @@ impl Msg {
             17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()? },
             18 => Msg::Notice { text: r.str()? },
             19 => Msg::Bye,
+            20 => {
+                let action = match r.u8()? {
+                    1 => InvAction::Swap { a: r.u8()?, b: r.u8()? },
+                    2 => InvAction::MoveOrSwap { from: r.u8()?, to: r.u8()? },
+                    3 => InvAction::Split { from: r.u8()?, to: r.u8()? },
+                    4 => InvAction::Craft { recipe: r.u16()? },
+                    k => return Err(format!("unknown inventory action {k}")),
+                };
+                Msg::InvAction { action }
+            }
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
@@ -385,12 +417,16 @@ impl Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::craft::{self, NOTHING};
+    use crate::craft;
     use crate::world::{self, Voxel};
 
     fn every_message() -> Vec<Msg> {
         let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5 };
-        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], inventory: vec![(craft::DIRT, 7), (craft::WOOD_PICK, 1)], hotbar: [craft::DIRT, craft::WOOD_PICK, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, craft::GLIMMER] };
+        let mut slots = [None; INV_SLOTS];
+        slots[0] = Stack::new(craft::DIRT, 7);
+        slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
+        slots[8] = Stack::new(craft::GLIMMER, 3);
+        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots };
         vec![
             Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
             Msg::Refuse { reason: "Version mismatch".into() },
@@ -432,15 +468,19 @@ mod tests {
             Msg::PlayerJoined { id: 4, name: "Guest".into() },
             Msg::PlayerLeft { id: 4, reason: "quit".into() },
             Msg::PlayerState { t: 3.25, p },
-            Msg::Inventory { items: vec![(craft::SAND, 64)], hotbar: [craft::SAND, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING] },
-            Msg::SetCell { cell: 77, expect: Voxel(3), to: world::water_flow(1) },
-            Msg::HitEntity { id: 9, damage: 4.0, from: [0.0, 1.0, 0.0] },
-            Msg::HitPlayer { id: 1, damage: 2.0, from: [0.0, 0.0, 1.0] },
+            Msg::Inventory { slots: Box::new(slots) },
+            Msg::SetCell { cell: 77, expect: Voxel(3), to: world::water_flow(1), slot: 2 },
+            Msg::HitEntity { id: 9, slot: 1, from: [0.0, 1.0, 0.0] },
+            Msg::HitPlayer { id: 1, slot: 0, from: [0.0, 0.0, 1.0] },
             Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]) },
             Msg::Hurt { damage: 1.0, from: None },
             Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5] },
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
+            Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
+            Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
+            Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
+            Msg::InvAction { action: InvAction::Craft { recipe: 4 } },
         ]
     }
 
@@ -449,7 +489,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 19, "a message type is missing from the test");
+        assert_eq!(tags.len(), 20, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();
@@ -470,8 +510,8 @@ mod tests {
         assert_eq!(hello, [23, 0, 0, 0, 1, b'H', b'X', b'R', b'B', 1, 0, 0, 0, 1, 0, b'v', 1, 0, b'n', 2, 0, 0, 0, 0, 0, 0, 0]);
         let cells = Msg::Cells { cells: vec![(0x01020304, Voxel::new(world::WATER, 3))] }.encode();
         assert_eq!(cells, [11, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 5, 12]);
-        let f = Msg::HitEntity { id: 1, damage: 1.0, from: [0.0, -2.0, 0.5] }.encode();
-        assert_eq!(&f[9..13], &[0, 0, 0x80, 0x3f]);
+        let f = Msg::HitEntity { id: 1, slot: 3, from: [0.0, -2.0, 0.5] }.encode();
+        assert_eq!(f[9], 3);
     }
 
     #[test]
@@ -486,7 +526,7 @@ mod tests {
     fn unknown_blocks_are_refused() {
         for m in [
             Msg::Cells { cells: vec![(5, Voxel(999))] },
-            Msg::SetCell { cell: 5, expect: Voxel(0), to: Voxel(999) },
+            Msg::SetCell { cell: 5, expect: Voxel(0), to: Voxel(999), slot: 0 },
             Msg::ChunkData { id: 1, cells: vec![Voxel(0), Voxel(999)] },
         ] {
             let one = m.encode();

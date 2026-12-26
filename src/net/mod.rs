@@ -9,18 +9,19 @@
 //! layout in every version, so two different versions can always tell each
 //! other that they do not match.
 //!
-//! Protocol 2 sends cells as u16 values (block id and state bits, see
-//! `world::Voxel`) and items as u16 ids, so new blocks, block states and
-//! items need no change here. Creatures travel as `NetEntity`: a kind id
-//! and a body whose layout belongs to that kind, so new kinds of entity
-//! need no change to the message layout either; a guest skips bodies of
-//! kinds it does not draw.
+//! Protocol 3 sends cells as u16 values (block id and state bits, see
+//! `world::Voxel`), items as u16 ids, and authoritative 36-slot inventories
+//! (item, count, durability) from host to guest while guests send inventory,
+//! crafting, block and hit actions with their selected hotbar slot. Creatures
+//! travel as `NetEntity`: a kind id and a body whose layout belongs to that
+//! kind, so new kinds of entity need no change to the message layout; a guest
+//! skips bodies of kinds it does not draw.
 //!
 //! Sockets are non-blocking and polled once per frame from the game thread,
 //! so the network never needs threads of its own and the game never waits
 //! on it. Only the first TCP connect runs on a short-lived thread.
 
-use crate::craft::Item;
+use crate::craft::{Stack, INV_SLOTS};
 use crate::world::{SaveState, Voxel};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
@@ -38,7 +39,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -94,6 +95,15 @@ pub struct Welcome {
     pub players: Vec<(u16, String)>,
 }
 
+/// An inventory or crafting request sent from a guest to the authoritative host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvAction {
+    Swap { a: u8, b: u8 },
+    MoveOrSwap { from: u8, to: u8 },
+    Split { from: u8, to: u8 },
+    Craft { recipe: u16 },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
@@ -108,14 +118,19 @@ pub enum Msg {
     PlayerJoined { id: u16, name: String },
     PlayerLeft { id: u16, reason: String },
     PlayerState { t: f32, p: NetPlayer },
-    Inventory { items: Vec<(Item, u32)>, hotbar: [Item; 9] },
-    /// a guest changed a cell from `expect` to `to`
-    SetCell { cell: u32, expect: Voxel, to: Voxel },
-    HitEntity { id: u32, damage: f32, from: [f32; 3] },
-    HitPlayer { id: u16, damage: f32, from: [f32; 3] },
+    /// host -> guest authoritative slot inventory
+    Inventory { slots: Box<[Option<Stack>; INV_SLOTS]> },
+    /// guest -> host block dig or place using hotbar `slot`
+    SetCell { cell: u32, expect: Voxel, to: Voxel, slot: u8 },
+    /// guest -> host entity hit using hotbar `slot`
+    HitEntity { id: u32, slot: u8, from: [f32; 3] },
+    /// guest -> host player hit using hotbar `slot`
+    HitPlayer { id: u16, slot: u8, from: [f32; 3] },
     Hurt { damage: f32, from: Option<[f32; 3]> },
     /// the sound an entity kind makes, heard at `pos`
     EntitySound { kind: u16, pos: [f32; 3] },
     Notice { text: String },
     Bye,
+    /// guest -> host slot swap/merge/split or craft request
+    InvAction { action: InvAction },
 }

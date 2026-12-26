@@ -167,7 +167,6 @@ impl Game {
             in_world_at: None,
             lost: None,
             start: Instant::now(),
-            last_inv: (Vec::new(), [craft::NOTHING; 9]),
             mismatched_chunks: chunks_wanted,
         }));
         for m in early {
@@ -277,6 +276,14 @@ impl Game {
                 self.remotes.retain(|r| r.id != id);
                 if let Some(n) = who {
                     self.say(format!("{n} left ({reason})"));
+                }
+            }
+            Msg::Inventory { slots } => {
+                self.inv.set_slots(*slots);
+                if let Some((src, _)) = self.inv_ui.held {
+                    if self.inv.slot(src).is_none() {
+                        self.inv_ui.held = None;
+                    }
                 }
             }
             Msg::Hurt { damage, from } => self.damage(damage, from.map(Vec3::from)),
