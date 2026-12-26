@@ -316,7 +316,7 @@ mod tests {
         let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
         world.set_raw(t, 50, world::STONE);
-        let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(world, GameOpts { smoke: true });
         g.target = Some(((t, 50), None));
         g.mouse_left = true;
         // bare hand breaks stone but drops nothing and explains why
@@ -369,7 +369,7 @@ mod tests {
         assert!(craft::GLIMMER_SWORD.def().damage > craft::IRON_SWORD.def().damage);
 
         let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(world, GameOpts { smoke: true });
         let near = g.ahead(2.0, 0.0);
         let mi = g.mobs.spawn(&g.world, Kind::Gloomstalker, near, 51.01);
         g.mobs.list[mi].state.health = 100.0;

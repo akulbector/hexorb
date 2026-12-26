@@ -29,15 +29,28 @@ impl World {
         self.grid.set_geometry(r, geo);
         self.regions[r] = Some(Box::new(region));
         let edits: Vec<(Cell, Voxel)> = self.edits.range(self.region_cells(r)).map(|(&i, &v)| (i, v)).collect();
-        for (i, v) in edits {
+        let parked = self.parked.remove(&r);
+        for &(i, v) in &edits {
             let (t, k) = self.cell_of(i);
             self.set_raw(t, k, v);
             self.note_edit_visibility(t, k, v.block());
         }
-        if let Some(p) = self.parked.remove(&r) {
-            self.ticks.restore(p.ticks);
-            self.water_active.extend(p.water);
-            self.lava_active.extend(p.lava);
+        match parked {
+            Some(p) => {
+                self.ticks.restore(p.ticks);
+                self.water_active.extend(p.water);
+                self.lava_active.extend(p.lava);
+            }
+            // first load this session: edits read from disk start ticking
+            None => {
+                for (i, v) in edits {
+                    self.schedule(i, v);
+                    let (t, k) = self.cell_of(i);
+                    if is_fluid(v.block()) && !is_source(v) {
+                        self.wake(t, k);
+                    }
+                }
+            }
         }
         self.join_borders(r, &tiles);
     }

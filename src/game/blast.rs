@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_burst_hurts_less_with_distance_and_spares_placed_blocks() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         g.player = Player::new(&g.world, g.player.up(), 101.01);
         let t = g.player.body.tile;
         let ring = g.world.grid.ring(t, 1);

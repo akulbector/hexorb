@@ -175,7 +175,7 @@ mod tests {
     use super::*;
     #[test]
     fn v3_entities_survive_reload_with_ids_age_motion_and_tool_wear() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         let up = g.player.up();
         let i = g.mobs.spawn(&g.world, Kind::Cow, up, 101.01);
         g.mobs.hit(i, 3., up);
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn malformed_entities_are_skipped_without_panicking() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         let bad = vec![
             NetEntity { id: 1, kind: 0, pos: [f32::NAN; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 40] },
             NetEntity { id: 2, kind: 0, pos: [0.0; 3], heading: [1.0, 0.0, 0.0], body: vec![0; 4] },

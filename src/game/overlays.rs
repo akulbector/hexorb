@@ -123,7 +123,7 @@ mod tests {
     use super::*;
     #[test]
     fn help_blocks_actions_and_restores_the_inventory() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         assert!(!g.help && !g.debug);
         g.open_inventory(inv_ui::InvFocus::Craft);
         g.pending_attack = true;

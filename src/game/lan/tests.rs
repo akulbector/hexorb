@@ -19,7 +19,6 @@ fn flat_world() -> World {
 fn opts() -> GameOpts {
     GameOpts {
         smoke: false,
-        load_save: false,
     }
 }
 
@@ -30,7 +29,6 @@ fn host() -> (Game, String) {
     let mut g = Game::new(w, opts());
     g.grid_hash = gh;
     g.name = "Host".into();
-    g.no_disk = true;
     g.start_hosting(net::listen("127.0.0.1:0".parse().unwrap()).unwrap(), None, false, hashes);
     let addr = match &g.role {
         Role::Host(h) => h.address.clone(),
@@ -78,9 +76,7 @@ fn join(hostg: &mut Game, addr: &str, name: &str, world: World) -> Game {
         assert!(t.elapsed() < Duration::from_secs(10), "join timed out");
         std::thread::sleep(Duration::from_millis(1));
     }
-    let mut g = Game::new_guest(world, j, opts());
-    g.no_disk = true;
-    g
+    Game::new_guest(world, j, opts())
 }
 
 fn mob_health(g: &Game, id: u32) -> Option<f32> {

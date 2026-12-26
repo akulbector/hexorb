@@ -3,7 +3,7 @@ use crate::net::Msg;
 use crate::planet::Grid;
 
 fn game() -> Game {
-    Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false })
+    Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true })
 }
 
 /// A cow standing `blocks` away from the player, and the point to aim at.

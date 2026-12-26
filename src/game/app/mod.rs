@@ -18,7 +18,26 @@ mod ui_shots;
 
 type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 
-fn spawn_worldgen(seed: u64, size: crate::planet::PlanetSize) -> WorldJob {
+/// The world to generate: its seed and size, and on big planets where to
+/// load the land first.
+#[derive(Clone, Copy)]
+struct Plan {
+    seed: u64,
+    size: crate::planet::PlanetSize,
+    start: Vec3,
+}
+
+impl Plan {
+    fn of(place: Option<&Place>, cli: &Cli) -> Plan {
+        match place {
+            Some(p) => Plan { seed: p.about.seed, size: p.about.size(), start: p.start_dir().unwrap_or_else(first_spawn_dir) },
+            None => Plan { seed: SEED, size: cli.size, start: first_spawn_dir() },
+        }
+    }
+}
+
+fn spawn_worldgen(plan: Plan) -> WorldJob {
+    let Plan { seed, size, start } = plan;
     std::thread::spawn(move || {
         let t = Instant::now();
         let mut grid = Grid::new(size.spec());
@@ -32,7 +51,7 @@ fn spawn_worldgen(seed: u64, size: crate::planet::PlanetSize) -> WorldJob {
         } else {
             let mut world = World::unloaded(grid, seed);
             let map = world::stream::RegionMap::new(&world.grid);
-            world.load_near(&map, &[first_spawn_dir()], world::stream::LOAD_BLOCKS, THREADS);
+            world.load_near(&map, &[start], world::stream::LOAD_BLOCKS, THREADS);
             world
         };
         let gen_ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -47,6 +66,8 @@ struct App {
     game: Option<Game>,
     menu: menu::Menu,
     world_job: Option<WorldJob>,
+    /// the world single player and hosting play and save to
+    place: Option<Place>,
     /// a freshly generated world kept for a join attempt
     spare_world: Option<World>,
     joining: Option<lan::Joining>,
@@ -73,6 +94,7 @@ impl App {
             game: None,
             menu: menu::Menu::new(name),
             world_job: None,
+            place: None,
             spare_world: None,
             joining: None,
             child: ChildGuard(None),
@@ -93,12 +115,13 @@ impl App {
     /// and start whatever the command line asked for.
     fn begin(&mut self, window: Option<Arc<Window>>) {
         // grid + world generation overlaps GPU init, on THREADS workers
-        self.world_job = Some(spawn_worldgen(SEED, self.cli.size));
+        self.place = if self.cli.any_smoke() { None } else { self.cli.choose_place() };
+        self.world_job = Some(spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
         let renderer = Renderer::new(window.clone(), (1280, 720), self.cli.any_smoke(), self.cli.uncapped);
         self.window = window;
         self.renderer = Some(renderer);
         self.started = true;
-        let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: !self.cli.any_smoke() };
+        let opts = GameOpts { smoke: self.cli.any_smoke() };
         if self.cli.smoke {
             self.start_single(opts);
         } else if self.cli.net_smoke == Some(NetSmoke::Host) {
@@ -124,7 +147,7 @@ impl App {
         if let Some(w) = self.spare_world.take() {
             return w;
         }
-        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(SEED, self.cli.size));
+        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
         let (w, g, ge) = job.join().expect("worldgen thread");
         self.grid_ms = g;
         self.gen_ms = ge;
@@ -197,6 +220,9 @@ impl App {
     fn start_single(&mut self, opts: GameOpts) {
         let w = self.take_world();
         let mut g = Game::new(w, opts);
+        if let Some(p) = self.place.clone() {
+            g.open_place(p);
+        }
         g.smoke_state.size.on = self.cli.smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
         g.name = self.menu.name.clone();
         self.start_game(g);
@@ -206,9 +232,16 @@ impl App {
         // bind first, so a busy port leaves the menu and the world untouched
         let listener = net::listen(bind)?;
         let w = self.take_world();
+        if !w.spec().fits_whole() {
+            self.spare_world = Some(w);
+            return Err("LAN games need a Small or Standard planet for now".into());
+        }
         let hashes = w.chunk_hashes(THREADS);
         let gh = w.grid_hash();
         let mut g = Game::new(w, opts);
+        if let Some(p) = self.place.clone() {
+            g.open_place(p);
+        }
         g.grid_hash = gh;
         g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
         g.start_hosting(listener, beacon, self.cli.pvp, hashes);
@@ -248,7 +281,7 @@ impl App {
         if let Some(r) = &mut self.renderer {
             r.unload_all();
         }
-        self.world_job = Some(spawn_worldgen(SEED, self.cli.size));
+        self.world_job = Some(spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
         self.menu.busy = false;
         // back to the main screen, as the prompt says, not the join list
         self.menu.close_join();
@@ -265,7 +298,7 @@ impl App {
     }
 
     fn menu_action(&mut self, a: menu::MenuAction) {
-        let opts = GameOpts { smoke: false, load_save: true };
+        let opts = GameOpts { smoke: false };
         match a {
             menu::MenuAction::None => {}
             menu::MenuAction::Quit => self.done = true,
@@ -321,7 +354,7 @@ impl App {
                         // the host uses another seed: build that world instead
                         w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), seed, THREADS);
                     }
-                    let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: false };
+                    let opts = GameOpts { smoke: self.cli.any_smoke() };
                     let mut g = Game::new_guest(w, j, opts);
                     if self.cli.net_smoke == Some(NetSmoke::Guest) {
                         g.smoke_net = Some(lan::SmokeNet::new(false));

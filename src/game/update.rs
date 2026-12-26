@@ -264,7 +264,6 @@ mod tests {
             World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50),
             GameOpts {
                 smoke: true,
-                load_save: false,
             },
         );
         g.safe = 0.;

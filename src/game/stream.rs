@@ -75,7 +75,7 @@ impl Game {
 
     /// Remove the creatures and dropped items standing in region `r`, as
     /// saved entities. Flying shots there are dropped.
-    fn take_entities_in(&mut self, r: usize) -> Vec<NetEntity> {
+    pub(super) fn take_entities_in(&mut self, r: usize) -> Vec<NetEntity> {
         let inside = |t: u32| Grid::region_of(t) == r;
         let spec = self.world.spec().clone();
         let mut out = Vec::new();
@@ -99,6 +99,17 @@ impl Game {
         out
     }
 
+    /// Set aside the creatures and items standing in regions that are not
+    /// loaded, as when those regions unloaded.
+    pub(super) fn park_unloaded_entities(&mut self) {
+        let tiles = self.mobs.list.iter().map(|m| m.body.tile).chain(self.drops.list.iter().map(|d| d.body.tile));
+        let away: BTreeSet<usize> = tiles.filter(|&t| !self.world.is_loaded(t)).map(Grid::region_of).collect();
+        for r in away {
+            let parked = self.take_entities_in(r);
+            self.parked_entities.entry(r).or_default().extend(parked);
+        }
+    }
+
     /// Start streaming if this planet is too big to hold whole.
     pub(super) fn start_streaming(&mut self) {
         if !self.world.spec().fits_whole() {
@@ -117,7 +128,7 @@ mod tests {
         let mut w = World::unloaded(Grid::new(PlanetSize::by_name("Huge").unwrap().spec()), 11);
         let map = RegionMap::new(&w.grid);
         w.load_near(&map, &[first_spawn_dir()], 48.0, 4);
-        Game::new(w, GameOpts { smoke: true, load_save: false })
+        Game::new(w, GameOpts { smoke: true })
     }
 
     #[test]

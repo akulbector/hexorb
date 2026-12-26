@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN** and **Join LAN**.
+The start screen offers **Single player**, **Host LAN** and **Join LAN**. Single player and Host LAN play the world you played last, or a new one. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE` and `--seed N` if given.
 
 ## Controls
 
@@ -70,7 +70,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ## What is in the game
 
-- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move and drops land you have left far behind; your changes there are kept. Only Standard planets are saved for now, and LAN games need a Small or Standard planet.
+- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move and drops land you have left far behind; your changes there are kept. LAN games need a Small or Standard planet for now.
 - **Terrain.** Eight climate-driven biomes from poles to equator (Polar Cap, Boreal Pines, Hex Meadow, Mire Fen, Sun Dunes, Ochre Scrub, Crag Highlands, and luminous Prism Reach) with blended borders, oceans and beaches, five tree shapes, instant-break ground plants (tall grass that drops wild seeds, flowers, reeds, thornbushes, frost tufts, prism sprouts), connected caves with chambers, hillside entrances and underground water/lava pools, and five ore veins (Pitchcoal, Copper, Iron, Glimmer, and deep Corestone).
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory (a brief notice appears once). Items sink in water, burn in lava and expire after five minutes.
@@ -79,7 +79,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
 - **Creatures.** Creatures spawn according to biome. Mossbacks, cows, sheep, pigs and chickens graze by day, Frosthares inhabit cold biomes, Dunestriders roam arid lands, and passive creatures run when hit. Gloomstalkers come out at night and in caves and attack. Mirehulks are slow and tough, walk in groups of two or three and hit hard after a long swing; in daylight they root where they stand and dry out. They drop peat. Shardblooms sit silent in the dark looking like mossy mounds; when you come close they rattle and swell for over a second, then burst and hurt everyone nearby. Hit one while it swells, or run, and the burst does not reach you. A burst breaks a few soft blocks the world made, never ones a player placed. Their shards make lamps. Cinderstilts stalk on long legs and keep their distance; their throat glows and swells, then they spit a slow ember in an arc. Step aside or hide behind a wall, or hit one while its throat swells. Their cinders make cinder shot, which a sling throws harder than stone. Hostile creatures do not appear during the first day of a new world, within 8 blocks of a lamp or within 24 blocks of a spawn point, and each player has their own limit on how many are around them. Distant creatures disappear unless kept through feeding, breeding, milking or shearing. A bed (three wool on three planks) becomes your spawn point when you use it; at night you lie down, and once every player is in bed the night passes.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
-- **Saving.** The world, generator version, creatures, ground items, stones in flight and your position, view direction, selected hotbar slot, health, food, air, inventory, armour and spawn point are saved to `planet_save.bin` in the folder you start the game from. Versions 1–5 load. Older generator saves keep your inventory and state, drop outdated terrain edits, and move you to a safe spawn. Format 5 also keeps animal growth and breeding timers.
+- **Saving.** Each world is a folder under `worlds/` in the folder you start the game from. It holds the world's name, size, seed and generator version, one file for each group of 16 regions you changed, the players (position, view direction, selected hotbar slot, health, food, air, inventory, armour and spawn point) and the creatures, ground items and stones in flight, including those in land that is not loaded. A save writes only the region files that changed. An old `planet_save.bin` (formats 1–5) loads as a Standard world called First planet; its first save makes it a folder and renames the old file to `planet_save.bin.converted`. Saves from much older generators keep your inventory and state, drop outdated terrain edits, and move you to a safe spawn.
 
 ## Playing on a LAN
 
@@ -104,7 +104,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 158 tests
+cargo test                        # 163 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 cargo run -- --smoke-test --size Huge   # short run on another size: pictures, a fast flight, the far side

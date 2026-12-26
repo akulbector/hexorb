@@ -203,6 +203,17 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
 }
 
+/// Replace the file at `path` with `bytes` so that a crash leaves either
+/// the old file or the new one: write a temporary file, then rename it.
+pub(super) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    std::fs::rename(tmp, path)
+}
+
 /// One section: name, then the body with its length.
 fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
     let mut b = W::default();
@@ -214,6 +225,12 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 impl World {
     /// Write the save file in format 5.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity]) -> std::io::Result<()> {
+        let out = self.encode_save(state, players, entities, true);
+        write_atomic(std::path::Path::new(path), &out.0)
+    }
+
+    /// A save in format 5; a world folder keeps its edits in other files.
+    pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V5);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
@@ -260,7 +277,18 @@ impl World {
                 put_entity(w, e);
             }
         });
-        put_section(&mut out, section::EDITS, |w| {
+        if with_edits {
+            self.put_edits(&mut out);
+        }
+        for (name, body) in &self.kept_sections {
+            out.str(name);
+            out.bytes(body);
+        }
+        out
+    }
+
+    fn put_edits(&self, out: &mut W) {
+        put_section(out, section::EDITS, |w| {
             // sorted so the file does not depend on hash map order
             // cells are numbered as in the original whole-planet sweep
             let mut edits: Vec<(u32, Voxel)> = self.edits.iter().filter_map(|(&i, &v)| Some((self.legacy_cell(i)?, v))).collect();
@@ -272,13 +300,6 @@ impl World {
                 w.u16(v.0);
             }
         });
-        for (name, body) in &self.kept_sections {
-            out.str(name);
-            out.bytes(body);
-        }
-        let tmp = format!("{path}.tmp");
-        std::fs::File::create(&tmp)?.write_all(&out.0)?;
-        std::fs::rename(tmp, path)
     }
 
     /// Load a save file of any format this version can read.
@@ -312,21 +333,12 @@ impl World {
         Some(self.cell_index(t, (l % lay) as i32))
     }
 
-    /// Apply edits numbered as in saves.
+    /// Apply edits numbered as in single-file saves. Their region files
+    /// need writing when the world is next saved to a folder.
     pub fn apply_edits(&mut self, edits: &[(u32, Voxel)]) {
         for &(l, v) in edits {
-            let Some(i) = self.cell_from_legacy(l) else { continue };
-            let (t, k) = self.cell_of(i);
-            if self.set_raw(t, k, v) {
-                self.edits.insert(i, v);
-                self.schedule(i, v);
-                if let Some(d) = &mut self.net_dirty {
-                    d.push(i);
-                }
-                self.note_edit_visibility(t, k, v.block());
-                if is_fluid(v.block()) && !is_source(v) {
-                    self.wake(t, k);
-                }
+            if let Some(i) = self.cell_from_legacy(l) {
+                self.apply_edit(i, v);
             }
         }
     }

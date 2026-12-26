@@ -105,14 +105,12 @@ impl Game {
             self.say("Host saves");
             return;
         }
-        if self.smoke || self.no_disk {
+        if self.place.is_none() {
             return;
         }
-        let players = self.all_player_saves();
-        match self.world.save(SAVE_PATH, &self.save_state(), &players, &self.entities(true)) {
+        match self.write_place() {
             Ok(()) => {
-                let m = format!("Saved {} edited blocks to {SAVE_PATH}", self.world.edits.len());
-                println!("{m}");
+                println!("Saved {} edited blocks", self.world.edits.len());
                 self.say("Saved");
             }
             Err(e) => {
@@ -124,11 +122,10 @@ impl Game {
 
     /// Save without a message on screen (the host does this when a guest leaves).
     pub(super) fn save_quiet(&mut self) {
-        if self.smoke || self.no_disk || self.role.is_guest() {
+        if self.role.is_guest() {
             return;
         }
-        let players = self.all_player_saves();
-        if let Err(e) = self.world.save(SAVE_PATH, &self.save_state(), &players, &self.entities(true)) {
+        if let Err(e) = self.write_place() {
             eprintln!("Save failed: {e}");
         }
     }
@@ -140,7 +137,7 @@ mod tests {
 
     #[test]
     fn reload_restores_view_direction_and_selected_hotbar_slot() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
         g.player.flying = true;
         g.player.body.y = 75.0;
         g.player.turn(1.1, 0.85);
@@ -148,7 +145,7 @@ mod tests {
         let want_look = g.player.look_dir();
         let want_pitch = g.player.pitch;
         let saved = g.save_state();
-        let mut g2 = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
+        let mut g2 = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
         g2.apply_save_state(&saved, true);
         assert!((g2.player.pitch - want_pitch).abs() < 1e-5);
         assert!(g2.player.look_dir().dot(want_look) > 0.9999);
@@ -158,7 +155,7 @@ mod tests {
 
     #[test]
     fn old_generator_save_keeps_inventory_drops_edits_and_moves_to_safe_spawn() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
         let mut slots = [None; craft::SLOTS];
         slots[0] = craft::Stack::new(craft::IRON_PICK, 1);
         slots[5] = craft::Stack::new(craft::PLANKS, 24);
@@ -196,7 +193,7 @@ mod tests {
 
     #[test]
     fn generator_two_save_keeps_its_edits() {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
         let save = world::SaveFile {
             seed: g.world.seed,
             gen_version: 2,

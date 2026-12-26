@@ -252,7 +252,7 @@ impl Game {
 mod tests {
     use super::*;
     fn game() -> Game {
-        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true, load_save: false });
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         g.player = Player::new(&g.world, g.player.up(), 101.01);
         g
     }

@@ -23,6 +23,8 @@ mod smoke_size;
 mod update;
 mod survival;
 mod stream;
+mod worlds;
+pub use worlds::{list_worlds, Place};
 
 pub(crate) use app::run;
 use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};
@@ -156,8 +158,8 @@ struct Game {
     saved_players: HashMap<String, (String, world::SaveState)>,
     grid_hash: u64,
     smoke_net: Option<lan::SmokeNet>,
-    /// never write the save file (tests)
-    no_disk: bool,
+    /// the world folder this game saves to; None in tests, smoke runs and on guests
+    place: Option<Place>,
     /// region generation near the players, on planets too big to hold whole
     stream: Option<world::stream::Streamer>,
     /// creatures and items of unloaded regions, by region
@@ -169,8 +171,6 @@ struct Game {
 pub struct GameOpts {
     /// scripted smoke run: silent, no save file
     pub smoke: bool,
-    /// load planet_save.bin (single player and host)
-    pub load_save: bool,
 }
 
 /// Breadth-first search from `start` for a tile matching `ok`.
@@ -226,9 +226,6 @@ impl Game {
         let spawn = find_spawn(&world, first_spawn_dir());
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
-        // the single save file holds a Standard planet only
-        let no_disk = smoke || *world.spec() != crate::planet::PlanetSpec::default_size();
-        let save_file = if opts.load_save && !no_disk { World::read_save(SAVE_PATH) } else { None };
         let chunk_count = mesh::chunk_count(&world);
         let mut g = Game {
             world,
@@ -302,14 +299,11 @@ impl Game {
             saved_players: HashMap::new(),
             grid_hash: 0,
             smoke_net: None,
-            no_disk,
+            place: None,
             stream: None,
             parked_entities: HashMap::new(),
         };
         g.start_streaming();
-        if let Some(f) = save_file {
-            g.load_save_file(f);
-        }
         g.world.changed.clear();
         g
     }

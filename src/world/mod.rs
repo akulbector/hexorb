@@ -12,6 +12,8 @@ mod fluids;
 mod ticks;
 pub mod ores;
 mod save;
+mod folder;
+pub use folder::*;
 mod vitals;
 pub use vitals::Vitals;
 mod save_legacy;
@@ -100,6 +102,8 @@ pub struct World {
     pub edits: BTreeMap<Cell, Voxel>,
     /// what unloaded regions were doing
     parked: HashMap<usize, residency::Parked>,
+    /// region file groups with edits not yet saved
+    pub(super) dirty_groups: std::collections::BTreeSet<usize>,
     pub seed: u64,
     /// cells whose look changed and need remeshing
     pub changed: Vec<(u32, i32)>,
@@ -131,6 +135,7 @@ impl World {
             regions,
             edits: BTreeMap::new(),
             parked: HashMap::new(),
+            dirty_groups: std::collections::BTreeSet::new(),
             seed,
             changed: Vec::new(),
             water_active: HashSet::new(),
@@ -370,6 +375,7 @@ impl World {
     fn record_change(&mut self, i: Cell, v: Voxel) {
         self.schedule(i, v);
         self.edits.insert(i, v);
+        self.dirty_groups.insert(self.group_of_cell(i));
         if let Some(d) = &mut self.net_dirty {
             d.push(i);
         }
