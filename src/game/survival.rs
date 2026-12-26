@@ -12,6 +12,7 @@ pub(super) struct Needs {
     pub bite: f32,
     chewing: Option<(usize, Item)>,
     starvation: f32,
+    drowning: f32,
 }
 
 impl Needs {
@@ -20,6 +21,24 @@ impl Needs {
             vitals,
             ..Default::default()
         }
+    }
+    fn breathe(&mut self, dt: f32, w: &World, b: &player::Body) -> f32 {
+        let under = world::eye_fluid(w, b.tile, b.y + player::EYE, None) == Some(false);
+        if !under {
+            self.vitals.air = (self.vitals.air + dt * 6.).min(16.);
+            self.drowning = 0.;
+            return 0.;
+        }
+        self.vitals.air = (self.vitals.air - dt).max(0.);
+        if self.vitals.air > 0. {
+            return 0.;
+        }
+        self.drowning -= dt;
+        if self.drowning <= 0. {
+            self.drowning = 1.25;
+            return 2.;
+        }
+        0.
     }
     fn drain(&mut self, dt: f32, activity: u8, swimming: bool, hp: f32) -> f32 {
         let mut rate = 0.055;
@@ -109,7 +128,8 @@ impl Game {
         if !guest {
             let damage = self
                 .needs
-                .drain(dt, a, self.player.body.in_water, self.player.health);
+                .drain(dt, a, self.player.body.in_water, self.player.health)
+                + self.needs.breathe(dt, &self.world, &self.player.body);
             if damage > 0. {
                 self.hurt(damage, None);
             }
@@ -121,7 +141,8 @@ impl Game {
                 };
                 let swim = world::fluid_at(&self.world, body.tile, body.y + 0.75)
                     .is_some_and(|(lava, _)| !lava);
-                let damage = c.needs.drain(dt, p.activity, swim, p.health);
+                let damage = c.needs.drain(dt, p.activity, swim, p.health)
+                    + c.needs.breathe(dt, &self.world, body);
                 if damage > 0. {
                     c.conn.send(&crate::net::Msg::Hurt {
                         damage,
@@ -140,6 +161,29 @@ impl Game {
 
     pub(super) fn draw_needs(&self, hud: &mut Hud) {
         let s = hud.scale;
+        if self.eye_fluid == Some(false) {
+            for i in 0..8 {
+                let x = (361. + 16. * i as f32) * s;
+                let lit = self.needs.vitals.air > i as f32 * 2.;
+                let colour = if lit {
+                    [0.48, 0.94, 1., 1.]
+                } else {
+                    [0.08, 0.15, 0.26, 0.85]
+                };
+                hud.rect(x, 15. * s, x + 12. * s, 23. * s, colour);
+                hud.rect(x + 2. * s, 13. * s, x + 10. * s, 25. * s, colour);
+                hud.rect(
+                    x + 3. * s,
+                    16. * s,
+                    x + 9. * s,
+                    22. * s,
+                    [0.07, 0.28, 0.49, 1.],
+                );
+                if lit {
+                    hud.rect(x + 3. * s, 15. * s, x + 6. * s, 18. * s, [1.; 4]);
+                }
+            }
+        }
         for i in 0..10 {
             let x = (187. + 16. * i as f32) * s;
             let y = 13. * s;
@@ -176,6 +220,23 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drowning_repeats_only_below_the_surface() {
+        let mut w = World::flat(Grid::new(), 50);
+        let b = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let mut n = Needs::default();
+        w.set_edit(100, 51, world::WATER);
+        assert_eq!(n.breathe(20., &w, &b), 0.);
+        w.set_edit(100, 52, world::WATER);
+        assert_eq!(n.breathe(15., &w, &b), 0.);
+        assert_eq!(n.breathe(1., &w, &b), 2.);
+        assert_eq!(n.breathe(0.2, &w, &b), 0.);
+        assert_eq!(n.breathe(1.2, &w, &b), 2.);
+        w.set_edit(100, 52, AIR);
+        assert_eq!(n.breathe(3., &w, &b), 0.);
+        assert_eq!(n.vitals.air, 16.);
+    }
+
     #[test]
     fn working_costs_more_than_rest_and_starvation_stops_at_three() {
         let loss = |a, swim| {

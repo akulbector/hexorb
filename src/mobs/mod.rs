@@ -198,6 +198,9 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         }
     }
     ai::advance(m, ctx.world, speed, dt);
+    if !def.swims && m.body.in_water && m.body.fluid_depth>=m.body.height {
+        m.state.health-=dt*1.5;
+    }
     if m.body.in_lava {
         m.state.health -= dt * 4.0;
     }

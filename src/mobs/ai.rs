@@ -101,7 +101,7 @@ pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {
     m.state.heading = (m.state.heading - m.body.dir * m.state.heading.dot(m.body.dir)).normalize_or(tangent_frame(m.body.dir).0);
     let wish = m.state.heading * speed;
     let jump = if m.body.blocked && m.body.on_ground && speed > 0.0 { Some(8.0) } else { None };
-    let (gravity, over) = if m.body.swimming() {
+    let (gravity, over) = if m.body.swimming() && m.state.kind.def().swims {
         (0.0, Some((m.body.vy + 12.0 * dt).min(2.0)))
     } else {
         (28.0, None)
@@ -149,4 +149,19 @@ mod tests {
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_swimmers_float_in_deep_water(){
+    let mut w=World::flat(planet::Grid::new(),50);
+    let dir=w.grid.centers[100];
+    for k in 51..=56{w.set_edit(100,k,world::WATER);}
+    let mut a=Mobs::new(9);
+    let p=Body::new(&w,dir,51.,0.3,1.8);
+    for kind in [Kind::Cow,Kind::Dunestrider]{a.spawn(&w,kind,dir,51.1);}
+    for _ in 0..12{a.update_safe(&w,&[&p],&[],dir,&Spawning::OFF,1./60.);}
+    assert!(a.list[0].body.y>a.list[1].body.y);
+    assert_eq!(a.list[0].state.health,Kind::Cow.def().health);
+    assert!(a.list[1].state.health<Kind::Dunestrider.def().health);
 }
