@@ -85,6 +85,9 @@ impl Voxel {
             Shape::Step if self.state() >= 6 => return None,
             _ => {}
         }
+        if d.marker && self.state() >= MARKER_COLORS.len() as u8 {
+            return None;
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
@@ -144,6 +147,8 @@ pub struct World {
     /// When set (on a LAN host), every cell whose block changed is pushed
     /// here so it can be sent to the guests.
     pub net_dirty: Option<Vec<Cell>>,
+    /// Placed dyeable marker posts in this realm: `(tile, layer) -> dye colour 0..6`.
+    pub markers: HashMap<(u32, i32), u8>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -179,6 +184,7 @@ impl World {
             stone_made: 0,
             kept_sections: Vec::new(),
             net_dirty: None,
+            markers: HashMap::new(),
         }
     }
 
@@ -385,6 +391,11 @@ impl World {
             return false;
         };
         let old = r.cells.set(slot(t), k as usize, v);
+        if v.block().def().marker {
+            self.markers.insert((t, k), v.state());
+        } else if old.block().def().marker {
+            self.markers.remove(&(t, k));
+        }
         self.light_edit(t, k, old.block().def(), v.block().def());
         true
     }

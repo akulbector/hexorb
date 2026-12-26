@@ -137,6 +137,8 @@ pub struct BlockDef {
     pub climb: Option<Climb>,
     /// full block, half-height slab, or stepped prism
     pub shape: Shape,
+    /// dyeable base marker post shown on the wayglass
+    pub marker: bool,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -198,6 +200,7 @@ const SOLID: BlockDef = BlockDef {
     storage: 0,
     climb: None,
     shape: Shape::Full,
+    marker: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -229,6 +232,15 @@ const HEART_RED: [f32; 3] = [1.0, 0.24, 0.30];
 const SEAM_GOLD: [f32; 3] = [1.0, 0.76, 0.34];
 /// the glow of a lit well, its light and the wayglass
 pub const WELL_GLOW: [f32; 3] = [0.45, 1.0, 0.82];
+/// dye colours for placed Marker posts (state 0..6): ivory, gold, sky, rose, mint, ember
+pub const MARKER_COLORS: [[f32; 3]; 6] = [
+    [0.95, 0.94, 0.88],
+    [0.98, 0.78, 0.18],
+    [0.32, 0.68, 0.98],
+    [0.94, 0.24, 0.42],
+    [0.24, 0.92, 0.72],
+    [1.00, 0.42, 0.14],
+];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 const fn plant(name: &'static str, seed: Item, colour: [f32;3], shape: f32, tick: (u32,u32,Tick)) -> BlockDef {
@@ -831,6 +843,18 @@ blocks! {
         sound: Sound::Wood,
         ..SOLID
     };
+    99 MARKER BlockDef {
+        name: "Marker post",
+        drop: Some(items::MARKER),
+        hardness: 0.5,
+        tool: ToolClass::Axe,
+        light: 5,
+        marker: true,
+        look: Look::speckle([0.92, 0.90, 0.82], 0.92, 0.12).with(Pattern::Capped, [0.95, 0.94, 0.88], [0.48, 0.34, 0.20]),
+        icon: [0.95, 0.94, 0.88],
+        sound: Sound::Wood,
+        ..FIXTURE
+    };
 }
 
 impl Block {
@@ -903,6 +927,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && d.storage.is_multiple_of(9)), "{n}: storage must be a solid block with 9..=36 slots");
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
         ensure!(d.shape == Shape::Full || (d.solid && !d.opaque && d.dim < BLOCKS_LIGHT), "{n}: half-height slabs and steps are solid non-opaque blocks");
+        ensure!(!d.marker || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: marker posts are walk-through and let light pass");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

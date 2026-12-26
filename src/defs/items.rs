@@ -126,6 +126,8 @@ pub struct ItemDef {
     pub ammo: Option<Shot>,
     /// where it is worn when it is armour
     pub wear: Option<Wear>,
+    /// dye colour index (0..6) when applied to a marker post
+    pub dye: Option<u8>,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -146,6 +148,7 @@ const PLAIN: ItemDef = ItemDef {
     draw: 0.0,
     ammo: None,
     wear: None,
+    dye: None,
 };
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
@@ -427,6 +430,12 @@ items! {
     219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
     220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, icon: Icon::Raft(WOOD_COLOUR), ..PLAIN });
     221 HATCH block_item("Hex hatch", blocks::HATCH);
+    222 MARKER block_item("Marker post", blocks::MARKER);
+    223 GOLD_DYE ItemDef { name: "Gold dye", dye: Some(1), icon: Icon::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
+    224 SKY_DYE ItemDef { name: "Sky dye", dye: Some(2), icon: Icon::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
+    225 ROSE_DYE ItemDef { name: "Rose dye", dye: Some(3), icon: Icon::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
+    226 MINT_DYE ItemDef { name: "Mint dye", dye: Some(4), icon: Icon::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
+    227 EMBER_DYE ItemDef { name: "Ember dye", dye: Some(5), icon: Icon::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

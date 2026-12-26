@@ -356,6 +356,26 @@ fn emit_hatch(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, 
     }
 }
 
+/// Dyeable base marker post: wooden pole with a bright coloured beacon head.
+fn emit_marker(c: &CellMeshCtx<'_>, state: u8, out: &mut Vec<Vertex>) {
+    use crate::defs::looks::{CREAM, HEART_WORN, LICHEN, SEAM_GLOW, SHARD_GLOW, STILT_THROAT};
+    const HEAD_MATS: [Material; 6] = [CREAM, SEAM_GLOW, SHARD_GLOW, HEART_WORN, LICHEN, STILT_THROAT];
+    let first = out.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let s = c.rt - c.rb;
+    let base = up * c.rb;
+    // Foot collar, pole, and dyed glowing beacon head.
+    push_cube(out, base + up * (s * 0.08), [x * (s * 0.16), up * (s * 0.08), z * (s * 0.16)], crate::world::PLANKS.material());
+    push_cube(out, base + up * (s * 0.45), [x * (s * 0.07), up * (s * 0.45), z * (s * 0.07)], crate::world::LOG.material());
+    let head_m = HEAD_MATS[(state as usize) % HEAD_MATS.len()];
+    push_cube(out, base + up * (s * 0.90), [x * (s * 0.21), up * (s * 0.16), z * (s * 0.21)], head_m);
+    let light = c.own_light();
+    for v in &mut out[first..] {
+        v.light = light;
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -463,6 +483,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
+            } else if b.def().marker {
+                emit_marker(&ctx, cell.state(), target);
             } else if let Some(kind) = b.def().climb {
                 emit_climb(&ctx, kind, cell.state(), target);
             } else if let Some(display)=b.def().tray {

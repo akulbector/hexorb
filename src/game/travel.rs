@@ -227,7 +227,8 @@ impl Game {
     }
 
     /// With a wayglass held: a mark on a strip at the top of the screen,
-    /// left or right of centre as the nearest well lies, brighter when near.
+    /// left or right of centre as the nearest well lies, plus small coloured
+    /// marks for nearby dyed marker posts (no text).
     pub(super) fn draw_wayglass(&self, hud: &mut Hud) {
         if self.held() != craft::WAYGLASS || self.travel.is_some() {
             return;
@@ -236,16 +237,35 @@ impl Game {
         let (cx, top) = (hud.w * 0.5, 14.0 * s);
         let half = 120.0 * s;
         hud.rect(cx - half, top + 5.0 * s, cx + half, top + 7.0 * s, [0.0, 0.0, 0.0, 0.45]);
-        let Some(to) = self.nearest_well() else { return };
         let up = self.player.up();
-        let flat = (to - up * to.dot(up)).normalize_or_zero();
         let fwd = self.player.heading;
-        let angle = fwd.cross(flat).dot(up).atan2(fwd.dot(flat));
-        let x = cx - (angle / std::f32::consts::PI).clamp(-1.0, 1.0) * half;
-        let d = self.realm.world.spec().blocks_between(to, up);
-        let g = crate::defs::blocks::WELL_GLOW;
-        let a = if d < 6.0 { 1.0 } else { 0.85 };
-        hud.hex(x, top + 6.0 * s, 7.0 * s, [g[0], g[1], g[2], a]);
+        let project_x = |to: Vec3| {
+            let flat = (to - up * to.dot(up)).normalize_or_zero();
+            let angle = fwd.cross(flat).dot(up).atan2(fwd.dot(flat));
+            cx - (angle / std::f32::consts::PI).clamp(-1.0, 1.0) * half
+        };
+        if let Some(to) = self.nearest_well() {
+            let x = project_x(to);
+            let d = self.realm.world.spec().blocks_between(to, up);
+            let g = crate::defs::blocks::WELL_GLOW;
+            let a = if d < 6.0 { 1.0 } else { 0.85 };
+            hud.hex(x, top + 6.0 * s, 7.0 * s, [g[0], g[1], g[2], a]);
+        }
+        // Small coloured marks for every placed marker post within 250 blocks.
+        const MARKER_RANGE: f32 = 250.0;
+        let spec = self.realm.world.spec();
+        for (&(t, _), &color) in &self.realm.world.markers {
+            let to = self.realm.world.grid.center(t);
+            let d = spec.blocks_between(to, up);
+            if d > MARKER_RANGE {
+                continue;
+            }
+            let x = project_x(to);
+            let c = crate::defs::blocks::MARKER_COLORS[(color as usize) % crate::defs::blocks::MARKER_COLORS.len()];
+            let r = (6.0 - d / MARKER_RANGE * 2.0).clamp(4.0, 6.0) * s;
+            hud.hex(x, top + 6.0 * s, r + 1.2 * s, [0.04, 0.05, 0.08, 0.85]);
+            hud.hex(x, top + 6.0 * s, r, [c[0], c[1], c[2], 0.95]);
+        }
     }
 }
 
@@ -352,5 +372,33 @@ mod tests {
         g.wells.record((RealmId::SURFACE, near, 51));
         let to = g.nearest_well().unwrap();
         assert!(to.dot(g.realm.world.grid.center(near)) > 0.999999, "the nearer of two");
+    }
+
+    #[test]
+    fn marker_posts_dye_track_and_draw_coloured_wayglass_marks_without_text() {
+        let mut g = game();
+        let t = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+        g.player.body.y = 51.01;
+        assert!(g.realm.world.can_place(t, 51, world::Voxel::new(world::MARKER, 0)));
+        g.realm.world.set_edit(t, 51, world::MARKER);
+        assert_eq!(g.realm.world.markers.get(&(t, 51)), Some(&0));
+        // Dye it Rose (colour 3) using Rose dye.
+        g.inv.add(craft::ROSE_DYE, 2);
+        let dye_slot = g.inv.find_in_hotbar(craft::ROSE_DYE).unwrap();
+        assert!(farm::use_cell(&mut g.realm.world, &mut g.inv, dye_slot, &g.player.body, (t, 51)));
+        assert_eq!(g.realm.world.markers.get(&(t, 51)), Some(&3));
+        assert_eq!(g.inv.count(craft::ROSE_DYE), 1);
+        // Holding wayglass draws the coloured mark with zero text labels.
+        g.inv.add(craft::WAYGLASS, 1);
+        g.hotbar = g.inv.find_in_hotbar(craft::WAYGLASS).unwrap();
+        let mut hud = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+        hud.labels = Some(Vec::new());
+        g.draw_wayglass(&mut hud);
+        assert!(hud.labels.as_ref().unwrap().is_empty(), "marker wayglass must draw no text");
+        assert!(hud.v.len() > 12, "marker post must add a coloured mark on the wayglass");
+        // Breaking the floor removes the marker post and clears it from the map.
+        g.realm.world.set_edit(t, 50, AIR);
+        assert_eq!(g.realm.world.get(t, 51), AIR);
+        assert!(g.realm.world.markers.is_empty());
     }
 }

@@ -47,14 +47,16 @@ impl World {
         }
     }
 
-    /// True if `v` may be put in cell (t, k): fixtures and climbables need a
-    /// supporting block, slabs accept states 0..=2, steps accept 0..sides, and
-    /// other blocks are placed in state 0.
+    /// True if `v` may be put in cell (t, k): fixtures, climbables and marker
+    /// posts need a supporting block, slabs accept states 0..=2, steps accept
+    /// 0..sides, and other blocks are placed in state 0.
     pub fn can_place(&self, t: u32, k: i32, v: Voxel) -> bool {
         if v.block().def().fixture.is_some() {
             self.holds(t, k, v.state())
         } else if let Some(kind) = v.block().def().climb {
             self.holds_climb(t, k, kind, v.state())
+        } else if v.block().def().marker {
+            v.state() < MARKER_COLORS.len() as u8 && k >= 1 && self.get(t, k - 1).is_solid()
         } else {
             match v.block().def().shape {
                 Shape::Half => v.state() <= 2,
@@ -135,7 +137,8 @@ impl World {
             let v = self.voxel(u, j);
             let drop_fix = v.block().def().fixture.is_some() && self.fixture_holder(u, j, v.state()) == Some(held);
             let drop_climb = v.block().def().climb.is_some_and(|c| !self.holds_climb(u, j, c, v.state()));
-            if drop_fix || drop_climb {
+            let drop_marker = v.block().def().marker && (u, j) == (t, k + 1);
+            if drop_fix || drop_climb || drop_marker {
                 *slot = Some((u, j));
             }
         }

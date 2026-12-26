@@ -165,6 +165,12 @@ pub const RECIPES: &[Recipe] = &[
     Recipe { output: (BRICK_STEP, 4), ..pattern([BRICK,BRICK,BRICK,BRICK,E,E,E],BRICK_STEP) },
     pattern([STICK,E,PLANKS,PLANKS,PLANKS,PLANKS,PLANKS],RAFT),
     Recipe { output: (HATCH, 2), ..pattern([STICK,PLANKS,PLANKS,E,PLANKS,PLANKS,E],HATCH) },
+    Recipe { output: (MARKER, 2), ..pattern([STICK,WOOL,E,E,STICK,E,E],MARKER) },
+    mix([SUNPETAL,E,E,E,E,E,E],(GOLD_DYE,2)),
+    mix([SKYBELL,E,E,E,E,E,E],(SKY_DYE,2)),
+    mix([ROOT,E,E,E,E,E,E],(ROSE_DYE,2)),
+    mix([POD,E,E,E,E,E,E],(MINT_DYE,2)),
+    mix([MELON,E,E,E,E,E,E],(EMBER_DYE,2)),
 ];
 
 impl Recipe {

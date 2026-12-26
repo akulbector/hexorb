@@ -30,6 +30,7 @@ impl Game {
         self.build_steps_shots(r, t, stand, north, k);
         self.build_raft_shots(r, t, stand, north, k);
         self.build_hatch_shots(r, t, stand, north, k);
+        self.build_marker_shots(r, t, stand, north, k);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
@@ -169,5 +170,23 @@ impl Game {
         self.sync_viewpoint_chunks(r, self.player.up(), y, true);
         self.render_shot(r, "build_hatch.png", false, false);
         println!("Build hatch gallery passed");
+    }
+
+    fn build_marker_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let row_start = self.tiles_toward(t, -east, 2);
+        for (i, color) in [0u8, 1, 2, 3, 4, 5].into_iter().enumerate() {
+            let mt = self.tiles_toward(row_start, north, i);
+            self.realm.world.set_edit(mt, k - 1, world::STONE);
+            self.realm.world.set_edit(mt, k, world::Voxel::new(world::MARKER, color));
+        }
+        self.inv = Inventory::new();
+        self.inv.add(craft::WAYGLASS, 1);
+        self.hotbar = 0;
+        let y = k as f32;
+        self.stand_looking(stand, y + 0.8, self.cell_point(self.tiles_toward(row_start, north, 2), y + 0.8));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "build_markers.png", true, false);
+        println!("Build marker posts gallery passed");
     }
 }

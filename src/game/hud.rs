@@ -22,6 +22,11 @@ fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         return;
     };
     let def = block.def();
+    if def.marker {
+        hud.rect(x + 3.4 * u, y + 3.0 * u, x + 4.6 * u, y + 7.5 * u, rgba(def.look.c));
+        hud.rect(x + 2.0 * u, y + 0.8 * u, x + 6.0 * u, y + 3.6 * u, rgba(def.look.b));
+        return;
+    }
     if let Some(kind) = def.climb {
         match kind {
             crate::defs::blocks::Climb::Wall => {

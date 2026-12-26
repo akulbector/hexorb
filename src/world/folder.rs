@@ -270,6 +270,11 @@ impl World {
         self.edit_rev = self.edit_rev.wrapping_add(1);
         self.dirty_groups.insert(self.group_of_cell(i));
         let (t, k) = self.cell_of(i);
+        if v.block().def().marker {
+            self.markers.insert((t, k), v.state());
+        } else {
+            self.markers.remove(&(t, k));
+        }
         if self.set_raw(t, k, v) {
             self.schedule(i, v);
             if let Some(d) = &mut self.net_dirty {

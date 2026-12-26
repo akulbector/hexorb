@@ -61,13 +61,14 @@ impl Game {
             return false;
         };
         let block = self.realm.world.get(cell.0, cell.1).def();
-        if !block.gate
-            && block.kindle.is_none_or(|(fuel, _)| fuel != self.held())
-            && self.held().def().bucket.is_none()
-            && !self.held().def().compost
-            && !hoe(self.held())
-            && self.held().def().sows.is_none()
-        {
+        let field_use = block.gate
+            || (block.marker && self.held().def().dye.is_some())
+            || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
+            || self.held().def().bucket.is_some()
+            || self.held().def().compost
+            || hoe(self.held())
+            || self.held().def().sows.is_some();
+        if !field_use {
             return false;
         }
         if self.role.is_guest() {
@@ -157,6 +158,13 @@ pub(super) fn use_cell(
     }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
+    }
+    if soil.def().marker
+        && let Some(color) = item.def().dye
+    {
+        return w.voxel(t, k).state() != color
+            && inv.take_from_slot(slot, 1).is_some()
+            && w.set_edit(t, k, world::Voxel::new(soil, color));
     }
     if let Some((fuel, lit)) = soil.def().kindle {
         return item == fuel && inv.take_from_slot(slot, 1).is_some() && w.set_edit(t, k, lit);

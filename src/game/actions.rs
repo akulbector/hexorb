@@ -349,6 +349,8 @@ impl Game {
             Some(u8::from(upper))
         } else if block.def().shape == world::Shape::Step {
             Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
+        } else if block.def().marker {
+            self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, 0)).then_some(0)
         } else {
             Some(0)
         };
