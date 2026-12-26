@@ -60,6 +60,8 @@ Open E and choose a picture tab for blocks and materials, tools and weapons, arm
 
 Fly with F. Each left click removes one block without loot. Placing blocks leaves the stack intact. Tools keep their durability, hostiles ignore you, and health, air and food cannot drain. Right-click open ground with a callstone to summon its creature. The limit is 128 active creatures per realm for callstone placement. Summoned Hexfolk offer practice trades at starting prices in Creative. Visit a village for persistent stock, reputation and the crown. Special block items and callstones work only in Creative.
 
+J, K, L and N set the time of day and nothing else. Crops and saplings grow on their own schedule: about every five seconds of play each one may grow a stage, more often on wet soil and in its home biome. Setting the clock or holding T does not make them grow faster; compost does.
+
 Set midnight before summoning light-sensitive creatures. Switch with G to fight or mine placed ores for drops. Directly placing a well light or hearth block only supplies the block. Use a bell on a wellstone ring to travel and find the original hearth with a wayglass to kindle it.
 
 ### Crafting by picture
