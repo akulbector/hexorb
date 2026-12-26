@@ -111,6 +111,11 @@ struct Game {
     sky_tint: Vec3,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
+    /// smoothed sprint FOV boost (0..1)
+    fov_boost: f32,
+    /// view bob cycle phase (radians) and smoothed amplitude
+    bob_phase: f32,
+    bob_amp: f32,
     attack_cd: f32,
     lava_cd: f32,
     needs: survival::Needs,
@@ -287,6 +292,9 @@ impl Game {
             dig: None,
             sky_tint: Vec3::ONE,
             eye_fluid: None,
+            fov_boost: 0.0,
+            bob_phase: 0.0,
+            bob_amp: 0.0,
             attack_cd: 0.0,
             lava_cd: 0.0,
             needs:Default::default(),

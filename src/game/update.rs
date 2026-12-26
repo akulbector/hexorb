@@ -124,6 +124,7 @@ impl Game {
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
         self.player.update(&self.world, input, dt);
+        self.update_camera_motion(input, dt);
         let p = &self.player.body;
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
             self.world.trample(p.tile, p.y.floor() as i32 - 1);

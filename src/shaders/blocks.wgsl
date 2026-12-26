@@ -162,7 +162,7 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
         base = block_base(m, kind, i.uv);
     }
     let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light);
-    return vec4<f32>(lin(col), 1.0);
+    return vec4<f32>(tone_map(col), 1.0);
 }
 
 // ---------------------------------------------------------------- dig damage
@@ -209,5 +209,8 @@ fn vs_line(@location(0) pos: vec3<f32>) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs_line() -> @location(0) vec4<f32> {
-    return vec4<f32>(0.05, 0.05, 0.05, 1.0);
+    let up = normalize(u.cam.xyz);
+    let night = 1.0 - smoothstep(-0.15, 0.12, dot(up, u.sun.xyz));
+    let c = mix(vec3<f32>(0.02, 0.02, 0.03), vec3<f32>(0.72, 0.78, 0.88), night * 0.65);
+    return vec4<f32>(lin(c), 0.78);
 }

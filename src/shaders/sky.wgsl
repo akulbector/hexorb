@@ -18,21 +18,21 @@ fn vs_sky(@builtin(vertex_index) vi: u32) -> SkyOut {
 fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
     let wp = u.inv_view_proj * vec4<f32>(i.ndc, 0.5, 1.0);
     let dir = normalize(wp.xyz / wp.w - u.cam.xyz);
-    var col = sky_color(dir);
+    var col = sky_color_lin(dir);
     let up = normalize(u.cam.xyz);
     let day = smoothstep(-0.2, 0.25, dot(up, u.sun.xyz)) * (1.0 - u.params.x);
     // stars
     let q = floor(dir * 300.0);
     let s = fract(sin(dot(q, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
     if s > 0.9975 {
-        col += vec3<f32>(0.9) * smoothstep(0.5, 0.95, 1.0 - day);
+        col += vec3<f32>(0.85) * smoothstep(0.5, 0.95, 1.0 - day);
     }
     // sun
     let sd = dot(dir, u.sun.xyz);
     if sd > 0.9993 {
-        col = vec3<f32>(1.0, 0.97, 0.85) * 1.5;
+        col = vec3<f32>(2.4, 2.2, 1.6);
     } else {
-        col += vec3<f32>(1.0, 0.8, 0.5) * pow(max(sd, 0.0), 200.0) * 0.6;
+        col += vec3<f32>(1.1, 0.72, 0.34) * pow(max(sd, 0.0), 180.0) * 0.75;
     }
     // Thin outer atmosphere rim halo around the lit limb when seen from high altitude or orbit.
     if u.coarse.z > 0.01 && u.coarse.w > 1.0 {
@@ -55,5 +55,5 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
             }
         }
     }
-    return vec4<f32>(lin(col), 1.0);
+    return vec4<f32>(tone_map(col), 1.0);
 }

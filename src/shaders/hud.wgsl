@@ -1,3 +1,33 @@
+// ---------------------------------------------------------------- screen edge vignette & damage flash
+
+struct PostOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_post(@builtin(vertex_index) vi: u32) -> PostOut {
+    var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+    var o: PostOut;
+    o.clip = vec4<f32>(p[vi], 0.0, 1.0);
+    o.ndc = p[vi];
+    return o;
+}
+
+@fragment
+fn fs_post(i: PostOut) -> @location(0) vec4<f32> {
+    let r = length(i.ndc * vec2<f32>(0.82, 1.0));
+    let vig = smoothstep(0.62, 1.38, r) * u.fx.x;
+    let dmg = smoothstep(0.36, 1.15, r) * u.fx.y * 0.62;
+    let a = clamp(vig + dmg - vig * dmg, 0.0, 0.82);
+    if a < 0.002 {
+        discard;
+    }
+    let dmg_share = dmg / max(vig + dmg, 1e-4);
+    let col = mix(vec3<f32>(0.01, 0.015, 0.03), vec3<f32>(0.78, 0.04, 0.02), dmg_share);
+    return vec4<f32>(col, a);
+}
+
 // ---------------------------------------------------------------- HUD
 
 struct HudOut {

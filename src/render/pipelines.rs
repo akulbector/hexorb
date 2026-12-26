@@ -219,6 +219,7 @@ struct Pipelines {
     sky: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     crack: wgpu::RenderPipeline,
+    post: wgpu::RenderPipeline,
     hud: wgpu::RenderPipeline,
 }
 
@@ -297,7 +298,8 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
         water: make(PipelineSpec { label: "water", vs: "vs_block", fs: "fs_water", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Greater)), blend: alpha }),
         crack: make(PipelineSpec { label: "crack", vs: "vs_block", fs: "fs_crack", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
         sky: make(PipelineSpec { label: "sky", vs: "vs_sky", fs: "fs_sky", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: None }),
-        line: make(PipelineSpec { label: "lines", vs: "vs_line", fs: "fs_line", buffers: &line_buf, topology: T::LineList, cull: None, depth: Some((false, C::GreaterEqual)), blend: None }),
+        line: make(PipelineSpec { label: "lines", vs: "vs_line", fs: "fs_line", buffers: &line_buf, topology: T::LineList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
+        post: make(PipelineSpec { label: "post", vs: "vs_post", fs: "fs_post", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
         hud: make(PipelineSpec { label: "hud", vs: "vs_hud", fs: "fs_hud", buffers: &hud_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
     }
 }
@@ -401,6 +403,7 @@ impl Renderer {
             sky_pipeline: pipes.sky,
             line_pipeline: pipes.line,
             crack_pipeline: pipes.crack,
+            post_pipeline: pipes.post,
             hud_pipeline: pipes.hud,
             index_buf: bufs.index_buf,
             coarse_index_buf: bufs.coarse_index_buf,

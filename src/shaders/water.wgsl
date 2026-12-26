@@ -11,7 +11,7 @@ fn pane(i: VOut, m: u32, n: vec3<f32>) -> vec4<f32> {
     let sheen = 0.08 * step(0.85, fract((i.uv.x + i.uv.y) * 1.5));
     let base = mix(l.a.rgb + sheen, l.b.rgb, frame);
     let col = shade(i.wpos_ao.xyz, n, base, 3.0, false, i.light);
-    return vec4<f32>(lin(col), mix(0.2, 1.0, frame));
+    return vec4<f32>(tone_map(col), mix(0.2, 1.0, frame));
 }
 
 // Everything in the blended pass: water, and see-through blocks by pattern.
@@ -35,6 +35,6 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }
     let h = normalize(v + u.sun.xyz);
-    col += vec3<f32>(1.0, 0.95, 0.8) * pow(max(dot(nn, h), 0.0), 80.0) * 0.6 * day * sky_open;
-    return vec4<f32>(lin(col), 0.68);
+    col += vec3<f32>(1.2, 1.08, 0.85) * pow(max(dot(nn, h), 0.0), 80.0) * 0.7 * day * sky_open;
+    return vec4<f32>(tone_map(col), 0.68);
 }

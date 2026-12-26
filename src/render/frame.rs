@@ -5,6 +5,7 @@ struct DynamicCounts {
     line_count: u32,
     hud_len: usize,
     mob_quads: u32,
+    draw_post: bool,
 }
 
 fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
@@ -137,7 +138,8 @@ impl Renderer {
         if mob_quads > 0 {
             self.queue.write_buffer(&self.mob_buf, 0, bytemuck::cast_slice(frame.mobs));
         }
-        DynamicCounts { crack_quads, line_count, hud_len, mob_quads }
+        let draw_post = frame.uniforms.fx[0] > 0.001 || frame.uniforms.fx[1] > 0.001;
+        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, draw_post }
     }
 
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
@@ -270,6 +272,10 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.line_buf.slice(..));
             rp.draw(0..dc.line_count, 0..1);
         }
+        if dc.draw_post {
+            rp.set_pipeline(&self.post_pipeline);
+            rp.draw(0..3, 0..1);
+        }
         if dc.hud_len > 0 {
             rp.set_pipeline(&self.hud_pipeline);
             rp.set_vertex_buffer(0, self.hud_buf.slice(..));
@@ -372,6 +378,7 @@ impl Renderer {
             + 1
             + (dc.line_count > 0) as usize
             + (dc.crack_quads > 0) as usize
+            + dc.draw_post as usize
             + (dc.hud_len > 0) as usize;
     }
 

@@ -68,26 +68,26 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
 
     var light = open_sky_light(n, up, night_scale) * terminator_tint * i.color.a;
     if i.flags.y > 0.5 {
-        let glow_floor = mix(0.92, 0.30, u.coarse.z);
+        let glow_floor = mix(1.20, 0.24, u.coarse.z);
         light = max(light, vec3<f32>(glow_floor));
     }
 
-    var base = i.color.rgb;
+    var base = lin(i.color.rgb);
     if i.flags.x > 0.5 {
         // Subtle wave variation and sun specular glint on distant ocean water.
         let t = u.cam.w;
         let wp = wpos * 0.18;
         let wave = 0.5 + 0.5 * sin(wp.x + t * 1.1) * cos(wp.z - t * 0.85);
-        base = mix(base * 0.94, base * 1.08, wave);
+        base = mix(base * 0.90, base * 1.12, wave);
     }
 
     var col = base * light;
     if i.flags.x > 0.5 {
         let h_vec = normalize(to_cam + u.sun.xyz);
         let exp_s = mix(64.0, 28.0, u.coarse.z);
-        let amp_s = mix(0.45, 0.18, u.coarse.z);
+        let amp_s = mix(0.60, 0.22, u.coarse.z);
         let spec = pow(max(dot(n, h_vec), 0.0), exp_s) * amp_s * day;
-        col += vec3<f32>(1.0, 0.94, 0.80) * spec;
+        col += vec3<f32>(1.15, 1.02, 0.78) * spec;
     }
 
     // Thin atmospheric Fresnel rim across the sphere's lit limb from high altitude / orbit.
@@ -95,7 +95,7 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
         let rim = pow(1.0 - max(dot(up, to_cam), 0.0), 3.0);
         let lit_rim = smoothstep(-0.18, 0.35, sun_up);
         let dusk_rim = exp(-pow(sun_up * 4.5, 2.0));
-        let atm_col = vec3<f32>(0.36, 0.66, 1.0) * lit_rim * 0.72 + vec3<f32>(1.0, 0.46, 0.20) * dusk_rim * 0.52;
+        let atm_col = lin(vec3<f32>(0.36, 0.66, 1.0)) * lit_rim * 0.85 + lin(vec3<f32>(1.0, 0.46, 0.20)) * dusk_rim * 0.62;
         col += atm_col * rim * u.coarse.z;
     }
 
@@ -103,10 +103,10 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     if u.params.w > 0.0 && u.params.x < 0.85 {
         let graze = pow(1.0 - max(dot(up, to_cam), 0.0), 3.2);
         let limb_fog = graze * (1.0 - u.params.x) * 0.72 * smoothstep(140.0, 620.0, dist);
-        let sky_fog = sky_color(diff / max(dist, 1e-6));
+        let sky_fog = sky_color_lin(diff / max(dist, 1e-6));
         col = mix(col, sky_fog, clamp(limb_fog, 0.0, 0.82));
     }
 
     col = apply_atmosphere(col, diff, dist, 1.0);
-    return vec4<f32>(lin(col), 1.0);
+    return vec4<f32>(tone_map(col), 1.0);
 }

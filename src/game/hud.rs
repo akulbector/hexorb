@@ -170,9 +170,6 @@ impl Game {
         if self.sleeping {
             hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);
         }
-        if self.player.hurt_timer > 0.0 {
-            hud.rect(0.0, 0.0, w, h, [0.8, 0.0, 0.0, 0.35 * self.player.hurt_timer / 0.45]);
-        }
         let (cx, cy) = (w * 0.5, h * 0.5);
         let l = 10.0 * s;
         let t = 1.5 * s;

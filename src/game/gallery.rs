@@ -53,14 +53,18 @@ impl Game {
         let view = glam::camera::rh::view::look_to_mat4(eye, (base + up * s * 0.88 - eye).normalize(), up);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(40f32.to_radians(), 16. / 9., 0.05) * view;
         let light = (up - forward * 0.85 - side * 0.55).normalize();
+        let (moon, moon_phase) = rest::moon_at(self.time);
         let uniforms = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
+            moon: [moon.x, moon.y, moon.z, moon_phase],
             params: [0., 0., self.world.spec().r_sea, 0.0035],
             fog_tint: [1., 1., 1., 0.],
             coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
+            fx: [0.0; 4],
+            sky_fx: [0.0; 4],
         };
         Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.world.spec().clone() }
     }
@@ -221,14 +225,18 @@ impl Game {
         let view = glam::camera::rh::view::look_to_mat4(eye, (feet + dir * 0.65 * s - eye).normalize(), dir);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(48f32.to_radians(), 16. / 9., 0.05) * view;
         let light = (dir + down * 0.65).normalize();
+        let (moon, moon_phase) = rest::moon_at(self.time);
         let uniforms = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
+            moon: [moon.x, moon.y, moon.z, moon_phase],
             params: [0., 0., self.world.spec().r_sea, 0.0035],
             fog_tint: [1., 1., 1., 0.],
             coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
+            fx: [0.0; 4],
+            sky_fx: [0.0; 4],
         };
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
             let mut v = Vec::new();

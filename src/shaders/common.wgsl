@@ -3,9 +3,12 @@ struct U {
     inv_view_proj: mat4x4<f32>,
     cam: vec4<f32>,      // xyz camera position, w time
     sun: vec4<f32>,      // xyz sun direction, w light of the item the player holds (0..15)
+    moon: vec4<f32>,     // xyz moon direction, w lunar phase (0..1)
     params: vec4<f32>,   // x altitude (0 surface .. 1 space), y camera under water (1) or lava (2), z r_sea, w fog_density
     fog_tint: vec4<f32>, // rgb biome sky/fog tint, w view_fade_dist (0 = disabled)
     coarse: vec4<f32>,   // x split_threshold, y base_face_blocks (freq), z orbit_rim_strength, w sea_radius
+    fx: vec4<f32>,       // x vignette, y damage_flash, z sprint_blend, w water_full
+    sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -21,10 +24,28 @@ struct Look {
 
 @group(0) @binding(1) var<uniform> looks: array<Look, 256>;
 
-// colours below are authored as sRGB values; the render target is sRGB,
-// so convert to linear on output.
+// Convert authored sRGB colour to linear light.
 fn lin(c: vec3<f32>) -> vec3<f32> {
     return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+// Khronos PBR Neutral tone mapper in linear light: preserves crisp hue and
+// saturation in midtones while gently compressing bright noon and lamp highlights.
+fn tone_map(color_in: vec3<f32>) -> vec3<f32> {
+    let start_compression = 0.76;
+    let desaturation = 0.16;
+    let x = min(color_in.r, min(color_in.g, color_in.b));
+    let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
+    var color = max(color_in - offset, vec3<f32>(0.0));
+    let peak = max(color.r, max(color.g, color.b));
+    if peak < start_compression {
+        return color;
+    }
+    let d = 1.0 - start_compression;
+    let new_peak = 1.0 - d * d / (peak + d - start_compression);
+    color *= new_peak / max(peak, 1e-6);
+    let g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0);
+    return mix(color, vec3<f32>(new_peak), g);
 }
 
 fn hash2(p: vec2<f32>) -> f32 {
@@ -32,20 +53,23 @@ fn hash2(p: vec2<f32>) -> f32 {
     return fract(sin(h) * 43758.5453);
 }
 
-fn sky_color(dir: vec3<f32>) -> vec3<f32> {
+// Returns sky colour in linear light.
+fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let up = normalize(u.cam.xyz);
     let elev = dot(dir, up);
-    let day = smoothstep(-0.2, 0.25, dot(up, u.sun.xyz));
+    let sun_up = dot(up, u.sun.xyz);
+    let day = smoothstep(-0.18, 0.24, sun_up);
     let atm = 1.0 - u.params.x;
-    let zenith = vec3<f32>(0.30, 0.52, 0.90);
-    let horizon = vec3<f32>(0.72, 0.83, 0.96);
+    let zenith = lin(vec3<f32>(0.26, 0.50, 0.90));
+    let horizon = lin(vec3<f32>(0.70, 0.83, 0.96));
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(horizon, zenith, sqrt(t)) * u.fog_tint.rgb;
-    // warm tint near the sun at dusk
-    let dusk = (1.0 - abs(dot(up, u.sun.xyz))) * max(dot(dir, u.sun.xyz), 0.0);
-    day_col = mix(day_col, vec3<f32>(1.0, 0.55, 0.3), clamp(dusk * dusk * 0.8, 0.0, 1.0));
-    let night_zenith = vec3<f32>(0.025, 0.04, 0.095);
-    let night_horizon = vec3<f32>(0.075, 0.11, 0.21);
+    var day_col = mix(horizon, zenith, sqrt(t)) * lin(u.fog_tint.rgb);
+    let twilight = exp(-pow((sun_up - 0.02) * 5.2, 2.0));
+    let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
+    let dusk_col = mix(lin(vec3<f32>(0.98, 0.50, 0.24)), lin(vec3<f32>(0.42, 0.26, 0.54)), sqrt(t));
+    day_col = mix(day_col, dusk_col, clamp(twilight * (0.35 + 0.55 * sun_glow * sun_glow), 0.0, 0.88));
+    let night_zenith = lin(vec3<f32>(0.022, 0.036, 0.088));
+    let night_horizon = lin(vec3<f32>(0.062, 0.095, 0.185));
     let night_col = mix(night_horizon, night_zenith, sqrt(t));
     return mix(vec3<f32>(0.0), mix(night_col, day_col, day), atm);
 }
@@ -55,8 +79,8 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
     let density = u.params.w;
     if density > 0.0 || u.fog_tint.w > 0.0 || u.params.y > 0.5 {
         let dir = diff / max(dist, 1e-6);
-        let sky_fog = sky_color(dir);
-        let fogc = mix(vec3<f32>(0.02, 0.025, 0.035), sky_fog, sky_open);
+        let sky_fog = sky_color_lin(dir);
+        let fogc = mix(lin(vec3<f32>(0.02, 0.025, 0.035)), sky_fog, sky_open);
         var fog = 0.0;
         if density > 0.0 {
             fog = clamp(1.0 - exp(-dist * density), 0.0, 0.85);
@@ -69,9 +93,9 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
             col = mix(col, fogc, fog);
         }
         if u.params.y > 1.5 {
-            col = mix(col, vec3<f32>(0.55, 0.18, 0.02), clamp(dist * 0.5, 0.0, 0.95));
+            col = mix(col, lin(vec3<f32>(0.65, 0.20, 0.02)), clamp(dist * 0.5, 0.0, 0.95));
         } else if u.params.y > 0.5 {
-            col = mix(col, vec3<f32>(0.05, 0.15, 0.35), clamp(dist * 0.06, 0.0, 0.9));
+            col = mix(col, lin(vec3<f32>(0.04, 0.18, 0.36)), clamp(dist * 0.065, 0.0, 0.92));
         }
     }
     return col;
@@ -83,45 +107,87 @@ fn level(l: f32) -> f32 {
     return max(pow(0.8, (1.0 - l) * 15.0) - 0.035, 0.0) / 0.965;
 }
 
-// Light the open sky gives a surface facing `n` at direction `up` from the
-// planet centre: sunlight by day, cool moonlight by night, warmer around
-// sunrise and sunset. `night_scale` dims the night side (from orbit).
-// Blocks (scaled by their sky light) and far terrain both use it, so the
-// change from one to the other does not show.
-fn open_sky_light(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> vec3<f32> {
+struct SkyParts {
+    ambient: vec3<f32>,
+    direct: vec3<f32>,
+};
+
+// Split open-sky lighting (in linear light) into hemisphere ambient and direct
+// sun/moon diffuse so shadows multiply only the direct component.
+fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
     let sun_up = dot(up, u.sun.xyz);
-    let day = smoothstep(-0.12, 0.2, sun_up);
-    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
-    let day_light = vec3<f32>(0.45 + 0.62 * sun_diff);
-    let moon_dir = normalize(-u.sun.xyz + up * 0.55);
-    let moon_diff = max(dot(n, moon_dir), 0.0);
+    let day = smoothstep(-0.12, 0.20, sun_up);
     let hemi = 0.5 + 0.5 * dot(n, up);
-    let night_light = vec3<f32>(0.76, 0.86, 1.08) * (0.28 + 0.07 * hemi + 0.17 * moon_diff) * night_scale;
-    let low_sun = exp(-pow((sun_up - 0.04) * 6.0, 2.0));
-    let warm = mix(vec3<f32>(1.0), vec3<f32>(1.22, 0.9, 0.7), low_sun * 0.7);
-    return mix(night_light, day_light, day) * warm;
+    let low_sun = exp(-pow((sun_up - 0.04) * 5.5, 2.0));
+
+    // Daylight: cool sky hemisphere ambient + warm direct sunlight.
+    let day_amb = mix(vec3<f32>(0.15, 0.19, 0.28), vec3<f32>(0.24, 0.30, 0.40), hemi);
+    let sun_tint = mix(vec3<f32>(1.04, 0.99, 0.91), vec3<f32>(1.38, 0.68, 0.34), low_sun * 0.78);
+    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * smoothstep(-0.04, 0.14, sun_up);
+    let day_dir = sun_tint * (0.94 * sun_diff);
+
+    // Moonlight: readable cool indigo, intentionally low enough that lamps and
+    // torches carve out clear warm pools of light at midnight.
+    let moon_up = dot(up, u.moon.xyz);
+    let moon_vis = smoothstep(-0.08, 0.20, moon_up);
+    let moon_diff = max(dot(n, u.moon.xyz), 0.0) * moon_vis;
+    let night_amb = vec3<f32>(0.022, 0.034, 0.064) * (0.72 + 0.36 * hemi) * night_scale;
+    let night_dir = vec3<f32>(0.042, 0.060, 0.108) * moon_diff * night_scale;
+
+    let amb_warm = mix(vec3<f32>(1.0), vec3<f32>(1.18, 0.86, 0.72), low_sun * 0.55);
+    var out: SkyParts;
+    out.ambient = mix(night_amb, day_amb, day) * amb_warm;
+    out.direct = mix(night_dir, day_dir, day);
+    return out;
 }
 
-fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, lv: vec2<f32>) -> vec3<f32> {
+fn open_sky_light(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> vec3<f32> {
+    let p = open_sky_parts(n, up, night_scale);
+    return p.ambient + p.direct;
+}
+
+// Shade a surface and return linear HDR colour (before tone mapping).
+fn shade_shadowed(
+    wpos: vec3<f32>,
+    n_in: vec3<f32>,
+    base_srgb: vec3<f32>,
+    ao: f32,
+    emissive: bool,
+    lv: vec2<f32>,
+    shadow: f32,
+) -> vec3<f32> {
     var n = n_in;
     let diff = wpos - u.cam.xyz;
     let dist = length(diff);
     let to_cam = -diff / max(dist, 1e-6);
     if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
-    let ao_mul = 0.5 + 0.5 * ao / 3.0;
-    let sky = open_sky_light(n, up, 1.0) * level(lv.x);
-    // a held light (u.sun.w, 0..15) lights what is near the player, fading one level a block
+    let ao_mul = 0.42 + 0.58 * (ao / 3.0);
+    let sky_lv = pow(level(lv.x), 1.75);
+    let sp = open_sky_parts(n, up, 1.0);
+    let sky = (sp.ambient + sp.direct * shadow) * sky_lv;
+
+    // A held light (u.sun.w, 0..15) lights what is near the player, fading one level a block.
     let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
-    let blk = vec3<f32>(1.25, 0.9, 0.55) * level(max(lv.y, held));
-    // block light adds less where daylight already lights a surface, but
-    // all of it under moonlight, so lamps show at night
-    let sky_luma = dot(sky, vec3<f32>(0.3, 0.5, 0.2));
-    var light = sky + blk * (1.0 - 0.6 * clamp(sky_luma - 0.45, 0.0, 1.0));
-    // never pure black: a faint floor everywhere and a little more right around the player
+    let blk_lv = pow(level(max(lv.y, held)), 1.55);
+    let blk = vec3<f32>(1.65, 0.94, 0.38) * blk_lv;
+
+    // Block light adds less in bright noon sun, but at full strength under moonlight.
+    let sky_luma = dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722));
+    var light = sky + blk * (1.0 - 0.55 * clamp((sky_luma - 0.16) / 0.65, 0.0, 1.0));
+
+    // Faint visibility floor so dark caves never crush to featureless zero.
     let near = exp(-dist * 0.22) * (0.4 + 0.6 * max(dot(n, to_cam), 0.0));
-    light = max(light, vec3<f32>(0.03, 0.032, 0.04) + vec3<f32>(0.07, 0.075, 0.09) * near);
+    light = max(light, vec3<f32>(0.0025, 0.0030, 0.0045) + vec3<f32>(0.014, 0.016, 0.022) * near);
     light = light * ao_mul;
-    if emissive { light = vec3<f32>(1.25); }
-    return apply_atmosphere(base * light, diff, dist, lv.x);
+
+    let base_lin = lin(base_srgb);
+    if emissive {
+        light = vec3<f32>(1.65);
+    }
+    return apply_atmosphere(base_lin * light, diff, dist, lv.x);
+}
+
+fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, lv: vec2<f32>) -> vec3<f32> {
+    return shade_shadowed(wpos, n_in, base, ao, emissive, lv, 1.0);
 }

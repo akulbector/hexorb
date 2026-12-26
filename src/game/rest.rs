@@ -17,6 +17,19 @@ pub(super) fn sun_at(t: f32) -> Vec3 {
     Vec3::new(a.cos(), 0.3, a.sin()).normalize()
 }
 
+/// The direction of the moon at time `t`, and its lunar phase in `0..1`
+/// (0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter).
+pub(super) fn moon_at(t: f32) -> (Vec3, f32) {
+    let sun_a = t / DAY_LENGTH * std::f32::consts::TAU;
+    // 8-day lunar cycle; offset so day 0 opens on a clearly readable gibbous phase.
+    let phase = (t / (DAY_LENGTH * 8.0) + 0.38).rem_euclid(1.0);
+    // Keep the moon reliably up at night with a gentle orbital wobble across the cycle.
+    let wobble = (phase * std::f32::consts::TAU).sin() * 0.32;
+    let a = sun_a + std::f32::consts::PI + wobble;
+    let tilt = 0.26 + 0.10 * (phase * std::f32::consts::TAU).cos();
+    (Vec3::new(a.cos(), tilt, a.sin()).normalize(), phase)
+}
+
 /// The first whole second after `time` when the sun is up over every
 /// direction in `ups`, if that happens within a day.
 fn next_morning(time: f32, ups: &[Vec3]) -> Option<f32> {

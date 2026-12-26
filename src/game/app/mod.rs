@@ -448,17 +448,20 @@ impl App {
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), w / h.max(1.0), 0.05);
         let vp = proj * view;
         let t = noon_at(up) - DAY_LENGTH * 0.1;
-        let a = t / DAY_LENGTH * std::f32::consts::TAU;
-        let sun = Vec3::new(a.cos(), 0.3, a.sin()).normalize();
+        let sun = rest::sun_at(t);
+        let (moon, moon_phase) = rest::moon_at(t);
         Frame {
             uniforms: Uniforms {
                 view_proj: vp.to_cols_array_2d(),
                 inv_view_proj: vp.inverse().to_cols_array_2d(),
                 cam: [eye.x, eye.y, eye.z, t],
                 sun: [sun.x, sun.y, sun.z, 0.0],
+                moon: [moon.x, moon.y, moon.z, moon_phase],
                 params: [0.0, 0.0, spec.r_sea, 0.0035],
                 fog_tint: [1.0, 1.0, 1.0, 0.0],
                 coarse: [0.2, spec.freq as f32, 0.0, spec.layer_radius(spec.sea_level)],
+                fx: [0.0, 0.0, 0.0, 0.0],
+                sky_fx: [1.0, 0.0, 0.0, t / DAY_LENGTH * std::f32::consts::TAU],
             },
             view_proj: vp,
             cam: eye,

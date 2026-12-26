@@ -1,16 +1,54 @@
 use super::*;
 
 impl Game {
+    pub(super) fn update_camera_motion(&mut self, input: &Input, dt: f32) {
+        let moving = input.forward != 0.0 || input.strafe != 0.0;
+        let sprinting = input.sprint && moving && !self.orbit;
+        let target_boost = if sprinting { 1.0 } else { 0.0 };
+        let rate = (8.0 * dt).min(1.0);
+        self.fov_boost += (target_boost - self.fov_boost) * rate;
+
+        let walk_bob = self.settings.view_bob
+            && !self.orbit
+            && !self.player.flying
+            && self.player.body.on_ground
+            && !self.player.body.in_water;
+        let spd = self.player.body.vel.length();
+        if walk_bob && spd > 0.25 {
+            self.bob_phase = (self.bob_phase + spd * dt * 2.15).rem_euclid(std::f32::consts::TAU);
+            let target_amp = (spd / 4.3).clamp(0.0, 1.35);
+            self.bob_amp += (target_amp - self.bob_amp) * (10.0 * dt).min(1.0);
+        } else {
+            self.bob_amp += (0.0 - self.bob_amp) * (10.0 * dt).min(1.0);
+        }
+    }
+
+    pub(super) fn effective_fov_deg(&self) -> f32 {
+        let boost = if self.orbit { 0.0 } else { self.fov_boost * 8.0 };
+        self.settings.fov_deg as f32 + boost
+    }
+
+    pub(super) fn camera_bob_offset(&self) -> Vec3 {
+        if !self.settings.view_bob || self.orbit || self.bob_amp < 1e-4 {
+            return Vec3::ZERO;
+        }
+        let up = self.player.up();
+        let right = self.player.right();
+        let bob_up = (self.bob_phase * 2.0).sin() * 0.042 * self.bob_amp;
+        let bob_side = self.bob_phase.cos() * 0.032 * self.bob_amp;
+        up * bob_up + right * bob_side
+    }
+
     fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
             let eye = up * self.world.spec().orbit_distance();
             (eye, -up, self.player.heading)
         } else {
-            (self.player.eye_world(self.world.spec()), self.player.look_dir(), self.player.up())
+            (self.player.eye_world(self.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
         };
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
-        let fov = (self.settings.fov_deg as f32).to_radians();
+        let fov = self.effective_fov_deg().to_radians();
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
         let spec = self.world.spec();
         let alt = if spec.fits_whole() {
@@ -95,14 +133,23 @@ impl Game {
             let rim = if self.orbit { 1.0 } else { ((eye_alt - 260.0) / 700.0).clamp(0.0, 1.0) };
             (density, fade, rim)
         };
+        let (moon, moon_phase) = rest::moon_at(self.time);
+        let vig = if self.orbit { 0.0 } else { 0.22 + 0.12 * self.fov_boost };
+        let dmg = if self.orbit { 0.0 } else { (self.player.hurt_timer / 0.45).clamp(0.0, 1.0) };
+        let water_full = if self.settings.water == crate::settings::WaterQuality::Full { 1.0 } else { 0.0 };
+        let clouds_on = if self.settings.clouds { 1.0 } else { 0.0 };
+        let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [sun.x, sun.y, sun.z, if self.orbit { 0.0 } else { self.held_light() }],
+            moon: [moon.x, moon.y, moon.z, moon_phase],
             params: [alt, under, spec.r_sea, fog_density],
             fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
             coarse: [coarse::effective_split_threshold(self.settings.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
+            fx: [vig, dmg, self.fov_boost, water_full],
+            sky_fx: [clouds_on, 0.0, 0.0, star_angle],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
@@ -177,5 +224,33 @@ fn light_figures(world: &World, start: u32, buf: &mut [mesh::Vertex]) {
         let l = mesh::light::flat(world::light::brighter(world.light(tile, k), world.light(tile, k + 1)));
         v.light = l;
         last = Some((p, l));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprint_fov_and_view_bob_respect_settings() {
+        let world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+        let mut g = Game::new(world, GameOpts { smoke: true });
+        let base_fov = g.effective_fov_deg();
+        let sprint_in = Input { forward: 1.0, sprint: true, ..Input::none() };
+        g.player.body.on_ground = true;
+        g.player.body.vel = g.player.heading * 5.0;
+        for _ in 0..30 {
+            g.update_camera_motion(&sprint_in, STEP);
+        }
+        assert!(g.effective_fov_deg() > base_fov + 6.0, "sprint should widen FOV");
+        assert!(g.camera_bob_offset().length() > 0.001, "view bob should offset eye while walking");
+
+        g.settings.view_bob = false;
+        assert_eq!(g.camera_bob_offset(), Vec3::ZERO, "disabling view bob must zero camera offset");
+
+        for _ in 0..60 {
+            g.update_camera_motion(&Input::none(), STEP);
+        }
+        assert!((g.effective_fov_deg() - base_fov).abs() < 0.2, "FOV should return to base");
     }
 }

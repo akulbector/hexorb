@@ -27,9 +27,12 @@ pub struct Uniforms {
     pub inv_view_proj: [[f32; 4]; 4],
     pub cam: [f32; 4],
     pub sun: [f32; 4],
+    pub moon: [f32; 4],
     pub params: [f32; 4],
     pub fog_tint: [f32; 4],
     pub coarse: [f32; 4],
+    pub fx: [f32; 4],
+    pub sky_fx: [f32; 4],
 }
 
 #[repr(C)]
@@ -69,6 +72,7 @@ pub struct Renderer {
     sky_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
+    post_pipeline: wgpu::RenderPipeline,
     hud_pipeline: wgpu::RenderPipeline,
     index_buf: wgpu::Buffer,
     coarse_index_buf: wgpu::Buffer,
