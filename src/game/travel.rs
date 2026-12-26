@@ -306,6 +306,24 @@ mod tests {
     }
 
     #[test]
+    fn waking_in_a_well_on_the_spawn_point_does_not_start_a_journey() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 51, WELL_LIGHT);
+        g.wells.record((RealmId::SURFACE, t, 51));
+        g.respawn();
+        g.player.body.y = 51.0;
+        g.check_well();
+        assert!(g.travel.is_none(), "the player wakes at home and stays there");
+        // step out and back in
+        g.player.body.y = 60.0;
+        g.check_well();
+        g.player.body.y = 51.0;
+        g.check_well();
+        assert!(g.travel.is_some(), "the well still works after stepping out");
+    }
+
+    #[test]
     fn arrival_waits_in_the_dark_until_the_far_land_is_loaded() {
         let mut g = game();
         let t = g.player.body.tile;

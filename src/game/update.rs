@@ -96,6 +96,9 @@ impl Game {
         // it), and for a few seconds no stalker targets or hurts the player
         self.realm.mobs.clear_stalkers_near(self.realm.world.spec(), self.player.body.dir);
         self.safe = mobs::SAFE_TIME;
+        // a well built on the spawn point must not take the player straight
+        // back down; they have to step out of its light and in again
+        self.well_lock = true;
         if moved {
             self.guest_check_held_regions();
         }
