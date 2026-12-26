@@ -8,7 +8,7 @@
 //! around the planet.
 
 use crate::planet::{self, tangent_frame, R_SEA};
-use crate::world::{is_lava, is_solid, is_water, World};
+use crate::world::{fluid_at, is_lava, is_solid, World};
 use glam::{Quat, Vec2, Vec3};
 
 pub const MAX_FLY_LAYER: f32 = 430.0;
@@ -26,6 +26,10 @@ pub struct Body {
     pub on_ground: bool,
     pub in_water: bool,
     pub in_lava: bool,
+    /// how far the feet are below the surface of the water or lava they
+    /// stand in (0 when out of fluid)
+    pub fluid_depth: f32,
+    /// climb one-block ledges without jumping (creatures; not the player)
     pub step_up: bool,
     /// set when the last move was blocked sideways
     pub blocked: bool,
@@ -68,6 +72,7 @@ impl Body {
             on_ground: false,
             in_water: false,
             in_lava: false,
+            fluid_depth: 0.0,
             step_up: true,
             blocked: false,
         }
@@ -93,6 +98,7 @@ impl Body {
             on_ground: false,
             in_water: false,
             in_lava: false,
+            fluid_depth: 0.0,
             step_up: true,
             blocked: false,
         }
@@ -318,10 +324,23 @@ impl Body {
             self.y = planet::LAYERS as f32;
         }
         self.y = self.y.min(MAX_FLY_LAYER);
-        let kfeet = (self.y + 0.4).floor() as i32;
-        self.in_water = is_water(world.get(self.tile, kfeet));
-        self.in_lava = is_lava(world.get(self.tile, kfeet)) || is_lava(world.get(self.tile, (self.y + 1.2).floor() as i32));
+        self.update_fluid(world);
         total
+    }
+
+    /// Set `fluid_depth`, `in_water` and `in_lava` from the fluid around the feet.
+    pub fn update_fluid(&mut self, world: &World) {
+        let f = fluid_at(world, self.tile, self.y).or_else(|| fluid_at(world, self.tile, self.y + 0.4));
+        self.fluid_depth = f.map_or(0.0, |(_, s)| (s - self.y).max(0.0));
+        let deep = self.swimming();
+        self.in_water = deep && f.is_some_and(|(lava, _)| !lava);
+        // any contact with lava burns
+        self.in_lava = f.is_some_and(|(lava, _)| lava) || is_lava(world.get(self.tile, (self.y + 1.2).floor() as i32));
+    }
+
+    /// Deep enough in water or lava to swim rather than walk.
+    pub fn swimming(&self) -> bool {
+        self.fluid_depth > 0.4
     }
 }
 
@@ -353,13 +372,15 @@ pub struct Player {
     pub hurt_timer: f32,
     /// distance walked since the last footstep sound
     pub stride: f32,
+    /// rising from a jump that started in water (normal gravity applies)
+    pub launched: bool,
 }
 
 impl Player {
     pub fn new(world: &World, dir: Vec3, y: f32) -> Self {
         let body = Body::new(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT);
         let (e1, _) = tangent_frame(body.dir);
-        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0 }
+        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false }
     }
 
     pub fn up(&self) -> Vec3 {
@@ -413,31 +434,50 @@ impl Player {
         } else {
             1.0
         };
+        // a jump out of water ends at its highest point or on landing
+        self.launched = self.launched && !self.flying && b.vy > 0.0 && !b.on_ground;
+        let swim = !self.flying && !self.launched && b.swimming();
+        let (gravity, jump, over) = if self.flying {
+            let v = (input.jump as i32 - input.down as i32) as f32;
+            (0.0, None, Some(v * 10.0 * altitude_boost))
+        } else if swim {
+            let launch = if !input.jump {
+                None
+            } else if b.on_ground && b.fluid_depth < SHALLOW_JUMP_DEPTH {
+                // standing in shallow water: an ordinary jump
+                Some(JUMP_VY)
+            } else {
+                self.exit_jump(world, wish)
+            };
+            if let Some(v) = launch {
+                self.launched = true;
+                (GRAVITY, Some(v), None)
+            } else {
+                // Space swims up and then floats with the head out of the
+                // surface; without it the body sinks slowly
+                let target = if input.jump { ((b.fluid_depth - FLOAT_DEPTH) * 5.0).clamp(-1.5, SWIM_UP) } else { -3.0 };
+                let rate = if input.jump { 16.0 } else { 9.0 } * dt;
+                let vy = b.vy + (target - b.vy).clamp(-rate, rate);
+                (0.0, None, Some(vy.max(-3.0)))
+            }
+        } else {
+            let j = if input.jump && b.on_ground { Some(JUMP_VY) } else { None };
+            (GRAVITY, j, None)
+        };
+        let b = &self.body;
         let speed = if self.flying {
             11.0 * altitude_boost * if input.sprint { 2.5 } else { 1.0 }
-        } else if b.in_water || b.in_lava {
+        } else if swim {
             2.5
         } else if input.sprint {
             6.0
         } else {
             4.3
         };
-        let accel = if b.on_ground || self.flying || b.in_water { 14.0 } else { 4.0 };
-        let (gravity, jump, over) = if self.flying {
-            let v = (input.jump as i32 - input.down as i32) as f32;
-            (0.0, None, Some(v * 10.0 * altitude_boost))
-        } else if b.in_water || b.in_lava {
-            let mut vy = b.vy - 9.0 * dt;
-            if input.jump {
-                vy = (vy + 25.0 * dt).min(3.5);
-            }
-            (0.0, None, Some(vy.max(-3.0)))
-        } else {
-            let j = if input.jump && b.on_ground { Some(8.6) } else { None };
-            (28.0, j, None)
-        };
+        let accel = if b.on_ground || self.flying || swim || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
-        self.body.step_up = !self.flying;
+        // no automatic step-up for the player: a one-block ledge needs a jump
+        self.body.step_up = false;
         let q = self.body.step(world, wish * speed, accel, gravity, jump, over, dt);
         if !self.flying && self.body.vy < -55.0 {
             self.body.vy = -55.0;
@@ -449,7 +489,57 @@ impl Player {
         }
         self.hurt_timer = (self.hurt_timer - dt).max(0.0);
     }
+
+    /// Swimming against a bank or ledge with Space held: the upward speed that
+    /// lifts the body out of the water onto it, if it is low enough to climb.
+    fn exit_jump(&self, world: &World, wish: Vec3) -> Option<f32> {
+        let b = &self.body;
+        if wish.length_squared() < 0.01 {
+            return None;
+        }
+        let m = wish.normalize() * (b.half_w + 0.15);
+        let axis = b.dir.cross(m).normalize_or_zero();
+        if axis == Vec3::ZERO {
+            return None;
+        }
+        let ahead = (Quat::from_axis_angle(axis, m.length() / R_SEA) * b.dir).normalize();
+        let tile = world.grid.locate_from(ahead, b.tile);
+        if !b.overlaps(world, ahead, tile, b.y) {
+            // nothing in the way: keep swimming
+            return None;
+        }
+        let surface = b.y + b.fluid_depth;
+        for k in 1..=3 {
+            let ledge = b.y.floor() + k as f32 + 1e-4;
+            if ledge - b.y > MAX_EXIT_RISE || ledge > surface + MAX_EXIT_ABOVE_SURFACE {
+                return None;
+            }
+            if b.overlaps(world, ahead, tile, ledge) {
+                continue;
+            }
+            // room to rise straight up to the ledge
+            if b.overlaps(world, b.dir, b.tile, ledge) || b.overlaps(world, b.dir, b.tile, (b.y + ledge) * 0.5) {
+                return None;
+            }
+            return Some((2.0 * GRAVITY * (ledge - b.y + 0.3)).sqrt());
+        }
+        None
+    }
 }
+
+pub const GRAVITY: f32 = 28.0;
+/// Jump speed on land: the feet rise about 1.3 blocks.
+pub const JUMP_VY: f32 = 8.6;
+/// Depth at which a body holding Space floats: the eye is about half a
+/// block above the surface.
+pub const FLOAT_DEPTH: f32 = 1.1;
+pub const SWIM_UP: f32 = 3.5;
+/// Standing in water shallower than this, Space is an ordinary jump.
+pub const SHALLOW_JUMP_DEPTH: f32 = 1.3;
+/// Highest ledge a swimmer can climb out onto, above the feet and above the
+/// water surface.
+pub const MAX_EXIT_RISE: f32 = 2.7;
+pub const MAX_EXIT_ABOVE_SURFACE: f32 = 1.35;
 
 #[cfg(test)]
 mod tests {
@@ -509,35 +599,243 @@ mod tests {
         assert!(min_y > 50.9 && max_y < 51.1, "stayed on the ground: {min_y}..{max_y}");
     }
 
-    #[test]
-    fn walls_block_and_step_up_works() {
+    const DT: f32 = 1.0 / 60.0;
+
+    fn run(p: &mut Player, world: &World, input: &Input, frames: usize) {
+        for _ in 0..frames {
+            p.update(world, input, DT);
+        }
+    }
+
+    /// Run until `done` holds (then 10 frames more without input), or `frames` pass.
+    fn run_until(p: &mut Player, world: &World, input: &Input, frames: usize, done: impl Fn(&Player) -> bool) {
+        for _ in 0..frames {
+            if done(p) {
+                run(p, world, &Input::none(), 10);
+                return;
+            }
+            p.update(world, input, DT);
+        }
+    }
+
+    fn on_top(layer: f32) -> impl Fn(&Player) -> bool {
+        move |p: &Player| p.body.on_ground && (p.body.y - layer).abs() < 0.01
+    }
+
+    fn walk(jump: bool, sprint: bool) -> Input {
+        Input { forward: 1.0, strafe: 0.0, jump, down: false, sprint }
+    }
+
+    /// Flat stone to layer 50 with every tile further than `r` rings from
+    /// the returned tile raised to `top` (inclusive).
+    fn ledge_world(r: usize, top: i32) -> (World, u32) {
         let mut world = World::flat(Grid::new(), 50);
-        let start = Vec3::new(0.3, 0.8, 0.5).normalize();
-        let t0 = world.grid.locate(start);
+        let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        let inner = world.grid.ring(t0, r);
+        for t in world.grid.ring(t0, r + 12) {
+            if !inner.contains(&t) {
+                for k in 51..=top {
+                    world.set_raw(t, k, STONE_T);
+                }
+            }
+        }
+        (world, t0)
+    }
+
+    /// A round pool of radius `r` around the returned tile: water from
+    /// layer 41 up to `water_top`, and the ground around it solid up to
+    /// `bank_top`.
+    fn pool_world(r: usize, water_top: i32, bank_top: i32) -> (World, u32) {
+        let mut world = World::flat(Grid::new(), 40);
+        let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        let inner = world.grid.ring(t0, r);
+        for t in world.grid.ring(t0, r + 8) {
+            let pool = inner.contains(&t);
+            for k in 41..=55 {
+                let b = if pool && k <= water_top {
+                    crate::world::WATER
+                } else if !pool && k <= bank_top {
+                    STONE_T
+                } else {
+                    crate::world::AIR
+                };
+                world.set_raw(t, k, b);
+            }
+        }
+        (world, t0)
+    }
+
+    fn dist_from(p: &Player, world: &World, t: u32) -> f32 {
+        p.up().angle_between(world.grid.centers[t as usize]) * R_SEA
+    }
+
+    #[test]
+    fn player_does_not_step_up_but_jumps_onto_a_ledge() {
+        let (world, t0) = ledge_world(3, 51);
+        let start = world.grid.centers[t0 as usize];
+        // walking into a one-block ledge without jumping stops at it
+        let mut p = Player::new(&world, start, 51.0001);
+        run(&mut p, &world, &walk(false, false), 300);
+        assert!(p.body.y < 51.01, "stepped up without a jump: layer {}", p.body.y);
+        let stop = dist_from(&p, &world, t0);
+        assert!(stop < 4.0);
+        // holding Space at the ledge climbs it, walking and sprinting
+        for sprint in [false, true] {
+            let mut p = Player::new(&world, start, 51.0001);
+            run(&mut p, &world, &walk(false, sprint), 120);
+            run_until(&mut p, &world, &walk(true, sprint), 60, on_top(52.0001));
+            assert!(p.body.y > 51.99 && p.body.on_ground, "sprint {sprint}: not on the ledge, layer {}", p.body.y);
+            assert!(dist_from(&p, &world, t0) > 3.2);
+        }
+        // one tap of Space while running at the ledge, at any distance
+        // up to about a block before it
+        for sprint in [false, true] {
+            for lead in 0..12 {
+                let mut p = Player::new(&world, start, 51.0001);
+                let mut jumped = false;
+                for _ in 0..400 {
+                    let d = dist_from(&p, &world, t0);
+                    // the walk without jumping stopped at `stop`
+                    let tap = !jumped && d > stop - 0.02 - (11 - lead) as f32 * 0.1;
+                    jumped |= tap;
+                    p.update(&world, &walk(tap, sprint), DT);
+                    if p.body.y > 51.99 && p.body.on_ground {
+                        break;
+                    }
+                    assert!(dist_from(&p, &world, t0) < 6.0, "sprint {sprint}, lead {lead}: ran past the ledge");
+                }
+                assert!(p.body.y > 51.99, "sprint {sprint}, lead {lead}: tap jump did not clear the ledge, layer {}", p.body.y);
+            }
+        }
+    }
+
+    #[test]
+    fn two_high_wall_blocks_the_player() {
+        let (world, t0) = ledge_world(3, 52);
         let mut p = Player::new(&world, world.grid.centers[t0 as usize], 51.0001);
-        // a two-high ring of wall at distance 3
-        let r3 = world.grid.ring(t0, 3);
-        let r2 = world.grid.ring(t0, 2);
-        for &t in r3.iter().filter(|t| !r2.contains(t)) {
-            world.set_raw(t, 51, STONE_T);
-            world.set_raw(t, 52, STONE_T);
-        }
-        let input = Input { forward: 1.0, strafe: 0.0, jump: false, down: false, sprint: false };
+        run(&mut p, &world, &walk(true, true), 400);
+        assert!(p.body.y < 52.5, "climbed a two-block wall: layer {}", p.body.y);
+        assert!(dist_from(&p, &world, t0) < 3.6);
+    }
+
+    #[test]
+    fn creatures_still_step_over_a_ledge() {
+        let (world, t0) = ledge_world(3, 51);
+        let mut b = Body::new(&world, world.grid.centers[t0 as usize], 51.0001, 0.35, 1.0);
+        let heading = tangent_frame(b.dir).0;
+        let mut h = heading;
         for _ in 0..300 {
-            p.update(&world, &input, 1.0 / 60.0);
+            if b.y > 51.99 && b.on_ground {
+                break;
+            }
+            h = (h - b.dir * h.dot(b.dir)).normalize();
+            let q = b.step(&world, h * 2.0, 10.0, GRAVITY, None, None, DT);
+            h = q * h;
         }
-        let d = p.up().angle_between(world.grid.centers[t0 as usize]) * R_SEA;
-        assert!(d < 2.9, "walked through a wall, distance {d}");
-        assert!(p.body.y < 51.5);
-        // lower the wall to one block: the body steps up onto it
-        for &t in r3.iter().filter(|t| !r2.contains(t)) {
-            world.set_raw(t, 52, crate::world::AIR);
+        assert!(b.y > 51.99, "creature did not get onto the ledge: layer {}", b.y);
+    }
+
+    #[test]
+    fn eye_height_changes_smoothly_over_uneven_ground() {
+        // rings of ground alternately raised one block
+        let mut world = World::flat(Grid::new(), 50);
+        let t0 = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        let mut prev = vec![t0];
+        for r in 1..30 {
+            let disc = world.grid.ring(t0, r);
+            if (r / 3) % 2 == 1 {
+                for &t in disc.iter().filter(|t| !prev.contains(t)) {
+                    world.set_raw(t, 51, STONE_T);
+                }
+            }
+            prev = disc;
         }
+        for sprint in [false, true] {
+            let mut p = Player::new(&world, world.grid.centers[t0 as usize], 51.0001);
+            let mut last = p.body.y;
+            let mut max_dy = 0.0f32;
+            for _ in 0..600 {
+                p.update(&world, &walk(true, sprint), DT);
+                max_dy = max_dy.max((p.body.y - last).abs());
+                last = p.body.y;
+            }
+            assert!(dist_from(&p, &world, t0) > 12.0, "did not get across the ground");
+            assert!(max_dy < 0.2, "eye jumped {max_dy} layers in one frame");
+        }
+    }
+
+    /// Swim from the middle of a pool toward its edge holding forward and
+    /// Space for `secs`; return the player.
+    fn swim_out(world: &World, t0: u32, secs: f32) -> Player {
+        let mut p = Player::new(world, world.grid.centers[t0 as usize], 44.0);
+        run_until(&mut p, world, &walk(true, false), (secs * 60.0) as usize, |p| p.body.on_ground && !p.body.swimming() && p.body.y > 49.9);
+        p
+    }
+
+    #[test]
+    fn swimmer_climbs_out_onto_a_bank_at_water_level() {
+        // water surface at 49.88, land top at 50
+        let (world, t0) = pool_world(4, 49, 49);
+        let p = swim_out(&world, t0, 8.0);
+        assert!(!p.body.swimming() && p.body.on_ground && (p.body.y - 50.0).abs() < 0.01, "layer {}", p.body.y);
+        assert!(dist_from(&p, &world, t0) > 4.5);
+    }
+
+    #[test]
+    fn swimmer_climbs_out_onto_a_bank_one_block_above_the_water() {
+        let (world, t0) = pool_world(4, 49, 50);
+        let p = swim_out(&world, t0, 8.0);
+        assert!(!p.body.swimming() && p.body.on_ground && (p.body.y - 51.0).abs() < 0.01, "layer {}", p.body.y);
+        assert!(dist_from(&p, &world, t0) > 4.5);
+    }
+
+    #[test]
+    fn swimmer_cannot_climb_a_two_block_wall() {
+        let (world, t0) = pool_world(4, 49, 51);
+        let p = swim_out(&world, t0, 8.0);
+        assert!(p.body.y < 50.0 && p.body.in_water, "climbed the wall: layer {}", p.body.y);
+    }
+
+    #[test]
+    fn swimmer_rises_and_floats_at_the_surface_without_bouncing() {
+        let (world, t0) = pool_world(12, 49, 49);
+        let surface = 49.88;
+        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 42.0);
+        let up = Input { forward: 0.0, strafe: 0.0, jump: true, down: false, sprint: false };
+        run(&mut p, &world, &up, 240);
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
         for _ in 0..300 {
-            p.update(&world, &input, 1.0 / 60.0);
+            p.update(&world, &up, DT);
+            assert!(p.body.in_water, "left the water while floating");
+            lo = lo.min(p.body.y);
+            hi = hi.max(p.body.y);
         }
-        let d = p.up().angle_between(world.grid.centers[t0 as usize]) * R_SEA;
-        assert!(d > 3.0, "did not step over the low wall, distance {d}");
+        assert!(hi - lo < 0.02, "bobbing {lo}..{hi}");
+        let eye = p.body.y + EYE;
+        assert!(eye > surface + 0.3 && eye < surface + 0.8, "eye at {eye}, surface {surface}");
+        // letting go of Space sinks the head under
+        run(&mut p, &world, &Input::none(), 120);
+        assert!(p.body.y + EYE < surface - 0.5);
+    }
+
+    #[test]
+    fn space_in_shallow_water_jumps() {
+        // one block of water on the floor, land one block higher around it
+        let (world, t0) = pool_world(4, 41, 41);
+        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+        run(&mut p, &world, &Input::none(), 30);
+        assert!(p.body.on_ground && p.body.in_water);
+        let up = Input { forward: 0.0, strafe: 0.0, jump: true, down: false, sprint: false };
+        let mut top = 0.0f32;
+        for _ in 0..30 {
+            p.update(&world, &up, DT);
+            top = top.max(p.body.y);
+        }
+        assert!(top > 42.1, "jump from shallow water reached only {top}");
+        // and walking out onto the bank with Space held works
+        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+        run_until(&mut p, &world, &walk(true, false), 300, on_top(42.0001));
+        assert!((p.body.y - 42.0).abs() < 0.01 && p.body.on_ground, "layer {}", p.body.y);
     }
     const STONE_T: u8 = crate::world::STONE;
 }

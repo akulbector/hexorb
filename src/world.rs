@@ -59,6 +59,40 @@ pub fn water_flow(level: u8) -> Block {
 pub fn lava_flow(level: u8) -> Block {
     23 + level.clamp(1, 3)
 }
+/// Height of a fluid surface within its cell, 0..1: 1 when the same fluid
+/// is above, 0.88 for a source, otherwise in proportion to the flow level.
+/// The water and lava meshes are drawn at this height.
+pub fn fluid_surface(world: &World, t: u32, k: i32, b: Block) -> f32 {
+    let above = world.get(t, k + 1);
+    if (is_water(b) && is_water(above)) || (is_lava(b) && is_lava(above)) {
+        return 1.0;
+    }
+    if is_source(b) {
+        return 0.88;
+    }
+    let max = if is_water(b) { 8.0 } else { 4.0 };
+    (fluid_level(b) as f32 / max * 0.88).max(0.12)
+}
+
+/// Fluid at layer coordinate `y` in column `t`, if `y` is below that
+/// fluid's drawn surface: (is lava, layer coordinate of the surface).
+pub fn fluid_at(world: &World, t: u32, y: f32) -> Option<(bool, f32)> {
+    let k = y.floor() as i32;
+    let b = world.get(t, k);
+    if !is_fluid(b) {
+        return None;
+    }
+    let lava = is_lava(b);
+    let same = |b: Block| if lava { is_lava(b) } else { is_water(b) };
+    // walk up to the top of this body of fluid
+    let mut top = k;
+    while top < k + 8 && same(world.get(t, top + 1)) {
+        top += 1;
+    }
+    let surface = top as f32 + fluid_surface(world, t, top, world.get(t, top));
+    if y < surface { Some((lava, surface)) } else { None }
+}
+
 pub fn is_solid(b: Block) -> bool {
     b != AIR && !is_fluid(b)
 }

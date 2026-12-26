@@ -5,7 +5,7 @@
 //! written as a quad with a repeated corner.
 
 use crate::planet::{self, LAYER_RADII, LAYERS};
-use crate::world::{fluid_level, is_fluid, is_lava, is_opaque, is_source, is_water, Block, World, AIR};
+use crate::world::{fluid_surface, is_fluid, is_lava, is_opaque, is_water, Block, World, AIR};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::sync::LazyLock;
@@ -85,19 +85,6 @@ pub struct MeshData {
     pub radius: f32,
     pub max_r: f32,
     pub ang_r: f32,
-}
-
-/// Height of a fluid surface within its cell, 0..1.
-fn fluid_top(world: &World, t: u32, k: i32, b: Block) -> f32 {
-    let above = world.get(t, k + 1);
-    if (is_water(b) && is_water(above)) || (is_lava(b) && is_lava(above)) {
-        return 1.0;
-    }
-    if is_source(b) {
-        return 0.88;
-    }
-    let max = if is_water(b) { 8.0 } else { 4.0 };
-    (fluid_level(b) as f32 / max * 0.88).max(0.12)
 }
 
 fn face_visible(b: Block, nb: Block) -> bool {
@@ -210,7 +197,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 continue;
             }
             let fluid = is_fluid(b);
-            let top_h = if fluid { fluid_top(world, t, k, b) } else { 1.0 };
+            let top_h = if fluid { fluid_surface(world, t, k, b) } else { 1.0 };
             let rb = radii[k as usize];
             let rt = if fluid && top_h != 1.0 {
                 planet::radius(k as f32 + top_h)

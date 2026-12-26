@@ -314,7 +314,7 @@ impl Mobs {
             m.heading = (m.heading - m.body.dir * m.heading.dot(m.body.dir)).normalize_or(tangent_frame(m.body.dir).0);
             let wish = m.heading * speed;
             let jump = if m.body.blocked && m.body.on_ground && speed > 0.0 { Some(8.0) } else { None };
-            let (gravity, over) = if m.body.in_water || m.body.in_lava {
+            let (gravity, over) = if m.body.swimming() {
                 (0.0, Some((m.body.vy + 12.0 * dt).min(2.0)))
             } else {
                 (28.0, None)
