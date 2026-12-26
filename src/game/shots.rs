@@ -50,9 +50,9 @@ pub(super) struct Shots {
     next: u32,
 }
 
+#[inline]
 fn block_size(pos: Vec3) -> f32 {
-    let y = planet::layer_of_radius(pos.length());
-    planet::radius(y + 1.0) - planet::radius(y)
+    pos.length().max(1e-3) * (planet::Q - 1.0)
 }
 
 /// Take one round of ammunition for the launcher in hotbar `slot` and wear
@@ -62,7 +62,7 @@ pub(super) fn load(inv: &mut Inventory, slot: usize) -> Option<(Shot, Option<Ite
     if slot >= craft::HOTBAR_SLOTS || inv.hotbar_item(slot).def().draw <= 0.0 {
         return None;
     }
-    let (ammo, shot) = inv.items().into_iter().find_map(|(item, _)| Some((item, item.def().ammo?)))?;
+    let (ammo, shot) = inv.first_ammo()?;
     inv.remove(ammo, 1);
     Some((shot, inv.damage_slot(slot, 1)))
 }
@@ -166,18 +166,28 @@ impl Game {
     }
 
     pub(super) fn update_shots(&mut self, dt: f32) {
+        if self.shots.list.is_empty() {
+            return;
+        }
         if self.role.is_guest() {
             self.shots.coast(dt);
             return;
         }
-        let targets = self.shot_targets();
+        let single_target = [(0, self.player.feet_world(), self.player.up())];
+        let host_targets;
+        let targets: &[(u16, Vec3, Vec3)] = if matches!(self.role, Role::Single) {
+            &single_target
+        } else {
+            host_targets = self.shot_targets();
+            &host_targets
+        };
         let mut hits = Vec::new();
         let (world, mobs, pvp) = (&self.world, &self.mobs, self.pvp);
         self.shots.list.retain_mut(|s| {
             fall(s, dt);
             let step = s.vel * dt;
             let len = step.length();
-            if let Some((d, what)) = first_hit(world, mobs, &targets, s, step / len.max(1e-6), len, pvp) {
+            if let Some((d, what)) = first_hit(world, mobs, targets, s, step / len.max(1e-6), len, pvp) {
                 let at = s.pos + step * (d / len.max(1e-6));
                 hits.push((what, s.clone(), at));
                 return false;
@@ -223,7 +233,7 @@ impl Game {
             return;
         }
         if self.mouse_right {
-            if self.inv.items().iter().any(|(i, _)| i.def().ammo.is_some()) {
+            if self.inv.has_ammo() {
                 self.drawn = (self.drawn + dt).min(def.draw);
             }
             return;

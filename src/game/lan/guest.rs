@@ -159,6 +159,7 @@ impl Game {
             players,
             mobs: HashMap::new(),
             mob_ids: Vec::new(),
+            mob_seen: std::collections::HashSet::new(),
             world_check,
             chunks_wanted,
             join_started: started,
@@ -296,14 +297,15 @@ impl Game {
         self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
         self.shots.list = entities.iter().filter_map(crate::game::shots::read_shot).collect();
         g.mob_ids.clear();
+        g.mob_seen.clear();
         for e in entities {
             let Some((kind, pose)) = mob_pose(e) else { continue };
             g.mob_ids.push(e.id);
+            g.mob_seen.insert(e.id);
             let mt = g.mobs.entry(e.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });
             mt.track.push(t, pose);
         }
-        let ids = g.mob_ids.clone();
-        g.mobs.retain(|id, _| ids.contains(id));
+        g.mobs.retain(|id, _| g.mob_seen.contains(id));
         // the host's time of day; small corrections only, so the sky does not jump
         if time.is_finite() {
             let d = time - self.time;

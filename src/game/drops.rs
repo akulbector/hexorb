@@ -133,13 +133,14 @@ impl Drops {
         use crate::defs::looks::*;
         for d in &self.list {
             let b = &d.body;
-            let s = planet::radius(b.y + 1.) - planet::radius(b.y);
+            let r = planet::radius(b.y);
+            let s = r * (planet::Q - 1.0);
             let phase = time * 2. + (d.id & 255) as f32;
             let (a, z) = planet::tangent_frame(b.dir);
             let x = (a * phase.cos() + z * phase.sin()) * s;
             let y = b.dir * s;
             let z = x.cross(b.dir);
-            let c = b.feet_world() + y * (0.21 + 0.035 * phase.sin());
+            let c = b.dir * r + y * (0.21 + 0.035 * phase.sin());
             let item = d.state.stack.item.def();
             let mut draw = |at: Vec3, h: [f32; 3], look| mesh::push_cube(out, at, [x * h[0], y * h[1], z * h[2]], look);
             if let Some(block) = item.places {
@@ -189,6 +190,19 @@ impl Game {
             return;
         }
         self.drops.tick(&self.world, dt);
+        if matches!(self.role, Role::Single) {
+            let body = &self.player.body;
+            let inv = &mut self.inv;
+            self.drops.list.retain_mut(|d| {
+                if d.state.delay > 0. || distance2(body, &d.body) > 2.55 * 2.55 {
+                    return true;
+                }
+                let Some(left) = inv.add_stack(d.state.stack) else { return false };
+                d.state.stack = left;
+                true
+            });
+            return;
+        }
         let mut players = vec![(0, &self.player.body, &mut self.inv, false)];
         if let Role::Host(h) = &mut self.role {
             for c in &mut h.clients {
@@ -197,17 +211,19 @@ impl Game {
                 }
             }
         }
+        let multi = players.len() > 1;
         self.drops.list.retain_mut(|d| {
             if d.state.delay > 0. {
                 return true;
             }
-            // Resolve a contested pickup once, closest first, stable id on ties.
-            players.sort_unstable_by(|a, b| distance2(a.1, &d.body).total_cmp(&distance2(b.1, &d.body)).then(a.0.cmp(&b.0)));
+            if multi {
+                // Resolve a contested pickup once, closest first, stable id on ties.
+                players.sort_unstable_by(|a, b| distance2(a.1, &d.body).total_cmp(&distance2(b.1, &d.body)).then(a.0.cmp(&b.0)));
+            }
             for (_, p, inv, dirty) in &mut players {
                 if distance2(p, &d.body) > 2.55 * 2.55 {
                     break;
                 }
-
                 let old = d.state.stack;
                 let left = inv.add_stack(old);
                 *dirty |= left != Some(old);
@@ -217,7 +233,9 @@ impl Game {
             true
         });
         let changed: Vec<_> = players.into_iter().filter(|p| p.3).map(|p| p.0).collect();
-        if let Role::Host(h) = &mut self.role {
+        if !changed.is_empty()
+            && let Role::Host(h) = &mut self.role
+        {
             for c in &mut h.clients {
                 if changed.contains(&c.id) {
                     c.sync_inventory();

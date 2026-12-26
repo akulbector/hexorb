@@ -284,6 +284,7 @@ pub struct GuestNet {
     mobs: HashMap<u32, MobTrack>,
     /// ids in the newest snapshot; mobs not in it are gone
     mob_ids: Vec<u32>,
+    mob_seen: std::collections::HashSet<u32>,
     pub world_check: String,
     pub chunks_wanted: usize,
     pub join_started: Instant,

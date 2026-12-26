@@ -364,6 +364,19 @@ impl Inventory {
         Ok(())
     }
 
+    /// True if the pack holds any projectile ammunition.
+    pub fn has_ammo(&self) -> bool {
+        self.pack().flatten().any(|s| s.item.def().ammo.is_some())
+    }
+
+    /// Lowest-id ammunition item currently in the pack and the projectile it fires.
+    pub fn first_ammo(&self) -> Option<(Item, crate::defs::shots::Shot)> {
+        self.pack()
+            .flatten()
+            .filter_map(|s| Some((s.item, s.item.def().ammo?)))
+            .min_by_key(|(item, _)| item.0)
+    }
+
     /// Total count of each held item, in item id order.
     pub fn items(&self) -> Vec<(Item, u32)> {
         let mut totals = vec![0u32; ITEMS.len()];

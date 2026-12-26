@@ -42,8 +42,9 @@ impl Mobs {
             let heading = m.state.heading;
             let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
             let right = fwd.cross(up).normalize();
-            let s = planet::radius(m.body.y + 1.0) - planet::radius(m.body.y);
-            let base = stance(world, m.body.feet_world(), m.body.tile, m.body.y);
+            let feet = m.body.feet_world();
+            let s = feet.length() * (planet::Q - 1.0);
+            let base = stance(world, feet, m.body.tile, m.body.y);
             let flash = m.state.hurt_flash > 0.0;
             let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
             let rig = Rig {
@@ -157,8 +158,7 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
     let Outfit { cap, hurt, armour, guard } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
-    let y = planet::layer_of_radius(feet.length());
-    let s = planet::radius(y + 1.0) - planet::radius(y);
+    let s = feet.length().max(1e-3) * (planet::Q - 1.0);
     let swing = walk.sin() * 0.35;
     let arm = |sign: f32| if guard { 1.25 } else { -sign * swing };
     let cap_id = CAP + (cap % 4);
@@ -209,8 +209,7 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
 
 /// Ray test against a standing figure at `feet` (for player-versus-player hits).
 pub fn ray_hits_figure(origin: Vec3, dir: Vec3, max: f32, feet: Vec3, up: Vec3) -> Option<f32> {
-    let y = planet::layer_of_radius(feet.length());
-    let s = planet::radius(y + 1.0) - planet::radius(y);
+    let s = feet.length().max(1e-3) * (planet::Q - 1.0);
     let c = feet + up * 0.9 * s;
     let t = (c - origin).dot(dir);
     if t < 0.0 || t > max {
