@@ -82,7 +82,7 @@ pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
             players.push((name, st));
         }
     }
-    Some(SaveFile { seed, state, edits, players, entities: Vec::new(), kept: Vec::new() })
+    Some(SaveFile { seed, gen_version: 1, state, edits, players, entities: Vec::new(), kept: Vec::new() })
 }
 
 #[cfg(test)]

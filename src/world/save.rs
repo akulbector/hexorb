@@ -9,6 +9,7 @@
 //!
 //! Sections in format 3:
 //! - `world`: the seed (u64).
+//! - `generator`: terrain generator version (u32); absent in saves before v2.
 //! - `player`: the local player (8 floats, legacy hotbar and item counts,
 //!   optionally followed by f32 look pitch and u8 selected hotbar slot).
 //! - `players`: u32 count, then a name and a legacy player for each LAN guest.
@@ -31,9 +32,13 @@ use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
 const MAGIC_V3: &[u8; 8] = b"HEXW0003";
+/// Terrain generator version stored in saves. Bumped when world generation
+/// changes so older saves keep player state while dropping mismatched edits.
+pub const GENERATOR_VERSION: u32 = 2;
 
 mod section {
     pub const WORLD: &str = "world";
+    pub const GENERATOR: &str = "generator";
     pub const PLAYER: &str = "player";
     pub const PLAYERS: &str = "players";
     pub const SLOTS: &str = "slots";
@@ -60,6 +65,8 @@ pub struct SaveState {
 /// name.
 pub struct SaveFile {
     pub seed: u64,
+    /// generator version that built the world edits (1 for older saves without the section)
+    pub gen_version: u32,
     pub entities: Vec<NetEntity>,
     pub state: SaveState,
     pub edits: Vec<(u32, Voxel)>,
@@ -198,6 +205,7 @@ impl World {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V3);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
+        put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
         put_section(&mut out, section::PLAYER, |w| {
             put_legacy_state(w, state);
             w.f32(state.pitch);
@@ -293,6 +301,7 @@ impl World {
 fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let mut r = R::new(data);
     let (mut seed, mut state) = (None, None);
+    let mut gen_version: u32 = 1;
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut entities = Vec::new();
     let mut saved_slots: Option<(Slots, Vec<(String, Slots)>)> = None;
@@ -303,6 +312,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
         let mut b = R::new(&body);
         match name.as_str() {
             section::WORLD => seed = Some(b.u64().ok()?),
+            section::GENERATOR => gen_version = b.u32().ok()?,
             section::PLAYER => {
                 let mut st = get_legacy_state(&mut b).ok()?;
                 if !b.done() {
@@ -376,7 +386,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             p.spawn = Some(s);
         }
     }
-    Some(SaveFile { seed: seed?, state, edits, players, kept, entities })
+    Some(SaveFile { seed: seed?, gen_version, state, edits, players, kept, entities })
 }
 
 #[cfg(test)]
@@ -425,6 +435,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(&data[..8], MAGIC_V3);
         assert_eq!(f.seed, w.seed);
+        assert_eq!(f.gen_version, GENERATOR_VERSION);
         assert_eq!(f.state, state);
         assert_eq!(f.players, others);
         assert_eq!(f.state.slots[1].unwrap().durability, 117);
@@ -469,6 +480,7 @@ mod tests {
             put_legacy_inventory(b, &[(craft::SAND, 70)]);
         });
         let f = World::parse_save(&out.0).unwrap();
+        assert_eq!(f.gen_version, 1);
         assert!(f.entities.is_empty());
         let inv = Inventory::from_slots(f.state.slots);
         assert_eq!(inv.slot(0), Stack::new(craft::STONE, 64));
@@ -608,6 +620,7 @@ mod tests {
         // bogus huge counts in every section must be refused without panicking or OOM
         for (name, body) in [
             (section::WORLD, vec![1, 2, 3]),
+            (section::GENERATOR, vec![1, 2]),
             (section::PLAYER, vec![0; 10]),
             (section::PLAYERS, u32::MAX.to_le_bytes().to_vec()),
             (section::SLOTS, vec![0xFF, 0xFF]),

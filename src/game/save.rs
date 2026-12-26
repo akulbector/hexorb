@@ -1,6 +1,52 @@
 use super::*;
 
 impl Game {
+    /// Load a parsed save file into this game. If the save was written by an
+    /// older terrain generator, keep player inventory and state, move the
+    /// player to a safe spawn, drop the mismatched edits and notify the player.
+    pub(super) fn load_save_file(&mut self, f: world::SaveFile) {
+        if f.seed != self.world.seed {
+            return;
+        }
+        self.world.kept_sections = f.kept;
+        if f.gen_version < world::GENERATOR_VERSION {
+            println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::GENERATOR_VERSION, f.edits.len());
+            for (n, mut st) in f.players {
+                st.player[0..3].copy_from_slice(&[0.0; 3]);
+                st.spawn = None;
+                self.saved_players.insert(n.to_lowercase(), (n, st));
+            }
+            self.apply_old_gen_state(&f.state);
+            self.say("World rebuilt");
+            return;
+        }
+        self.world.apply_edits(&f.edits);
+        println!("Loaded save: {} edited blocks", f.edits.len());
+        for (n, st) in f.players {
+            self.saved_players.insert(n.to_lowercase(), (n, st));
+        }
+        self.restore_entities(&f.entities);
+        self.apply_save_state(&f.state, true);
+    }
+
+    fn apply_old_gen_state(&mut self, st: &world::SaveState) {
+        let p = st.player;
+        self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
+        if p[6].is_finite() {
+            self.time = p[6];
+        }
+        if p[7] > 0.0 && p[7] <= MAX_HEALTH {
+            self.player.health = p[7];
+        }
+        if st.pitch.is_finite() {
+            self.player.pitch = st.pitch.clamp(-1.55, 1.55);
+        }
+        if (st.hotbar as usize) < craft::HOTBAR_SLOTS {
+            self.hotbar = st.hotbar as usize;
+        }
+        self.inv.set_slots(st.slots);
+    }
+
     /// Put the player where a save says (position, heading, health, items).
     pub(super) fn apply_save_state(&mut self, st: &world::SaveState, with_time: bool) {
         let p = st.player;
@@ -105,5 +151,42 @@ mod tests {
         assert!(g2.player.look_dir().dot(want_look) > 0.9999);
         assert_eq!(g2.hotbar, 7);
         assert!(g2.player.flying);
+    }
+
+    #[test]
+    fn old_generator_save_keeps_inventory_drops_edits_and_moves_to_safe_spawn() {
+        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        let mut slots = [None; craft::SLOTS];
+        slots[0] = craft::Stack::new(craft::IRON_PICK, 1);
+        slots[5] = craft::Stack::new(craft::PLANKS, 24);
+        let old_pos = g.world.grid.centers[50] * planet::radius(10.0); // buried underground
+        let st = world::SaveState {
+            player: [old_pos.x, old_pos.y, old_pos.z, 0.0, 1.0, 0.0, 123.0, 14.0],
+            slots,
+            spawn: Some([1.0, 0.0, 0.0, 12.0]),
+            pitch: -0.25,
+            hotbar: 5,
+        };
+        let old_save = world::SaveFile {
+            seed: g.world.seed,
+            gen_version: 1,
+            entities: Vec::new(),
+            state: st,
+            edits: vec![(world::cell_index(5, 41) as u32, world::BRICK.into())],
+            players: Vec::new(),
+            kept: Vec::new(),
+        };
+        let safe_spawn = g.spawn;
+        g.load_save_file(old_save);
+        assert!(g.world.edits.is_empty(), "old edits must be dropped");
+        assert_eq!(g.world.get(5, 41), AIR);
+        assert_eq!(g.inv.slot(0), craft::Stack::new(craft::IRON_PICK, 1));
+        assert_eq!(g.inv.slot(5), craft::Stack::new(craft::PLANKS, 24));
+        assert_eq!(g.player.health, 14.0);
+        assert_eq!(g.time, 123.0);
+        assert_eq!(g.hotbar, 5);
+        assert!((g.player.body.y - safe_spawn.1).abs() < 0.01, "player must move to safe spawn");
+        assert_eq!(g.message.0, "World rebuilt");
+        assert!(g.message.1 > 0.0 && g.message.1 <= 2.0);
     }
 }

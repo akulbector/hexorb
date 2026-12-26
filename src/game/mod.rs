@@ -204,38 +204,13 @@ fn noon_at(up: Vec3) -> f32 {
     up.z.atan2(up.x).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * DAY_LENGTH
 }
 
-struct LoadedSave {
-    players: HashMap<String, (String, world::SaveState)>,
-    local: Option<(world::SaveState, Vec<crate::net::NetEntity>)>,
-}
-
 impl Game {
-    fn load_saved(world: &mut World, opts: GameOpts) -> LoadedSave {
-        let mut players = HashMap::new();
-        let mut local = None;
-        if opts.load_save
-            && !opts.smoke
-            && let Some(f) = World::read_save(SAVE_PATH)
-            && f.seed == world.seed
-        {
-            world.apply_edits(&f.edits);
-            world.kept_sections = f.kept;
-            println!("Loaded save: {} edited blocks", f.edits.len());
-            for (n, st) in f.players {
-                players.insert(n.to_lowercase(), (n, st));
-            }
-            local = Some((f.state, f.entities));
-        }
-        world.changed.clear();
-        LoadedSave { players, local }
-    }
-
-    fn new(mut world: World, opts: GameOpts) -> Game {
+    fn new(world: World, opts: GameOpts) -> Game {
         let smoke = opts.smoke;
         let spawn = find_spawn(&world, Vec3::new(0.2, 0.3, 1.0).normalize());
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
-        let LoadedSave { players: saved_players, local: save } = Self::load_saved(&mut world, opts);
+        let save_file = if opts.load_save && !opts.smoke { World::read_save(SAVE_PATH) } else { None };
         let chunk_count = mesh::chunk_count(&world);
         let mut g = Game {
             world,
@@ -304,15 +279,15 @@ impl Game {
             remotes: Vec::new(),
             target_player: None,
             pvp: false,
-            saved_players,
+            saved_players: HashMap::new(),
             grid_hash: 0,
             smoke_net: None,
             no_disk: smoke,
         };
-        if let Some((st, entities)) = save {
-            g.restore_entities(&entities);
-            g.apply_save_state(&st, true);
+        if let Some(f) = save_file {
+            g.load_save_file(f);
         }
+        g.world.changed.clear();
         g
     }
 
