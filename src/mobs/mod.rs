@@ -342,7 +342,7 @@ impl Mobs {
 }
 mod ai;
 mod figure;
-pub use figure::{mesh_player_into, ray_hits_figure};
+pub use figure::{mesh_player_into, ray_hits_figure, stance};
 #[cfg(test)]
 mod tests {
     use super::*;

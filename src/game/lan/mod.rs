@@ -156,8 +156,10 @@ pub struct RemoteView {
 
 impl RemoteView {
     fn update(&mut self, world: &World, p: &Pose) {
-        let moved = (p.pos - self.feet).length();
-        if moved < 3.0 {
+        let moved = (p.pos - self.feet).reject_from_normalized(self.up).length();
+        if moved < 0.0001 {
+            self.walk = 0.0;
+        } else if moved < 3.0 {
             self.walk += moved * 2.2;
         }
         self.feet = p.pos;

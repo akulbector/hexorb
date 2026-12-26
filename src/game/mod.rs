@@ -2,6 +2,7 @@ mod actions;
 mod app;
 mod chunks;
 mod frame;
+mod gallery;
 mod hud;
 mod input;
 mod inv_ui;

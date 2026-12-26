@@ -456,6 +456,7 @@ impl App {
 
         if fixed && game.frame_no >= SMOKE_FRAMES {
             smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
+            game.gallery(renderer);
             self.done = true;
             return;
         }
