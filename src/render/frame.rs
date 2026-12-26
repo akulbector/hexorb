@@ -12,6 +12,7 @@ struct DynamicCounts {
     line_count: u32,
     hud_len: usize,
     mob_quads: u32,
+    particle_count: u32,
     draw_post: bool,
     draw_clouds: bool,
 }
@@ -146,9 +147,13 @@ impl Renderer {
         if mob_quads > 0 {
             self.queue.write_buffer(&self.mob_buf, 0, bytemuck::cast_slice(frame.mobs));
         }
+        let particle_count = frame.particles.len().min(MAX_PARTICLES) as u32;
+        if particle_count > 0 {
+            self.queue.write_buffer(&self.particle_buf, 0, bytemuck::cast_slice(&frame.particles[..particle_count as usize]));
+        }
         let draw_post = frame.uniforms.fx[0] > 0.001 || frame.uniforms.fx[1] > 0.001;
         let draw_clouds = frame.uniforms.sky_fx[0] > 0.5;
-        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, draw_post, draw_clouds }
+        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, particle_count, draw_post, draw_clouds }
     }
 
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
@@ -333,6 +338,12 @@ impl Renderer {
                 rp.draw_indexed(0..q * 6, 0, 0..1);
                 trans_calls += 1;
             }
+        }
+        if dc.particle_count > 0 {
+            rp.set_pipeline(&self.particle_pipeline);
+            rp.set_vertex_buffer(0, self.particle_buf.slice(..));
+            rp.draw(0..6, 0..dc.particle_count);
+            trans_calls += 1;
         }
         if dc.line_count > 0 {
             rp.set_pipeline(&self.line_pipeline);
@@ -580,6 +591,7 @@ impl Renderer {
             + coarse_calls
             + trans_calls
             + 1
+            + (dc.particle_count > 0) as usize
             + (dc.line_count > 0) as usize
             + (dc.crack_quads > 0) as usize
             + dc.draw_post as usize

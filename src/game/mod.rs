@@ -65,14 +65,6 @@ const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);
 
-/// A bit of a broken block or of a burst.
-struct Particle {
-    pos: Vec3,
-    vel: Vec3,
-    life: f32,
-    look: crate::defs::looks::Material,
-}
-
 struct Game {
     world: World,
     player: Player,
@@ -107,6 +99,8 @@ struct Game {
     pending_place: bool,
     pending_attack: bool,
     dig: Option<(Cell, f32)>,
+    dig_chip_cd: f32,
+    eat_crumb_cd: f32,
     /// smoothed sky/fog tint for the biome the player is in
     sky_tint: Vec3,
     /// planet weather state (host-authoritative on LAN)
@@ -156,8 +150,8 @@ struct Game {
     outline_buf: Vec<[f32; 3]>,
     /// dig damage overlay on the block being dug
     crack_buf: Vec<mesh::Vertex>,
-    /// bits of a broken block flying apart
-    particles: Vec<Particle>,
+    /// table-driven particle pool (chips, splashes, embers, rain, snow, bursts)
+    particles: crate::particles::Particles,
     // ---- LAN play
     role: Role,
     name: String,
@@ -293,6 +287,8 @@ impl Game {
             pending_place: false,
             pending_attack: false,
             dig: None,
+            dig_chip_cd: 0.0,
+            eat_crumb_cd: 0.0,
             sky_tint: Vec3::ONE,
             weather: world::weather::Weather::new(seed),
             eye_fluid: None,
@@ -329,7 +325,7 @@ impl Game {
             mob_buf: Vec::with_capacity(2048),
             outline_buf: Vec::with_capacity(48),
             crack_buf: Vec::with_capacity(64),
-            particles: Vec::new(),
+            particles: crate::particles::Particles::new(seed),
             role: Role::Single,
             name: lan::default_name(),
             sim_steps: 0,

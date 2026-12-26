@@ -238,7 +238,13 @@ impl Game {
     fn shot_landed(&mut self, what: Struck, s: &Flying, at: Vec3) {
         let from = (at - s.vel.normalize_or(Vec3::ZERO) * 2.0).normalize();
         let blow = combat::Blow { damage: s.damage, knockback: s.kind.def().knockback, from };
-        self.scatter(at, s.kind.def().look, 4, 0.6);
+        let kind = match what {
+            Struck::Catch(_) => crate::particles::ParticleKind::Splash,
+            Struck::Terrain => crate::particles::ParticleKind::DigChip,
+            _ => crate::particles::ParticleKind::MobHit,
+        };
+        let col = (kind == crate::particles::ParticleKind::DigChip).then_some([0.62, 0.60, 0.64]);
+        self.particles.emit(kind, at, col, self.settings.particles, self.player.body.tile);
         match what {
             Struck::Terrain => {}
             Struck::Catch(item) => {

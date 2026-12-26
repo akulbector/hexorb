@@ -195,12 +195,21 @@ impl Game {
         self.drops.tick(&self.world, dt);
         if matches!(self.role, Role::Single) {
             let body = &self.player.body;
+            let spec = self.world.spec();
             let inv = &mut self.inv;
+            let particles = &mut self.particles;
+            let p_amt = self.settings.particles;
             self.drops.list.retain_mut(|d| {
                 if d.state.delay > 0. || distance2(r_sea, body, &d.body) > 2.55 * 2.55 {
                     return true;
                 }
-                let Some(left) = inv.add_stack(d.state.stack) else { return false };
+                let old = d.state.stack;
+                let left = inv.add_stack(old);
+                if left != Some(old) {
+                    let pos = d.body.world_at(spec, 0.35);
+                    particles.emit(crate::particles::ParticleKind::ItemPickup, pos, None, p_amt, d.body.tile);
+                }
+                let Some(left) = left else { return false };
                 d.state.stack = left;
                 true
             });

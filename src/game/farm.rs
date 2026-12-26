@@ -69,6 +69,16 @@ impl Game {
             cell,
         ) {
             self.audio.play(Sfx::Place);
+            if self.held().def().compost {
+                let pos = self.world.grid.center(cell.0) * self.world.spec().radius(cell.1 as f32 + 0.65);
+                self.particles.emit(
+                    crate::particles::ParticleKind::CropGrow,
+                    pos,
+                    None,
+                    self.settings.particles,
+                    cell.0,
+                );
+            }
         }
         true
     }

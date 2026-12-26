@@ -2,6 +2,7 @@
 
 use crate::coarse::{CoarseDraw, CoarseVertex, MAX_PATCH_VERTS};
 use crate::mesh::{ChunkKey, MeshData, Vertex};
+use crate::particles::{ParticleInstance, MAX_PARTICLES};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
 use std::sync::Arc;
@@ -89,6 +90,7 @@ pub struct Renderer {
     water_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
     cloud_pipeline: wgpu::RenderPipeline,
+    particle_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
     post_pipeline: wgpu::RenderPipeline,
@@ -101,6 +103,7 @@ pub struct Renderer {
     hud_cap: usize,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    particle_buf: wgpu::Buffer,
     sorted_water_buf: wgpu::Buffer,
     sorted_water_cap: usize,
     mob_cap: usize,
@@ -174,6 +177,8 @@ pub struct Frame<'a> {
     pub mobs: &'a [Vertex],
     /// dig damage overlay on one block (quads, at most CRACK_QUADS)
     pub crack: &'a [Vertex],
+    /// instanced particles for this frame
+    pub particles: &'a [ParticleInstance],
     pub hud: &'a [HudVertex],
     /// coarse distant terrain patches to draw this frame
     pub coarse: &'a [CoarseDraw],
@@ -186,6 +191,10 @@ pub struct Frame<'a> {
 impl Renderer {
     pub fn shadow_gpu_bytes(&self) -> u64 {
         self.shadow_res.bytes
+    }
+
+    pub fn particle_gpu_bytes(&self) -> u64 {
+        (MAX_PARTICLES * std::mem::size_of::<ParticleInstance>()) as u64
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {

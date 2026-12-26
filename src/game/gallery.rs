@@ -36,7 +36,7 @@ impl Stage {
     pub fn shoot(&self, renderer: &mut Renderer, mut vertices: Vec<mesh::Vertex>, name: &str) {
         let s = self.s;
         mesh::push_cube(&mut vertices, self.base - self.up * 0.25 * s, [self.side * 4. * s, self.up * 0.23 * s, self.forward * 1.5 * s], world::GRASS.material());
-        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[], coarse: &[], draw_chunks: true, shadow: render::ShadowView::default() };
+        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], particles: &[], hud: &[], coarse: &[], draw_chunks: true, shadow: render::ShadowView::default() };
         renderer.screenshot(&frame, 1280, 720, name).expect("figure screenshot");
     }
 }
@@ -256,6 +256,7 @@ impl Game {
                 outline: &[],
                 mobs: &v,
                 crack: &[],
+                particles: &[],
                 hud: &[],
                 coarse: &[],
                 draw_chunks: true,
@@ -305,6 +306,7 @@ impl Game {
                 outline: &[],
                 mobs: &self.mob_buf,
                 crack: &[],
+                particles: &[],
                 hud: &[],
                 coarse: &[],
                 draw_chunks: true,

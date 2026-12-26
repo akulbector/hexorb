@@ -134,6 +134,22 @@ impl ParticleAmount {
         }
     }
 
+    pub fn budget(self) -> usize {
+        match self {
+            ParticleAmount::Off => 0,
+            ParticleAmount::Low => 512,
+            ParticleAmount::Full => 2048,
+        }
+    }
+
+    pub fn scale(self) -> f32 {
+        match self {
+            ParticleAmount::Off => 0.0,
+            ParticleAmount::Low => 0.45,
+            ParticleAmount::Full => 1.0,
+        }
+    }
+
     pub fn index(self) -> usize {
         match self {
             ParticleAmount::Off => 0,

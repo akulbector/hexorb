@@ -127,6 +127,24 @@ impl Game {
         if before == 0. && self.needs.bite > 0. {
             self.audio.play(Sfx::Bite);
         }
+        if self.needs.bite > 0. && !self.orbit {
+            self.eat_crumb_cd -= dt;
+            if self.eat_crumb_cd <= 0.0 {
+                self.eat_crumb_cd = 0.14;
+                let eye = self.player.eye_world(self.world.spec());
+                let pos = eye + self.player.look_dir() * 0.55 - self.player.up() * 0.22;
+                let col = crate::particles::item_color(self.held());
+                self.particles.emit(
+                    crate::particles::ParticleKind::EatCrumb,
+                    pos,
+                    Some(col),
+                    self.settings.particles,
+                    self.player.body.tile,
+                );
+            }
+        } else {
+            self.eat_crumb_cd = 0.0;
+        }
         if !guest {
             let damage = self
                 .needs

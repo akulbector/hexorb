@@ -84,13 +84,8 @@ impl Game {
                 mobs::mesh_player_into(self.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk }, outfit);
             }
         }
-        for q in &self.particles {
-            let up = q.pos.normalize();
-            let (e1, e2) = planet::tangent_frame(up);
-            let s = 0.07 * (q.life / 0.4).min(1.0);
-            mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.look);
-        }
         light_figures(&self.world, self.player.body.tile, &mut self.mob_buf);
+        self.particles.build_instances(&self.world);
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {

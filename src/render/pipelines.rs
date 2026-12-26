@@ -225,6 +225,7 @@ struct Pipelines {
     water: wgpu::RenderPipeline,
     sky: wgpu::RenderPipeline,
     cloud: wgpu::RenderPipeline,
+    particle: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     crack: wgpu::RenderPipeline,
     post: wgpu::RenderPipeline,
@@ -299,6 +300,8 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
         include_str!("../shaders/sky.wgsl"),
         "\n",
         include_str!("../shaders/coarse.wgsl"),
+        "\n",
+        include_str!("../shaders/effects.wgsl"),
         "\n",
         include_str!("../shaders/hud.wgsl"),
     );
@@ -404,6 +407,8 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
     let line_vbl = wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &line_attrs };
     let hud_attrs = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4];
     let hud_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<HudVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &hud_attrs };
+    let part_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+    let part_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<ParticleInstance>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &part_attrs };
 
     use wgpu::CompareFunction as C;
     use wgpu::PrimitiveTopology as T;
@@ -413,6 +418,7 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
     let coarse_buf = [Some(coarse_vbl)];
     let line_buf = [Some(line_vbl)];
     let hud_buf = [Some(hud_vbl)];
+    let part_buf = [Some(part_vbl)];
     let shadow_c0 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c0", &block_buf);
     let shadow_c1 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c1", &block_buf);
     Pipelines {
@@ -431,6 +437,7 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
         crack: make(PipelineSpec { label: "crack", vs: "vs_block", fs: "fs_crack", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
         sky: make(PipelineSpec { label: "sky", vs: "vs_sky", fs: "fs_sky", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: None }),
         cloud: make(PipelineSpec { label: "clouds", vs: "vs_cloud", fs: "fs_cloud", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
+        particle: make(PipelineSpec { label: "particles", vs: "vs_particle", fs: "fs_particle", buffers: &part_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Greater)), blend: alpha }),
         line: make(PipelineSpec { label: "lines", vs: "vs_line", fs: "fs_line", buffers: &line_buf, topology: T::LineList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
         post: make(PipelineSpec { label: "post", vs: "vs_post", fs: "fs_post", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
         hud: make(PipelineSpec { label: "hud", vs: "vs_hud", fs: "fs_hud", buffers: &hud_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
@@ -444,6 +451,7 @@ struct DynamicBuffers {
     hud_buf: wgpu::Buffer,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    particle_buf: wgpu::Buffer,
     sorted_water_buf: wgpu::Buffer,
 }
 
@@ -479,6 +487,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         hud_buf: vb("hud", 65536 * std::mem::size_of::<HudVertex>() as u64),
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
         crack_buf: vb("crack", (CRACK_QUADS * 4 * std::mem::size_of::<Vertex>()) as u64),
+        particle_buf: vb("particles", (MAX_PARTICLES * std::mem::size_of::<ParticleInstance>()) as u64),
         sorted_water_buf: vb("sorted_water", 16384 * std::mem::size_of::<Vertex>() as u64),
     }
 }
@@ -550,6 +559,7 @@ impl Renderer {
             water_pipeline: pipes.water,
             sky_pipeline: pipes.sky,
             cloud_pipeline: pipes.cloud,
+            particle_pipeline: pipes.particle,
             line_pipeline: pipes.line,
             crack_pipeline: pipes.crack,
             post_pipeline: pipes.post,
@@ -562,6 +572,7 @@ impl Renderer {
             hud_cap: 65536,
             mob_buf: bufs.mob_buf,
             crack_buf: bufs.crack_buf,
+            particle_buf: bufs.particle_buf,
             sorted_water_buf: bufs.sorted_water_buf,
             sorted_water_cap: 16384,
             mob_cap: 16384,

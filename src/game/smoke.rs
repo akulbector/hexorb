@@ -453,13 +453,14 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     );
     let (oslabs, wslabs) = renderer.slab_counts();
     println!(
-        "chunks with meshes {} / {}, quads {}, chunks drawn last frame {}, draw calls last frame {}, slabs {oslabs}+{wslabs}, shadow {:.1} MB",
+        "chunks with meshes {} / {}, quads {}, chunks drawn last frame {}, draw calls last frame {}, slabs {oslabs}+{wslabs}, shadow {:.1} MB, particles {:.0} KB",
         renderer.loaded_chunks(),
         mesh::chunk_keys(&game.world).count(),
         renderer.total_quads,
         renderer.drawn_chunks,
         renderer.draw_calls,
-        renderer.shadow_gpu_bytes() as f64 / (1024.0 * 1024.0)
+        renderer.shadow_gpu_bytes() as f64 / (1024.0 * 1024.0),
+        renderer.particle_gpu_bytes() as f64 / 1024.0
     );
     println!("frame time (incl. vsync wait) avg {avg:.2} ms, p95 {p95:.2} ms, frames {}", game.frame_no);
     println!("CPU update+HUD+mob mesh per frame avg {uavg:.2} ms, p95 {up95:.2} ms, max {umax:.2} ms");

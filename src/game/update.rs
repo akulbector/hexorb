@@ -10,7 +10,13 @@ impl Game {
             self.audio.play(s);
         }
         if cry == mobs::Cry::Release && kind.def().behaviour == crate::defs::creatures::Behaviour::Ambush {
-            self.scatter(pos, crate::defs::looks::SHARD_GLOW, 24, 2.2);
+            self.particles.emit(
+                crate::particles::ParticleKind::ShardBurst,
+                pos,
+                None,
+                self.settings.particles,
+                self.player.body.tile,
+            );
         }
     }
 
@@ -69,6 +75,7 @@ impl Game {
         self.mouse_right = false;
         self.drawn = 0.0;
         self.sleeping = false;
+        self.particles.clear();
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
@@ -100,13 +107,27 @@ impl Game {
         self.dig_block(dt);
         self.place_block();
 
-        for q in &mut self.particles {
-            let up = q.pos.normalize();
-            q.vel -= up * 20.0 * dt;
-            q.pos += q.vel * dt;
-            q.life -= dt;
+        if !self.orbit {
+            let eye = self.player.eye_world(self.world.spec());
+            let tile = self.player.body.tile;
+            let precip = world::weather::precip_at(
+                self.world.biome(tile),
+                self.player.body.y.floor() as i32,
+                self.world.spec().sea_level,
+            );
+            if precip != world::weather::Precip::None && self.weather.wet > 0.05 {
+                self.particles.emit_weather(
+                    &self.world,
+                    eye,
+                    tile,
+                    self.weather.wet,
+                    precip == world::weather::Precip::Snow,
+                    self.settings.particles,
+                );
+            }
+            self.particles.emit_ambient_embers(&self.world, eye, tile, self.settings.particles);
         }
-        self.particles.retain(|q| q.life > 0.0);
+        self.particles.update(&self.world, dt, self.settings.particles);
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {
             self.smoke_note(|| "player died and respawned".into());
@@ -132,8 +153,16 @@ impl Game {
         if p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -17.0 {
             self.hurt((-vy_before - 17.0) * 0.6, None);
         }
-        if self.player.body.in_water && !was_in_water && vy_before < -4.0 {
+        if self.player.body.in_water && !was_in_water && vy_before < -3.0 {
             self.audio.play(Sfx::Splash);
+            let pos = self.player.body.world_at(self.world.spec(), 0.4);
+            self.particles.emit(
+                crate::particles::ParticleKind::Splash,
+                pos,
+                None,
+                self.settings.particles,
+                self.player.body.tile,
+            );
         }
         self.lava_cd = (self.lava_cd - dt).max(0.0);
         if self.player.body.in_lava && self.lava_cd <= 0.0 {
@@ -166,7 +195,33 @@ impl Game {
                     *dir = body.dir;
                 }
             }
+            let changed_before = self.world.changed.len();
             self.world.tick_blocks(&near);
+            if self.world.changed.len() > changed_before && !self.orbit {
+                let p_eye = self.player.eye_world(self.world.spec());
+                let new_cells: Vec<(u32, i32)> = self.world.changed[changed_before..]
+                    .iter()
+                    .copied()
+                    .filter(|&(t, k)| {
+                        matches!(
+                            self.world.get(t, k).def().tick,
+                            Some((_, _, crate::defs::Tick::Grow { .. }))
+                        )
+                    })
+                    .collect();
+                for (t, k) in new_cells {
+                    let pos = self.world.grid.center(t) * self.world.spec().radius(k as f32 + 0.6);
+                    if pos.distance_squared(p_eye) < 28.0 * 28.0 {
+                        self.particles.emit(
+                            crate::particles::ParticleKind::CropGrow,
+                            pos,
+                            None,
+                            self.settings.particles,
+                            t,
+                        );
+                    }
+                }
+            }
             self.world.tick_fluids(dt);
             if let Some(tf) = tf {
                 self.smoke_state.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
@@ -248,6 +303,16 @@ impl Game {
             self.player.stride = 0.0;
             let below = self.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
             self.audio.play(Sfx::Step(below.def().sound.brightness()));
+            if !self.orbit && below != AIR && !is_fluid(below) {
+                let pos = self.player.body.world_at(self.world.spec(), 0.08);
+                self.particles.emit(
+                    crate::particles::ParticleKind::Footstep,
+                    pos,
+                    Some(below.def().icon),
+                    self.settings.particles,
+                    self.player.body.tile,
+                );
+            }
         }
         self.ambience_timer -= dt;
         if self.ambience_timer <= 0.0 {

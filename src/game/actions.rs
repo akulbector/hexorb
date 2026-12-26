@@ -107,10 +107,17 @@ impl Game {
         self.wear_held_tool(1);
         self.audio.play(Sfx::MobHurt);
         if let (None, Some(pid)) = (self.target_mob, self.target_player) {
+            if let Some(r) = self.remotes.iter().find(|r| r.id == pid) {
+                let pos = r.feet + r.up * 1.0;
+                self.particles.emit(crate::particles::ParticleKind::MobHit, pos, None, self.settings.particles, r.tile);
+            }
             self.hit_player(pid, blow);
         } else if let Some(i) = self.target_mob {
             let kind = self.mobs.list[i].state.kind;
             let was = self.mobs.list[i].state.health;
+            let pos = self.mobs.list[i].body.world_at(self.world.spec(), 0.8);
+            let tile = self.mobs.list[i].body.tile;
+            self.particles.emit(crate::particles::ParticleKind::MobHit, pos, None, self.settings.particles, tile);
             self.strike_mob(i, blow);
             self.smoke_note(|| format!("player hit {} for {}: health {:.0}", kind.name(), blow.damage, (was - blow.damage).max(0.0)));
         }
@@ -171,10 +178,26 @@ impl Game {
                         });
                     } else {
                         self.dig = Some((cell, prog));
+                        self.dig_chip_cd -= dt;
+                        if self.dig_chip_cd <= 0.0 {
+                            self.dig_chip_cd = 0.09;
+                            let pos = self.world.grid.center(cell.0) * self.world.spec().radius(cell.1 as f32 + 0.55);
+                            let toward = (self.player.eye_world(self.world.spec()) - pos).normalize_or_zero();
+                            self.particles.emit(
+                                crate::particles::ParticleKind::DigChip,
+                                pos + toward * 0.45,
+                                Some(b.def().icon),
+                                self.settings.particles,
+                                cell.0,
+                            );
+                        }
                     }
                 }
             }
-            _ => self.dig = None,
+            _ => {
+                self.dig = None;
+                self.dig_chip_cd = 0.0;
+            }
         }
     }
 
@@ -248,24 +271,17 @@ impl Game {
         }
     }
 
-    /// A few small bits of block `b` flying out of cell `c` when it breaks.
+    /// A burst of small chips flying out of cell `c` when block `b` breaks.
     pub(super) fn burst(&mut self, c: Cell, b: world::Block) {
         let up = self.world.grid.center(c.0);
-        self.scatter(up * self.world.spec().radius(c.1 as f32 + 0.5), b.material(), 10, 1.0);
-    }
-
-    /// `n` bits of `look` flying out from `centre`, `force` times as fast
-    /// as the bits of a broken block.
-    pub(super) fn scatter(&mut self, centre: Vec3, look: crate::defs::looks::Material, n: usize, force: f32) {
-        let up = centre.normalize();
-        let (e1, e2) = planet::tangent_frame(up);
-        for i in 0..n {
-            let a = i as f32 * 2.4 + self.frame_no as f32 * 0.37;
-            let side = e1 * a.cos() + e2 * a.sin();
-            let r = (i as f32 * 0.618).fract();
-            let vel = (side * (1.0 + 1.5 * r) + up * (2.5 + 2.0 * r)) * force;
-            self.particles.push(Particle { pos: centre + side * 0.25 * r, vel, life: 0.5 + 0.3 * r, look });
-        }
+        let pos = up * self.world.spec().radius(c.1 as f32 + 0.5);
+        self.particles.emit(
+            crate::particles::ParticleKind::BlockBreak,
+            pos,
+            Some(b.def().icon),
+            self.settings.particles,
+            c.0,
+        );
     }
 }
 
