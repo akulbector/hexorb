@@ -229,6 +229,9 @@ fn rejoin_restores_player_state() {
     assert_eq!(g.inv.count(craft::PLANKS), 4);
     assert_eq!(g.inv.count(craft::DIRT), 1);
     let pos = g.player.feet_world();
+    if let Role::Host(host) = &mut h.role {
+        host.clients[0].needs.vitals=world::Vitals{food:51.,air:7.};
+    }
     // a clean quit
     g.guest_leave();
     drop(g);
@@ -237,6 +240,7 @@ fn rejoin_restores_player_state() {
     let mut g = join(&mut h, &addr, "dana", flat_world());
     assert!((g.player.feet_world() - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
+    assert_eq!(g.needs.vitals,world::Vitals{food:51.,air:7.});
     assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
     assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
     assert_eq!(g.inv.slot(1).unwrap().durability, expected_dur, "partial tool durability restored");
@@ -672,6 +676,13 @@ fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
         assert_eq!(game.world.get(t,101),world::GRAIN);
     }
     assert_eq!(g.inv.count(craft::SEEDS),0);
+    h.world.set_edit(t,101,world::Voxel::new(world::GRAIN,3));
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(g.world.voxel(t,101).state(),3);
+    g.change_block(t,101,world::AIR);
+    settle(&mut [&mut h,&mut g]);
+    assert!(h.drops.list.iter().any(|d|d.state.stack.item==craft::GRAIN));
+    assert!(h.drops.list.iter().any(|d|d.state.stack.item==craft::SEEDS));
 }
 
 #[test]

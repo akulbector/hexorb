@@ -12,10 +12,12 @@ pub fn bonus(v: Voxel, roll: f32) -> Option<Item> {
 }
 
 impl World {
-    pub fn trample(&mut self,t:u32,k:i32) {
-        if matches!(self.get(t,k),TILLED|WET) {
-            if self.get(t,k+1).is_plant() {self.set_edit(t,k+1,AIR);}
-            self.set_edit(t,k,DIRT);
+    pub fn trample(&mut self, t: u32, k: i32) {
+        if matches!(self.get(t, k), TILLED | WET) {
+            if self.get(t, k + 1).is_plant() {
+                self.set_edit(t, k + 1, AIR);
+            }
+            self.set_edit(t, k, DIRT);
         }
     }
     pub fn irrigated(&self, t: u32, k: i32) -> bool {

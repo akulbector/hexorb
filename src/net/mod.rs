@@ -9,6 +9,8 @@
 //! layout in every version, so two different versions can always tell each
 //! other that they do not match.
 //!
+//! Protocol 8 includes field and animal requests, selected slots, activity,
+//! host-computed food and air, livestock timers and fishing floats.
 //! Protocol 4 adds knockback to hits on players and the kind of sound to
 //! entity sounds. Protocol 3 sends cells as u16 values (block id and state bits, see
 //! `world::Voxel`), items as u16 ids, and authoritative 36-slot inventories

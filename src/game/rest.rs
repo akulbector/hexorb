@@ -95,14 +95,7 @@ impl Game {
         Input::none()
     }
 
-    /// Spawn points of every player, where hostile creatures do not appear.
-    pub(super) fn homes(&self) -> Vec<Vec3> {
-        let mut v = vec![self.spawn.0];
-        if let Role::Host(h) = &self.role {
-            v.extend(h.clients.iter().filter_map(|c| c.bed).map(|s| Vec3::new(s[0], s[1], s[2])));
-        }
-        v
-    }
+
 }
 
 #[cfg(test)]

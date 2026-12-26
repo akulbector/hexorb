@@ -160,43 +160,34 @@ impl Game {
         if guest {
             return;
         }
-        self.mobs.held[0]=self.held();
-        if let Role::Host(h)=&self.role {
-            for (slot,c) in self.mobs.held[1..].iter_mut().zip(h.clients.iter().filter(|c|c.body.is_some())){
-                *slot=c.last.as_ref().map_or(NOTHING,|p|c.inv.hotbar_item(p.slot as usize));
+        const N: usize = crate::net::MAX_PLAYERS;
+        let mut bodies = [&self.player.body; N];
+        let mut homes = [self.spawn.0; N];
+        let mut safe = [self.safe; N];
+        let mut ids = [0; N];
+        self.mobs.held[0] = self.held();
+        let mut count = 1;
+        let mut home_count = 1;
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                if let Some([x,y,z,_]) = c.bed {
+                    homes[home_count] = Vec3::new(x,y,z);
+                    home_count += 1;
+                }
+                if let (Some(body), Some(p)) = (&c.body,&c.last) {
+                    bodies[count] = body;
+                    safe[count] = lan::guest_safe(p.flags);
+                    ids[count] = c.id;
+                    self.mobs.held[count] = c.inv.hotbar_item(p.slot as usize);
+                    count += 1;
+                }
             }
         }
-        let sun = self.sun_dir();
-        let hostile = self.time >= self.first_day_end;
-        let events = if matches!(self.role, Role::Single) {
-            let bodies = [&self.player.body];
-            let safe = [self.safe];
-            let homes = [self.spawn.0];
-            let spawning = mobs::Spawning { on: !self.smoke, hostile, homes: &homes };
-            self.mobs.update_safe(&self.world, &bodies, &safe, sun, &spawning, dt)
-        } else {
-            let (others, ids, others_safe) = self.guest_bodies();
-            let mut bodies: Vec<&player::Body> = Vec::with_capacity(1 + others.len());
-            bodies.push(&self.player.body);
-            bodies.extend(others.iter());
-            let mut safe = vec![self.safe];
-            safe.extend(others_safe);
-            let homes = self.homes();
-            let spawning = mobs::Spawning { on: !self.smoke, hostile, homes: &homes };
-            let ev = self.mobs.update_safe(&self.world, &bodies, &safe, sun, &spawning, dt);
-            // map player indices to guest ids for hits on guests
-            ev.into_iter()
-                .filter_map(|e| match e {
-                    MobEvent::HitPlayer { target, blow } if target > 0 => {
-                        self.hurt_guest(ids[target - 1], blow);
-                        None
-                    }
-                    e => Some(e),
-                })
-                .collect()
-        };
+        let spawning = mobs::Spawning { on: !self.smoke, hostile: self.time >= self.first_day_end, homes: &homes[..home_count] };
+        let events = self.mobs.update_safe(&self.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);
         for e in events {
             match e {
+                MobEvent::HitPlayer { target, blow } if target > 0 => self.hurt_guest(ids[target], blow),
                 MobEvent::HitPlayer { blow, .. } => {
                     if self.strike(blow) {
                         let hp = self.player.health;

@@ -224,6 +224,8 @@ impl Game {
         if c.join_ms.is_none() {
             c.join_ms = Some(c.joined.elapsed().as_secs_f64() * 1000.0);
         }
+        if !t.is_finite() || !p.health.is_finite() || !p.pitch.is_finite()
+            || !Vec3::from(p.heading).is_finite() || !Vec3::from(p.pos).is_finite() {return;}
         c.clock.observe(t as f64, now);
         c.track.push(t as f64, Pose::of_player(&p));
         let pos = Vec3::from(p.pos);
@@ -231,7 +233,19 @@ impl Game {
         if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
             let dir = pos.normalize();
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
-            c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
+            let mut body = Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint);
+            let ground = y.round() as i32 - 1;
+            body.on_ground = (y-y.round()).abs() < 0.03 && world.get(body.tile,ground).is_solid();
+            if let Some(prev) = &c.body {
+                // The guest reports a pose every three steps. Keep the previous
+                // descent speed for landings that occur between reports.
+                body.vy = (y-prev.y) / (SEND_EVERY as f32 * crate::game::STEP);
+                if body.on_ground && prev.vy < -11. && !flag_set(p.flags,FLY_BIT)
+                    && !flag_set(p.flags,WATER_BIT) && prev.dir.dot(dir)>0.999 {
+                    self.world.trample(body.tile,ground);
+                }
+            }
+            c.body = Some(body);
         }
         c.last = Some(NetPlayer { vitals:c.needs.vitals,id, ..p });
     }

@@ -1,13 +1,16 @@
 //! Save files.
 //!
-//! Format 3 is the 8-byte header `HEXW0003` followed by sections until the
+//! Formats 3–5 use an eight-byte header such as `HEXW0005`, then sections until the
 //! end of the file. A section is its name (u16 length and UTF-8), then a
 //! u32 byte length, then its body. A reader skips sections it does not
 //! know and keeps them, so that saving again writes them back unchanged.
 //! Inside a known section a reader reads the fields it knows and ignores
 //! any bytes after them, so later versions may add fields at the end.
 //!
-//! Sections in format 3:
+//! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 5 adds `vitals` with food and air (two floats), then a count of
+//! named guests followed by each name and the same two floats.
+//! Sections shared with format 3:
 //! - `world`: the seed (u64).
 //! - `generator`: terrain generator version (u32); absent in saves before v2.
 //! - `player`: the local player (8 floats, legacy hotbar and item counts,

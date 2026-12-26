@@ -217,7 +217,7 @@ fn flag_set(flags: u8, bit: u8) -> bool {
 
 /// Respawn safety a guest reports in its player flags, in the units of
 /// `Game::safe`.
-fn guest_safe(flags: u8) -> f32 {
+pub(super) fn guest_safe(flags: u8) -> f32 {
     if flag_set(flags, SAFE_HIDDEN_BIT) {
         mobs::SAFE_TIME
     } else if flag_set(flags, SAFE_BIT) {

@@ -273,7 +273,12 @@ impl World {
         if i as usize >= self.cells.len() || self.cells[i as usize] == v {
             return false;
         }
+        let before=self.cells[i as usize];
         self.cells[i as usize] = v;
+        if before.block()==v.block() && matches!(v.block().def().tick,Some((_,_,Tick::Moisture))) {
+            self.edits.insert(i,v);
+            return true;
+        }
         let (t, k) = cell_of(i);
         self.edits.insert(i, v);
         self.note_edit_visibility(t, k, v.block());

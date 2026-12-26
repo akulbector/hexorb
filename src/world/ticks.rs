@@ -60,9 +60,9 @@ impl World {
                 continue;
             }
             match op {
-                Tick::Moisture => self.moisture(t,k,v),
-                Tick::Grow {home,aquatic,..} => self.grow(t,k,v,home,aquatic),
-                Tick::Tree(home) => self.sapling(t,k,v,home),
+                Tick::Moisture => self.moisture(t, k, v),
+                Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
+                Tick::Tree(home) => self.sapling(t, k, v, home),
                 Tick::Spread => {
                     if self.get(t, k + 1) != AIR {
                         continue;
@@ -87,6 +87,25 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_seed_and_step_produce_the_same_field() {
+        let run = |seed| {
+            let mut w = World::empty(Grid::new(), seed);
+            let near = [w.grid.centers[0]];
+            for t in w.grid.ring(0, 4) {
+                w.set_edit(t, 40, TILLED);
+                w.set_edit(t, 41, GRAIN);
+            }
+            for _ in 0..900 {
+                assert!(w.tick_blocks(&near) <= BUDGET);
+            }
+            w.edits
+        };
+        let a = run(9);
+        assert_eq!(a, run(9));
+        assert_ne!(a, run(10));
+    }
+
     #[test]
     fn bounded_repeatable_deadlines_and_local_spread() {
         let mut w = World::empty(Grid::new(), 4);
