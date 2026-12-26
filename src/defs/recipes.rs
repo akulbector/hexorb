@@ -157,6 +157,12 @@ pub const RECIPES: &[Recipe] = &[
     pattern([CRATE,IRON_BAR,E,IRON_BAR,E,IRON_BAR,E],COFFER),
     Recipe { output: (LADDER, 3), ..pattern([STICK,E,STICK,STICK,E,STICK,STICK],LADDER) },
     Recipe { output: (ROPE, 4), ..pattern([WOOL,WOOL,E,E,WOOL,E,E],ROPE) },
+    Recipe { output: (PLANK_SLAB, 6), ..pattern([PLANKS,PLANKS,E,E,PLANKS,E,E],PLANK_SLAB) },
+    Recipe { output: (STONE_SLAB, 6), ..pattern([STONE,STONE,E,E,STONE,E,E],STONE_SLAB) },
+    Recipe { output: (BRICK_SLAB, 6), ..pattern([BRICK,BRICK,E,E,BRICK,E,E],BRICK_SLAB) },
+    Recipe { output: (PLANK_STEP, 4), ..pattern([PLANKS,PLANKS,PLANKS,PLANKS,E,E,E],PLANK_STEP) },
+    Recipe { output: (STONE_STEP, 4), ..pattern([STONE,STONE,STONE,STONE,E,E,E],STONE_STEP) },
+    Recipe { output: (BRICK_STEP, 4), ..pattern([BRICK,BRICK,BRICK,BRICK,E,E,E],BRICK_STEP) },
 ];
 
 impl Recipe {

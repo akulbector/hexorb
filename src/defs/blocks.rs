@@ -70,6 +70,16 @@ pub enum Climb {
     Hang,
 }
 
+/// Geometric shape of a solid block within its prism cell.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Shape {
+    Full,
+    /// Half-height slab: state 0 lower [0, 0.5], 1 upper [0.5, 1], 2 double [0, 1].
+    Half,
+    /// Two-tier step: lower [0, 0.5] across the cell, upper [0.5, 1] opposite edge `state`.
+    Step,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BlockDef {
     /// Earliest delay in simulation steps, random extra delay, operation.
@@ -123,6 +133,8 @@ pub struct BlockDef {
     pub storage: u8,
     /// climbable ladder or hanging rope
     pub climb: Option<Climb>,
+    /// full block, half-height slab, or stepped prism
+    pub shape: Shape,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -183,6 +195,7 @@ const SOLID: BlockDef = BlockDef {
     icon_fire: None,
     storage: 0,
     climb: None,
+    shape: Shape::Full,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -719,6 +732,88 @@ blocks! {
         sound: Sound::Soft,
         ..FIXTURE
     };
+    92 PLANK_SLAB BlockDef {
+        name: "Plank slab",
+        drop: Some(items::PLANK_SLAB),
+        hardness: 1.5,
+        tool: ToolClass::Axe,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Half,
+        look: Look::speckle([0.72, 0.55, 0.34], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]),
+        icon: [0.72, 0.55, 0.34],
+        sound: Sound::Wood,
+        ..SOLID
+    };
+    93 STONE_SLAB BlockDef {
+        name: "Stone slab",
+        drop: Some(items::STONE_SLAB),
+        hardness: 3.0,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Half,
+        look: Look::speckle([0.52, 0.52, 0.55], 0.85, 0.25),
+        icon: [0.52, 0.52, 0.55],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    94 BRICK_SLAB BlockDef {
+        name: "Brick slab",
+        drop: Some(items::BRICK_SLAB),
+        hardness: 3.5,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Half,
+        look: Look::speckle([0.64, 0.27, 0.21], 0.9, 0.15).with(Pattern::Bricks, [0.73, 0.71, 0.66], [0.0; 3]),
+        icon: [0.64, 0.27, 0.21],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    95 PLANK_STEP BlockDef {
+        name: "Plank step",
+        drop: Some(items::PLANK_STEP),
+        hardness: 1.5,
+        tool: ToolClass::Axe,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Step,
+        look: Look::speckle([0.70, 0.53, 0.32], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]),
+        icon: [0.70, 0.53, 0.32],
+        sound: Sound::Wood,
+        ..SOLID
+    };
+    96 STONE_STEP BlockDef {
+        name: "Stone step",
+        drop: Some(items::STONE_STEP),
+        hardness: 3.0,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Step,
+        look: Look::speckle([0.48, 0.48, 0.51], 0.85, 0.25),
+        icon: [0.48, 0.48, 0.51],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    97 BRICK_STEP BlockDef {
+        name: "Brick step",
+        drop: Some(items::BRICK_STEP),
+        hardness: 3.5,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        opaque: false,
+        dim: 1,
+        shape: Shape::Step,
+        look: Look::speckle([0.62, 0.25, 0.19], 0.9, 0.15).with(Pattern::Bricks, [0.71, 0.69, 0.64], [0.0; 3]),
+        icon: [0.62, 0.25, 0.19],
+        sound: Sound::Stone,
+        ..SOLID
+    };
 }
 
 impl Block {
@@ -790,6 +885,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
         ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && d.storage.is_multiple_of(9)), "{n}: storage must be a solid block with 9..=36 slots");
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
+        ensure!(d.shape == Shape::Full || (d.solid && !d.opaque && d.dim < BLOCKS_LIGHT), "{n}: half-height slabs and steps are solid non-opaque blocks");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

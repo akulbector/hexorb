@@ -255,6 +255,67 @@ fn emit_climb(c: &CellMeshCtx<'_>, kind: crate::defs::blocks::Climb, state: u8, 
     }
 }
 
+/// Half-height slab: state 0 lower [0, 0.5], 1 upper [0.5, 1], 2 full [0, 1].
+fn emit_half(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, target: &mut Vec<Vertex>) {
+    let (rb, rt, v_scale): (f32, f32, f32) = match state {
+        0 => (c.rb, spec.radius(c.k as f32 + 0.5), 0.5),
+        1 => (spec.radius(c.k as f32 + 0.5), c.rt, 0.5),
+        _ => (c.rb, c.rt, 1.0),
+    };
+    let sub = CellMeshCtx { rb, rt, ..*c };
+    let a = sub.around();
+    emit_cap(&sub, &a, 2, target);
+    emit_cap(&sub, &a, 0, target);
+    let v_top = ((v_scale * 255.0).round() as u32) << 20;
+    emit_side_faces(&sub, &a, v_top, target);
+}
+
+/// Two-tier hex/pentagon step: lower half covers the whole footprint, upper
+/// half rises on the back half opposite front edge `state`.
+fn emit_step(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, target: &mut Vec<Vertex>) {
+    let rm = spec.radius(c.k as f32 + 0.5);
+    let lower = CellMeshCtx { rt: rm, ..*c };
+    let a = lower.around();
+    emit_cap(&lower, &a, 2, target);
+    emit_cap(&lower, &a, 0, target);
+    emit_side_faces(&lower, &a, 128u32 << 20, target);
+    // Upper raised half: trapezoid on hexagons, 5-gon on pentagons.
+    let f = state as usize % c.n;
+    let mut ring = [Vec3::ZERO; 5];
+    let rn = if c.n == 6 {
+        ring[0] = c.cs[(f + 2) % 6];
+        ring[1] = c.cs[(f + 3) % 6];
+        ring[2] = c.cs[(f + 4) % 6];
+        ring[3] = c.cs[(f + 5) % 6];
+        4
+    } else {
+        ring[0] = ((c.cs[(f + 1) % 5] + c.cs[(f + 2) % 5]) * 0.5).normalize();
+        ring[1] = c.cs[(f + 2) % 5];
+        ring[2] = c.cs[(f + 3) % 5];
+        ring[3] = c.cs[(f + 4) % 5];
+        ring[4] = ((c.cs[(f + 4) % 5] + c.cs[f]) * 0.5).normalize();
+        5
+    };
+    let top_light = vl::flat(a.own[2].0);
+    let mut top_v = [Vertex::zeroed(); 5];
+    for i in 0..rn {
+        let uv = c.uv_tab[i.min(c.n - 1)];
+        top_v[i] = vert_packed(ring[i] * c.rt, uv, c.m, 0, 3, top_light);
+    }
+    emit_polygon_ccw(target, &top_v[..rn], true);
+    let side_light = vl::flat(a.own[1].0.max(a.own[2].0));
+    let v_top = 128u32 << 20;
+    for i in 0..rn {
+        let j = (i + 1) % rn;
+        target.extend_from_slice(&[
+            vert_packed(ring[i] * rm, 0, c.m, 2, 3, side_light),
+            vert_packed(ring[j] * rm, 255 << 12, c.m, 2, 3, side_light),
+            vert_packed(ring[j] * c.rt, (255 << 12) | v_top, c.m, 2, 3, side_light),
+            vert_packed(ring[i] * c.rt, v_top, c.m, 2, 3, side_light),
+        ]);
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -370,6 +431,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 emit_rail(&ctx, cell.closed_rail(), target);
             } else if b.is_plant() {
                 emit_plant(&ctx, target);
+            } else if b.def().shape == crate::defs::blocks::Shape::Half {
+                emit_half(&ctx, cell.state(), spec, target);
+            } else if b.def().shape == crate::defs::blocks::Shape::Step {
+                emit_step(&ctx, cell.state(), spec, target);
             } else {
                 emit_prism(&ctx, fluid_top, target);
             }

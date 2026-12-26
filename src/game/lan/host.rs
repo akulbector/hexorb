@@ -543,11 +543,15 @@ impl Game {
                         if !self.creative && let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
                             self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
+                            if cb.def().shape == world::Shape::Half && cur.state() == 2 {
+                                self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
+                            }
                             self.realm.drops.bonus(&self.realm.world,(t,k),roll,miner);
                         }
                         if !self.creative { c.wear_tool(slot, 1); }
                     }
-                } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
+                } else if (cb == world::AIR || world::is_fluid(cb) || (cb == bb && bb.def().shape == world::Shape::Half && cur.state() < 2 && block.state() == 2))
+                    && slot < craft::HOTBAR_SLOTS
                     && self.realm.world.can_place(t, k, block)
                     && (self.creative || !c.inv.hotbar_item(slot).def().creative_only)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)

@@ -80,6 +80,11 @@ impl Voxel {
             Some(Climb::Hang) if self.state() > 6 => return None,
             _ => {}
         }
+        match d.shape {
+            Shape::Half if self.state() > 2 => return None,
+            Shape::Step if self.state() >= 6 => return None,
+            _ => {}
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,

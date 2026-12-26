@@ -48,15 +48,35 @@ impl World {
     }
 
     /// True if `v` may be put in cell (t, k): fixtures and climbables need a
-    /// supporting block, and other blocks are placed in state 0.
+    /// supporting block, slabs accept states 0..=2, steps accept 0..sides, and
+    /// other blocks are placed in state 0.
     pub fn can_place(&self, t: u32, k: i32, v: Voxel) -> bool {
         if v.block().def().fixture.is_some() {
             self.holds(t, k, v.state())
         } else if let Some(kind) = v.block().def().climb {
             self.holds_climb(t, k, kind, v.state())
         } else {
-            v.state() == 0
+            match v.block().def().shape {
+                Shape::Half => v.state() <= 2,
+                Shape::Step => (v.state() as usize) < self.grid.sides(t),
+                Shape::Full => v.state() == 0,
+            }
         }
+    }
+
+    /// Which edge of tile `t` faces closest to direction `toward`, used to aim
+    /// a step's low front tread toward the player who places it.
+    pub fn facing_edge(&self, t: u32, toward: Vec3) -> u8 {
+        let geo = self.grid.tile(t);
+        let n = geo.sides as usize;
+        let up = geo.center;
+        let dir = (toward - up).normalize_or_zero();
+        (0..n)
+            .max_by(|&a, &b| {
+                let mid = |i: usize| ((geo.corners[i] + geo.corners[(i + 1) % n]) * 0.5 - up).normalize_or_zero();
+                mid(a).dot(dir).total_cmp(&mid(b).dot(dir))
+            })
+            .unwrap_or(0) as u8
     }
 
     /// The state of a climbable block placed in cell `at` while looking at

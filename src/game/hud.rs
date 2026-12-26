@@ -42,6 +42,14 @@ fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
     }
     for py in 0..8 {
         for px in 0..8 {
+            let skip = match def.shape {
+                crate::defs::blocks::Shape::Half => py < 4,
+                crate::defs::blocks::Shape::Step => py < 4 && px < 4,
+                crate::defs::blocks::Shape::Full => false,
+            };
+            if skip {
+                continue;
+            }
             if let Some(c) = def.look.side_pixel(px, py, block.0 as u32) {
                 let (l, t) = (x + px as f32 * u, y + py as f32 * u);
                 hud.rect(l, t, l + u, t + u, rgba(c));

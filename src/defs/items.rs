@@ -417,6 +417,12 @@ items! {
     211 COFFER block_item("Iron coffer", blocks::COFFER);
     212 LADDER block_item("Hex ladder", blocks::LADDER);
     213 ROPE block_item("Climb rope", blocks::ROPE);
+    214 PLANK_SLAB block_item("Plank slab", blocks::PLANK_SLAB);
+    215 STONE_SLAB block_item("Stone slab", blocks::STONE_SLAB);
+    216 BRICK_SLAB block_item("Brick slab", blocks::BRICK_SLAB);
+    217 PLANK_STEP block_item("Plank step", blocks::PLANK_STEP);
+    218 STONE_STEP block_item("Stone step", blocks::STONE_STEP);
+    219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

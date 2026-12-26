@@ -172,6 +172,7 @@ impl Game {
                     let need = craft::dig_time(b, held);
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
+                        let old_voxel = self.realm.world.voxel(cell.0, cell.1);
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
                         let drop = craft::block_drop_rolled(b, held, roll);
                         if !self.role.is_guest() {
@@ -183,6 +184,10 @@ impl Game {
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
                                 self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
+                                // A merged double slab drops both slabs.
+                                if b.def().shape == world::Shape::Half && old_voxel.state() == 2 {
+                                    self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
+                                }
                             }
                             if !self.inv.can_add(item, 1) {
                                 if !self.full_notice_shown {
@@ -298,6 +303,16 @@ impl Game {
                 return true;
             }
         }
+        // Clicking the inner face of a matching half-slab merges it into a double slab.
+        if block.def().shape == world::Shape::Half {
+            let hv = self.realm.world.voxel(hit.0, hit.1);
+            let inner = (hv.state() == 0 && maybe_cell == Some((hit.0, hit.1 + 1)))
+                || (hv.state() == 1 && maybe_cell == Some((hit.0, hit.1 - 1)));
+            if hv.block() == block && inner {
+                self.place_at(hit, world::Voxel::new(block, 2), item);
+                return true;
+            }
+        }
         let Some(cell) = maybe_cell else {
             self.smoke_note(|| "place: no target".into());
             return false;
@@ -306,6 +321,18 @@ impl Game {
             self.realm.world.fixture_state(cell, hit)
         } else if let Some(kind) = block.def().climb {
             self.realm.world.climb_state(cell, hit, kind)
+        } else if block.def().shape == world::Shape::Half {
+            // Aiming at an underside places an upper slab; side faces use the upper/lower half.
+            let upper = hit == (cell.0, cell.1 + 1) || (hit.1 == cell.1 && {
+                let eye = self.player.eye_world(self.realm.world.spec());
+                let look = self.player.look_dir();
+                let scale = self.realm.world.spec().radius(self.player.body.y + 1.0) - self.realm.world.spec().radius(self.player.body.y);
+                trace(&self.realm.world, eye, look, BLOCK_REACH * scale, self.player.body.tile, false)
+                    .is_some_and(|(_, _, d)| self.realm.world.spec().layer_of_radius((eye + look * d).length()).fract() >= 0.5)
+            });
+            Some(u8::from(upper))
+        } else if block.def().shape == world::Shape::Step {
+            Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
         } else {
             Some(0)
         };

@@ -27,6 +27,7 @@ impl Game {
         self.time = noon_at(dir);
         self.build_storage_shots(r, t, stand, north, k);
         self.build_ladders_shots(r, t, stand, north, k);
+        self.build_steps_shots(r, t, stand, north, k);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
@@ -90,5 +91,37 @@ impl Game {
         }
         assert!(self.player.body.y > y + 2.5, "smoke ladder climb failed: y={}", self.player.body.y);
         println!("Build ladders and rope gallery passed");
+    }
+
+    fn build_steps_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let base = self.tiles_toward(t, -east, 1);
+        for (row, (slab, step, full)) in [
+            (world::PLANK_SLAB, world::PLANK_STEP, world::PLANKS),
+            (world::STONE_SLAB, world::STONE_STEP, world::STONE),
+            (world::BRICK_SLAB, world::BRICK_STEP, world::BRICK),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let origin = self.tiles_toward(base, north, row * 2);
+            let s0 = origin;
+            let s1 = self.tiles_toward(s0, -east, 1);
+            let s2 = self.tiles_toward(s1, -east, 1);
+            let s3 = self.tiles_toward(s2, -east, 1);
+            let f1 = self.realm.world.facing_edge(s1, self.realm.world.grid.center(s0));
+            let f2 = self.realm.world.facing_edge(s2, self.realm.world.grid.center(s1));
+            self.realm.world.set_edit(s0, k, world::Voxel::new(slab, 0));
+            self.realm.world.set_edit(s1, k, world::Voxel::new(step, f1));
+            self.realm.world.set_edit(s2, k, full);
+            self.realm.world.set_edit(s2, k + 1, world::Voxel::new(step, f2));
+            self.realm.world.set_edit(s3, k, full);
+            self.realm.world.set_edit(s3, k + 1, world::Voxel::new(slab, 1));
+        }
+        let y = k as f32;
+        self.stand_looking(stand, y + 1.4, self.cell_point(base, y + 1.0));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "build_steps.png", false, false);
+        println!("Build slabs and steps gallery passed");
     }
 }

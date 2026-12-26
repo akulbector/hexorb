@@ -400,3 +400,56 @@ fn survival_player_climbs_up_holds_and_descends_ladders_and_ropes() {
     run(&mut rp, &w, &up_in, 40);
     assert!(rp.body.y > 55.0, "did not climb rope: y={}", rp.body.y);
 }
+
+#[test]
+fn player_walks_smoothly_up_slabs_and_steps_without_jumping() {
+    use crate::world::{Voxel, BRICK_STEP, PLANK_SLAB, STONE_SLAB};
+    let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+    let t0 = w.grid.locate(Vec3::new(0.2, 0.8, 0.5).normalize());
+    let heading = tangent_frame(w.grid.center(t0)).0;
+    // Build a 3-tile sequence along `heading`: lower slab -> full block -> upper slab at +1 -> full at +1.
+    let mut path = vec![t0];
+    for _ in 0..5 {
+        let cur = *path.last().unwrap();
+        let next = w
+            .grid
+            .neighbors(cur)
+            .into_iter()
+            .max_by(|&a, &b| {
+                let da = (w.grid.center(a) - w.grid.center(cur)).dot(heading);
+                let db = (w.grid.center(b) - w.grid.center(cur)).dot(heading);
+                da.total_cmp(&db)
+            })
+            .unwrap();
+        path.push(next);
+    }
+    // Tile 1: lower plank slab (top 51.5), Tile 2: full block (top 52.0), Tile 3: brick step facing tile 2 (52.5 -> 53.0), Tile 4: double stone slab (top 53.0).
+    w.set_edit(path[1], 51, Voxel::new(PLANK_SLAB, 0));
+    w.set_edit(path[2], 51, STONE_T);
+    let step_edge = w.facing_edge(path[3], w.grid.center(path[2]));
+    w.set_edit(path[3], 51, STONE_T);
+    w.set_edit(path[3], 52, Voxel::new(BRICK_STEP, step_edge));
+    w.set_edit(path[4], 51, STONE_T);
+    w.set_edit(path[4], 52, Voxel::new(STONE_SLAB, 2));
+    let mut p = Player::new(&w, w.grid.center(t0), 51.0001);
+    p.heading = (w.grid.center(path[4]) - w.grid.center(t0)).reject_from_normalized(p.up()).normalize();
+    let mut eye_prev = p.eye_world(w.spec()).length();
+    let mut max_eye_jump = 0.0f32;
+    let mut saw_half = false;
+    for _ in 0..160 {
+        let dir_to_goal = (w.grid.center(path[4]) - p.up()).reject_from_normalized(p.up());
+        if dir_to_goal.length() > 1e-4 {
+            p.heading = dir_to_goal.normalize();
+        }
+        p.update(&w, &walk(false, false), DT);
+        let eye_r = p.eye_world(w.spec()).length();
+        max_eye_jump = max_eye_jump.max((eye_r - eye_prev).abs());
+        eye_prev = eye_r;
+        if (p.body.y - 51.5).abs() < 0.05 || (p.body.y - 52.5).abs() < 0.05 {
+            saw_half = true;
+        }
+    }
+    assert!(saw_half, "player should walk across a half-height tread");
+    assert!(p.body.y > 52.95, "player should climb 2 full layers via slab + step without jumping, y={}", p.body.y);
+    assert!(max_eye_jump < 0.15, "eye height jumped too abruptly on half-step: {max_eye_jump}");
+}

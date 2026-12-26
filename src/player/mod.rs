@@ -123,11 +123,73 @@ impl Body {
         (y.floor() as i32, (y + self.height - 1e-3).floor() as i32)
     }
 
-    fn column_solid(world: &World, t: u32, k0: i32, k1: i32) -> bool {
-        world.voxel(t,k0-1).closed_rail() || (k0..=k1).any(|k| {
-            let v=world.voxel(t,k);
-            v.block().is_solid() && (!v.block().def().rail || v.closed_rail())
-        })
+    /// Back raised polygon of a stepped cell opposite front edge `front`.
+    fn step_back_poly(poly: &[Vec2], front: usize) -> ([Vec2; 6], usize) {
+        let n = poly.len();
+        let f = front % n;
+        let mut out = [Vec2::ZERO; 6];
+        if n == 6 {
+            out[0] = poly[(f + 2) % 6];
+            out[1] = poly[(f + 3) % 6];
+            out[2] = poly[(f + 4) % 6];
+            out[3] = poly[(f + 5) % 6];
+            (out, 4)
+        } else {
+            out[0] = (poly[(f + 1) % n] + poly[(f + 2) % n]) * 0.5;
+            out[1] = poly[(f + 2) % n];
+            out[2] = poly[(f + 3) % n];
+            out[3] = poly[(f + 4) % n];
+            out[4] = (poly[(f + 4) % n] + poly[f]) * 0.5;
+            (out, 5)
+        }
+    }
+
+    /// Blocking polygon for column `t` across `[y_lo, y_hi]`, or None if clear.
+    /// Returns the full tile polygon if any full/lower solid blocks, or the
+    /// raised half-polygon if only a step's upper tread blocks.
+    fn column_block_poly(world: &World, t: u32, poly: &[Vec2], y_lo: f32, y_hi: f32) -> Option<([Vec2; 6], usize)> {
+        use crate::defs::blocks::Shape;
+        let k0 = y_lo.floor() as i32;
+        let k1 = (y_hi - 1e-3).floor() as i32;
+        let full = || {
+            let mut out = [Vec2::ZERO; 6];
+            out[..poly.len()].copy_from_slice(poly);
+            (out, poly.len())
+        };
+        if world.voxel(t, k0 - 1).closed_rail() {
+            return Some(full());
+        }
+        let mut step_hit: Option<([Vec2; 6], usize)> = None;
+        for k in k0..=k1 {
+            let v = world.voxel(t, k);
+            let d = v.block().def();
+            if !d.solid || (d.rail && !v.closed_rail()) {
+                continue;
+            }
+            let kf = k as f32;
+            match d.shape {
+                Shape::Full => return Some(full()),
+                Shape::Half => {
+                    let (lo, hi) = match v.state() {
+                        0 => (0.0, 0.5),
+                        1 => (0.5, 1.0),
+                        _ => (0.0, 1.0),
+                    };
+                    if y_hi > kf + lo + 1e-4 && y_lo < kf + hi - 1e-4 {
+                        return Some(full());
+                    }
+                }
+                Shape::Step => {
+                    if y_hi > kf + 1e-4 && y_lo < kf + 0.5 - 1e-4 {
+                        return Some(full());
+                    }
+                    if y_hi > kf + 0.5 + 1e-4 && y_lo < kf + 1.0 - 1e-4 {
+                        step_hit = Some(Self::step_back_poly(poly, v.state() as usize));
+                    }
+                }
+            }
+        }
+        step_hit
     }
 
     /// Tiles near direction `dir` (its own tile and the ring around it) with
@@ -157,13 +219,13 @@ impl Body {
 
     /// Would the body overlap a solid block at (dir, tile, y)?
     pub fn overlaps(&self, world: &World, dir: Vec3, tile: u32, y: f32) -> bool {
-        let (k0, k1) = self.layer_range(y);
+        let (y_lo, y_hi) = (y, y + self.height);
         let r = self.half_w;
         Self::nearby(world, dir, tile, |t, poly| {
-            if !Self::column_solid(world, t, k0, k1) {
+            let Some((bp, bn)) = Self::column_block_poly(world, t, poly, y_lo, y_hi) else {
                 return false;
-            }
-            match polygon_closest(poly) {
+            };
+            match polygon_closest(&bp[..bn]) {
                 None => true,
                 Some((d, _)) => d < r,
             }
@@ -213,16 +275,16 @@ impl Body {
     /// Push the body out of nearby solid columns. Returns false if it is
     /// stuck inside one.
     fn push_out(&mut self, world: &World) -> bool {
-        let (k0, k1) = self.layer_range(self.y);
+        let (y_lo, y_hi) = (self.y, self.y + self.height);
         for _ in 0..4 {
             let r = self.half_w;
             let mut push = Vec2::ZERO;
             let mut stuck = false;
             Self::nearby(world, self.dir, self.tile, |t, poly| {
-                if !Self::column_solid(world, t, k0, k1) {
+                let Some((bp, bn)) = Self::column_block_poly(world, t, poly, y_lo, y_hi) else {
                     return false;
-                }
-                match polygon_closest(poly) {
+                };
+                match polygon_closest(&bp[..bn]) {
                     None => {
                         stuck = true;
                         true
@@ -260,14 +322,19 @@ impl Body {
         if self.overlaps(world, self.dir, self.tile, ny) {
             if dys < 0.0 {
                 self.on_ground = true;
-                let snapped = ny.floor() + 1.0 + 1e-4;
-                if !self.overlaps(world, self.dir, self.tile, snapped) && snapped <= self.y + 1e-3 {
-                    self.y = snapped;
+                for snapped in [(ny * 2.0).floor() * 0.5 + 0.5 + 1e-4, ny.floor() + 1.0 + 1e-4] {
+                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped <= self.y + 1e-3 {
+                        self.y = snapped;
+                        break;
+                    }
                 }
             } else {
-                let snapped = (ny + self.height).floor() - self.height - 1e-4;
-                if !self.overlaps(world, self.dir, self.tile, snapped) && snapped >= self.y - 1e-3 {
-                    self.y = snapped;
+                let top = ny + self.height;
+                for snapped in [(top * 2.0).floor() * 0.5 - self.height - 1e-4, top.floor() - self.height - 1e-4] {
+                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped >= self.y - 1e-3 {
+                        self.y = snapped;
+                        break;
+                    }
                 }
             }
             self.vy = 0.0;
@@ -285,9 +352,19 @@ impl Body {
         if !self.overlaps(world, self.dir, self.tile, self.y) {
             return q;
         }
+        let grounded = was_on_ground || self.on_ground;
+        let ys_half = (self.y * 2.0).floor() * 0.5 + 0.5 + 1e-4;
+        if grounded
+            && ys_half - self.y <= 0.55
+            && !self.overlaps(world, self.dir, self.tile, ys_half)
+            && !self.overlaps(world, saved.0, saved.1, ys_half)
+        {
+            self.y = ys_half;
+            return q;
+        }
         let ys = self.y.floor() + 1.0 + 1e-4;
         let can_step = self.step_up
-            && (was_on_ground || self.on_ground)
+            && grounded
             && ys - self.y < 1.05
             && !self.overlaps(world, self.dir, self.tile, ys)
             && !self.overlaps(world, saved.0, saved.1, ys);
@@ -395,6 +472,8 @@ pub struct Player {
     pub stride: f32,
     /// rising from a jump that started in water (normal gravity applies)
     pub launched: bool,
+    /// smoothed eye offset in layers when stepping smoothly up half-steps
+    pub step_smooth: f32,
     pub guard: crate::combat::Guard,
 }
 
@@ -402,7 +481,7 @@ impl Player {
     pub fn new(world: &World, dir: Vec3, y: f32) -> Self {
         let body = Body::new(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT);
         let (e1, _) = tangent_frame(body.dir);
-        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false, guard: Default::default() }
+        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false, step_smooth: 0.0, guard: Default::default() }
     }
 
     pub fn up(&self) -> Vec3 {
@@ -414,7 +493,7 @@ impl Player {
     }
 
     pub fn eye_world(&self, spec: &PlanetSpec) -> Vec3 {
-        self.body.world_at(spec, EYE)
+        self.body.world_at(spec, EYE + self.step_smooth)
     }
 
     pub fn fix_heading(&mut self) {
@@ -517,9 +596,21 @@ impl Player {
         };
         let accel = if climbing { 12.0 } else if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
-        // no automatic step-up for the player: a one-block ledge needs a jump
+        let y_before = self.body.y;
+        let was_ground = self.body.on_ground;
+        // no automatic full-block step-up for the player: half-steps still climb smoothly
         self.body.step_up = false;
         let q = self.body.step(world, Move { wish_vel: wish * speed, accel, gravity, jump_vy: jump, vy_override: over }, dt);
+        if !self.flying && was_ground && self.body.on_ground && !input.jump {
+            let dy = self.body.y - y_before;
+            if dy > 0.15 && dy <= 0.6 {
+                self.step_smooth = (self.step_smooth - dy).clamp(-0.6, 0.0);
+            }
+        }
+        self.step_smooth *= (-18.0 * dt).exp();
+        if self.step_smooth.abs() < 1e-3 {
+            self.step_smooth = 0.0;
+        }
         if !self.flying && self.body.vy < -55.0 {
             self.body.vy = -55.0;
         }
