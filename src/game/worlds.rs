@@ -59,6 +59,29 @@ impl Place {
     }
 }
 
+/// Give a saved world a new name, moving its folder to match.
+pub fn rename_place(place: &Place, name: &str) -> std::io::Result<()> {
+    let name = world::clean_world_name(name);
+    let to = place.dir.parent().map_or_else(|| PathBuf::from(&name), |p| p.join(&name));
+    if to != place.dir && to.exists() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "a world folder has that name"));
+    }
+    std::fs::rename(&place.dir, &to)?;
+    world::write_about(&to, &About { name, ..place.about.clone() })
+}
+
+/// Delete a saved world: its folder, or the old single save file. A
+/// folder without a world description is left alone.
+pub fn delete_place(place: &Place) -> std::io::Result<()> {
+    if let Some(file) = &place.old_file {
+        return std::fs::remove_file(file);
+    }
+    if world::read_about(&place.dir).is_none() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a world folder"));
+    }
+    std::fs::remove_dir_all(&place.dir)
+}
+
 /// Every saved world, most recently played first. The old single save
 /// file is listed unless a world folder already has its name.
 pub fn list_worlds() -> Vec<Place> {

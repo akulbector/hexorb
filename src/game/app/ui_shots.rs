@@ -143,6 +143,33 @@ impl Game {
         menu_pair(r, &mut m, "connecting");
         m.error("Name taken");
         menu_pair(r, &mut m, "error");
+        Self::world_menu_shots(r);
+    }
+
+    /// The world list with one world of each size, the new world screen and
+    /// the delete question.
+    fn world_menu_shots(r: &mut Renderer) {
+        let now = world::now_secs();
+        let names = ["Tiny moon", "First planet", "Long journey with a long name", "Huge"];
+        let ages = [90, 3 * 3600, 2 * 86_400, 40 * 86_400];
+        let mut m = menu::Menu::new("Player".into());
+        m.worlds.list = crate::planet::SIZES
+            .iter()
+            .zip(names.iter().zip(ages))
+            .map(|(size, (name, age))| {
+                let about = world::About { last_played: now - age, ..world::About::new(&world::clean_world_name(name), size.freq, 1) };
+                Place { dir: world::world_dir(name), about, old_file: None }
+            })
+            .collect();
+        m.worlds.picked = 1;
+        m.screen = menu::Screen::Worlds;
+        menu_pair(r, &mut m, "worlds");
+        m.screen = menu::Screen::Create;
+        m.worlds.new_name = "Planet 5".into();
+        m.worlds.size = 3;
+        menu_pair(r, &mut m, "create");
+        m.screen = menu::Screen::Delete;
+        menu_pair(r, &mut m, "delete");
     }
 }
 

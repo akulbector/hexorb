@@ -24,7 +24,7 @@ mod update;
 mod survival;
 mod stream;
 mod worlds;
-pub use worlds::{list_worlds, Place};
+pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
 pub(crate) use app::run;
 use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};

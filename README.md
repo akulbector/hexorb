@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN** and **Join LAN**. Single player and Host LAN play the world you played last, or a new one. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE` and `--seed N` if given.
+The start screen offers **Single player**, **Host LAN** and **Join LAN**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE` and `--seed N` if given.
 
 ## Controls
 
@@ -104,7 +104,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 163 tests
+cargo test                        # 166 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 cargo run -- --smoke-test --size Huge   # short run on another size: pictures, a fast flight, the far side

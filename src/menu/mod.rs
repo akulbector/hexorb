@@ -1,5 +1,8 @@
 //! The start screen: single player, host a LAN game, or join one.
 
+mod worlds;
+
+use crate::game::Place;
 use crate::net::{self, Finder};
 use crate::text::Hud;
 use winit::keyboard::KeyCode;
@@ -8,6 +11,10 @@ use winit::keyboard::KeyCode;
 pub enum Screen {
     Main,
     Join,
+    Worlds,
+    Create,
+    Rename,
+    Delete,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -15,6 +22,8 @@ enum Field {
     None,
     Name,
     Addr,
+    WorldName,
+    Seed,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -28,11 +37,24 @@ enum Btn {
     Found(usize),
     NameField,
     AddrField,
+    World(usize),
+    Play,
+    NewWorld,
+    Rename,
+    Delete,
+    ConfirmDelete,
+    Size,
+    Mode,
+    CreateGo,
+    RenameGo,
+    WorldNameField,
+    SeedField,
 }
 
 pub enum MenuAction {
     None,
-    Single,
+    /// play this world in single player
+    Play(Place),
     Host,
     Join(String),
     Quit,
@@ -54,6 +76,7 @@ pub struct Menu {
     preset_games: Vec<net::Found>,
     buttons: Vec<([f32; 4], Btn)>,
     sel: usize,
+    pub worlds: worlds::WorldsMenu,
 }
 
 impl Menu {
@@ -71,6 +94,7 @@ impl Menu {
             preset_games: Vec::new(),
             buttons: Vec::new(),
             sel: 0,
+            worlds: Default::default(),
         }
     }
 
@@ -133,7 +157,10 @@ impl Menu {
             return MenuAction::None;
         }
         match b {
-            Btn::Single => MenuAction::Single,
+            Btn::Single => {
+                self.open_worlds();
+                MenuAction::None
+            }
             Btn::Host => MenuAction::Host,
             Btn::JoinScreen => {
                 self.open_join();
@@ -141,7 +168,10 @@ impl Menu {
             }
             Btn::Quit => MenuAction::Quit,
             Btn::Back => {
-                self.close_join();
+                match self.screen {
+                    Screen::Main | Screen::Join | Screen::Worlds => self.close_join(),
+                    _ => self.open_worlds(),
+                }
                 MenuAction::None
             }
             Btn::JoinAddr => {
@@ -169,6 +199,7 @@ impl Menu {
                 self.focus = Field::Addr;
                 MenuAction::None
             }
+            b => self.activate_world(b),
         }
     }
 
@@ -176,7 +207,7 @@ impl Menu {
         let hit = self.buttons.iter().find(|(r, _)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]).map(|b| b.1);
         match hit {
             Some(b) => {
-                if !matches!(b, Btn::NameField | Btn::AddrField) {
+                if !matches!(b, Btn::NameField | Btn::AddrField | Btn::WorldNameField | Btn::SeedField) {
                     self.focus = Field::None;
                 }
                 self.activate(b)
@@ -199,6 +230,7 @@ impl Menu {
         let field = match self.focus {
             Field::Name => &mut self.name,
             Field::Addr => &mut self.addr,
+            Field::WorldName | Field::Seed => return self.world_text(t),
             Field::None => return,
         };
         for c in t.chars() {
@@ -220,6 +252,8 @@ impl Menu {
                     match self.focus {
                         Field::Name => self.name.pop(),
                         Field::Addr => self.addr.pop(),
+                        Field::WorldName => self.worlds.new_name.pop(),
+                        Field::Seed => self.worlds.seed.pop(),
                         Field::None => None,
                     };
                     return MenuAction::None;
@@ -229,6 +263,9 @@ impl Menu {
                     self.focus = Field::None;
                     if was == Field::Addr {
                         return self.activate(Btn::JoinAddr);
+                    }
+                    if was == Field::WorldName && self.screen == Screen::Rename {
+                        return self.activate(Btn::RenameGo);
                     }
                     return MenuAction::None;
                 }
@@ -248,13 +285,11 @@ impl Menu {
                     return self.activate(b);
                 }
             }
-            KeyCode::Escape => {
-                if self.screen == Screen::Join {
-                    self.close_join();
-                } else {
-                    return MenuAction::Quit;
-                }
-            }
+            KeyCode::Escape => match self.screen {
+                Screen::Main => return MenuAction::Quit,
+                Screen::Join => self.close_join(),
+                _ => self.world_back(),
+            },
             _ => {}
         }
         MenuAction::None
@@ -311,18 +346,18 @@ impl Menu {
         }
     }
 
-    fn draw_buttons(&self, hud: &mut Hud, bw: f32, bh: f32) {
+    fn draw_buttons(&self, hud: &mut Hud, bh: f32) {
         let s = hud.scale;
         let px = 2.0 * s;
         for (i, (r, b)) in self.buttons.iter().enumerate() {
             let label = match b {
-                Btn::Single => "Single player",
-                Btn::Host => "Host LAN",
-                Btn::JoinScreen => "Join LAN",
-                Btn::Quit => "Quit",
-                Btn::Back => "Back",
-                Btn::JoinAddr => "Join",
-                _ => "",
+                Btn::Single => "Single player".to_string(),
+                Btn::Host => "Host LAN".into(),
+                Btn::JoinScreen => "Join LAN".into(),
+                Btn::Quit => "Quit".into(),
+                Btn::Back => "Back".into(),
+                Btn::JoinAddr => "Join".into(),
+                b => self.world_label(*b).unwrap_or_default(),
             };
             if i == self.sel {
                 // a frame, not a filled box: a fill would cover the text of list rows and fields
@@ -337,9 +372,9 @@ impl Menu {
             }
             let dim = self.busy && *b != Btn::Quit;
             hud.rect(r[0], r[1], r[2], r[3], if dim { [0.15, 0.15, 0.17, 0.9] } else { [0.18, 0.22, 0.34, 0.95] });
-            let lpx = Hud::fit_px(label, px, bw - 12.0 * s);
-            let tw = Hud::text_width(label, lpx);
-            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
+            let lpx = Hud::fit_px(&label, px, r[2] - r[0] - 12.0 * s);
+            let tw = Hud::text_width(&label, lpx);
+            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, &label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
         }
     }
 
@@ -348,7 +383,14 @@ impl Menu {
         let px = 2.0 * s;
         self.buttons.clear();
         hud.rect(0.0, 0.0, w, h, [0.02, 0.03, 0.06, 0.55]);
-        let title = if self.screen == Screen::Main { "Hexorb" } else { "Join LAN" };
+        let title = match self.screen {
+            Screen::Main => "Hexorb",
+            Screen::Join => "Join LAN",
+            Screen::Worlds => "Worlds",
+            Screen::Create => "New world",
+            Screen::Rename => "Rename",
+            Screen::Delete => "Delete world",
+        };
         let title_px = Hud::fit_px(title, 6.0 * s, w * 0.8);
         hud.text((w - Hud::text_width(title, title_px)) * 0.5, h * 0.08, title, title_px, [1.0, 0.9, 0.5, 1.0]);
         let bw = (360.0 * s).min(w - 32.0);
@@ -366,8 +408,12 @@ impl Menu {
                 }
             }
             Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
+            Screen::Worlds => self.draw_worlds_screen(hud, x0, y, bw, bh),
+            Screen::Create => self.draw_create_screen(hud, x0, y, bw, bh),
+            Screen::Rename => self.draw_rename_screen(hud, x0, y, bw, bh),
+            Screen::Delete => self.draw_delete_screen(hud, x0, y, bw, bh),
         }
-        self.draw_buttons(hud, bw, bh);
+        self.draw_buttons(hud, bh);
         let fade = self.error_since.map_or(1., |at| ((2. - at.elapsed().as_secs_f32()) * 2.).clamp(0., 1.));
         if !self.status.is_empty() && fade > 0. {
             let y = self.buttons.last().map_or(h * 0.7, |b| b.0[3]) + 16. * s;

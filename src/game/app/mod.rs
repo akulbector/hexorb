@@ -20,7 +20,7 @@ type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 
 /// The world to generate: its seed and size, and on big planets where to
 /// load the land first.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Plan {
     seed: u64,
     size: crate::planet::PlanetSize,
@@ -65,11 +65,11 @@ struct App {
     renderer: Option<Renderer>,
     game: Option<Game>,
     menu: menu::Menu,
-    world_job: Option<WorldJob>,
+    world_job: Option<(Plan, WorldJob)>,
     /// the world single player and hosting play and save to
     place: Option<Place>,
     /// a freshly generated world kept for a join attempt
-    spare_world: Option<World>,
+    spare_world: Option<(Plan, World)>,
     joining: Option<lan::Joining>,
     child: ChildGuard,
     started: bool,
@@ -116,7 +116,7 @@ impl App {
     fn begin(&mut self, window: Option<Arc<Window>>) {
         // grid + world generation overlaps GPU init, on THREADS workers
         self.place = if self.cli.any_smoke() { None } else { self.cli.choose_place() };
-        self.world_job = Some(spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
+        self.start_worldgen();
         let renderer = Renderer::new(window.clone(), (1280, 720), self.cli.any_smoke(), self.cli.uncapped);
         self.window = window;
         self.renderer = Some(renderer);
@@ -143,15 +143,45 @@ impl App {
         }
     }
 
+    fn plan(&self) -> Plan {
+        Plan::of(self.place.as_ref(), &self.cli)
+    }
+
+    /// Start generating the chosen world while the menu shows.
+    fn start_worldgen(&mut self) {
+        let plan = self.plan();
+        self.world_job = Some((plan, spawn_worldgen(plan)));
+    }
+
+    /// The generated world for the chosen place, waiting for it if needed.
     fn take_world(&mut self) -> World {
-        if let Some(w) = self.spare_world.take() {
+        self.take_world_for(self.plan())
+    }
+
+    /// The world a guest starts from: the host sends its seed when they differ.
+    fn guest_plan() -> Plan {
+        Plan { seed: SEED, size: crate::planet::PlanetSize::STANDARD, start: first_spawn_dir() }
+    }
+
+    fn take_world_for(&mut self, plan: Plan) -> World {
+        if let Some((p, w)) = self.spare_world.take()
+            && p == plan
+        {
             return w;
         }
-        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
+        let job = match self.world_job.take() {
+            Some((p, job)) if p == plan => job,
+            _ => spawn_worldgen(plan),
+        };
         let (w, g, ge) = job.join().expect("worldgen thread");
         self.grid_ms = g;
         self.gen_ms = ge;
         w
+    }
+
+    /// Keep a world that was taken but not used, for the next game.
+    fn keep_world(&mut self, plan: Plan, w: World) {
+        self.spare_world = Some((plan, w));
     }
 
     /// Mesh the whole world on worker threads and start playing.
@@ -233,7 +263,7 @@ impl App {
         let listener = net::listen(bind)?;
         let w = self.take_world();
         if !w.spec().fits_whole() {
-            self.spare_world = Some(w);
+            self.keep_world(self.plan(), w);
             return Err("LAN games need a Small or Standard planet for now".into());
         }
         let hashes = w.chunk_hashes(THREADS);
@@ -263,9 +293,9 @@ impl App {
     }
 
     fn begin_join(&mut self, addr: &str) {
-        let w = self.take_world();
+        let w = self.take_world_for(Self::guest_plan());
         let gh = w.grid_hash();
-        self.spare_world = Some(w);
+        self.keep_world(Self::guest_plan(), w);
         self.joining = Some(lan::Joining::start(addr, &self.menu.name, gh));
         self.menu.busy = true;
         self.menu.info("Connecting");
@@ -281,7 +311,7 @@ impl App {
         if let Some(r) = &mut self.renderer {
             r.unload_all();
         }
-        self.world_job = Some(spawn_worldgen(Plan::of(self.place.as_ref(), &self.cli)));
+        self.start_worldgen();
         self.menu.busy = false;
         // back to the main screen, as the prompt says, not the join list
         self.menu.close_join();
@@ -302,7 +332,10 @@ impl App {
         match a {
             menu::MenuAction::None => {}
             menu::MenuAction::Quit => self.done = true,
-            menu::MenuAction::Single => self.start_single(opts),
+            menu::MenuAction::Play(place) => {
+                self.place = Some(place);
+                self.start_single(opts);
+            }
             menu::MenuAction::Host => {
                 let bind = SocketAddr::from(([0, 0, 0, 0], self.cli.port));
                 if let Err(e) = self.start_host(bind, Some(Vec::new()), opts) {
@@ -347,7 +380,7 @@ impl App {
                 }
                 lan::JoinPoll::Ready => {
                     let j = self.joining.take().unwrap();
-                    let mut w = self.take_world();
+                    let mut w = self.take_world_for(Self::guest_plan());
                     if let Some(seed) = j.seed()
                         && seed != w.seed
                     {

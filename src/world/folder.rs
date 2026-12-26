@@ -124,6 +124,11 @@ impl About {
     }
 }
 
+/// Replace the description in world folder `dir`.
+pub fn write_about(dir: &Path, about: &About) -> std::io::Result<()> {
+    write_atomic(&dir.join("world.bin"), &about.encode())
+}
+
 pub fn read_about(dir: &Path) -> Option<About> {
     About::parse(&std::fs::read(dir.join("world.bin")).ok()?)
 }
