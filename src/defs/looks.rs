@@ -3,8 +3,9 @@
 //!
 //! Every vertex carries an 8-bit material index into one palette that the
 //! shader reads from a uniform buffer:
-//! - 0 to 199: blocks, by block id (so block ids must stay below 200);
-//! - 200 to 224: creature and player body parts, from `FIGURE_LOOKS`;
+//! - 0 to 159: blocks, by block id (so block ids must stay below 160);
+//! - 160 to 224: creature, player, armour and projectile parts, from
+//!   `FIGURE_LOOKS`;
 //! - 225 to 239: shared item icon colours, for loose items;
 //! - 240 to 249: dig damage stages, drawn by their own shader entry point.
 //!
@@ -16,7 +17,7 @@ use bytemuck::{Pod, Zeroable};
 /// Index into the shader's material palette.
 pub type Material = u8;
 pub const PALETTE_SIZE: usize = 256;
-pub const FIGURE_MATERIAL_BASE: usize = 200;
+pub const FIGURE_MATERIAL_BASE: usize = 160;
 pub const CRACK_MATERIAL_BASE: usize = 240;
 
 /// Pattern kinds known to `block_base` in shader.wgsl. The numbers must
@@ -204,4 +205,17 @@ pub fn palette() -> Vec<GpuLook> {
         p[*m as usize] = GpuLook::of(look);
     }
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn figure_looks_fit_their_palette_range_once_each() {
+        for (i, (m, _)) in FIGURE_LOOKS.iter().enumerate() {
+            assert!((FIGURE_MATERIAL_BASE..DROP_BASE).contains(&(*m as usize)), "figure look {m} outside its range");
+            assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");
+        }
+        assert!(super::super::BLOCKS.len() <= FIGURE_MATERIAL_BASE);
+    }
 }
