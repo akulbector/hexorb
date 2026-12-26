@@ -673,3 +673,20 @@ fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
     }
     assert_eq!(g.inv.count(craft::SEEDS),0);
 }
+
+#[test]
+fn the_host_times_eating_and_ignores_claimed_food() {
+    let _lock=NET_LOCK.lock().unwrap();
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Hungry",flat_world());
+    h.give_guest_item(1,craft::LOAF,2);
+    if let Role::Host(host)=&mut h.role {host.clients[0].needs.vitals.food=36.;}
+    g.needs.vitals.food=98.;
+    g.mouse_right=true;
+    step_all(&mut [&mut h,&mut g],30);
+    assert_eq!(g.inv.count(craft::LOAF),2);
+    assert!(g.needs.vitals.food<37.);
+    step_all(&mut [&mut h,&mut g],40);
+    assert_eq!(g.inv.count(craft::LOAF),1);
+    assert!((56. ..58.).contains(&g.needs.vitals.food));
+}

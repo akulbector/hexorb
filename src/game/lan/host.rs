@@ -157,8 +157,10 @@ impl Game {
         for o in &mut h.clients {
             o.conn.send(&Msg::PlayerJoined { id, name: name.clone() });
         }
+        let vitals=saved.as_ref().map(|s|s.vitals).unwrap_or_default();
         let inv = saved.map(|s| craft::Inventory::from_slots(s.slots)).unwrap_or_default();
         h.clients.push(Client {
+            needs:crate::game::survival::Needs::new(vitals),
             id,
             name: name.clone(),
             conn: c,
@@ -231,7 +233,7 @@ impl Game {
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
             c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
         }
-        c.last = Some(NetPlayer { id, ..p });
+        c.last = Some(NetPlayer { vitals:c.needs.vitals,id, ..p });
     }
 
     fn host_inv_action(&mut self, id: u16, action: net::InvAction) {
@@ -366,7 +368,7 @@ impl Game {
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };
         let mut players = vec![me];
-        players.extend(h.clients.iter().filter_map(|c| c.last.clone()));
+        players.extend(h.clients.iter().filter_map(|c| Some(NetPlayer{vitals:c.needs.vitals,..c.last.clone()?})));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
         let blocks = if cells.is_empty() { None } else { Some(Msg::Cells { cells }) };
         for c in &mut h.clients {

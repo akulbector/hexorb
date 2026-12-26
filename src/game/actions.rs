@@ -192,6 +192,7 @@ impl Game {
                 }
             }
             let item = self.held();
+            if item.def().nutrition>0 {return;}
             // the right button draws a launcher instead
             if item.def().draw > 0.0 {
                 return;

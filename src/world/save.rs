@@ -31,6 +31,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V5:&[u8;8]=b"HEXW0005";
 const MAGIC_V4:&[u8;8]=b"HEXW0004";
 const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Terrain generator version stored in saves. Bumped when world generation
@@ -51,6 +52,7 @@ mod section {
 /// What a save file holds about one player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveState {
+    pub vitals:Vitals,
     pub player: [f32; 8], // position xyz, heading xyz, time, health
     pub slots: [Option<Stack>; SLOTS],
     /// where they come back after dying (direction xyz and layer), when a
@@ -122,6 +124,7 @@ pub fn put_state(w: &mut W, s: &SaveState) {
     for v in s.player {
         w.f32(v);
     }
+    s.vitals.write(w);
     put_slots(w, &s.slots);
 }
 
@@ -130,7 +133,7 @@ pub fn get_state(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    Ok(SaveState { player, slots: get_slots(r)?, spawn: None, pitch: 0.0, hotbar: 0 })
+    Ok(SaveState { vitals:Vitals::read(r)?, player, slots: get_slots(r)?, spawn: None, pitch: 0.0, hotbar: 0 })
 }
 
 /// Nine item ids (u16); ids this version does not know become empty.
@@ -189,7 +192,7 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     let hotbar = get_legacy_hotbar(r)?;
     let items = get_legacy_inventory(r)?;
     let inv = Inventory::from_legacy(&items, hotbar);
-    Ok(SaveState { player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
+    Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
 }
 
 /// One section: name, then the body with its length.
@@ -201,10 +204,10 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 }
 
 impl World {
-    /// Write the save file in format 4.
+    /// Write the save file in format 5.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity]) -> std::io::Result<()> {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V4);
+        out.0.extend_from_slice(MAGIC_V5);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
         put_section(&mut out, section::PLAYER, |w| {
@@ -226,6 +229,11 @@ impl World {
                 w.str(name);
                 put_slots(w, &st.slots);
             }
+        });
+        put_section(&mut out,"vitals",|w|{
+            state.vitals.write(w);
+            w.u32(players.len() as u32);
+            for (name,st) in players {w.str(name);st.vitals.write(w);}
         });
         put_section(&mut out, section::SPAWNS, |w| {
             let all = std::iter::once(("", state)).chain(players.iter().map(|(n, s)| (n.as_str(), s)));
@@ -276,7 +284,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 || m == MAGIC_V4 => parse_v3(body),
+            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 => parse_v3(body),
             _ => None,
         }
     }
@@ -307,6 +315,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut entities = Vec::new();
     let mut saved_slots: Option<(Slots, Vec<(String, Slots)>)> = None;
+    let mut vitals=HashMap::new();
     let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
     while !r.done() {
         let name = r.str().ok()?;
@@ -345,6 +354,14 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
                     entities.push(get_entity(&mut b).ok()?);
                 }
             }
+            "vitals" => {
+                vitals.insert(String::new(),Vitals::read(&mut b).ok()?);
+                for _ in 0..b.count(10).ok()? {
+                    let name=b.str().ok()?;
+                    if name.is_empty() || vitals.insert(name,Vitals::read(&mut b).ok()?).is_some(){return None;}
+                }
+                if !b.done(){return None;}
+            }
             section::SPAWNS => {
                 for _ in 0..b.count(18).ok()? {
                     let name = b.str().ok()?;
@@ -373,6 +390,8 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
         }
     }
     let mut state = state?;
+    if let Some(v)=vitals.remove(""){state.vitals=v;}
+    for (name,st) in &mut players {if let Some(v)=vitals.remove(name){st.vitals=v;}}
     if let Some((mine, others)) = saved_slots {
         state.slots = mine;
         for (name, sl) in others {
@@ -409,6 +428,7 @@ mod tests {
         slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
         slots[craft::armour_slot(craft::ArmourSlot::Body)] = Stack::with_durability(craft::IRON_CUIRASS, 1, 77);
         let state = SaveState {
+            vitals:Default::default(),
             player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
             slots,
             spawn: Some([0.0, 1.0, 0.0, 42.01]),
@@ -424,18 +444,21 @@ mod tests {
 
     #[test]
     fn save_and_load_round_trip() {
-        let (w, state) = sample_world();
+        let (mut w, mut state) = sample_world();
+        state.vitals=Vitals{food:39.,air:3.5};
+        w.set_edit(501,40,WET);
+        w.set_edit(501,41,Voxel::new(POD,2));
         let path = temp_path("hexorb_save_test.bin");
         let mut gslots = [None; SLOTS];
         gslots[0] = Stack::new(craft::SAND, 2);
         gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
         gslots[20] = Stack::new(craft::IRON_BAR, 16);
-        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
+        let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{food:15.,air:5.}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
         w.save(&path, &state, &others, &[]).unwrap();
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!(&data[..8], MAGIC_V4);
+        assert_eq!(&data[..8], MAGIC_V5);
         assert_eq!(f.seed, w.seed);
         assert_eq!(f.gen_version, GENERATOR_VERSION);
         assert_eq!(f.state, state);
@@ -489,6 +512,7 @@ mod tests {
         assert_eq!(inv.slot(2), Stack::new(craft::WOOD_PICK, 1));
         assert_eq!(inv.count(craft::STONE), 150);
         assert_eq!(inv.count(craft::DIRT), 9);
+        assert_eq!(f.state.vitals,Vitals::default());
         assert_eq!(f.state.pitch, 0.0);
         assert_eq!(f.state.hotbar, 0);
         assert_eq!(f.players.len(), 1);
@@ -621,6 +645,9 @@ mod tests {
         };
         // bogus huge counts in every section must be refused without panicking or OOM
         for (name, body) in [
+            ("vitals",vec![0;7]),
+            ("vitals",[f32::NAN.to_le_bytes(),[0;4],[0;4]].concat()),
+            ("vitals",[[0;4],[0;4],u32::MAX.to_le_bytes()].concat()),
             (section::WORLD, vec![1, 2, 3]),
             (section::GENERATOR, vec![1, 2]),
             (section::PLAYER, vec![0; 10]),
@@ -665,6 +692,7 @@ mod tests {
             b.u8(99);
         });
         let f = World::parse_save(&w.0).unwrap();
+        assert_eq!(f.state.vitals,Vitals::default());
         assert_eq!(f.state.pitch, 0.0);
         assert_eq!(f.state.hotbar, 0);
         let mut w = base();

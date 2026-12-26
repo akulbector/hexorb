@@ -20,6 +20,7 @@ mod smoke_field;
 mod smoke_biomes;
 mod smoke_combat;
 mod update;
+mod survival;
 
 pub(crate) use app::run;
 use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};
@@ -100,6 +101,7 @@ struct Game {
     eye_fluid: Option<bool>,
     attack_cd: f32,
     lava_cd: f32,
+    needs: survival::Needs,
     recovery: combat::Recovery,
     ambience_timer: f32,
     remesh: BTreeSet<ChunkKey>,
@@ -249,6 +251,7 @@ impl Game {
             eye_fluid: None,
             attack_cd: 0.0,
             lava_cd: 0.0,
+            needs:Default::default(),
             recovery: combat::Recovery::default(),
             ambience_timer: 0.0,
             remesh: BTreeSet::new(),

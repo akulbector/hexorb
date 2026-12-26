@@ -15,6 +15,7 @@ pub enum Sfx {
     Step(f32),
     Break(f32),
     Place,
+    Bite,
     Hurt,
     MobHurt,
     MossbackCall(f32),
@@ -260,6 +261,14 @@ impl Synth {
                 n.lp = 0.15 + 0.4 * b;
                 v.push(n);
                 v.push(Self::voice(Wave::Sine, 140.0, 60.0, 0.15, 0.3));
+            }
+            Sfx::Bite => {
+                for delay in [0.,0.09,0.18] {
+                    let mut n=Self::voice(Wave::Noise,0.,0.,0.055,0.18);
+                    n.delay=delay;
+                    n.lp=0.37;
+                    v.push(n);
+                }
             }
             Sfx::Place => {
                 let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.05, 0.2);
@@ -512,6 +521,7 @@ mod tests {
     #[test]
     fn synth_makes_every_sound_and_mute_silences() {
         let all = [
+            Sfx::Bite,
             Sfx::Step(0.1),
             Sfx::Step(1.0),
             Sfx::Break(0.5),

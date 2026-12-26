@@ -30,6 +30,7 @@ impl Game {
     }
 
     fn apply_old_gen_state(&mut self, st: &world::SaveState) {
+        self.needs.vitals=st.vitals;
         let p = st.player;
         self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
         if p[6].is_finite() {
@@ -49,6 +50,7 @@ impl Game {
 
     /// Put the player where a save says (position, heading, health, items).
     pub(super) fn apply_save_state(&mut self, st: &world::SaveState, with_time: bool) {
+        self.needs.vitals=st.vitals;
         let p = st.player;
         let pos = Vec3::new(p[0], p[1], p[2]);
         if pos.is_finite() && pos.length() > 1.0 {
@@ -89,6 +91,7 @@ impl Game {
         let p = self.player.feet_world();
         let h = self.player.heading;
         world::SaveState {
+            vitals:self.needs.vitals,
             player: [p.x, p.y, p.z, h.x, h.y, h.z, self.time, self.player.health],
             slots: *self.inv.slots(),
             spawn: Some([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]),
@@ -161,6 +164,7 @@ mod tests {
         slots[5] = craft::Stack::new(craft::PLANKS, 24);
         let old_pos = g.world.grid.centers[50] * planet::radius(10.0); // buried underground
         let st = world::SaveState {
+            vitals:Default::default(),
             player: [old_pos.x, old_pos.y, old_pos.z, 0.0, 1.0, 0.0, 123.0, 14.0],
             slots,
             spawn: Some([1.0, 0.0, 0.0, 12.0]),

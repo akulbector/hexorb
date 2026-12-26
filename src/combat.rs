@@ -95,11 +95,10 @@ impl Recovery {
         *self = Recovery::default();
     }
 
-    /// Health to add after `dt` more seconds. When food exists, a player
-    /// should also need to have eaten recently; that check belongs here.
-    pub fn step(&mut self, dt: f32, health: f32, max: f32) -> f32 {
+    /// Calm players recover while well fed.
+    pub fn step(&mut self, dt: f32, health: f32, max: f32, food:f32) -> f32 {
         self.calm += dt;
-        if self.calm < RULES.calm_after || health >= max {
+        if food<70. || self.calm < RULES.calm_after || health >= max {
             self.saved = 0.0;
             return 0.0;
         }
@@ -143,7 +142,7 @@ mod tests {
             if step == 60 * 3 {
                 r.fought();
             }
-            let add = r.step(dt, health, 20.0);
+            let add = r.step(dt, health, 20.0,100.);
             if add > 0.0 && gained_at.is_none() {
                 gained_at = Some(step as f32 * dt);
             }
@@ -153,7 +152,7 @@ mod tests {
         assert!((first - (3.0 + RULES.calm_after + RULES.regen_every)).abs() < 0.05, "first point after {first} s");
         let expected = 10.0 + ((20.0 - 3.0 - RULES.calm_after) / RULES.regen_every).floor();
         assert_eq!(health, expected);
-        assert_eq!(r.step(dt, 20.0, 20.0), 0.0);
+        assert_eq!(r.step(dt, 20.0, 20.0,100.), 0.0);
     }
 
     #[test]

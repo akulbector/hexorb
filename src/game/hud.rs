@@ -132,6 +132,7 @@ impl Game {
         }
         let hotbar_top = self.draw_hotbar(hud);
         self.draw_health(hud);
+        self.draw_needs(hud);
         if self.debug {
             self.draw_debug(hud);
         }
@@ -169,6 +170,7 @@ impl Game {
         // dig progress, or how far a launcher is drawn (white when a throw would fly)
         let bar = match self.dig {
             Some((_, p)) => Some((p, [1.0, 0.85, 0.3, 0.95])),
+            None if self.needs.bite>0. => Some((self.needs.bite,[1.,0.73,0.23,1.])),
             None => Some(self.draw_fraction()).filter(|&f| f > 0.0).map(|f| {
                 (f, if f >= shots::MIN_POWER { [1.0, 1.0, 1.0, 0.95] } else { [0.6, 0.6, 0.6, 0.8] })
             }),

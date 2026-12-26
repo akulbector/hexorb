@@ -109,6 +109,8 @@ fn put_player(w: &mut W, p: &NetPlayer) {
     w.f32(p.health);
     w.u8(p.flags);
     w.u8(p.slot);
+    w.u8(p.activity);
+    p.vitals.write(w);
     for a in p.armour {
         w.u16(a);
     }
@@ -129,6 +131,8 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         health: r.f32()?,
         flags: r.u8()?,
         slot: hotbar(r)?,
+        activity: match r.u8()? {n @ 0..=15=>n,_=>return Err("Invalid activity".into())},
+        vitals:crate::world::Vitals::read(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
     })
 }
@@ -507,12 +511,12 @@ mod tests {
     }
 
     fn every_message() -> Vec<Msg> {
-        let p = NetPlayer { slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
+        let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
         let mut slots = [None; SLOTS];
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
         slots[8] = Stack::new(craft::GLIMMER, 3);
-        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None, pitch: 0.0, hotbar: 0 };
+        let save = SaveState { vitals:Default::default(), player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None, pitch: 0.0, hotbar: 0 };
         vec![
             Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
             Msg::Refuse { reason: "Version mismatch".into() },

@@ -74,6 +74,8 @@ pub enum Icon {
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDef {
     pub name: &'static str,
+    pub nutrition: u8,
+    pub returns: Option<Item>,
     pub sows: Option<Block>,
     pub places: Option<Block>,
     pub tool: Option<Tool>,
@@ -98,6 +100,7 @@ pub struct ItemDef {
 
 const PLAIN: ItemDef = ItemDef {
     name: "",
+    nutrition:0, returns:None,
     sows: None,
     places: None,
     tool: None,
@@ -198,7 +201,7 @@ items! {
     30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
     31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
     32 FURNACE block_item("Furnace", blocks::FURNACE);
-    33 RAW_MEAT ItemDef { name: "Raw meat", icon: Icon::Chunk([0.92,0.28,0.26]), ..PLAIN };
+    33 RAW_MEAT ItemDef { nutrition:7,  name: "Raw meat", icon: Icon::Chunk([0.92,0.28,0.26]), ..PLAIN };
     34 LEATHER ItemDef { name: "Leather", icon: Icon::Chunk([0.57,0.3,0.13]), ..PLAIN };
     35 WOOL ItemDef { name: "Wool", icon: Icon::Chunk([0.94,0.88,0.76]), ..PLAIN };
     36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
@@ -246,10 +249,10 @@ items! {
     78 IRON_HOE tool("Iron hoe",Icon::Pick(IRON_COLOUR),ToolClass::Hoe,3,&[(ToolClass::Hoe,2.)],2.,199);
     79 GLIMMER_HOE tool("Glimmer hoe",Icon::Pick(GLIMMER_COLOUR),ToolClass::Hoe,4,&[(ToolClass::Hoe,2.)],2.,247);
     80 CORE_HOE tool("Core hoe",Icon::Pick(CORE_COLOUR),ToolClass::Hoe,5,&[(ToolClass::Hoe,2.)],2.,295);
-    81 GRAIN ItemDef {name:"Amber sheaf",icon:Icon::Chunk([0.98,0.72,0.13]),..PLAIN};
-    82 ROOT ItemDef {name:"Rose bulb",icon:Icon::Chunk([0.96,0.26,0.52]),..PLAIN};
-    83 POD ItemDef {name:"Pool pod",icon:Icon::Chunk([0.26,0.93,0.94]),..PLAIN};
-    84 MELON ItemDef {name:"Ember pear",icon:Icon::Chunk([1.,0.42,0.12]),..PLAIN};
+    81 GRAIN ItemDef { nutrition:4, name:"Amber sheaf",icon:Icon::Chunk([0.98,0.72,0.13]),..PLAIN};
+    82 ROOT ItemDef { nutrition:12, name:"Rose bulb",icon:Icon::Chunk([0.96,0.26,0.52]),..PLAIN};
+    83 POD ItemDef { nutrition:9, name:"Pool pod",icon:Icon::Chunk([0.26,0.93,0.94]),..PLAIN};
+    84 MELON ItemDef { nutrition:16, name:"Ember pear",icon:Icon::Chunk([1.,0.42,0.12]),..PLAIN};
     85 ROOT_SEED ItemDef {name:"Rose bulb seeds",icon:Icon::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
     86 POD_SEED ItemDef {name:"Pool pod seeds",icon:Icon::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
     87 PEAR_SEED ItemDef {name:"Ember pear seeds",icon:Icon::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
@@ -261,7 +264,13 @@ items! {
     93 FENCE block_item("Rail fence",blocks::FENCE);
     94 GATE block_item("Swing gate",blocks::GATE);
     95 BUCKET ItemDef {name:"Copper bucket",icon:Icon::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
-    96 MILK ItemDef {name:"Milk",icon:Icon::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
+    96 MILK ItemDef { nutrition:14, returns:Some(BUCKET),name:"Milk",icon:Icon::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
+    97 ROAST ItemDef {name:"Roast meat",nutrition:32,icon:Icon::Chunk([0.65,0.23,0.12]),..PLAIN};
+    98 LOAF ItemDef {name:"Amber loaf",nutrition:21,icon:Icon::Chunk([0.92,0.61,0.18]),..PLAIN};
+    99 BAKED ItemDef {name:"Baked bulb",nutrition:24,icon:Icon::Chunk([0.85,0.34,0.25]),..PLAIN};
+    100 CRISP ItemDef {name:"Pear crisp",nutrition:28,icon:Icon::Chunk([0.92,0.42,0.08]),..PLAIN};
+    101 SALAD ItemDef {name:"Fen salad",nutrition:34,icon:Icon::Chunk([0.42,0.82,0.36]),..PLAIN};
+    102 WRAP ItemDef {name:"Field wrap",nutrition:55,icon:Icon::Chunk([0.83,0.73,0.41]),..PLAIN};
 }
 
 impl Item {

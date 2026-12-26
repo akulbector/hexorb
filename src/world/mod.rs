@@ -12,6 +12,8 @@ mod fluids;
 mod ticks;
 pub mod ores;
 mod save;
+mod vitals;
+pub use vitals::Vitals;
 mod save_legacy;
 pub mod terrain;
 

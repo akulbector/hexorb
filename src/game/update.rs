@@ -61,6 +61,7 @@ impl Game {
 
     pub(super) fn respawn(&mut self) {
         self.deaths += 1;
+        self.needs=Default::default();
         self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;
         self.dig = None;
@@ -148,7 +149,8 @@ impl Game {
             self.smoke_note(|| "player died and respawned".into());
             self.respawn();
         }
-        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH);
+        self.survive(dt);
+        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH,self.needs.vitals.food);
 
         self.update_ambience(dt);
         self.message.1 -= dt;

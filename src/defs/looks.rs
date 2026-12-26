@@ -221,6 +221,12 @@ static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync
             Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) | Seed(c) | Armour(_, c) => c,
         };
         let index = colours.iter().position(|&c| c == rgb).unwrap_or_else(|| {
+            // Ground items are tiny. Reuse the nearest tint once all drop
+            // slots are occupied, preserving the full colours on the HUD.
+            if DROP_BASE + colours.len() >= CRACK_MATERIAL_BASE {
+                let distance = |c: &[f32;3]| c.iter().zip(rgb).map(|(a,b)|(a-b).powi(2)).sum::<f32>();
+                return colours.iter().enumerate().min_by(|(_,a),(_,b)|distance(a).total_cmp(&distance(b))).map_or(0,|(i,_)|i);
+            }
             colours.push(rgb);
             colours.len() - 1
         });
@@ -258,6 +264,10 @@ mod tests {
     use super::*;
     #[test]
     fn figure_looks_fit_their_palette_range_once_each() {
+        assert_eq!(palette().len(),PALETTE_SIZE);
+        for i in 0..crate::craft::ITEMS.len() {
+            assert!((drop_material(crate::craft::Item(i as u16)) as usize)<CRACK_MATERIAL_BASE);
+        }
         for (i, (m, _)) in FIGURE_LOOKS.iter().enumerate() {
             assert!((FIGURE_MATERIAL_BASE..DROP_BASE).contains(&(*m as usize)), "figure look {m} outside its range");
             assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");

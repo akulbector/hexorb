@@ -286,6 +286,7 @@ impl Game {
         let t = host_t as f64;
         for p in players {
             if p.id == g.id {
+                self.needs.vitals=p.vitals;
                 continue;
             }
             let rp = g.players.entry(p.id).or_insert_with(|| RemotePlayer { name: format!("Player {}", p.id), track: Track::default(), view: RemoteView::new(p.id, "") });

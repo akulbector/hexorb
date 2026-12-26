@@ -228,6 +228,7 @@ fn guest_safe(flags: u8) -> f32 {
 }
 
 pub struct Client {
+    pub(super) needs:super::survival::Needs,
     pub id: u16,
     pub name: String,
     pub conn: Conn,
@@ -346,7 +347,7 @@ impl Client {
 
 fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
     let player = [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health];
-    SaveState { player, slots: *c.inv.slots(), spawn: c.bed, pitch: p.pitch, hotbar: 0 }
+    SaveState { vitals:c.needs.vitals,player, slots: *c.inv.slots(), spawn: c.bed, pitch: p.pitch, hotbar: 0 }
 }
 
 impl Game {
@@ -361,7 +362,7 @@ impl Game {
             | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
-        NetPlayer { slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
+        NetPlayer { vitals:self.needs.vitals,activity:self.activity(),slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
     }
 
     pub fn players_online(&self) -> Vec<String> {

@@ -1,0 +1,231 @@
+use super::*;
+use world::Vitals;
+
+const EAT: u8 = 1;
+const RUN: u8 = 2;
+const DIG: u8 = 4;
+const FIGHT: u8 = 8;
+
+#[derive(Default)]
+pub(super) struct Needs {
+    pub vitals: Vitals,
+    pub bite: f32,
+    chewing: Option<(usize, Item)>,
+    starvation: f32,
+}
+
+impl Needs {
+    pub fn new(vitals: Vitals) -> Self {
+        Self {
+            vitals,
+            ..Default::default()
+        }
+    }
+    fn drain(&mut self, dt: f32, activity: u8, swimming: bool, hp: f32) -> f32 {
+        let mut rate = 0.055;
+        if swimming {
+            rate += 0.16;
+        }
+        for (flag, cost) in [(RUN, 0.18), (DIG, 0.13), (FIGHT, 0.32)] {
+            if activity & flag != 0 {
+                rate += cost;
+            }
+        }
+        self.vitals.food = (self.vitals.food - rate * dt).max(0.);
+        if self.vitals.food > 0. {
+            self.starvation = 0.;
+            return 0.;
+        }
+        self.starvation += dt;
+        if self.starvation >= 5. {
+            self.starvation -= 5.;
+            return (hp - 3.).clamp(0., 1.);
+        }
+        0.
+    }
+
+    fn chew(
+        &mut self,
+        dt: f32,
+        activity: u8,
+        slot: usize,
+        inv: &mut Inventory,
+        authority: bool,
+    ) -> bool {
+        let item = inv.hotbar_item(slot);
+        let food = item.def().nutrition;
+        let next =
+            (activity & EAT != 0 && food > 0 && self.vitals.food < 99.5).then_some((slot, item));
+        if next != self.chewing {
+            self.bite = 0.;
+            self.chewing = next;
+        }
+        if next.is_none() {
+            return false;
+        }
+        self.bite += dt / 0.86;
+        if self.bite < 1. {
+            return false;
+        }
+        self.bite = 0.;
+        if !authority || inv.take_from_slot(slot, 1).is_none() {
+            return false;
+        }
+        self.vitals.food = (self.vitals.food + food as f32).min(100.);
+        if let Some(ret) = item.def().returns {
+            inv.add(ret, 1);
+        }
+        true
+    }
+}
+
+impl Game {
+    pub(super) fn activity(&self) -> u8 {
+        let mut a = 0;
+        if self.mouse_right && !self.help && !self.craft_open && self.target_mob.is_none() {
+            a |= EAT;
+        }
+        let input = self.input();
+        if input.sprint && (input.forward != 0. || input.strafe != 0.) {
+            a |= RUN;
+        }
+        if self.dig.is_some() {
+            a |= DIG;
+        }
+        if self.attack_cd > 0. || self.drawn > 0. {
+            a |= FIGHT;
+        }
+        a
+    }
+
+    pub(super) fn survive(&mut self, dt: f32) {
+        let a = self.activity();
+        let guest = self.role.is_guest();
+        let before = self.needs.bite;
+        self.needs.chew(dt, a, self.hotbar, &mut self.inv, !guest);
+        if before == 0. && self.needs.bite > 0. {
+            self.audio.play(Sfx::Bite);
+        }
+        if !guest {
+            let damage = self
+                .needs
+                .drain(dt, a, self.player.body.in_water, self.player.health);
+            if damage > 0. {
+                self.hurt(damage, None);
+            }
+        }
+        if let Role::Host(h) = &mut self.role {
+            for c in &mut h.clients {
+                let (Some(p), Some(body)) = (&c.last, &c.body) else {
+                    continue;
+                };
+                let swim = world::fluid_at(&self.world, body.tile, body.y + 0.75)
+                    .is_some_and(|(lava, _)| !lava);
+                let damage = c.needs.drain(dt, p.activity, swim, p.health);
+                if damage > 0. {
+                    c.conn.send(&crate::net::Msg::Hurt {
+                        damage,
+                        from: None,
+                        knockback: 0.,
+                    });
+                }
+                if c.needs
+                    .chew(dt, p.activity, p.slot as usize, &mut c.inv, true)
+                {
+                    c.sync_inventory();
+                }
+            }
+        }
+    }
+
+    pub(super) fn draw_needs(&self, hud: &mut Hud) {
+        let s = hud.scale;
+        for i in 0..10 {
+            let x = (187. + 16. * i as f32) * s;
+            let y = 13. * s;
+            let f = (self.needs.vitals.food / 10. - i as f32).clamp(0., 1.);
+            for (dx, dy, w, h) in [(2., 0., 8., 12.), (0., 3., 12., 6.)] {
+                hud.rect(
+                    x + dx * s,
+                    y + dy * s,
+                    x + (dx + w) * s,
+                    y + (dy + h) * s,
+                    [0.21, 0.11, 0.04, 0.9],
+                );
+                if f > 0. {
+                    hud.rect(
+                        x + dx * s,
+                        y + dy * s,
+                        x + (dx + w * f) * s,
+                        y + (dy + h) * s,
+                        [1., 0.68, 0.17, 1.],
+                    );
+                }
+            }
+            hud.rect(
+                x + 7. * s,
+                y - s,
+                x + 12. * s,
+                y + 2. * s,
+                [0.48, 0.82, 0.24, 1.],
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn working_costs_more_than_rest_and_starvation_stops_at_three() {
+        let loss = |a, swim| {
+            let mut n = Needs::default();
+            n.drain(20., a, swim, 20.);
+            100. - n.vitals.food
+        };
+        let rest = loss(0, false);
+        assert!(rest > 0. && loss(0, true) > rest);
+        for flag in [RUN, DIG, FIGHT] {
+            assert!(loss(flag, false) > rest);
+        }
+        let mut n = Needs::default();
+        n.vitals.food = 0.;
+        let mut hp = 5.5;
+        for _ in 0..100 {
+            hp -= n.drain(1., 0, false, hp);
+        }
+        assert_eq!(hp, 3.);
+        let mut r = combat::Recovery::default();
+        assert_eq!(r.step(12., hp, 20., 69.), 0.);
+        assert_eq!(r.step(3., hp, 20., 71.), 1.);
+    }
+    #[test]
+    fn bites_cancel_and_milk_returns_the_bucket() {
+        let mut n = Needs::default();
+        n.vitals.food = 30.;
+        let mut inv = Inventory::new();
+        inv.add(craft::MILK, 1);
+        for a in [EAT, 0, EAT] {
+            assert!(!n.chew(0.5, a, 0, &mut inv, true));
+        }
+        assert!(n.chew(0.5, EAT, 0, &mut inv, true));
+        assert_eq!(inv.count(craft::BUCKET), 1);
+        assert_eq!(n.vitals.food, 44.);
+    }
+    #[test]
+    fn kiln_consumes_fuel_and_increases_nourishment() {
+        for recipe in RECIPES
+            .iter()
+            .filter(|r| r.station.is_some() && r.output.0.def().nutrition > 0)
+        {
+            let mut inv = Inventory::new();
+            inv.add(recipe.cells[0], 1);
+            assert!(inv.craft_with(recipe, |_| true).is_err());
+            inv.add(recipe.cells[1], 1);
+            inv.craft_with(recipe, |_| true).unwrap();
+            assert_eq!(inv.count(recipe.cells[1]), 0);
+            assert!(recipe.output.0.def().nutrition > recipe.cells[0].def().nutrition);
+        }
+        assert!(craft::ITEMS.iter().filter(|d| d.nutrition > 0).count() >= 10);
+    }
+}
