@@ -996,7 +996,40 @@ impl Game {
             self.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
         }
 
-        // mobs
+        self.update_mobs(dt, guest);
+        self.update_targets();
+        self.attack(dt);
+        self.dig_block(dt);
+        self.place_block();
+
+        // bits of broken blocks fall and fade
+        for q in &mut self.particles {
+            let up = q.pos.normalize();
+            q.vel -= up * 20.0 * dt;
+            q.pos += q.vel * dt;
+            q.life -= dt;
+        }
+        self.particles.retain(|q| q.life > 0.0);
+
+        // health
+        self.safe = (self.safe - dt).max(0.0);
+        if self.player.health <= 0.0 {
+            if self.smoke {
+                self.smoke_log.push("player died and respawned".into());
+            }
+            self.respawn();
+        }
+        self.regen += dt;
+        if self.regen > 5.0 && self.player.health < MAX_HEALTH {
+            self.player.health = (self.player.health + 1.0).min(MAX_HEALTH);
+            self.regen = 4.0;
+        }
+
+        self.update_ambience(dt);
+        self.message.1 -= dt;
+    }
+
+    fn update_mobs(&mut self, dt: f32, guest: bool) {
         let night = self.is_night();
         let sun = self.sun_dir();
         let events = if guest {
@@ -1048,8 +1081,9 @@ impl Game {
                 }
             }
         }
+    }
 
-        // targeting
+    fn update_targets(&mut self) {
         let eye = self.player.eye_world();
         let look = self.player.look_dir();
         let scale = planet::radius(self.player.body.y + 1.0) - planet::radius(self.player.body.y);
@@ -1078,8 +1112,9 @@ impl Game {
             }
             self.target_player = best.map(|b| b.0);
         }
+    }
 
-        // attacking
+    fn attack(&mut self, dt: f32) {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
         if self.pending_attack {
             self.pending_attack = false;
@@ -1108,8 +1143,9 @@ impl Game {
                 }
             }
         }
+    }
 
-        // digging
+    fn dig_block(&mut self, dt: f32) {
         let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
@@ -1142,8 +1178,9 @@ impl Game {
             }
             _ => self.dig = None,
         }
+    }
 
-        // placing
+    fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
             let item = self.held();
@@ -1174,31 +1211,9 @@ impl Game {
                 self.smoke_log.push("place: no target".into());
             }
         }
+    }
 
-        // bits of broken blocks fall and fade
-        for q in &mut self.particles {
-            let up = q.pos.normalize();
-            q.vel -= up * 20.0 * dt;
-            q.pos += q.vel * dt;
-            q.life -= dt;
-        }
-        self.particles.retain(|q| q.life > 0.0);
-
-        // health
-        self.safe = (self.safe - dt).max(0.0);
-        if self.player.health <= 0.0 {
-            if self.smoke {
-                self.smoke_log.push("player died and respawned".into());
-            }
-            self.respawn();
-        }
-        self.regen += dt;
-        if self.regen > 5.0 && self.player.health < MAX_HEALTH {
-            self.player.health = (self.player.health + 1.0).min(MAX_HEALTH);
-            self.regen = 4.0;
-        }
-
-        // footsteps and ambience
+    fn update_ambience(&mut self, dt: f32) {
         if self.player.stride > 1.7 {
             self.player.stride = 0.0;
             let below = self.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
@@ -1218,7 +1233,6 @@ impl Game {
             }
             self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0);
         }
-        self.message.1 -= dt;
     }
 
     /// Once per frame after the simulation steps: rebuild changed meshes.
