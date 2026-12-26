@@ -150,6 +150,13 @@ impl Game {
                 let pos = dir * planet::radius(self.world.surface_height(tile) as f32 + 1.4);
                 self.drops.spawn(&self.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
             }
+            458 => {
+                if let Role::Host(h)=&mut self.role && let Some(c)=h.clients.first_mut() {
+                    c.needs.vitals.food=40.;
+                    c.inv.add(craft::LOAF,1);
+                    c.sync_inventory();
+                }
+            }
             226 => {
                 // kit for the guest's armour and sling check
                 let gid = self.remotes.first().expect("guest view").id;
@@ -245,6 +252,17 @@ impl Game {
                 assert_eq!(self.inv.worn()[1], craft::IRON_CUIRASS);
                 assert_eq!(self.inv.count(craft::SLING_STONE), 3, "the host took one stone");
                 self.net_log("guest wears the cuirass and the host took one sling stone".into());
+            }
+            518 => {
+                self.hotbar=self.inv.find_in_hotbar(craft::LOAF).expect("loaf from host");
+                assert!(self.needs.vitals.food<41.);
+                self.mouse_right=true;
+            }
+            620 => {
+                self.mouse_right=false;
+                assert_eq!(self.inv.count(craft::LOAF),0);
+                assert!((59. ..62.).contains(&self.needs.vitals.food));
+                self.net_log("host consumed the loaf and synchronized hunger".into());
                 sn.finished = true;
             }
             _ => {}
