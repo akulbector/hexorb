@@ -36,7 +36,7 @@ impl Stage {
     pub fn shoot(&self, renderer: &mut Renderer, mut vertices: Vec<mesh::Vertex>, name: &str) {
         let s = self.s;
         mesh::push_cube(&mut vertices, self.base - self.up * 0.25 * s, [self.side * 4. * s, self.up * 0.23 * s, self.forward * 1.5 * s], world::GRASS.material());
-        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[] };
+        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[], coarse: &[], draw_chunks: true };
         renderer.screenshot(&frame, 1280, 720, name).expect("figure screenshot");
     }
 }
@@ -58,8 +58,9 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
-            params: [0., 0., self.world.spec().r_sea, 0.],
-            fog_tint: [1., 1., 1., 1.],
+            params: [0., 0., self.world.spec().r_sea, 0.0035],
+            fog_tint: [1., 1., 1., 0.],
+            coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
         };
         Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.world.spec().clone() }
     }
@@ -225,8 +226,9 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
-            params: [0., 0., self.world.spec().r_sea, 0.],
-            fog_tint: [1., 1., 1., 1.],
+            params: [0., 0., self.world.spec().r_sea, 0.0035],
+            fog_tint: [1., 1., 1., 0.],
+            coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
         };
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
             let mut v = Vec::new();
@@ -247,6 +249,8 @@ impl Game {
                 mobs: &v,
                 crack: &[],
                 hud: &[],
+                coarse: &[],
+                draw_chunks: true,
             };
             let name = format!("smoke_slope_{}.png", kind.map_or("Player", Kind::name));
             renderer.screenshot(&frame, 960, 540, &name).expect("slope screenshot");
@@ -293,6 +297,8 @@ impl Game {
                 mobs: &self.mob_buf,
                 crack: &[],
                 hud: &[],
+                coarse: &[],
+                draw_chunks: true,
             };
             let name = format!("smoke_night_{}.png", kind.name());
             renderer.screenshot(&frame, 1280, 720, &name).expect("night screenshot");

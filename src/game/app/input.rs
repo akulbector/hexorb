@@ -127,6 +127,12 @@ impl App {
         if g.help {
             return;
         }
+        if g.settings_open {
+            if state == ElementState::Pressed && button == MouseButton::Left {
+                g.settings_click(g.cursor.0, g.cursor.1);
+            }
+            return;
+        }
         if g.craft_open {
             if state == ElementState::Pressed {
                 match button {
@@ -164,7 +170,7 @@ impl App {
             MouseScrollDelta::LineDelta(_, y) => y,
             MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
         };
-        if !g.help && d.abs() >= 0.5 {
+        if !g.help && !g.settings_open && d.abs() >= 0.5 {
             if g.craft_open {
                 g.inv_scroll(d);
             } else {
@@ -234,6 +240,7 @@ impl ApplicationHandler for App {
             && !g.smoke
             && !g.craft_open
             && !g.help
+            && !g.settings_open
         {
             g.player.turn(delta.0 as f32 * 0.0025, delta.1 as f32 * 0.0025);
         }

@@ -27,7 +27,7 @@ mod worlds;
 pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
 pub(crate) use app::run;
-use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};
+use crate::{coarse, combat, craft, mesh, mobs, planet, player, render, sound, text, world};
 
 use craft::{Icon, Inventory, Item, NOTHING, RECIPES};
 use glam::{Mat4, Vec3};
@@ -85,6 +85,7 @@ struct Game {
     frame_no: u32,
     last: Instant,
     help: bool,
+    settings_open: bool,
     debug: bool,
     frame_ms: f32,
     target: Option<(Cell, Option<Cell>)>,
@@ -161,6 +162,16 @@ struct Game {
     place: Option<Place>,
     /// region generation near the players, on planets too big to hold whole
     stream: Option<world::stream::Streamer>,
+    /// distant coarse terrain for unloaded regions and orbit, on planets that stream
+    coarse: Option<coarse::CoarseSystem>,
+    view_distance: coarse::ViewDistance,
+    /// true once every non-sealed chunk of region `r` is on the GPU
+    region_meshed: Vec<bool>,
+    /// non-sealed chunks of region `r` still waiting to be meshed
+    region_pending: HashMap<usize, u8>,
+    loaded_ready: coarse::LoadedRegions,
+    loaded_dirty: bool,
+    coarse_edit_rev: u64,
     /// creatures and items of unloaded regions, by region
     parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
 }
@@ -226,6 +237,8 @@ impl Game {
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
         let chunk_count = mesh::chunk_count(&world);
+        let region_count = world.grid.region_count();
+        let loaded_ready = coarse::LoadedRegions::empty(&world.grid.lat);
         let mut g = Game {
             world,
             player,
@@ -243,6 +256,7 @@ impl Game {
             frame_no: 0,
             last: Instant::now(),
             help: false,
+            settings_open: false,
             debug: false,
             frame_ms: 0.,
             target: None,
@@ -299,6 +313,13 @@ impl Game {
             smoke_net: None,
             place: None,
             stream: None,
+            coarse: None,
+            view_distance: coarse::ViewDistance::default(),
+            region_meshed: vec![false; region_count],
+            region_pending: HashMap::new(),
+            loaded_ready,
+            loaded_dirty: true,
+            coarse_edit_rev: 0,
             parked_entities: HashMap::new(),
         };
         g.start_streaming();

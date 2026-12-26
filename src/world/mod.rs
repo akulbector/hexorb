@@ -100,6 +100,8 @@ pub struct World {
     /// every cell changed since generation, with what it holds now, in
     /// loaded and unloaded regions; ordered so one region's are a range
     pub edits: BTreeMap<Cell, Voxel>,
+    /// bumped whenever `edits` changes so coarse terrain can refresh edited patches
+    pub edit_rev: u64,
     /// what unloaded regions were doing
     parked: HashMap<usize, residency::Parked>,
     /// region file groups with edits not yet saved
@@ -134,6 +136,7 @@ impl World {
             grid,
             regions,
             edits: BTreeMap::new(),
+            edit_rev: 0,
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
             seed,
@@ -384,6 +387,7 @@ impl World {
     fn record_change(&mut self, i: Cell, v: Voxel) {
         self.schedule(i, v);
         self.edits.insert(i, v);
+        self.edit_rev = self.edit_rev.wrapping_add(1);
         self.dirty_groups.insert(self.group_of_cell(i));
         if let Some(d) = &mut self.net_dirty {
             d.push(i);
@@ -407,6 +411,7 @@ impl World {
         }
         self.set_raw(t, k, v);
         self.edits.insert(i, v);
+        self.edit_rev = self.edit_rev.wrapping_add(1);
         if before.block() == v.block() && matches!(v.block().def().tick, Some((_, _, Tick::Moisture))) {
             return true;
         }

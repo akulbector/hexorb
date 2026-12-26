@@ -2,6 +2,7 @@
 
 mod worlds;
 
+use crate::coarse::ViewDistance;
 use crate::game::Place;
 use crate::net::{self, Finder};
 use crate::text::Hud;
@@ -11,6 +12,7 @@ use winit::keyboard::KeyCode;
 pub enum Screen {
     Main,
     Join,
+    Settings,
     Worlds,
     Create,
     Rename,
@@ -31,6 +33,8 @@ enum Btn {
     Single,
     Host,
     JoinScreen,
+    Settings,
+    ViewDistance,
     Quit,
     Back,
     JoinAddr,
@@ -76,6 +80,7 @@ pub struct Menu {
     preset_games: Vec<net::Found>,
     buttons: Vec<([f32; 4], Btn)>,
     sel: usize,
+    pub view_distance: ViewDistance,
     pub worlds: worlds::WorldsMenu,
 }
 
@@ -94,6 +99,7 @@ impl Menu {
             preset_games: Vec::new(),
             buttons: Vec::new(),
             sel: 0,
+            view_distance: ViewDistance::default(),
             worlds: Default::default(),
         }
     }
@@ -166,10 +172,21 @@ impl Menu {
                 self.open_join();
                 MenuAction::None
             }
+            Btn::Settings => {
+                self.info("");
+                self.screen = Screen::Settings;
+                self.sel = 0;
+                self.focus = Field::None;
+                MenuAction::None
+            }
+            Btn::ViewDistance => {
+                self.view_distance = self.view_distance.next();
+                MenuAction::None
+            }
             Btn::Quit => MenuAction::Quit,
             Btn::Back => {
                 match self.screen {
-                    Screen::Main | Screen::Join | Screen::Worlds => self.close_join(),
+                    Screen::Main | Screen::Join | Screen::Settings | Screen::Worlds => self.close_join(),
                     _ => self.open_worlds(),
                 }
                 MenuAction::None
@@ -280,6 +297,12 @@ impl Menu {
         match code {
             KeyCode::ArrowDown | KeyCode::Tab => self.sel = (self.sel + 1) % n,
             KeyCode::ArrowUp => self.sel = (self.sel + n - 1) % n,
+            KeyCode::ArrowLeft if self.screen == Screen::Settings => {
+                self.view_distance = self.view_distance.prev();
+            }
+            KeyCode::ArrowRight if self.screen == Screen::Settings => {
+                self.view_distance = self.view_distance.next();
+            }
             KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
                 if let Some(&(_, b)) = self.buttons.get(self.sel) {
                     return self.activate(b);
@@ -287,7 +310,7 @@ impl Menu {
             }
             KeyCode::Escape => match self.screen {
                 Screen::Main => return MenuAction::Quit,
-                Screen::Join => self.close_join(),
+                Screen::Join | Screen::Settings => self.close_join(),
                 _ => self.world_back(),
             },
             _ => {}
@@ -354,6 +377,8 @@ impl Menu {
                 Btn::Single => "Single player".to_string(),
                 Btn::Host => "Host LAN".into(),
                 Btn::JoinScreen => "Join LAN".into(),
+                Btn::Settings => "Settings".into(),
+                Btn::ViewDistance => format!("View: {}", self.view_distance.name()),
                 Btn::Quit => "Quit".into(),
                 Btn::Back => "Back".into(),
                 Btn::JoinAddr => "Join".into(),
@@ -386,6 +411,7 @@ impl Menu {
         let title = match self.screen {
             Screen::Main => "Hexorb",
             Screen::Join => "Join LAN",
+            Screen::Settings => "Settings",
             Screen::Worlds => "Worlds",
             Screen::Create => "New world",
             Screen::Rename => "Rename",
@@ -402,12 +428,17 @@ impl Menu {
                 let r = Self::draw_field(hud, [x0, y, bw, bh], "Name", &self.name, self.focus == Field::Name);
                 self.buttons.push((r, Btn::NameField));
                 y = r[3] + 18.0 * s;
-                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Quit] {
+                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Settings, Btn::Quit] {
                     self.buttons.push(([x0, y, x0 + bw, y + bh], b));
                     y += bh + 10.0 * s;
                 }
             }
             Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
+            Screen::Settings => {
+                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::ViewDistance));
+                y += bh + 14.0 * s;
+                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
+            }
             Screen::Worlds => self.draw_worlds_screen(hud, x0, y, bw, bh),
             Screen::Create => self.draw_create_screen(hud, x0, y, bw, bh),
             Screen::Rename => self.draw_rename_screen(hud, x0, y, bw, bh),

@@ -1,5 +1,6 @@
 //! wgpu renderer: sky, chunk meshes, water, selection box and HUD.
 
+use crate::coarse::{CoarseDraw, CoarseVertex, MAX_PATCH_VERTS};
 use crate::mesh::{ChunkKey, MeshData, Vertex};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
@@ -14,6 +15,7 @@ mod pipelines;
 use buffers::{SlabAlloc, VertexArena};
 
 const SLAB_QUADS: u32 = 65_536; // 4 MB per slab (262,144 x 16B vertices)
+const COARSE_SLAB_SLOTS: usize = 384; // 3.78 MB per coarse slab (4 slabs = 1536 slots = 15.1 MB max)
 const MAX_QUADS: u32 = SLAB_QUADS;
 const CRACK_QUADS: usize = 16;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -27,6 +29,7 @@ pub struct Uniforms {
     pub sun: [f32; 4],
     pub params: [f32; 4],
     pub fog_tint: [f32; 4],
+    pub coarse: [f32; 4],
 }
 
 #[repr(C)]
@@ -61,12 +64,15 @@ pub struct Renderer {
     uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     block_pipeline: wgpu::RenderPipeline,
+    coarse_pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
     hud_pipeline: wgpu::RenderPipeline,
     index_buf: wgpu::Buffer,
+    coarse_index_buf: wgpu::Buffer,
+    coarse_slabs: Vec<wgpu::Buffer>,
     line_buf: wgpu::Buffer,
     hud_buf: wgpu::Buffer,
     hud_cap: usize,
@@ -87,6 +93,7 @@ pub struct Renderer {
     pub drawn_chunks: usize,
     pub draw_calls: usize,
     pub drawn_quads: u64,
+    pub drawn_coarse_tris: u64,
     pub total_quads: u64,
     pub last_acquire_ms: f32,
     pub last_encode_ms: f32,
@@ -121,6 +128,10 @@ pub struct Frame<'a> {
     /// dig damage overlay on one block (quads, at most CRACK_QUADS)
     pub crack: &'a [Vertex],
     pub hud: &'a [HudVertex],
+    /// coarse distant terrain patches to draw this frame
+    pub coarse: &'a [CoarseDraw],
+    /// whether full-detail voxel chunks should be drawn (false at high altitude / orbit on big planets)
+    pub draw_chunks: bool,
 }
 
 impl Renderer {

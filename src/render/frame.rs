@@ -203,35 +203,67 @@ impl Renderer {
         }
     }
 
+    fn draw_coarse(&self, rp: &mut wgpu::RenderPass<'_>, coarse: &[CoarseDraw]) -> (usize, u64) {
+        if coarse.is_empty() || self.coarse_slabs.is_empty() {
+            return (0, 0);
+        }
+        rp.set_pipeline(&self.coarse_pipeline);
+        rp.set_index_buffer(self.coarse_index_buf.slice(..), wgpu::IndexFormat::Uint32);
+        let mut bound_slab: Option<usize> = None;
+        let mut calls = 0usize;
+        let mut tris = 0u64;
+        for d in coarse {
+            let slab_idx = d.slot as usize / COARSE_SLAB_SLOTS;
+            let Some(buf) = self.coarse_slabs.get(slab_idx) else { continue };
+            let local = d.slot as usize % COARSE_SLAB_SLOTS;
+            if bound_slab != Some(slab_idx) {
+                rp.set_vertex_buffer(0, buf.slice(..));
+                bound_slab = Some(slab_idx);
+            }
+            rp.draw_indexed(0..d.index_count, (local * MAX_PATCH_VERTS) as i32, 0..1);
+            calls += 1;
+            tris += (d.index_count / 3) as u64;
+        }
+        (calls, tris)
+    }
+
     fn draw_pass_tail(
         &self,
         rp: &mut wgpu::RenderPass<'_>,
         dc: &DynamicCounts,
+        coarse: &[CoarseDraw],
         drawn_chunks: &mut usize,
         drawn_quads: &mut u64,
-    ) -> usize {
+    ) -> (usize, usize, u64) {
         let mut mob_draw = 0usize;
         if dc.mob_quads > 0 {
             let n = dc.mob_quads.min(MAX_QUADS);
+            rp.set_pipeline(&self.block_pipeline);
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
             rp.set_vertex_buffer(0, self.mob_buf.slice(..));
             rp.draw_indexed(0..n * 6, 0, 0..1);
             *drawn_chunks += 1;
             mob_draw = 1;
             *drawn_quads += n as u64;
         }
+        let (coarse_calls, coarse_tris) = self.draw_coarse(rp, coarse);
         if dc.crack_quads > 0 {
             rp.set_pipeline(&self.crack_pipeline);
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
             rp.set_vertex_buffer(0, self.crack_buf.slice(..));
             rp.draw_indexed(0..dc.crack_quads * 6, 0, 0..1);
         }
-        rp.set_pipeline(&self.water_pipeline);
-        let mut bound_wslab: Option<u16> = None;
-        for &(slab, first_quad, quads) in &self.water_runs {
-            if bound_wslab != Some(slab) {
-                rp.set_vertex_buffer(0, self.water_arena.slabs[slab as usize].buf.slice(..));
-                bound_wslab = Some(slab);
+        if !self.water_runs.is_empty() {
+            rp.set_pipeline(&self.water_pipeline);
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            let mut bound_wslab: Option<u16> = None;
+            for &(slab, first_quad, quads) in &self.water_runs {
+                if bound_wslab != Some(slab) {
+                    rp.set_vertex_buffer(0, self.water_arena.slabs[slab as usize].buf.slice(..));
+                    bound_wslab = Some(slab);
+                }
+                rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
             }
-            rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
         }
         if dc.line_count > 0 {
             rp.set_pipeline(&self.line_pipeline);
@@ -243,7 +275,7 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.hud_buf.slice(..));
             rp.draw(0..dc.hud_len as u32, 0..1);
         }
-        mob_draw
+        (mob_draw, coarse_calls, coarse_tris)
     }
 
     fn ts_writes(&self, want: bool, begin: bool, end: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -262,11 +294,12 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         targets: (&wgpu::TextureView, &wgpu::TextureView),
         dc: &DynamicCounts,
-        want_ts: bool,
-        max_pass_quads: u32,
+        coarse: &[CoarseDraw],
+        pass_cfg: (bool, u32),
         stats: &mut (usize, u64),
-    ) -> usize {
-        let mut mob_draw = 0usize;
+    ) -> (usize, usize, u64) {
+        let (want_ts, max_pass_quads) = pass_cfg;
+        let mut tail = (0usize, 0usize, 0u64);
         let mut idx = 0usize;
         let mut pass_no = 0usize;
         while idx < self.opaque_runs.len() {
@@ -287,16 +320,22 @@ impl Renderer {
             }
             self.draw_opaque_slice(&mut rp, &self.opaque_runs[start_idx..idx]);
             if is_last {
-                mob_draw = self.draw_pass_tail(&mut rp, dc, &mut stats.0, &mut stats.1);
+                tail = self.draw_pass_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
             }
             pass_no += 1;
         }
-        mob_draw
+        tail
     }
 
     fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, color: &wgpu::TextureView, depth: &wgpu::TextureView, frame: &Frame, record_ts: bool) {
         let dc = self.upload_dynamic(frame);
-        let mut stats = self.cull_and_coalesce(frame);
+        let mut stats = if frame.draw_chunks {
+            self.cull_and_coalesce(frame)
+        } else {
+            self.opaque_runs.clear();
+            self.water_runs.clear();
+            (0, 0)
+        };
 
         // Split large opaque frames (> 280k quads, e.g. orbit view) across sub-passes
         // so Metal's TBDR parameter buffer stays bounded without splitting ground frames.
@@ -304,16 +343,18 @@ impl Renderer {
         let opaque_total_quads: u32 = self.opaque_runs.iter().map(|r| r.2).sum();
         let want_ts = record_ts && self.ts_slot < self.ts_cap && self.ts_query_set.is_some();
 
-        let mob_draw = if opaque_total_quads <= MAX_PASS_QUADS {
+        let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads <= MAX_PASS_QUADS {
             let ts = self.ts_writes(want_ts, true, true);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_pipeline(&self.sky_pipeline);
             rp.draw(0..3, 0..1);
-            self.draw_opaque_slice(&mut rp, &self.opaque_runs);
-            self.draw_pass_tail(&mut rp, &dc, &mut stats.0, &mut stats.1)
+            if !self.opaque_runs.is_empty() {
+                self.draw_opaque_slice(&mut rp, &self.opaque_runs);
+            }
+            self.draw_pass_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1)
         } else {
-            self.encode_multi_pass(encoder, (color, depth), &dc, want_ts, MAX_PASS_QUADS, &mut stats)
+            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS), &mut stats)
         };
         if want_ts
             && let (Some(qs), Some(rb)) = (&self.ts_query_set, &self.ts_resolve_buf)
@@ -323,8 +364,10 @@ impl Renderer {
         }
         self.drawn_chunks = stats.0;
         self.drawn_quads = stats.1;
+        self.drawn_coarse_tris = coarse_tris;
         self.draw_calls = self.opaque_runs.len()
             + mob_draw
+            + coarse_calls
             + self.water_runs.len()
             + 1
             + (dc.line_count > 0) as usize

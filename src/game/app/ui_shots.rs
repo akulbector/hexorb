@@ -39,7 +39,8 @@ impl Game {
             let mut hud = checked_hud(w, h);
             self.paint_hud(&mut hud);
             let path = check(&hud, name);
-            let frame = Frame { uniforms, view_proj, cam, outline: &self.outline_buf, crack: &self.crack_buf, mobs: &self.mob_buf, hud: &hud.v };
+            let draw_chunks = self.draw_full_chunks(cam);
+            let frame = Frame { uniforms, view_proj, cam, outline: &self.outline_buf, crack: &self.crack_buf, mobs: &self.mob_buf, hud: &hud.v, coarse: self.coarse_draws(), draw_chunks };
             r.screenshot(&frame, w, h, &path).unwrap();
         }
     }
@@ -79,6 +80,11 @@ impl Game {
         assert!(self.help);
         self.ui_pair(r, "help");
         self.overlay_key(KeyCode::KeyH);
+        self.overlay_key(KeyCode::KeyV);
+        assert!(self.settings_open);
+        self.ui_pair(r, "settings_overlay");
+        self.overlay_key(KeyCode::KeyV);
+        assert!(!self.settings_open);
         self.overlay_key(KeyCode::F3);
         assert!(self.debug && self.frame_ms > 0.);
         self.ui_pair(r, "debug");
@@ -121,6 +127,8 @@ impl Game {
         self.ui_pair(r, "death");
         let mut m = menu::Menu::new("Player".into());
         menu_pair(r, &mut m, "main");
+        m.screen = menu::Screen::Settings;
+        menu_pair(r, &mut m, "settings");
         m.screen = menu::Screen::Join;
         menu_pair(r, &mut m, "join");
         let games = (1..=5u8)

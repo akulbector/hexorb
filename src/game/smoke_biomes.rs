@@ -59,6 +59,8 @@ impl Game {
             mobs: &[],
             crack: &[],
             hud: &[],
+            coarse: &[],
+            draw_chunks: true,
         };
         // Warm up 2 frames, then time 10 offscreen frames to report per-biome cost.
         for _ in 0..2 {
@@ -219,6 +221,8 @@ impl Game {
             mobs: &[],
             crack: &[],
             hud: &[],
+            coarse: &[],
+            draw_chunks: true,
         };
         let name = "smoke_orbit_bands.png";
         renderer.screenshot(&frame, 1280, 720, name).expect("orbit bands screenshot");
@@ -294,6 +298,8 @@ impl Game {
             mobs: &[],
             crack: &[],
             hud: &[],
+            coarse: &[],
+            draw_chunks: true,
         };
         let name = "smoke_cave_ore.png";
         renderer.screenshot(&frame, 1280, 720, name).expect("cave ore screenshot");

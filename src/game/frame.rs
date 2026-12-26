@@ -11,8 +11,14 @@ impl Game {
         };
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), aspect, 0.05);
-        let top = self.world.spec().radius(self.world.spec().layers as f32);
-        let alt = ((eye.length() - top) / (self.world.spec().r_sea * 1.2)).clamp(0.0, 1.0);
+        let spec = self.world.spec();
+        let alt = if spec.fits_whole() {
+            let top = spec.radius(spec.layers as f32);
+            ((eye.length() - top) / (spec.r_sea * 1.2)).clamp(0.0, 1.0)
+        } else {
+            let eye_alt = (eye.length() - spec.layer_radius(spec.sea_level)).max(0.0);
+            ((eye_alt - 40.0) / 700.0).clamp(0.0, 1.0)
+        };
         (proj * view, eye, alt)
     }
 
@@ -69,13 +75,32 @@ impl Game {
         };
         self.sky_tint = self.sky_tint.lerp(target_tint, 0.08);
         let tint = if self.orbit { Vec3::ONE } else { self.sky_tint };
+        let spec = self.world.spec();
+        let sea_r = spec.layer_radius(spec.sea_level);
+        let eye_r = eye.length();
+        let eye_alt = (eye_r - sea_r).max(0.0);
+        let (fog_density, view_fade_dist, orbit_rim) = if spec.fits_whole() {
+            let rim = if self.orbit { 0.85 } else { ((alt - 0.35) / 0.5).clamp(0.0, 1.0) * 0.85 };
+            (0.0035 * (1.0 - alt), 0.0, rim)
+        } else {
+            let atm = (-eye_alt / 320.0).exp();
+            let density = if self.orbit { 0.0 } else { 0.00135 * atm * (1.0 - alt * 0.65) };
+            let geom_blocks = coarse::horizon_cap_angle(spec, eye_r) * spec.r_sea;
+            let fade = match self.view_distance.max_blocks() {
+                Some(b) if !self.orbit && eye_alt < 200.0 && b < geom_blocks * 0.95 => b,
+                _ => 0.0,
+            };
+            let rim = if self.orbit { 1.0 } else { ((eye_alt - 260.0) / 700.0).clamp(0.0, 1.0) };
+            (density, fade, rim)
+        };
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [sun.x, sun.y, sun.z, 0.0],
-            params: [alt, under, self.world.spec().r_sea, 0.0],
-            fog_tint: [tint.x, tint.y, tint.z, 1.0],
+            params: [alt, under, spec.r_sea, fog_density],
+            fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
+            coarse: [coarse::effective_split_threshold(self.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
@@ -86,5 +111,40 @@ impl Game {
             _ => self.crack_buf.clear(),
         }
         (u, vp, eye)
+    }
+
+    /// Update the coarse distant terrain cache and draw list for `(vp, eye)`.
+    pub(super) fn update_coarse(&mut self, renderer: &mut Renderer, vp: Mat4, eye: Vec3) {
+        if self.coarse.is_none() {
+            return;
+        }
+        if self.loaded_dirty {
+            let meshed = &self.region_meshed;
+            self.loaded_ready = coarse::LoadedRegions::from_regions(
+                &self.world.grid.lat,
+                self.world.loaded_regions().filter(|&r| meshed[r]),
+            );
+            self.loaded_dirty = false;
+        }
+        if self.world.edit_rev != self.coarse_edit_rev {
+            self.coarse_edit_rev = self.world.edit_rev;
+            let edits = std::sync::Arc::new(coarse::CoarseEdits::from_world(&self.world, self.coarse_edit_rev));
+            if let Some(c) = &mut self.coarse {
+                c.set_edits(edits);
+            }
+        }
+        if let Some(c) = &mut self.coarse {
+            c.update(eye, vp, self.view_distance, self.orbit, &self.loaded_ready, |slot, verts| {
+                renderer.upload_coarse_patch(slot, verts);
+            });
+        }
+    }
+
+    pub(super) fn coarse_draws(&self) -> &[coarse::CoarseDraw] {
+        self.coarse.as_ref().map_or(&[], |c| &c.draw_list)
+    }
+
+    pub(super) fn draw_full_chunks(&self, eye: Vec3) -> bool {
+        coarse::use_full_detail(self.world.spec(), eye.length(), self.orbit)
     }
 }

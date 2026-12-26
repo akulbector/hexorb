@@ -1,4 +1,5 @@
 use super::*;
+use crate::coarse::ViewDistance;
 use crate::planet::{PlanetSize, SIZES};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -20,6 +21,7 @@ pub(super) struct Cli {
     pub(super) port: u16,
     pub(super) pvp: bool,
     pub(super) size: PlanetSize,
+    pub(super) view_distance: ViewDistance,
     /// world to play, by name; created with `size` and `seed` if it does not exist
     pub(super) world: Option<String>,
     pub(super) seed: Option<u64>,
@@ -28,7 +30,7 @@ pub(super) struct Cli {
 impl Cli {
     pub(super) fn parse() -> Result<Cli, String> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false, size: PlanetSize::STANDARD, world: None, seed: None };
+        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false, size: PlanetSize::STANDARD, view_distance: ViewDistance::default(), world: None, seed: None };
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_str();
@@ -48,6 +50,7 @@ impl Cli {
                 "--port" => c.port = value()?.parse().map_err(|_| "--port needs a number".to_string())?,
                 "--pvp" => c.pvp = true,
                 "--size" => c.size = parse_size(&value()?)?,
+                "--view-distance" => c.view_distance = parse_view_distance(&value()?)?,
                 "--world" => {
                     let name = world::clean_world_name(&value()?);
                     if name.is_empty() {
@@ -61,8 +64,8 @@ impl Cli {
                     std::process::exit(0);
                 }
                 "--help" | "-h" => {
-                    println!("hexorb [--world NAME [--size SIZE] [--seed N]] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
-                    println!("       sizes: {}", size_names());
+                    println!("hexorb [--world NAME [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
+                    println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       hexorb --smoke-test | --smoke-test-net   (scripted tests; no window unless --window)");
                     std::process::exit(0);
                 }
@@ -100,15 +103,26 @@ fn parse_size(name: &str) -> Result<PlanetSize, String> {
     PlanetSize::by_name(name).ok_or_else(|| format!("unknown size {name} (sizes: {})", size_names()))
 }
 
+fn view_distance_names() -> String {
+    ViewDistance::ALL.iter().map(|v| v.name()).collect::<Vec<_>>().join(", ")
+}
+
+fn parse_view_distance(name: &str) -> Result<ViewDistance, String> {
+    ViewDistance::by_name(name).ok_or_else(|| format!("unknown view distance {name} (options: {})", view_distance_names()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn sizes_parse_by_name_in_any_case() {
+    fn sizes_and_view_distances_parse_by_name_in_any_case() {
         assert_eq!(parse_size("small").map(|s| s.freq), Ok(40));
         assert_eq!(parse_size("huge").map(|s| s.freq), Ok(2560));
         assert_eq!(parse_size("Small").map(|s| s.name), Ok("Small"));
         assert!(parse_size("tiny").unwrap_err().contains("Standard"));
+        assert_eq!(parse_view_distance("near"), Ok(ViewDistance::Near));
+        assert_eq!(parse_view_distance("HORIZON"), Ok(ViewDistance::Horizon));
+        assert!(parse_view_distance("infinite").unwrap_err().contains("Far"));
     }
 }

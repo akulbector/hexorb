@@ -78,14 +78,39 @@ impl Game {
         }
     }
 
-    /// Meshing threads: all of the game's threads, less those generating regions.
+    /// Meshing threads: all of the game's threads, less those generating regions and coarse terrain.
     fn mesh_threads(&self) -> usize {
-        if self.stream.is_some() { THREADS - world::stream::WORKERS } else { THREADS }
+        let bg = if self.stream.is_some() { world::stream::WORKERS } else { 0 } + usize::from(self.coarse.is_some());
+        THREADS.saturating_sub(bg).max(1)
     }
 
-    /// Mesh jobs for chunks of newly loaded regions, at most `limit`.
+    fn note_region_chunk_done(&mut self, key: ChunkKey) {
+        let r = key.group as usize / planet::GROUPS_PER_REGION;
+        if let Some(left) = self.region_pending.get_mut(&r) {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                self.region_pending.remove(&r);
+                if self.world.region(r).is_some() {
+                    self.region_meshed[r] = true;
+                    self.loaded_dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Mesh jobs for chunks of newly loaded regions, nearest to the player first, at most `limit`.
     fn new_region_jobs(&mut self, renderer: &mut Renderer, limit: usize) -> Vec<(ChunkKey, MeshMode)> {
         let (pdir, py) = (self.player.up(), self.player.body.y);
+        // Drop queued chunks whose regions have already unloaded.
+        self.remesh_new.retain(|k| self.world.region(k.group as usize / planet::GROUPS_PER_REGION).is_some());
+        if self.remesh_new.len() > limit * 2 {
+            // Sort nearest-first so fast flight meshes regions right under the player before trailing ones.
+            let grid = &self.world.grid;
+            let mut tmp: Vec<ChunkKey> = self.remesh_new.drain(..).collect();
+            tmp.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
+            tmp.dedup();
+            self.remesh_new.extend(tmp);
+        }
         let mut jobs = Vec::new();
         while jobs.len() < limit {
             let Some(key) = self.remesh_new.pop_front() else { break };
@@ -94,6 +119,7 @@ impl Game {
                 None => {
                     renderer.unload_chunk(key);
                     self.chunk_mode[key.id()] = 0;
+                    self.note_region_chunk_done(key);
                 }
             }
         }
@@ -134,17 +160,20 @@ impl Game {
                 }
             }
         }
-        if jobs.len() >= 3 {
-            let meshes = mesh::mesh_many_modes(&self.world, &jobs, self.mesh_threads().min(jobs.len()));
+        let threads = self.mesh_threads();
+        if jobs.len() >= 3 && threads >= 2 {
+            let meshes = mesh::mesh_many_modes(&self.world, &jobs, threads.min(jobs.len()));
             for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+                self.note_region_chunk_done(key);
             }
         } else {
             for (key, mode) in jobs {
                 let m = mesh::mesh_chunk_mode(&self.world, key, mode);
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+                self.note_region_chunk_done(key);
             }
         }
     }

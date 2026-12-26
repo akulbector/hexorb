@@ -247,6 +247,7 @@ impl World {
             return;
         }
         self.edits.insert(i, v);
+        self.edit_rev = self.edit_rev.wrapping_add(1);
         self.dirty_groups.insert(self.group_of_cell(i));
         let (t, k) = self.cell_of(i);
         if self.set_raw(t, k, v) {

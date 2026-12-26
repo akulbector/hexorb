@@ -12,6 +12,24 @@ pub struct Terrain {
     sea_level: i32,
 }
 
+/// Surface block for a column with surface biome `sb`, height `h` and temperature `temp`.
+/// Shared by full column generation and coarse distant terrain.
+#[inline]
+pub fn surface_block(sb: Biome, h: i32, temp: f32, sea_level: i32) -> Block {
+    let bdef = sb.def();
+    if h <= sea_level + 1 {
+        bdef.shore
+    } else if h >= sea_level + 21 && temp < 0.58 {
+        SNOW
+    } else if sb == biomes::HIGHLANDS && h >= sea_level + 16 {
+        if temp < 0.45 { SNOW } else { STONE }
+    } else if sb == biomes::HIGHLANDS && h <= sea_level + 8 {
+        if temp < 0.40 { FROST_GRASS } else { GRASS }
+    } else {
+        bdef.surface
+    }
+}
+
 impl Terrain {
     pub fn new(seed: u64, spec: &PlanetSpec) -> Self {
         Terrain { clim: climate::ClimateGen::new(seed, spec), caves: caves::CaveGen::new(seed, spec), sea_level: spec.sea_level }
@@ -25,17 +43,7 @@ impl Terrain {
         let h_sub3 = h - 3;
         let beach = h <= sea_level + 1;
         let sub_top = if beach { bdef.shore } else { bdef.subsurface };
-        let surf_block = if beach {
-            bdef.shore
-        } else if h >= sea_level + 21 && meta.temp < 0.58 {
-            SNOW
-        } else if sb == biomes::HIGHLANDS && h >= sea_level + 16 {
-            if meta.temp < 0.45 { SNOW } else { STONE }
-        } else if sb == biomes::HIGHLANDS && h <= sea_level + 8 {
-            if meta.temp < 0.40 { FROST_GRASS } else { GRASS }
-        } else {
-            bdef.surface
-        };
+        let surf_block = surface_block(sb, h, meta.temp, sea_level);
         for k in 0..=fill_top {
             let b = if k <= 1 {
                 BEDROCK

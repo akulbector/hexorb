@@ -165,6 +165,23 @@ impl Perlin {
         }
         sum / norm * 1.6
     }
+
+    /// 4-wide SIMD fractal noise matching `fbm`.
+    #[inline(always)]
+    pub fn fbm4(&self, x: Vec4, y: Vec4, z: Vec4, octaves: u32) -> Vec4 {
+        let mut sum = Vec4::ZERO;
+        let mut amp = 1.0f32;
+        let mut freq = 1.0f32;
+        let mut norm = 0.0f32;
+        for i in 0..octaves {
+            let o = i as f32 * 17.13;
+            sum += self.noise4(x * freq + o, y * freq - o, z * freq + o * 0.5) * amp;
+            norm += amp;
+            amp *= 0.5;
+            freq *= 2.0;
+        }
+        sum * (1.6 / norm)
+    }
 }
 
 #[inline(always)]

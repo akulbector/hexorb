@@ -96,12 +96,14 @@ struct App {
 impl App {
     fn new(cli: Cli, startup: Instant) -> App {
         let name = cli.name.clone();
+        let mut menu = menu::Menu::new(name);
+        menu.view_distance = cli.view_distance;
         App {
             cli,
             window: None,
             renderer: None,
             game: None,
-            menu: menu::Menu::new(name),
+            menu,
             world_job: None,
             place: None,
             spare_world: None,
@@ -238,6 +240,21 @@ impl App {
             renderer.finish_bulk_upload();
         }
         game.world.changed.clear();
+        for r in game.world.loaded_regions().collect::<Vec<_>>() {
+            game.region_meshed[r] = true;
+        }
+        game.loaded_dirty = true;
+        if !game.world.spec().fits_whole() {
+            let loaded = coarse::LoadedRegions::from_regions(&game.world.grid.lat, game.world.loaded_regions());
+            game.coarse_edit_rev = game.world.edit_rev;
+            let edits = Arc::new(coarse::CoarseEdits::from_world(&game.world, game.coarse_edit_rev));
+            let mut cs = coarse::CoarseSystem::new(game.world.grid.lat.clone(), game.world.spec().clone(), game.world.seed, edits);
+            let eye = game.player.eye_world(game.world.spec());
+            cs.prewarm(eye, game.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
+            game.loaded_ready = loaded;
+            game.loaded_dirty = false;
+            game.coarse = Some(cs);
+        }
         self.mesh_ms = t.elapsed().as_secs_f64() * 1000.0;
         self.startup_ms = self.startup.elapsed().as_secs_f64() * 1000.0;
         println!(
@@ -263,6 +280,7 @@ impl App {
             g.open_place(p);
         }
         g.smoke_state.size.on = self.cli.smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
+        g.view_distance = self.menu.view_distance;
         g.name = self.menu.name.clone();
         self.start_game(g);
     }
@@ -275,6 +293,7 @@ impl App {
         if let Some(p) = self.place.clone() {
             g.open_place(p);
         }
+        g.view_distance = self.menu.view_distance;
         g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
         g.start_hosting(listener, beacon, self.cli.pvp);
         if let Role::Host(h) = &g.role {
@@ -393,6 +412,7 @@ impl App {
                     let w = self.take_world_for(plan);
                     let opts = GameOpts { smoke: self.cli.any_smoke() };
                     let mut g = Game::new_guest(w, j, opts);
+                    g.view_distance = self.menu.view_distance;
                     if self.cli.net_smoke == Some(NetSmoke::Guest) {
                         g.smoke_net = Some(lan::SmokeNet::new(false));
                     }
@@ -436,8 +456,9 @@ impl App {
                 inv_view_proj: vp.inverse().to_cols_array_2d(),
                 cam: [eye.x, eye.y, eye.z, t],
                 sun: [sun.x, sun.y, sun.z, 0.0],
-                params: [0.0, 0.0, spec.r_sea, 0.0],
-                fog_tint: [1.0, 1.0, 1.0, 1.0],
+                params: [0.0, 0.0, spec.r_sea, 0.0035],
+                fog_tint: [1.0, 1.0, 1.0, 0.0],
+                coarse: [0.2, spec.freq as f32, 0.0, spec.layer_radius(spec.sea_level)],
             },
             view_proj: vp,
             cam: eye,
@@ -445,6 +466,8 @@ impl App {
             crack: &[],
             mobs: &[],
             hud: vertices,
+            coarse: &[],
+            draw_chunks: true,
         }
     }
 
@@ -484,12 +507,24 @@ impl App {
         game.net_frame_end();
         let aspect = renderer.aspect();
         let (u, vp, eye) = game.frame_data(aspect);
+        game.update_coarse(renderer, vp, eye);
         game.hud(renderer.config.width as f32, renderer.config.height as f32);
         game.mesh_figures();
         if game.smoke {
             game.smoke_state.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
         }
-        let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+        let draw_chunks = game.draw_full_chunks(eye);
+        let frame = Frame {
+            uniforms: u,
+            view_proj: vp,
+            cam: eye,
+            outline: &game.outline_buf,
+            mobs: &game.mob_buf,
+            crack: &game.crack_buf,
+            hud: &game.hud_buf,
+            coarse: game.coarse_draws(),
+            draw_chunks,
+        };
         let presented = renderer.render(&frame);
         if game.smoke {
             game.smoke_state.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
@@ -583,7 +618,13 @@ impl App {
         if let Some(name) = game.smoke_state.size.shot.take() {
             Self::take_smoke_shot(game, renderer, &name);
             let (opaque, water) = renderer.slab_counts();
-            println!("{name}: {} regions loaded, {} chunks on the GPU in {opaque}+{water} slabs", game.world.loaded_count(), renderer.loaded_chunks());
+            let cslabs = renderer.coarse_slab_count();
+            println!(
+                "{name}: {} regions loaded, {} chunks on the GPU in {opaque}+{water}+{cslabs} slabs, coarse {} tris",
+                game.world.loaded_count(),
+                renderer.loaded_chunks(),
+                renderer.drawn_coarse_tris
+            );
             if !game.smoke_state.size.done {
                 return false;
             }
@@ -591,6 +632,28 @@ impl App {
             println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.world.spec().tile_count(), game.world.grid.region_count());
             for l in &game.smoke_state.log {
                 println!("{l}");
+            }
+            if let Some(c) = &game.coarse {
+                let st = c.stats;
+                let levels: Vec<String> = st
+                    .tris_by_depth
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &t)| t > 0)
+                    .map(|(d, t)| format!("d{d}={t}"))
+                    .collect();
+                println!(
+                    "coarse: {} drawn ({} tris: {}), {} cached, {} built (avg {:.3} ms/patch), pending {}, cap {:.1} deg, idle {}",
+                    st.patches_drawn,
+                    st.total_tris,
+                    levels.join(" "),
+                    st.patches_cached,
+                    st.total_built,
+                    st.avg_build_ms,
+                    st.pending,
+                    st.cap_angle.to_degrees(),
+                    c.is_idle()
+                );
             }
             println!("draw calls {}, drawn quads {}, loaded chunks {}", renderer.draw_calls, renderer.drawn_quads, renderer.loaded_chunks());
             return true;
@@ -612,8 +675,20 @@ impl App {
         };
         for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(extra) {
             let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
+            game.update_coarse(renderer, vp, eye);
             game.hud(sw as f32, sh as f32);
-            let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+            let draw_chunks = game.draw_full_chunks(eye);
+            let frame = Frame {
+                uniforms: u,
+                view_proj: vp,
+                cam: eye,
+                outline: &game.outline_buf,
+                mobs: &game.mob_buf,
+                crack: &game.crack_buf,
+                hud: &game.hud_buf,
+                coarse: game.coarse_draws(),
+                draw_chunks,
+            };
             match renderer.screenshot(&frame, sw, sh, name) {
                 Ok(()) => println!(
                     "{}screenshot saved: {name}",

@@ -48,7 +48,21 @@ impl Game {
         let gen_hash = region.gen_hash;
         self.world.install_region(r, region, geo);
         self.guest_region_loaded(r, gen_hash);
-        self.remesh_new.extend(mesh::region_chunk_keys(&self.world, r));
+        let (pdir, py) = (self.player.up(), self.player.body.y);
+        let mut pending = 0u8;
+        for key in mesh::region_chunk_keys(&self.world, r) {
+            if Self::desired_mesh_mode(&self.world, pdir, py, key).is_some() {
+                self.remesh_new.push_back(key);
+                pending += 1;
+            }
+        }
+        if pending > 0 {
+            self.region_pending.insert(r, pending);
+            self.region_meshed[r] = false;
+        } else {
+            self.region_meshed[r] = true;
+            self.loaded_dirty = true;
+        }
         // chunks across the border hid their faces toward this region
         let mut groups = BTreeSet::new();
         for t in edge {
@@ -59,7 +73,12 @@ impl Game {
             }
         }
         for g in groups {
-            self.remesh_new.extend((0..self.world.chunks_y() as u8).map(|cy| ChunkKey { group: g, cy }));
+            for cy in 0..self.world.chunks_y() as u8 {
+                let key = ChunkKey { group: g, cy };
+                if Self::desired_mesh_mode(&self.world, pdir, py, key).is_some() {
+                    self.remesh_new.push_back(key);
+                }
+            }
         }
         if let Some(es) = self.parked_entities.remove(&r) {
             self.restore_entities(&es);
@@ -68,6 +87,9 @@ impl Game {
 
     /// Unload region `r` and return its chunks, for the renderer to drop.
     fn unload_streamed(&mut self, r: usize) -> Vec<ChunkKey> {
+        self.region_meshed[r] = false;
+        self.region_pending.remove(&r);
+        self.loaded_dirty = true;
         let keys: Vec<ChunkKey> = mesh::region_chunk_keys(&self.world, r).collect();
         for &key in &keys {
             self.chunk_mode[key.id()] = 0;

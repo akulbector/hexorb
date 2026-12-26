@@ -553,6 +553,17 @@ impl Block {
     pub fn material(self) -> Material {
         self.0 as Material
     }
+    /// Average top-face sRGB colour for coarse distant terrain, derived from `def().look`.
+    #[inline]
+    pub fn coarse_color(self) -> [f32; 3] {
+        self.def().look.coarse_color()
+    }
+    /// True if coarse terrain should draw this block as self-lit.
+    #[inline]
+    pub fn coarse_emissive(self) -> bool {
+        let d = self.def();
+        d.look.glow || d.light > 0
+    }
 }
 
 impl std::fmt::Display for Block {

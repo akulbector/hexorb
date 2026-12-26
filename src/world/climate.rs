@@ -3,7 +3,7 @@
 use crate::defs::biomes::{self, Biome, Climate};
 use crate::noise::{hash01, Perlin};
 use crate::planet::PlanetSpec;
-use glam::Vec3;
+use glam::{Vec3, Vec4};
 
 /// Per-column surface geometry and biome result from the climate sampler.
 #[derive(Clone, Copy, Debug)]
@@ -15,6 +15,18 @@ pub struct ColumnSample {
     /// Biome chosen for this column's surface/subsurface blocks after border blending.
     pub surface_biome: Biome,
     pub climate: Climate,
+}
+
+/// Direction-only terrain sample used for coarse distant patches: matches
+/// `ColumnSample::height` and gives both primary and secondary biome weights
+/// so distant borders blend smoothly without per-column dither noise.
+#[derive(Clone, Copy, Debug)]
+pub struct CoarseSample {
+    pub height: i32,
+    pub primary: Biome,
+    pub secondary: Biome,
+    pub second_share: f32,
+    pub temp: f32,
 }
 
 pub struct ClimateGen {
@@ -93,6 +105,50 @@ impl ClimateGen {
         };
 
         ColumnSample { height, biome: primary, surface_biome, climate }
+    }
+
+    /// Evaluate 4 unit sphere directions at once for coarse distant terrain.
+    /// Heights match `sample` to within 0..1 blocks (exact up to SIMD rounding).
+    pub fn sample_coarse4(&self, ds: [Vec3; 4]) -> [CoarseSample; 4] {
+        let px = Vec4::new(ds[0].x, ds[1].x, ds[2].x, ds[3].x) * self.r_sea;
+        let py = Vec4::new(ds[0].y, ds[1].y, ds[2].y, ds[3].y) * self.r_sea;
+        let pz = Vec4::new(ds[0].z, ds[1].z, ds[2].z, ds[3].z) * self.r_sea;
+
+        let cont = self.pn.fbm4(px / 95.0, py / 95.0, pz / 95.0, 4).to_array();
+        let detail = self.pn.fbm4(px / 24.0 + 50.0, py / 24.0, pz / 24.0, 2).to_array();
+        let ridge_n = self.pm.fbm4(px / 42.0, py / 42.0, pz / 42.0, 2).to_array();
+        let temp_n = self.ptemp.noise4(px / 65.0, py / 65.0, pz / 65.0).to_array();
+        let moist_n = self.pmoist.fbm4(px / 76.0, py / 76.0, pz / 76.0, 2).to_array();
+        let spark_n = self.pspark.fbm4(px / 64.0, py / 64.0, pz / 64.0, 2).to_array();
+
+        let sea_level = self.sea_level;
+        let lo = sea_level - 26;
+        let hi = self.layers - 14;
+        std::array::from_fn(|k| {
+            let ridge = (1.0 - ridge_n[k].abs()).clamp(0.0, 1.0);
+            let land = (cont[k] + 0.08).max(0.0);
+            let elev = (land * 0.9 + ridge.powi(2) * 0.65 * land.min(0.85)).clamp(0.0, 1.0);
+            let lat = ds[k].y.abs();
+            let temp = (1.0 - lat + temp_n[k] * 0.14 - (elev - 0.45).max(0.0) * 0.25).clamp(0.0, 1.0);
+            let moist = (0.50 + moist_n[k] * 0.65).clamp(0.0, 1.0);
+            let spark = (0.44 + spark_n[k] * 0.62).clamp(0.0, 1.0);
+
+            let climate = Climate { temp, moist, elev, spark };
+            let (primary, secondary, ratio) = biomes::classify(climate);
+            let (base_h, amp_h, ridge_h) = biomes::blended_height_params(climate);
+
+            let land_blend = ((cont[k] + 0.08) / 0.14).clamp(0.0, 1.0);
+            let sea_h = sea_level as f32 + (cont[k] + 0.08) * 18.0 + detail[k] * 2.5;
+            let land_h = sea_level as f32
+                + base_h * land_blend
+                + (cont[k] + 0.08) * 13.0
+                + detail[k] * (3.2 * amp_h)
+                + ridge.powi(3) * (20.0 * ridge_h) * land.min(0.65);
+            let raw_h = (sea_h * (1.0 - land_blend) + land_h * land_blend).clamp(lo as f32, hi as f32);
+            let height = (raw_h.round() as i32).clamp(lo, hi);
+            let second_share = if ratio > 0.22 { ((ratio - 0.22) / 0.28).clamp(0.0, 0.5) } else { 0.0 };
+            CoarseSample { height, primary, secondary, second_share, temp }
+        })
     }
 }
 
@@ -175,6 +231,35 @@ mod tests {
         }
         for &b in ALL_BIOMES {
             assert!(reached[b.0 as usize], "biome {} is not reachable from spawn", b.name());
+        }
+    }
+
+    #[test]
+    fn coarse_sampler_matches_full_climate_height_and_biomes() {
+        let grid = Grid::new(PlanetSpec::default_size());
+        let clim = ClimateGen::new(20261225, &grid.spec);
+        let mut dirs = Vec::new();
+        for l in (0..grid.spec.tile_count() as u32).step_by(97) {
+            let t = grid.tile_of_legacy(l).unwrap();
+            dirs.push((l, grid.center(t)));
+        }
+        let mut max_diff = 0i32;
+        for chunk in dirs.chunks(4) {
+            let mut ds = [Vec3::Y; 4];
+            for (k, &(_, d)) in chunk.iter().enumerate() {
+                ds[k] = d;
+            }
+            let got = clim.sample_coarse4(ds);
+            for (k, &(l, d)) in chunk.iter().enumerate() {
+                let full = clim.sample(l, d);
+                max_diff = max_diff.max((got[k].height - full.height).abs());
+                assert_eq!(got[k].primary, full.biome);
+            }
+        }
+        assert!(max_diff <= 1, "coarse height diverged by {max_diff} blocks");
+        for b in crate::defs::blocks::BLOCKS.iter().enumerate() {
+            let c = crate::defs::blocks::Block(b.0 as u16).coarse_color();
+            assert!(c.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.25));
         }
     }
 }

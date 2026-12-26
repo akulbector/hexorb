@@ -62,6 +62,8 @@ impl Game {
                 mobs: &self.mob_buf,
                 crack: &[],
                 hud: &self.hud_buf,
+                coarse: &[],
+                draw_chunks: true,
             });
         }
         println!(
@@ -97,6 +99,8 @@ impl Game {
                 mobs: &self.mob_buf,
                 crack: &[],
                 hud: &self.hud_buf,
+                coarse: &[],
+                draw_chunks: true,
             },
             1280,
             720,

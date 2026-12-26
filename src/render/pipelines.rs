@@ -214,6 +214,7 @@ struct Pipelines {
     uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     block: wgpu::RenderPipeline,
+    coarse: wgpu::RenderPipeline,
     water: wgpu::RenderPipeline,
     sky: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
@@ -260,6 +261,8 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
 
     let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32];
     let block_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &block_attrs };
+    let coarse_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32, 3 => Float32];
+    let coarse_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<CoarseVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &coarse_attrs };
     let line_attrs = wgpu::vertex_attr_array![0 => Float32x3];
     let line_vbl = wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &line_attrs };
     let hud_attrs = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4];
@@ -270,12 +273,14 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
     let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
     let make = |spec| build_pipeline(device, &layout, &shader, format, spec);
     let block_buf = [Some(block_vbl)];
+    let coarse_buf = [Some(coarse_vbl)];
     let line_buf = [Some(line_vbl)];
     let hud_buf = [Some(hud_vbl)];
     Pipelines {
         uniform_buf,
         bind_group,
         block: make(PipelineSpec { label: "blocks", vs: "vs_block", fs: "fs_block", buffers: &block_buf, topology: T::TriangleList, cull: Some(wgpu::Face::Back), depth: Some((true, C::Greater)), blend: None }),
+        coarse: make(PipelineSpec { label: "coarse", vs: "vs_coarse", fs: "fs_coarse", buffers: &coarse_buf, topology: T::TriangleList, cull: Some(wgpu::Face::Back), depth: Some((true, C::Greater)), blend: None }),
         water: make(PipelineSpec { label: "water", vs: "vs_block", fs: "fs_water", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Greater)), blend: alpha }),
         crack: make(PipelineSpec { label: "crack", vs: "vs_block", fs: "fs_crack", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
         sky: make(PipelineSpec { label: "sky", vs: "vs_sky", fs: "fs_sky", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: None }),
@@ -286,6 +291,7 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
 
 struct DynamicBuffers {
     index_buf: wgpu::Buffer,
+    coarse_index_buf: wgpu::Buffer,
     line_buf: wgpu::Buffer,
     hud_buf: wgpu::Buffer,
     mob_buf: wgpu::Buffer,
@@ -303,6 +309,12 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         contents: bytemuck::cast_slice(&indices),
         usage: wgpu::BufferUsages::INDEX,
     });
+    let coarse_indices = crate::coarse::coarse_indices();
+    let coarse_index_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("coarse indices"),
+        contents: bytemuck::cast_slice(&coarse_indices),
+        usage: wgpu::BufferUsages::INDEX,
+    });
     let vb = |label, size| {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
@@ -313,6 +325,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
     };
     DynamicBuffers {
         index_buf,
+        coarse_index_buf,
         line_buf: vb("lines", 64 * 12),
         hud_buf: vb("hud", 65536 * std::mem::size_of::<HudVertex>() as u64),
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
@@ -370,12 +383,15 @@ impl Renderer {
             uniform_buf: pipes.uniform_buf,
             bind_group: pipes.bind_group,
             block_pipeline: pipes.block,
+            coarse_pipeline: pipes.coarse,
             water_pipeline: pipes.water,
             sky_pipeline: pipes.sky,
             line_pipeline: pipes.line,
             crack_pipeline: pipes.crack,
             hud_pipeline: pipes.hud,
             index_buf: bufs.index_buf,
+            coarse_index_buf: bufs.coarse_index_buf,
+            coarse_slabs: Vec::new(),
             line_buf: bufs.line_buf,
             hud_buf: bufs.hud_buf,
             hud_cap: 65536,
@@ -392,6 +408,7 @@ impl Renderer {
             drawn_chunks: 0,
             draw_calls: 0,
             drawn_quads: 0,
+            drawn_coarse_tris: 0,
             total_quads: 0,
             last_acquire_ms: 0.0,
             last_encode_ms: 0.0,

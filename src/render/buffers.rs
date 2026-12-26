@@ -167,6 +167,33 @@ impl Renderer {
         while let Some(&(id, _)) = self.chunks.last() {
             self.unload_chunk(ChunkKey::from_id(id as usize));
         }
+        self.coarse_slabs.clear();
+    }
+
+    /// Write one coarse terrain patch's vertices into its fixed-stride GPU slot.
+    /// Coarse slabs are created lazily so Small and Standard worlds allocate zero bytes.
+    pub fn upload_coarse_patch(&mut self, slot: u32, verts: &[CoarseVertex]) {
+        if verts.is_empty() {
+            return;
+        }
+        let slab_idx = slot as usize / COARSE_SLAB_SLOTS;
+        let local = slot as usize % COARSE_SLAB_SLOTS;
+        let stride_bytes = (MAX_PATCH_VERTS * std::mem::size_of::<CoarseVertex>()) as u64;
+        while self.coarse_slabs.len() <= slab_idx {
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("coarse_slab"),
+                size: COARSE_SLAB_SLOTS as u64 * stride_bytes,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.coarse_slabs.push(buf);
+        }
+        let n = verts.len().min(MAX_PATCH_VERTS);
+        self.queue.write_buffer(&self.coarse_slabs[slab_idx], local as u64 * stride_bytes, bytemuck::cast_slice(&verts[..n]));
+    }
+
+    pub fn coarse_slab_count(&self) -> usize {
+        self.coarse_slabs.len()
     }
 
     pub fn unload_chunk(&mut self, key: ChunkKey) {

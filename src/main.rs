@@ -1,3 +1,4 @@
+mod coarse;
 mod combat;
 mod craft;
 mod defs;

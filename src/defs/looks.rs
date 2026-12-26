@@ -80,6 +80,26 @@ impl Look {
     pub const fn glowing(self) -> Look {
         Look { glow: true, ..self }
     }
+
+    /// Average top-face sRGB colour matching `block_base` in `shader.wgsl`.
+    /// Used for coarse distant terrain so any new block works automatically.
+    pub fn coarse_color(&self) -> [f32; 3] {
+        let speck = self.lo + 0.5 * self.amp;
+        let scale = |c: [f32; 3], s: f32| [c[0] * s, c[1] * s, c[2] * s];
+        let mix = |a: [f32; 3], b: [f32; 3], t: f32| {
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+        };
+        let base = scale(self.a, speck);
+        match self.pattern {
+            Pattern::Speckle | Pattern::Capped => base,
+            Pattern::Rings => mix(self.b, self.c, 0.5),
+            Pattern::Boards => scale(base, 0.972),
+            Pattern::Bricks => mix(base, self.b, 0.25),
+            Pattern::Flecks => mix(base, self.b, 0.22),
+            Pattern::Molten => mix(self.a, self.b, 0.5),
+            Pattern::Plant => mix(scale(self.a, speck), scale(self.b, speck), 0.35),
+        }
+    }
 }
 
 pub const PEAT_HIDE: Material = 160;

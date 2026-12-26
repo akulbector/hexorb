@@ -19,7 +19,7 @@ impl Game {
             }
             return i;
         }
-        if !self.grabbed || self.craft_open || self.help {
+        if !self.grabbed || self.craft_open || self.help || self.settings_open {
             return Input::none();
         }
         let k = |c: KeyCode| self.keys.contains(&c);

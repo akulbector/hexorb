@@ -131,6 +131,10 @@ impl Game {
             self.draw_help(hud);
             return;
         }
+        if self.settings_open {
+            self.draw_settings(hud);
+            return;
+        }
         if self.craft_open {
             self.draw_inv_screen(hud);
             return;
