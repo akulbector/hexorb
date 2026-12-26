@@ -259,7 +259,7 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
         immediate_size: 0,
     });
 
-    let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32];
+    let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
     let block_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &block_attrs };
     let coarse_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32, 3 => Float32];
     let coarse_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<CoarseVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &coarse_attrs };

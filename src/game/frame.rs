@@ -51,6 +51,7 @@ impl Game {
             let s = 0.07 * (q.life / 0.4).min(1.0);
             mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.look);
         }
+        light_figures(&self.world, self.player.body.tile, &mut self.mob_buf);
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {
@@ -146,5 +147,28 @@ impl Game {
 
     pub(super) fn draw_full_chunks(&self, eye: Vec3) -> bool {
         coarse::use_full_detail(self.world.spec(), eye.length(), self.orbit)
+    }
+}
+
+/// Give every figure vertex the light of the cell it is in, or of the cell
+/// above if that is brighter, so feet touching the ground are not dark.
+/// Vertices of one figure lie close together, so a cell found for one
+/// vertex serves the ones near it.
+fn light_figures(world: &World, start: u32, buf: &mut [mesh::Vertex]) {
+    let mut tile = start;
+    let mut last: Option<(Vec3, u32)> = None;
+    for v in buf {
+        let p = Vec3::from(v.pos);
+        if let Some((q, l)) = last
+            && q.distance_squared(p) < 0.5
+        {
+            v.light = l;
+            continue;
+        }
+        tile = world.grid.locate_from(p.normalize_or(Vec3::Y), tile);
+        let k = world.spec().layer_of_radius(p.length()).floor() as i32;
+        let l = mesh::light::flat(world::light::brighter(world.light(tile, k), world.light(tile, k + 1)));
+        v.light = l;
+        last = Some((p, l));
     }
 }

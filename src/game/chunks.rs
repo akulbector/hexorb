@@ -16,6 +16,35 @@ impl Game {
                 }
             }
         }
+        for (group, cy) in self.world.take_light_changes() {
+            let key = ChunkKey { group, cy };
+            if self.chunk_mode.get(key.id()).is_some_and(|&m| m != 0) && !self.remesh.contains(&key) {
+                self.remesh_light.insert(key);
+            }
+        }
+    }
+
+    /// Up to `LIGHT_REMESH_PER_FRAME` chunks whose light changed, nearest first.
+    fn light_jobs(&mut self, jobs: &mut Vec<(ChunkKey, MeshMode)>) {
+        if self.remesh_light.is_empty() {
+            return;
+        }
+        let (pdir, py) = (self.player.up(), self.player.body.y);
+        let grid = &self.world.grid;
+        let mut keys: Vec<ChunkKey> = self.remesh_light.iter().copied().collect();
+        if keys.len() > LIGHT_REMESH_PER_FRAME {
+            keys.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
+            keys.truncate(LIGHT_REMESH_PER_FRAME);
+        }
+        for key in keys {
+            self.remesh_light.remove(&key);
+            if jobs.iter().any(|j| j.0 == key) {
+                continue;
+            }
+            if let Some(mode) = Self::desired_mesh_mode(&self.world, pdir, py, key) {
+                jobs.push((key, mode));
+            }
+        }
     }
 
     pub(super) fn desired_mesh_mode(world: &World, player_dir: Vec3, player_y: f32, key: ChunkKey) -> Option<MeshMode> {
@@ -131,7 +160,7 @@ impl Game {
     }
 
     fn remesh_some(&mut self, renderer: &mut Renderer, limit: usize) {
-        if self.remesh.is_empty() && self.remesh_lazy.is_empty() && self.remesh_new.is_empty() {
+        if self.remesh.is_empty() && self.remesh_lazy.is_empty() && self.remesh_new.is_empty() && self.remesh_light.is_empty() {
             return;
         }
         let pdir = self.player.up();
@@ -164,6 +193,7 @@ impl Game {
                 }
             }
         }
+        self.light_jobs(&mut jobs);
         let threads = self.mesh_threads();
         if jobs.len() >= 3 && threads >= 2 {
             let meshes = mesh::mesh_many_modes(&self.world, &jobs, threads.min(jobs.len()));

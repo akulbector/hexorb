@@ -96,6 +96,7 @@ impl Game {
             self.chunk_mode[key.id()] = 0;
             self.remesh.remove(&key);
             self.remesh_lazy.remove(&key);
+            self.remesh_light.remove(&key);
         }
         let parked = self.take_entities_in(r);
         if !parked.is_empty() {

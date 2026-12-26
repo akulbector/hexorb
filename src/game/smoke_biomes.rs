@@ -311,6 +311,7 @@ impl Game {
     }
 
     pub(super) fn sync_viewpoint_chunks(&mut self, renderer: &mut Renderer, dir: Vec3, y: f32, force_full: bool) {
+        self.world.settle_light();
         let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
         let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
         let top_cy = self.world.chunks_y() as i32 - 1;

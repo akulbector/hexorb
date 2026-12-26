@@ -23,15 +23,18 @@ struct VOut {
     @location(0) wpos_ao: vec4<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) @interpolate(flat) data: u32,
+    // x sky light, y block light, both 0..1 for light 0..15
+    @location(3) light: vec2<f32>,
 };
 
 @vertex
-fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32) -> VOut {
+fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) light: u32) -> VOut {
     var o: VOut;
     o.clip = u.view_proj * vec4<f32>(pos, 1.0);
     o.wpos_ao = vec4<f32>(pos, f32((data >> 10u) & 3u));
     o.uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
     o.data = data;
+    o.light = vec2<f32>(f32(light & 255u), f32((light >> 8u) & 255u)) / 255.0;
     return o;
 }
 
@@ -142,7 +145,7 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
     return col;
 }
 
-fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, data: u32) -> vec3<f32> {
+fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, lv: vec2<f32>) -> vec3<f32> {
     var n = n_in;
     let diff = wpos - u.cam.xyz;
     let dist = length(diff);
@@ -150,8 +153,8 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
     if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
     let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
-    let sky_open = 1.0 - f32((data >> 28u) & 3u) / 3.0;
-    let torch = f32((data >> 30u) & 3u) / 3.0;
+    let sky_open = lv.x;
+    let torch = lv.y;
     let ao_mul = 0.5 + 0.5 * ao / 3.0;
 
     let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
@@ -275,7 +278,7 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     } else {
         base = block_base(m, kind, i.uv);
     }
-    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.data);
+    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light);
     return vec4<f32>(lin(col), 1.0);
 }
 
@@ -286,11 +289,11 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let base = mix(vec3<f32>(0.14, 0.32, 0.70), vec3<f32>(0.22, 0.45, 0.85), w);
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    var col = shade(wpos, n, base, 3.0, false, i.data);
+    var col = shade(wpos, n, base, 3.0, false, i.light);
     // sun glint
     let up = normalize(wpos);
     let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
-    let sky_open = 1.0 - f32((i.data >> 28u) & 3u) / 3.0;
+    let sky_open = i.light.x;
     let v = normalize(u.cam.xyz - wpos);
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }

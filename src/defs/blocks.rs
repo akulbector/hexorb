@@ -84,6 +84,9 @@ pub struct BlockDef {
     /// step loses; `BLOCKS_LIGHT` (15) stops light. Sky light falls through
     /// blocks with 0 at full strength.
     pub dim: u8,
+    /// drawn see-through, blended over what is behind it after every
+    /// opaque face
+    pub translucent: bool,
     pub look: Look,
     /// colour of the inventory icon
     pub icon: [f32; 3],
@@ -127,6 +130,7 @@ const SOLID: BlockDef = BlockDef {
     drop_chance: 1.0,
     light: 0,
     dim: BLOCKS_LIGHT,
+    translucent: false,
     look: Look::flat([1.0, 0.0, 1.0]),
     icon: [1.0, 0.0, 1.0],
     sound: Sound::Soft,
@@ -182,7 +186,7 @@ blocks! {
         ..SOLID
     };
     4 SAND BlockDef { name: "Sand", drop: Some(items::SAND), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.86, 0.80, 0.55], 0.92, 0.12), icon: [0.86, 0.80, 0.55], sound: Sound::Sand, ..SOLID };
-    5 WATER BlockDef { name: "Water", fluid: Some(Fluid::Water), dim: 1, look: Look::flat([0.20, 0.40, 0.80]), icon: [0.20, 0.40, 0.80], ..FLUID };
+    5 WATER BlockDef { name: "Water", fluid: Some(Fluid::Water), dim: 1, translucent: true, look: Look::flat([0.20, 0.40, 0.80]), icon: [0.20, 0.40, 0.80], ..FLUID };
     6 LOG BlockDef {
         name: "Log",
         drop: Some(items::LOG),
@@ -597,6 +601,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.light <= 15, "{n}: light above 15");
         ensure!(d.dim <= BLOCKS_LIGHT, "{n}: dim above {BLOCKS_LIGHT}");
         ensure!(d.opaque || d.dim < BLOCKS_LIGHT, "{n}: a see-through block must let light through");
+        ensure!(!(d.opaque && d.translucent), "{n}: an opaque block cannot be drawn see-through");
         ensure!(d.hardness > 0.0, "{n}: hardness must be positive");
         ensure!((0.0..=1.0).contains(&d.drop_chance), "{n}: drop_chance out of range");
         ensure!(!d.opaque || d.solid, "{n}: opaque blocks must be solid");

@@ -58,6 +58,8 @@ const REMESH_PER_FRAME: usize = 8;
 const LAZY_REMESH_PER_FRAME: usize = 2;
 /// Chunks of newly loaded regions meshed per frame.
 const NEW_REMESH_PER_FRAME: usize = 8;
+/// Chunks remeshed per frame because their light changed.
+const LIGHT_REMESH_PER_FRAME: usize = 6;
 const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);
@@ -114,6 +116,8 @@ struct Game {
     ambience_timer: f32,
     remesh: BTreeSet<ChunkKey>,
     remesh_lazy: BTreeSet<ChunkKey>,
+    /// drawn chunks whose light changed
+    remesh_light: BTreeSet<ChunkKey>,
     /// chunks of regions that just loaded, and of the chunks next to them
     remesh_new: VecDeque<ChunkKey>,
     chunk_mode: Vec<u8>,
@@ -280,6 +284,7 @@ impl Game {
             ambience_timer: 0.0,
             remesh: BTreeSet::new(),
             remesh_lazy: BTreeSet::new(),
+            remesh_light: BTreeSet::new(),
             remesh_new: VecDeque::new(),
             chunk_mode: vec![0; chunk_count],
             last_detail_dir: Vec3::ZERO,

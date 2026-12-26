@@ -3,7 +3,7 @@
 use super::*;
 use crate::planet::{self, Grid};
 use crate::world::{region::slot, World};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 /// Light still to be spread or taken away.
 #[derive(Default)]
@@ -16,6 +16,8 @@ pub struct Queue {
     /// cells whose light went down, with what they held before: light their
     /// neighbours got from them must go too
     remove: VecDeque<(u32, u8, Light)>,
+    /// chunks, as (mesh group, chunk layer), holding a face whose light changed
+    pub changed: HashSet<(u32, u8)>,
 }
 
 impl Queue {
@@ -80,9 +82,37 @@ impl World {
         self.regions.iter().flatten().map(|r| r.light.bytes()).sum()
     }
 
+    /// Take the chunks whose light changed since the last call.
+    pub fn take_light_changes(&mut self) -> HashSet<(u32, u8)> {
+        std::mem::take(&mut self.light.changed)
+    }
+
     fn set_light(&mut self, t: u32, k: i32, v: Light) {
         let Some(r) = self.region_mut(Grid::region_of(t)) else { return };
         r.light.set(slot(t), k as usize, v);
+        self.note_light_change(t, k);
+    }
+
+    /// Faces of the cells around (t, k) take their light from it.
+    fn note_light_change(&mut self, t: u32, k: i32) {
+        let top = self.chunks_y() as i32 - 1;
+        let lo = ((k - 1) / crate::mesh::CL).clamp(0, top) as u8;
+        let hi = ((k + 1) / crate::mesh::CL).clamp(0, top) as u8;
+        let g = Grid::group_of(t);
+        let mut groups = [g; 7];
+        let mut n = 1;
+        for nb in self.grid.neighbors(t) {
+            let gn = Grid::group_of(nb);
+            if !groups[..n].contains(&gn) {
+                groups[n] = gn;
+                n += 1;
+            }
+        }
+        for &g in &groups[..n] {
+            for cy in lo..=hi {
+                self.light.changed.insert((g, cy));
+            }
+        }
     }
 
     /// Cell (t, k) changed from block `old` to `new`: queue the light changes.

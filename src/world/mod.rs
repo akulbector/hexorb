@@ -103,8 +103,6 @@ pub struct World {
     pub edits: BTreeMap<Cell, Voxel>,
     /// bumped whenever `edits` changes so coarse terrain can refresh edited patches
     pub edit_rev: u64,
-    /// true once any edit placed a light-emitting block (lets meshing skip scanning `edits` otherwise)
-    pub has_light_edits: bool,
     /// light changes still to spread, see `light`
     pub(crate) light: light::Queue,
     /// what unloaded regions were doing
@@ -142,7 +140,6 @@ impl World {
             regions,
             edits: BTreeMap::new(),
             edit_rev: 0,
-            has_light_edits: false,
             light: light::Queue::default(),
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
@@ -389,9 +386,6 @@ impl World {
         self.schedule(i, v);
         self.edits.insert(i, v);
         self.edit_rev = self.edit_rev.wrapping_add(1);
-        if v.block().def().light > 0 {
-            self.has_light_edits = true;
-        }
         self.dirty_groups.insert(self.group_of_cell(i));
         if let Some(d) = &mut self.net_dirty {
             d.push(i);
@@ -416,9 +410,6 @@ impl World {
         self.set_raw(t, k, v);
         self.edits.insert(i, v);
         self.edit_rev = self.edit_rev.wrapping_add(1);
-        if v.block().def().light > 0 {
-            self.has_light_edits = true;
-        }
         if before.block() == v.block() && matches!(v.block().def().tick, Some((_, _, Tick::Moisture))) {
             return true;
         }

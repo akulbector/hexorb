@@ -1,0 +1,265 @@
+//! Meshing the cells of one chunk.
+
+use super::light::{self as vl, corner, occlusion};
+use super::*;
+use crate::world::light::{Light, OPEN_SKY};
+use crate::world::Region;
+
+/// Light and see-through flag of a cell.
+type Seen = (Light, bool);
+
+/// What one cell's faces need to know about the cells around it: for its
+/// own column and each side neighbour, the cells one layer below, level
+/// with and one layer above it.
+struct Around {
+    own: [Seen; 3],
+    side: [[Seen; 3]; 6],
+}
+
+struct CellMeshCtx<'a> {
+    world: &'a World,
+    reg_id: usize,
+    reg: &'a Region,
+    layers: i32,
+    cs: &'a [Vec3; 6],
+    nb: &'a [u32; 6],
+    n: usize,
+    uv_tab: &'a [u32],
+    t: u32,
+    k: i32,
+    b: Block,
+    m: Material,
+    rb: f32,
+    rt: f32,
+    ao_ok: bool,
+}
+
+impl CellMeshCtx<'_> {
+    #[inline(always)]
+    fn get_fast(&self, t: u32, k: i32) -> Block {
+        if k < 0 {
+            return crate::world::BEDROCK;
+        }
+        if k >= self.layers || t == planet::NONE {
+            return AIR;
+        }
+        if Grid::region_of(t) == self.reg_id {
+            self.reg.cells[(t as usize % planet::SLOTS) * self.layers as usize + k as usize].block()
+        } else {
+            self.world.get(t, k)
+        }
+    }
+
+    #[inline(always)]
+    fn seen(&self, t: u32, k: i32) -> Seen {
+        let open = !self.get_fast(t, k).is_opaque();
+        let light = if k >= self.layers {
+            OPEN_SKY
+        } else if k >= 0 && t != planet::NONE && Grid::region_of(t) == self.reg_id {
+            self.reg.light.get(t as usize % planet::SLOTS, k as usize)
+        } else {
+            self.world.light(t, k)
+        };
+        (light, open)
+    }
+
+    fn around(&self) -> Around {
+        let col = |t: u32| [self.seen(t, self.k - 1), self.seen(t, self.k), self.seen(t, self.k + 1)];
+        let mut side = [[(0, false); 3]; 6];
+        for (i, s) in side.iter_mut().enumerate().take(self.n) {
+            *s = col(self.nb[i]);
+        }
+        Around { own: col(self.t), side }
+    }
+
+    #[inline]
+    fn own_light(&self) -> u32 {
+        vl::flat(self.seen(self.t, self.k).0)
+    }
+}
+
+/// A top (`row` 2) or bottom (`row` 0) face: corner i touches the columns
+/// across edges i - 1 and i.
+fn emit_cap(c: &CellMeshCtx<'_>, a: &Around, row: usize, target: &mut Vec<Vertex>) {
+    let up = row == 2;
+    let (r, kind) = if up { (c.rt, 0) } else { (c.rb, 1) };
+    let mut v = [Vertex::zeroed(); 6];
+    for (i, slot) in v.iter_mut().enumerate().take(c.n) {
+        let (l, rr) = (a.side[(i + c.n - 1) % c.n][row], a.side[i][row]);
+        let ao = if c.ao_ok { occlusion(!l.1, !rr.1, false) } else { 3 };
+        *slot = vert_packed(c.cs[i] * r, c.uv_tab[i], c.m, kind, ao, corner(a.own[row].0, [l, rr], None));
+    }
+    emit_polygon_ccw(target, &v[..c.n], up);
+}
+
+/// The side faces whose neighbour is see-through. Corner i of face i
+/// touches the column across edge i - 1, corner i + 1 the one across edge i + 1.
+fn emit_side_faces(c: &CellMeshCtx<'_>, a: &Around, v_top_packed: u32, target: &mut Vec<Vertex>) {
+    for i in 0..c.n {
+        let nbb = c.get_fast(c.nb[i], c.k);
+        if !face_visible(c.b, nbb) {
+            continue;
+        }
+        let j = if i + 1 < c.n { i + 1 } else { 0 };
+        let (other, left, right) = (&a.side[i], &a.side[(i + c.n - 1) % c.n], &a.side[j]);
+        let vertex = |p: Vec3, uv: u32, beside: &[Seen; 3], row: usize| {
+            let (along, by, diag) = (other[row], beside[1], beside[row]);
+            let ao = if c.ao_ok { occlusion(!along.1, !by.1, !diag.1) } else { 3 };
+            vert_packed(p, uv, c.m, 2, ao, corner(other[1].0, [along, by], Some(diag)))
+        };
+        let mut q = [
+            vertex(c.cs[i] * c.rb, 0, left, 0),
+            vertex(c.cs[j] * c.rb, 255 << 12, right, 0),
+            vertex(c.cs[j] * c.rt, (255 << 12) | v_top_packed, right, 2),
+            vertex(c.cs[i] * c.rt, v_top_packed, left, 2),
+        ];
+        let ao = |v: &Vertex| (v.data >> 10) & 3;
+        if ao(&q[0]) + ao(&q[2]) < ao(&q[1]) + ao(&q[3]) {
+            q.rotate_left(1);
+        }
+        target.extend_from_slice(&q);
+    }
+}
+
+fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
+    let first = out.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let s = c.rt - c.rb;
+    let center = up * (c.rb + s * 0.8);
+    if closed {
+        push_cube(out, center, [x * s * 0.12, up * s * 0.8, z * s * 0.12], c.m);
+    }
+    for &n in &c.nb[..c.n] {
+        if !c.world.get(n, c.k).def().rail {
+            continue;
+        }
+        let delta = (c.world.grid.center(n) - up) * c.rb;
+        let side = delta.cross(up).normalize() * s * 0.07;
+        if closed {
+            for h in [-0.28, 0.51] {
+                push_cube(out, center + delta * 0.25 + up * s * h, [delta * 0.26, up * s * 0.09, side], c.m);
+            }
+        } else {
+            push_cube(out, center + delta * 0.48, [delta * 0.05, up * s * 0.8, side], c.m);
+        }
+    }
+    let light = c.own_light();
+    for v in &mut out[first..] {
+        v.light = light;
+    }
+}
+
+fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
+    let ctr = c.world.grid.center(c.t);
+    let light = c.own_light();
+    let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
+    let v = c.world.voxel(c.t, c.k);
+    let height = if matches!(v.block().def().tick, Some((_, _, crate::defs::Tick::Grow { .. }))) { 0.24 + 0.24 * v.state().min(3) as f32 } else { 0.88 };
+    let rt = c.rb + (c.rt - c.rb) * height;
+    for (ia, ib) in pairs {
+        // Inset slightly toward column centre so diagonal cards fit cleanly inside the hex.
+        let da = ctr.lerp(c.cs[ia], 0.82).normalize();
+        let db = ctr.lerp(c.cs[ib], 0.82).normalize();
+        let (p0, p1, p2, p3) = (da * c.rb, db * c.rb, db * rt, da * rt);
+        // Front and back quads so the cross plant is visible from both sides with backface culling.
+        target.extend_from_slice(&[
+            vert_packed(p0, 0, c.m, 3, 3, light),
+            vert_packed(p1, 255 << 12, c.m, 3, 3, light),
+            vert_packed(p2, (255 << 12) | (255 << 20), c.m, 3, 3, light),
+            vert_packed(p3, 255 << 20, c.m, 3, 3, light),
+            vert_packed(p1, 0, c.m, 3, 3, light),
+            vert_packed(p0, 255 << 12, c.m, 3, 3, light),
+            vert_packed(p3, (255 << 12) | (255 << 20), c.m, 3, 3, light),
+            vert_packed(p2, 255 << 20, c.m, 3, 3, light),
+        ]);
+    }
+}
+
+/// The faces of one prism cell that something see-through can look at.
+fn emit_prism(c: &CellMeshCtx<'_>, col: &[crate::world::Voxel], fluid_top: Option<f32>, target: &mut Vec<Vertex>) {
+    let k = c.k as usize;
+    let above = if c.k + 1 < c.layers { col[k + 1].block() } else { AIR };
+    let top = face_visible(c.b, above) || (fluid_top.is_some_and(|h| h < 1.0) && !above.is_opaque());
+    let bottom = k > 0 && face_visible(c.b, col[k - 1].block());
+    let sides = (0..c.n).any(|i| face_visible(c.b, c.get_fast(c.nb[i], c.k)));
+    if !(top || bottom || sides) {
+        return;
+    }
+    let a = c.around();
+    if top {
+        emit_cap(c, &a, 2, target);
+    }
+    if bottom {
+        emit_cap(c, &a, 0, target);
+    }
+    if sides {
+        let v_top = match fluid_top {
+            Some(h) if h != 1.0 => ((h.clamp(0.0, 1.0) * 255.0).round() as u32) << 20,
+            _ => 255u32 << 20,
+        };
+        emit_side_faces(c, &a, v_top, target);
+    }
+}
+
+pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData {
+    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
+    if mode == MeshMode::Surface && chunk_is_sealed_deep(world, key) {
+        return out;
+    }
+    let tiles = world.grid.group_tiles(key.group);
+    let (k0, k1) = (key.cy as i32 * CL, key.cy as i32 * CL + CL);
+    let any = tiles.iter().any(|&t| world.column(t).is_some_and(|c| c[k0 as usize..k1 as usize].iter().any(|v| v.block() != AIR)));
+    if !any {
+        return out;
+    }
+    let reg_id = key.group as usize / planet::GROUPS_PER_REGION;
+    let Some(reg) = world.region(reg_id) else {
+        return out;
+    };
+    let (g, spec) = (&world.grid, world.spec());
+    let lay = spec.layers as usize;
+    for &t in tiles {
+        let tslot = t as usize % planet::SLOTS;
+        let k_start = if mode == MeshMode::Surface {
+            let floor = (reg.min_nbr_height[tslot] as i32 - SURFACE_CAVE_MARGIN).max(0);
+            if floor >= k1 {
+                continue;
+            }
+            k0.max(floor)
+        } else {
+            k0
+        };
+        let geo = g.tile(t);
+        let n = geo.sides as usize;
+        let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
+        let col = &reg.cells[tslot * lay..(tslot + 1) * lay];
+        for k in k_start..k1 {
+            let cell = col[k as usize];
+            let b = cell.block();
+            if b == AIR {
+                continue;
+            }
+            let fluid_top = is_fluid(b).then(|| fluid_surface(world, t, k, cell));
+            let rb = spec.layer_radius(k);
+            let rt = match fluid_top {
+                Some(h) if h != 1.0 => spec.radius(k as f32 + h),
+                _ => spec.layer_radius(k + 1),
+            };
+            let target = if b.def().translucent { &mut out.water } else { &mut out.opaque };
+            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
+            if b.def().rail {
+                emit_rail(&ctx, cell.closed_rail(), target);
+            } else if b.is_plant() {
+                emit_plant(&ctx, target);
+            } else {
+                emit_prism(&ctx, col, fluid_top, target);
+            }
+        }
+    }
+    if !out.opaque.is_empty() || !out.water.is_empty() {
+        let (c, r, max_r, ang_r) = tight_bounds(&out.opaque, &out.water);
+        (out.center, out.radius, out.max_r, out.ang_r) = (c, r, max_r, ang_r);
+    }
+    out
+}
