@@ -13,6 +13,7 @@
 //! - `players`: u32 count, then a name and a legacy player for each LAN guest.
 //! - `slots`: exact slot inventories (item id, count, durability) for the
 //!   local player and every named LAN guest.
+//! - `entities`: u32 count then length-delimited snapshot entities.
 //! - `edits`: u16 dimension (0 is the planet), u32 count, then a u32 cell
 //!   index and a u16 cell value for every cell changed since generation.
 //!   Edits of other dimensions are kept like unknown sections.
@@ -22,7 +23,7 @@
 
 use super::*;
 use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, INV_SLOTS, NOTHING};
-use crate::net::{R, W};
+use crate::net::{R,W,NetEntity,get_entity,put_entity};
 use std::io::{Read, Write};
 
 const MAGIC_V3: &[u8; 8] = b"HEXW0003";
@@ -32,6 +33,7 @@ mod section {
     pub const PLAYER: &str = "player";
     pub const PLAYERS: &str = "players";
     pub const SLOTS: &str = "slots";
+    pub const ENTITIES:&str="entities";
     pub const EDITS: &str = "edits";
 }
 
@@ -46,6 +48,7 @@ pub struct SaveState {
 /// name.
 pub struct SaveFile {
     pub seed: u64,
+    pub entities:Vec<NetEntity>,
     pub state: SaveState,
     pub edits: Vec<(u32, Voxel)>,
     pub players: Vec<(String, SaveState)>,
@@ -172,7 +175,7 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 
 impl World {
     /// Write the save file in format 3.
-    pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)]) -> std::io::Result<()> {
+    pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)], entities:&[NetEntity]) -> std::io::Result<()> {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V3);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
@@ -191,6 +194,10 @@ impl World {
                 w.str(name);
                 put_slots(w, &st.slots);
             }
+        });
+        put_section(&mut out,section::ENTITIES,|w|{
+            w.u32(entities.len() as u32);
+            for e in entities {put_entity(w,e);}
         });
         put_section(&mut out, section::EDITS, |w| {
             // sorted so the file does not depend on hash map order
@@ -251,6 +258,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let mut r = R::new(data);
     let (mut seed, mut state) = (None, None);
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    let mut entities=Vec::new();
     let mut saved_slots: Option<([Option<Stack>; INV_SLOTS], Vec<(String, [Option<Stack>; INV_SLOTS])>)> = None;
     while !r.done() {
         let name = r.str().ok()?;
@@ -265,6 +273,10 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
                     let name = b.str().ok()?;
                     players.push((name, get_legacy_state(&mut b).ok()?));
                 }
+            }
+            section::ENTITIES=>{
+                let n=b.count(32).ok()?;
+                for _ in 0..n {entities.push(get_entity(&mut b).ok()?);}
             }
             section::SLOTS => {
                 let mine = get_slots(&mut b).ok()?;
@@ -296,7 +308,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             }
         }
     }
-    Some(SaveFile { seed: seed?, state, edits, players, kept })
+    Some(SaveFile { seed: seed?, state, edits, players, kept,entities })
 }
 
 #[cfg(test)]
@@ -332,7 +344,7 @@ mod tests {
         gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
         gslots[20] = Stack::new(craft::IRON_BAR, 16);
         let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots })];
-        w.save(&path, &state, &others).unwrap();
+        w.save(&path, &state, &others,&[]).unwrap();
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -382,6 +394,7 @@ mod tests {
             put_legacy_inventory(b, &[(craft::SAND, 70)]);
         });
         let f = World::parse_save(&out.0).unwrap();
+        assert!(f.entities.is_empty());
         let inv = Inventory::from_slots(f.state.slots);
         assert_eq!(inv.slot(0), Stack::new(craft::STONE, 64));
         assert_eq!(inv.slot(2), Stack::new(craft::WOOD_PICK, 1));
@@ -400,7 +413,7 @@ mod tests {
     fn unknown_sections_are_skipped_and_kept() {
         let (mut w, state) = sample_world();
         let path = temp_path("hexorb_save_sections.bin");
-        w.save(&path, &state, &[]).unwrap();
+        w.save(&path, &state, &[],&[]).unwrap();
         let mut data = std::fs::read(&path).unwrap();
         let mut extra = W::default();
         put_section(&mut extra, "creatures", |b| b.0.extend_from_slice(b"later data"));
@@ -420,7 +433,7 @@ mod tests {
         assert_eq!(f.edits.len(), w.edits.len(), "edits of another dimension are not applied here");
         assert_eq!(f.kept.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["creatures", "edits"]);
         w.kept_sections = f.kept;
-        w.save(&path, &state, &[]).unwrap();
+        w.save(&path, &state, &[],&[]).unwrap();
         let again = World::read_save(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.kept, w.kept_sections);
@@ -430,7 +443,7 @@ mod tests {
     fn damaged_or_unknown_files_are_refused() {
         let (w, state) = sample_world();
         let path = temp_path("hexorb_save_damaged.bin");
-        w.save(&path, &state, &[]).unwrap();
+        w.save(&path, &state, &[],&[]).unwrap();
         let data = std::fs::read(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         for cut in [0, 7, 9, 20, data.len() - 1] {

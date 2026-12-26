@@ -1,6 +1,6 @@
 use super::*;
-use crate::planet::Grid;
 use crate::game::{GameOpts, STEP};
+use crate::planet::Grid;
 use std::sync::Mutex;
 
 /// The network tests each hold several worlds; run them one at a time.
@@ -17,7 +17,10 @@ fn flat_world() -> World {
 }
 
 fn opts() -> GameOpts {
-    GameOpts { smoke: false, load_save: false }
+    GameOpts {
+        smoke: false,
+        load_save: false,
+    }
 }
 
 fn host() -> (Game, String) {
@@ -164,12 +167,22 @@ fn host_and_guests_reach_the_same_world() {
     let bed = world::cell_index(ring[5], 0) as u32;
     g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
-        g.conn.send(&Msg::SetCell { cell: bed, expect: world::BEDROCK.into(), to: world::AIR.into(), slot: 0 });
+        g.conn.send(&Msg::SetCell {
+            cell: bed,
+            expect: world::BEDROCK.into(),
+            to: world::AIR.into(),
+            slot: 0,
+        });
     }
     let fake_place = world::cell_index(ring[6], 101) as u32;
     g1.world.set_synced(fake_place, world::LAMP.into());
     if let Role::Guest(g) = &mut g1.role {
-        g.conn.send(&Msg::SetCell { cell: fake_place, expect: world::AIR.into(), to: world::LAMP.into(), slot: 0 });
+        g.conn.send(&Msg::SetCell {
+            cell: fake_place,
+            expect: world::AIR.into(),
+            to: world::LAMP.into(),
+            slot: 0,
+        });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
     assert_eq!(g1.world.cells[bed as usize].block(), world::BEDROCK);
@@ -325,7 +338,12 @@ fn mismatches_are_refused_clearly() {
     let (mut h, addr) = host();
     // a different protocol version
     let mut raw = Conn::new(std::net::TcpStream::connect(&addr).unwrap()).unwrap();
-    raw.send(&Msg::Hello { protocol: net::PROTOCOL + 1, version: "9.9.9".into(), name: "Old".into(), grid_hash: 0 });
+    raw.send(&Msg::Hello {
+        protocol: net::PROTOCOL + 1,
+        version: "9.9.9".into(),
+        name: "Old".into(),
+        grid_hash: 0,
+    });
     raw.flush();
     let mut got = Vec::new();
     let t = Instant::now();
@@ -401,12 +419,61 @@ fn creatures_round_trip_as_entities() {
     mobs.list[i].state.health = 6.5;
     mobs.list[i].state.hurt_flash = 0.25;
     let e = mob_entity(&mobs.list[i]);
-    let one = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: vec![e.clone()] }.encode();
-    let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&one[4..]) else { panic!("snapshot did not decode") };
+    let one = Msg::Snapshot {
+        host_t: 1.0,
+        time: 2.0,
+        players: vec![],
+        entities: vec![e.clone()],
+    }
+    .encode();
+    let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&one[4..]) else {
+        panic!("snapshot did not decode")
+    };
     let (kind, pose) = mob_pose(&entities[0]).expect("a creature");
     assert_eq!(kind, Kind::Gloomstalker);
     assert_eq!((pose.health, pose.hurt), (6.5, 0.25));
     assert!((pose.pos - mobs.list[i].body.feet_world()).length() < 1e-4);
     assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }).is_none(), "unknown kind");
     assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }).is_none(), "short body");
+}
+
+#[test]
+fn guests_see_tosses_and_the_host_awards_each_stack_once() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Ada", flat_world());
+    let cid = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(cid, craft::WOOL, 6);
+    step_all(&mut [&mut h, &mut g], 15);
+    g.hotbar = g.inv.find_in_hotbar(craft::WOOL).unwrap();
+    g.drop_held(true);
+    step_all(&mut [&mut h, &mut g], 20);
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.count(craft::WOOL), 0);
+    assert_eq!(h.drops.list.len(), 1);
+    assert_eq!(g.drops.list[0].id, h.drops.list[0].id);
+    assert_eq!(g.drops.list[0].state.stack.count, 6);
+    let d = &mut h.drops.list[0];
+    d.body.vel = Vec3::ZERO;
+    let dir = d.body.dir;
+    g.player = crate::player::Player::new(&g.world, dir, 101.01);
+    // Establish an authoritative guest pose before allowing either pickup.
+    d.state.delay = 0.45;
+    step_all(&mut [&mut h, &mut g], 15);
+    h.player = crate::player::Player::new(&h.world, (dir + planet::tangent_frame(dir).0 / planet::R_SEA).normalize(), 101.01);
+    step_all(&mut [&mut h, &mut g], 30);
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!((g.inv.count(craft::WOOL), h.inv.count(craft::WOOL)), (6, 0));
+    assert!(h.drops.list.is_empty() && g.drops.list.is_empty());
+    // With a full guest inventory the same pickup goes to the host.
+    if let Role::Host(h) = &mut h.role {
+        h.clients[0].inv = craft::Inventory::from_slots([craft::Stack::new(craft::SAND, 64); craft::INV_SLOTS]);
+    }
+    h.drops.spawn(&h.world, g.player.feet_world(), craft::Stack::new(craft::WOOL, 2).unwrap());
+    h.update_drops(STEP);
+    assert_eq!(h.inv.count(craft::WOOL), 2);
+    assert!(h.drops.list.is_empty());
 }

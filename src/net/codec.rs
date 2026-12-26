@@ -80,7 +80,7 @@ impl<'a> R<'a> {
         Ok(self.take(n)?.to_vec())
     }
     /// Element count for a list, checked against the bytes left.
-    fn count(&mut self, min_size: usize) -> Result<usize, String> {
+    pub fn count(&mut self, min_size: usize) -> Result<usize, String> {
         let n = self.u32()? as usize;
         if n.saturating_mul(min_size) > self.b.len() - self.o {
             return Err("list longer than message".into());
@@ -105,7 +105,7 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
     Ok(NetPlayer { id: r.u16()?, pos: r.v3()?, heading: r.v3()?, pitch: r.f32()?, health: r.f32()?, flags: r.u8()? })
 }
 
-fn put_entity(w: &mut W, e: &NetEntity) {
+pub fn put_entity(w: &mut W, e: &NetEntity) {
     w.u32(e.id);
     w.u16(e.kind);
     w.v3(e.pos);
@@ -114,7 +114,7 @@ fn put_entity(w: &mut W, e: &NetEntity) {
     w.0.extend_from_slice(&e.body);
 }
 
-fn get_entity(r: &mut R) -> Result<NetEntity, String> {
+pub fn get_entity(r: &mut R) -> Result<NetEntity, String> {
     let (id, kind, pos, heading) = (r.u32()?, r.u16()?, r.v3()?, r.v3()?);
     let n = r.u16()? as usize;
     Ok(NetEntity { id, kind, pos, heading, body: r.take(n)?.to_vec() })

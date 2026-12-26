@@ -21,6 +21,11 @@ pub(super) struct Drops {
 }
 
 impl Drops {
+    pub fn restore(&mut self, d: Drop) {
+        self.next = self.next.max(d.id & 0x7fff_ffff);
+        self.list.push(d);
+    }
+
     pub fn spawn(&mut self, w: &World, pos: Vec3, stack: Stack) -> &mut Drop {
         let mut body = Body::new(w, pos.normalize(), planet::layer_of_radius(pos.length()), 0.13, 0.30);
         body.step_up = false;
@@ -248,11 +253,13 @@ mod tests {
 
     #[test]
     fn a_throw_lands_outside_pickup_range() {
-        let mut g=game();
-        g.inv.add(craft::BRICK,1);
+        let mut g = game();
+        g.inv.add(craft::BRICK, 1);
         g.drop_held(false);
-        for _ in 0..100 {g.update_drops(STEP);}
-        assert_eq!(g.drops.list.len(),1);
+        for _ in 0..100 {
+            g.update_drops(STEP);
+        }
+        assert_eq!(g.drops.list.len(), 1);
         assert!(g.drops.list[0].body.on_ground);
     }
 

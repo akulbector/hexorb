@@ -1,5 +1,6 @@
 mod actions;
 mod drops;
+mod entities;
 mod app;
 mod chunks;
 mod frame;
@@ -216,7 +217,7 @@ impl Game {
                     for (n, st) in f.players {
                         saved_players.insert(n.to_lowercase(), (n, st));
                     }
-                    save = Some(f.state);
+                    save = Some((f.state,f.entities));
                 }
             }
         }
@@ -299,7 +300,8 @@ impl Game {
             no_disk: smoke,
             last_vp: Mat4::IDENTITY,
         };
-        if let Some(st) = save {
+        if let Some((st,entities)) = save {
+            g.restore_entities(&entities);
             g.apply_save_state(&st, true);
         }
         g

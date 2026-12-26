@@ -78,7 +78,38 @@ pub fn toward(from: Vec3, to: Vec3) -> Vec3 {
     d.normalize_or(tangent_frame(from).0)
 }
 
+impl Mob {
+    pub fn write_motion(&self, w: &mut crate::net::W) {
+        let a = &self.state;
+        w.v3(self.body.vel.into());
+        for f in [self.body.vy, a.think, a.flee, a.attack_cd, a.call_timer] {
+            w.f32(f);
+        }
+        w.u8(a.idle as u8);
+    }
+    pub fn read_motion(&mut self, r: &mut crate::net::R) -> Result<(), String> {
+        let a = &mut self.state;
+        self.body.vel = r.v3()?.into();
+        if !self.body.vel.is_finite() {
+            return Err("invalid velocity".into());
+        }
+        for f in [&mut self.body.vy, &mut a.think, &mut a.flee, &mut a.attack_cd, &mut a.call_timer] {
+            *f = r.f32()?;
+            if !f.is_finite() {
+                return Err("invalid creature state".into());
+            }
+        }
+        a.idle = r.u8()? != 0;
+        Ok(())
+    }
+}
+
 impl Mobs {
+    pub fn restore(&mut self, m: Mob) {
+        self.next_id = self.next_id.max(m.id + 1);
+        self.list.push(m);
+    }
+
     pub fn new(seed: u64) -> Mobs {
         Mobs {
             list: Vec::new(),

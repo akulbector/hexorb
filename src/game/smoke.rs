@@ -363,7 +363,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     println!("{}", Game::circumnavigation_test(&game.world));
     let tmp = "smoke_save_test.bin";
     let state = game.save_state();
-    let ok = game.world.save(tmp, &state, &[]).is_ok();
+    let ok = game.world.save(tmp, &state, &[],&game.entities(true)).is_ok();
     let back = World::read_save(tmp);
     let _ = std::fs::remove_file(tmp);
     match back {

@@ -11,8 +11,13 @@
 //! block that changed, and each guest sends its own player state.
 
 use crate::craft;
+use super::entities::{mob_pose,read_drop};
+#[cfg(test)]
+use super::entities::mob_entity;
+#[cfg(test)]
+use crate::net::NetEntity;
 use crate::mobs::{self, Kind, Mob};
-use crate::net::{self, Conn, Msg, NetEntity, NetPlayer, R, W, Welcome};
+use crate::net::{self, Conn, Msg, NetPlayer, Welcome};
 use crate::planet;
 use crate::player::{Body, PLAYER_HALF_W, PLAYER_HEIGHT};
 use crate::world::{self, SaveState, World};
@@ -69,24 +74,6 @@ pub struct Pose {
     pub hurt: f32,
     pub speed: f32,
     pub flags: u8,
-}
-
-/// A creature as a snapshot entity; its body is health, hurt flash and
-/// speed.
-fn mob_entity(m: &Mob) -> NetEntity {
-    let mut body = W::default();
-    body.f32(m.state.health);
-    body.f32(m.state.hurt_flash);
-    body.f32(m.body.vel.length());
-    NetEntity { id: m.id, kind: m.state.kind.net_kind(), pos: m.body.feet_world().into(), heading: m.state.heading.into(), body: body.0 }
-}
-
-/// The creature kind and pose in a snapshot entity, if it is a creature.
-fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
-    let kind = Kind::from_net_kind(e.kind)?;
-    let mut r = R::new(&e.body);
-    let (health, hurt, speed) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?);
-    Some((kind, Pose { pos: Vec3::from(e.pos), heading: Vec3::from(e.heading), pitch: 0.0, health, hurt, speed, flags: 0 }))
 }
 
 impl Pose {

@@ -32,7 +32,7 @@ mod discovery;
 mod socket;
 mod sync;
 
-pub use codec::{R, W};
+pub use codec::{R, W, get_entity, put_entity};
 pub use discovery::*;
 pub use socket::*;
 pub use sync::*;

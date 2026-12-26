@@ -354,7 +354,7 @@ impl Game {
             }
         }
         let me = self.net_player(0);
-        let entities: Vec<NetEntity> = self.mobs.list.iter().map(mob_entity).collect();
+        let entities = self.entities(false);
         let time = self.time;
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };

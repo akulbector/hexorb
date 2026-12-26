@@ -56,7 +56,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
 - **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
-- **Saving.** The world and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Saves from earlier versions still load; after the game saves again, those earlier versions cannot read the file.
+- **Saving.** The world, creatures, ground items and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Versions 1–3 load. Older v3 readers skip the optional entities section.
 
 ## Playing on a LAN
 
@@ -72,7 +72,7 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
-- The host runs the world: block edits, water and lava, creatures and the time of day. Each player keeps their own position, health and inventory.
+- The host runs the world: block edits, water and lava, creatures, item drops, pickups and the time of day. Each player keeps their own position, health and inventory.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
 - Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
 - The game uses TCP port 47800 for play and UDP port 47801 for finding games. On macOS, allow the prompt that asks whether hexorb may accept incoming connections. On Linux, open those ports if a firewall is on (see [UBUNTU.md](UBUNTU.md)).
@@ -81,7 +81,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 71 tests
+cargo test                        # 73 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
@@ -103,4 +103,4 @@ The code was written by AI coding agents (Claude, Gemini and GPT models) directe
 
 Rust 2024 with [wgpu](https://wgpu.rs) 31, winit 0.30, glam, cpal 0.18, bytemuck, pollster and png. Noise, terrain, meshing, physics, networking and saving are written in this repository with no game engine.
 
-Blocks, items and recipes are rows in the tables in `src/defs/`; the comment at the top of `src/defs/mod.rs` says how to add one.
+Blocks, creatures, items and recipes are rows in the tables in `src/defs/`; the comment at the top of `src/defs/mod.rs` says how to add one.
