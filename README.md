@@ -42,7 +42,7 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 | Q / Shift+Q | Toss one held item / the entire stack |
 | E | Inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
 | C | Crafting grid. Tab cycles slots, grid and recipe book. Arrows or WASD move the selection. |
-| F | Fly mode |
+| F | Fly mode, up to layer 430 on Small and Standard planets and about 2,100 blocks up on Large and Huge ones |
 | O | Orbit view of the whole planet |
 | V | Graphics settings (preset, view distance, shadows, water, clouds, particles, view bob, FOV) |
 | M | Mute |
@@ -53,7 +53,7 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 
 Click a stack and then a hex to place one item. Right-click a hex to clear it. With the keyboard, use Tab between panes, Enter to pick, place or take, and X to clear. The seven cells accept any rotation of a pattern. Mixtures such as planks and sticks work in any arrangement. Take the result beside the grid to spend the ingredients. A red result border means the inventory is full. Closing releases unused items to their original stacks.
 
-The strip above the grid shows available and previously made results. Click an icon or scroll and hit Enter to fill its pattern. Dim icons show missing materials. Discoveries are local to the player name in `hexorb_book_<name>.txt`. A furnace uses six stone around an empty centre. Right-click the placed furnace for ore or food above the flame, fuel below and the result on the right.
+The strip above the grid shows available and previously made results. Click an icon or scroll and hit Enter to fill its pattern. Dim icons show missing materials, and in the pattern a red cell marks each item you lack. Discoveries are local to the player name in `hexorb_book_<name>.txt`. A furnace uses six stone around an empty centre. Right-click the placed furnace for ore or food above the flame, fuel below and the result on the right.
 
 ### First harvest
 
@@ -71,7 +71,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ### Hexfolk courts
 
-Look for six stepped roofs around a lamp. Each house has a bed and a workshop. Right-click a folding door to open or close it. Right-click an adult Hexfolk to barter. Pick a request across the top, then left-click your pile to add one or right-click it to remove one. The number below shows how many you own. A green smile means you can take the item on the right. Click it to exchange. Escape closes the panel.
+Look for six stepped roofs around a lamp. Each house has a bed and a workshop. Right-click a folding door to open or close it. Right-click an awake adult Hexfolk within reach to barter. Pick a request across the top, then left-click your pile to add one or right-click it to remove one. The number below shows how many you own. A green smile means you can take the item on the right. Click it to exchange. Escape closes the panel.
 
 Cord spinners trade loop lines, seed pressers make sun cakes, sky focusers cut star picks, mist curers pack mist rolls, bloom dyers sew petal caps and hearth binders make fork axes. Each accepts a work material, local fish or bread. The dots under the result show remaining stock. Scarcity raises demand. Hungry courts accept less bread and food supports a child if a spare bed remains.
 
@@ -87,9 +87,9 @@ A well leads down to Cinderdeep and back. Build a ring of six wellstone (five ro
 
 - **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move, draws distant land out to the horizon and the whole planet from orbit with multi-level coarse terrain and atmospheric haze, and drops full-detail land you have left far behind; your changes there are kept and rough towers or pits show in the distance. LAN games work at every size, with coarse terrain built locally from the seed.
 - **Terrain.** Eight climate-driven biomes from poles to equator (Polar Cap, Boreal Pines, Hex Meadow, Mire Fen, Sun Dunes, Ochre Scrub, Crag Highlands, and luminous Prism Reach) with blended borders, oceans and beaches, five tree shapes, instant-break ground plants (tall grass that drops wild seeds, flowers, reeds, thornbushes, frost tufts, prism sprouts), connected caves with chambers, hillside entrances and underground water/lava pools, and five ore veins (Pitchcoal, Copper, Iron, Glimmer, and deep Corestone).
-- **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability. Pitchcoal and a stick make four pitch torches, which stand on the floor or hang on the wall you aim at and fall when that block goes. A lantern is a torch, glass and an iron bar. Sand cooked in the furnace makes glass, and glass with planks makes two framed windows.
+- **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items; while you dig one with a weaker tool, a red-framed picture of the weakest tool that works appears beside the progress bar. Tools and swords wear out with use and break at zero durability. Pitchcoal and a stick make four pitch torches, which stand on the floor or hang on the wall you aim at and fall when that block goes. A lantern is a torch, glass and an iron bar. Sand cooked in the furnace makes glass, and glass with planks makes two framed windows.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory (a brief notice appears once). Items sink in water, burn in lava and expire after five minutes.
-- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) and four armour slots, with per-item stack limits, splitting and swapping, durability bars, 107 recipes in a fixed-order strip, and a Furnace block for smelting copper and iron ore into bars (planks, peat, or pitchcoal as fuel).
+- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) and four armour slots, with per-item stack limits, splitting and swapping, durability bars, 99 recipes in a fixed-order strip, and a Furnace block for smelting copper and iron ore into bars (planks, peat, or pitchcoal as fuel).
 - **Combat.** Six sword materials with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table. A swing made while falling onto a target does half as much again. After a hit, players and creatures cannot be hurt again for a moment. Creatures raise their arms or swell before they strike, so you can step back. A sling (leather and wool) throws sling stones (two stone make four); hold the right button longer to throw farther and harder. Stones fall in an arc, stop at walls and hit creatures, and other players only when the host allows player hits. Armour for the head, body, legs and feet comes in leather, iron and glimmer. Put it on with the right button or in the four slots right of the inventory. Each piece takes a share of every hit from a creature, burst, stone or player (up to 80% for a full glimmer set) and wears a little with each hit; falls and lava go straight through. Other players see what you wear. Holding the right button with a sword raises it: hits from in front do 60% less damage and push less. There is no shield, so no slot is spent on one. Health comes back slowly after a few seconds without fighting if at least seven food icons are full.
 - **Water and lava.** Both flow. Full water adds animated waves, depth-based colour absorption, shoreline foam, shallow caustics, Fresnel sky reflection and matching underwater fog; lava has slow glowing crust movement. Overlapping water, glass and windows are depth-sorted back-to-front.
 - **Sky, clouds, weather and shadows.** Cascaded, texel-snapped sun and moon shadows cover nearby terrain and creatures while far terrain uses slope shading. The sky has dawn and dusk gradients, a moon with lunar phases, turning stars, two drifting spherical cloud layers (visible from the ground, above the deck and as a shell from orbit), and biome-driven rain and snow that stop under roofs and stay synchronized in LAN play.
@@ -123,7 +123,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 260 tests
+cargo test                        # 267 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up; no window
