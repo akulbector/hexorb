@@ -78,9 +78,9 @@ impl Game {
         self.realm.courts.step(
             &mut self.realm.world,
             &mut self.realm.mobs,
+            &mut self.realm.storage,
             &[&self.player.body],
-            dir,
-            0.,
+            (dir, 0.),
             1.,
         );
         let id = self.realm.courts.records[&t].people[0];
@@ -90,9 +90,9 @@ impl Game {
             self.realm.courts.step(
                 &mut self.realm.world,
                 &mut self.realm.mobs,
+                &mut self.realm.storage,
                 &[&self.player.body],
-                dir,
-                0.,
+                (dir, 0.),
                 1. / 60.,
             );
             self.realm.mobs.update_safe(
@@ -150,9 +150,9 @@ impl Game {
         self.realm.courts.step(
             &mut self.realm.world,
             &mut self.realm.mobs,
+            &mut self.realm.storage,
             &[&self.player.body],
-            -dir,
-            0.,
+            (-dir, 0.),
             1.,
         );
         assert!(self.realm.mobs.list[i].state.hurt_flash > 0.);

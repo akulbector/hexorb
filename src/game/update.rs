@@ -129,6 +129,9 @@ impl Game {
         self.aim(dt);
         self.dig_block(dt);
         self.place_block();
+        if self.sim_steps.is_multiple_of(15) {
+            self.check_open_stores();
+        }
         if self.dig.is_some() {
             self.hand_swing = (self.hand_swing + dt * 3.8).fract();
         } else if self.hand_swing > 0.0 {
@@ -337,7 +340,7 @@ impl Game {
         };
         let daylight=self.sun_dir();
         if !self.smoke {
-            self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&bodies[..count],daylight,self.realm.weather.wet,dt);
+            self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&mut self.realm.storage,&bodies[..count],(daylight,self.realm.weather.wet),dt);
         }
         self.realm.mobs.ignore_players = self.creative;
         if self.creative { safe.fill(0.0); }

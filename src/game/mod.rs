@@ -28,7 +28,9 @@ mod inv_ui;
 mod lan;
 mod overlays;
 mod save;
+mod storage;
 mod smoke;
+mod smoke_build;
 mod smoke_field;
 mod smoke_light;
 mod smoke_realm;
@@ -479,6 +481,11 @@ impl Game {
 
     fn close_craft(&mut self) {
         if self.craft_open {
+            if self.inv_ui.store.is_some()
+                && let Role::Guest(g) = &mut self.role
+            {
+                g.conn.send(&crate::net::Msg::CloseStore);
+            }
             self.craft_open = false;
             self.inv_ui.clear();
             self.regrab = true;

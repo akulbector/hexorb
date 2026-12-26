@@ -207,7 +207,7 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
 
 /// Replace the file at `path` with `bytes` so that a crash leaves either
 /// the old file or the new one: write a temporary file, then rename it.
-pub(super) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let mut f = std::fs::File::create(&tmp)?;

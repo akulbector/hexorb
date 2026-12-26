@@ -152,6 +152,9 @@ impl Game {
         if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
             self.well_stone_broken(cell);
         }
+        if b.def().storage > 0 && !self.role.is_guest() {
+            self.drop_storage(cell, self.player.up());
+        }
         self.audio.play(Sfx::Break(b.def().sound.brightness()));
         self.burst(cell, b);
     }
@@ -244,6 +247,10 @@ impl Game {
             let b = self.realm.world.get(hit.0, hit.1);
             if !shift && b == world::BED {
                 self.use_bed(hit);
+                return true;
+            }
+            if !shift && b.def().storage > 0 {
+                self.open_storage(hit);
                 return true;
             }
             if !shift && craft::is_station(b) {

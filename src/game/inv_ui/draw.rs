@@ -15,6 +15,46 @@ const WHITE: Color = [1.; 4];
 /// a full output slot, or a pattern cell the player has nothing for
 const RED: Color = [1., 0.31, 0.22, 1.];
 
+pub(super) struct StoreLayout {
+    left: f32,
+    top: f32,
+    s: f32,
+    box_rows: usize,
+    width: f32,
+    height: f32,
+}
+
+pub(super) fn store_layout(w: f32, h: f32, box_rows: usize) -> StoreLayout {
+    let width = 524.;
+    let height = 286. + box_rows as f32 * 53.;
+    let s = text::ui_scale(w, h).min((w - 20.) / width).min((h - 20.) / height);
+    StoreLayout { left: (w - width * s) * 0.5, top: (h - height * s) * 0.5, s, box_rows, width, height }
+}
+
+impl StoreLayout {
+    fn xy(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.left + x * self.s, self.top + y * self.s)
+    }
+    pub(super) fn slot_rect(&self, i: usize) -> (f32, f32, f32, f32) {
+        let (row, col, y_off) = if i >= SLOTS {
+            let s = i - SLOTS;
+            (s / HOTBAR_SLOTS, s % HOTBAR_SLOTS, 22.)
+        } else {
+            let (r, c) = grid_of_slot(i);
+            let extra = if r == STORAGE_ROWS { 12. } else { 0. };
+            (r, c, 40. + self.box_rows as f32 * 53. + extra)
+        };
+        let (x, y) = self.xy(26. + 53. * col as f32, y_off + 53. * row as f32);
+        (x, y, x + 48. * self.s, y + 48. * self.s)
+    }
+    pub(super) fn slot_at(&self, x: f32, y: f32, cap: usize) -> Option<usize> {
+        (0..INV_SLOTS).chain(SLOTS..SLOTS + cap).find(|&i| {
+            let (a, b, c, d) = self.slot_rect(i);
+            x >= a && x <= c && y >= b && y <= d
+        })
+    }
+}
+
 pub(super) struct Layout {
     left: f32,
     top: f32,
@@ -108,6 +148,10 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
         if let Some(d)=self.inv_ui.deal {self.draw_deal(hud,d);return}
+        if let Some(open) = &self.inv_ui.store {
+            self.draw_store_screen(hud, open);
+            return;
+        }
         let lay = inv_layout(hud.w, hud.h);
         let (x, y) = lay.xy(1060., 388.);
         hud.rect(lay.left, lay.top, x, y, [0.025, 0.04, 0.07, 0.96]);
@@ -254,6 +298,51 @@ impl Game {
                     v.color = [0.55, 0.6, 0.68, v.color[3]];
                 }
             }
+        }
+    }
+
+    fn draw_store_screen(&self, hud: &mut Hud, open: &OpenStore) {
+        let rows = open.rows();
+        let lay = store_layout(hud.w, hud.h, rows);
+        let s = lay.s;
+        let (rx, ry) = lay.xy(lay.width, lay.height);
+        hud.rect(lay.left, lay.top, rx, ry, [0.025, 0.04, 0.07, 0.96]);
+        let div_y = lay.top + (29. + rows as f32 * 53.) * s;
+        hud.rect(lay.left + 22. * s, div_y, rx - 22. * s, div_y + 2. * s, EDGE);
+        let ui = &self.inv_ui;
+        for idx in (SLOTS..SLOTS + open.slots.len()).chain(0..INV_SLOTS) {
+            let (l, t, r, b) = lay.slot_rect(idx);
+            let (x, y) = ((l + r) * 0.5, (t + b) * 0.5);
+            let held = ui.held.is_some_and(|(src, _)| src == idx);
+            let edge = if held {
+                GOLD
+            } else if open.cursor == idx {
+                BLUE
+            } else if idx == self.hotbar {
+                WHITE
+            } else {
+                EDGE
+            };
+            let bg = if idx >= SLOTS { [0.09, 0.12, 0.17, 1.] } else if idx < HOTBAR_SLOTS { BASE } else { [0.065, 0.085, 0.13, 1.] };
+            square(hud, x, y, 24. * s, edge);
+            square(hud, x, y, 22. * s, bg);
+            let st = if idx < SLOTS { self.inv.slot(idx) } else { open.slot(idx - SLOTS) };
+            if let Some(st) = st {
+                icon(hud, x, y, 32. * s, st.item, false);
+                if st.max_durability() > 0 {
+                    Self::draw_durability_bar(hud, l + 4. * s, b - 7. * s, 40. * s, 3. * s, st.durability, st.max_durability());
+                } else {
+                    let amount = if ui.held == Some((idx, true)) { st.count / 2 } else { st.count };
+                    count(hud, r - 4. * s, b - 4. * s, amount, s);
+                }
+            }
+        }
+        if let Some((slot, split)) = ui.held
+            && let Some(st) = if slot < SLOTS { self.inv.slot(slot) } else { open.slot(slot - SLOTS) }
+        {
+            let (x, y) = lay.xy(lay.width - 76., lay.height - 20.);
+            icon(hud, x, y, 28. * s, st.item, false);
+            count(hud, x + 44. * s, y + 6. * s, if split { st.count.div_ceil(2) } else { st.count }, s);
         }
     }
 }

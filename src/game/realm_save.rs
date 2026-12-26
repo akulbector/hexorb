@@ -88,20 +88,25 @@ impl Game {
             kept.push((wells::SECTION.to_string(), wells));
             kept.push((hearth::SECTION.to_string(), hearth));
             let entities = g.realm.saved_entities();
-            g.realm.world.save_folder(dir, about, &state, &players, &entities)
+            g.realm.world.save_folder(dir, about, &state, &players, &entities)?;
+            g.realm.storage.write_file(&dir.join("storage.bin"))
         });
         surface.unwrap_or(Ok(()))?;
         for r in std::iter::once(&mut self.realm).chain(self.away.iter_mut()).filter(|r| r.id != RealmId::SURFACE) {
             let entities = r.saved_entities();
-            r.world.save_realm_folder(&dir.join(r.id.def().folder), &entities)?;
+            let rdir = dir.join(r.id.def().folder);
+            r.world.save_realm_folder(&rdir, &entities)?;
+            r.storage.write_file(&rdir.join("storage.bin"))?;
         }
         Ok(())
     }
 
     /// Read back what realm `r` saved in the world folder at `dir`.
     pub(super) fn load_realm(r: &mut realm::Realm, dir: &std::path::Path) {
-        let (entities, edits) = World::read_realm_folder(&dir.join(r.id.def().folder), r.world.spec());
+        let rdir = dir.join(r.id.def().folder);
+        let (entities, edits) = World::read_realm_folder(&rdir, r.world.spec());
         r.world.apply_cell_edits(&edits);
+        r.storage = storage::Storage::read_file(&rdir.join("storage.bin"), &r.world.grid);
         r.restore_entities(&entities);
         r.park_unloaded_entities();
     }

@@ -1,0 +1,623 @@
+//! Placeable storage containers (Hex crate, Iron coffer).
+//!
+//! Each realm owns a `Storage` map from cell `(tile, layer)` to non-empty
+//! container slots, saved as `storage.bin` in that realm's folder. Single
+//! player and LAN host share `apply_store_op` so slot rules never diverge.
+//! Unified slot indices: `0..SLOTS` are the player's inventory (with armour
+//! at `INV_SLOTS..SLOTS`), and `SLOTS..SLOTS + cap` are the container's.
+
+use super::*;
+use crate::craft::{Item, Stack, INV_SLOTS, SLOTS};
+use crate::net::{Msg, StoreOp, MAX_STORE_SLOTS, R, W};
+use std::path::Path;
+
+const MAGIC: &[u8; 8] = b"HEXS0001";
+const OPEN_REACH: f32 = 7.5;
+const KEEP_REACH: f32 = 9.0;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Container {
+    pub slots: Vec<Option<Stack>>,
+}
+
+impl Container {
+    pub fn empty(cap: usize) -> Self {
+        Self { slots: vec![None; cap.min(MAX_STORE_SLOTS)] }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.slots.iter().all(Option::is_none)
+    }
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub struct Storage {
+    pub boxes: HashMap<Cell, Container>,
+}
+
+impl Storage {
+    pub fn slots_at(&self, cell: Cell, cap: usize) -> Vec<Option<Stack>> {
+        let cap = cap.min(MAX_STORE_SLOTS);
+        let mut out = vec![None; cap];
+        if let Some(c) = self.boxes.get(&cell) {
+            let n = cap.min(c.slots.len());
+            out[..n].copy_from_slice(&c.slots[..n]);
+        }
+        out
+    }
+
+    pub fn ensure(&mut self, cell: Cell, cap: usize) -> &mut Container {
+        let cap = cap.min(MAX_STORE_SLOTS);
+        let c = self.boxes.entry(cell).or_insert_with(|| Container::empty(cap));
+        c.slots.resize(cap, None);
+        c
+    }
+
+    pub fn prune(&mut self, cell: Cell) {
+        if self.boxes.get(&cell).is_some_and(Container::is_empty) {
+            self.boxes.remove(&cell);
+        }
+    }
+
+    pub fn remove(&mut self, cell: Cell) -> Option<Container> {
+        self.boxes.remove(&cell)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut entries: Vec<(Cell, &Container)> = self.boxes.iter().filter(|(_, c)| !c.is_empty()).map(|(&k, v)| (k, v)).collect();
+        entries.sort_unstable_by_key(|(c, _)| *c);
+        let mut w = W(MAGIC.to_vec());
+        w.u32(entries.len() as u32);
+        for ((tile, layer), c) in entries {
+            w.u32(tile);
+            w.u16(layer as u16);
+            w.u8(c.slots.len() as u8);
+            let filled: Vec<(u8, Stack)> = c.slots.iter().enumerate().filter_map(|(i, s)| s.map(|st| (i as u8, st))).collect();
+            w.u8(filled.len() as u8);
+            for (idx, st) in filled {
+                w.u8(idx);
+                w.u16(st.item.0);
+                w.u16(st.count);
+                w.u16(st.durability);
+            }
+        }
+        w.0
+    }
+
+    pub fn decode(data: &[u8], grid: &Grid) -> Result<Storage, String> {
+        let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
+        if magic != MAGIC {
+            return Err("Unknown storage format".into());
+        }
+        let mut r = R::new(body);
+        let count = r.count(8)?;
+        let mut out = Storage::default();
+        for _ in 0..count {
+            let (tile, layer) = (r.u32()?, r.u16()? as i32);
+            let cap = r.u8()? as usize;
+            let filled = r.u8()? as usize;
+            if cap == 0 || cap > MAX_STORE_SLOTS || filled > cap || filled.saturating_mul(7) > r.remaining() {
+                return Err("Invalid container entry".into());
+            }
+            let valid_cell = grid.is_tile(tile) && (0..grid.spec.layers).contains(&layer);
+            let mut c = Container::empty(cap);
+            for _ in 0..filled {
+                let idx = r.u8()? as usize;
+                let (id, cnt, dur) = (r.u16()?, r.u16()?, r.u16()?);
+                if idx >= cap {
+                    return Err("Container slot out of range".into());
+                }
+                if let Some(item) = Item::known(id) {
+                    c.slots[idx] = Stack::with_durability(item, cnt, dur);
+                }
+            }
+            if valid_cell && !c.is_empty() {
+                out.boxes.insert((tile, layer), c);
+            }
+        }
+        if !r.done() {
+            return Err("Extra storage bytes".into());
+        }
+        Ok(out)
+    }
+
+    pub fn write_file(&self, path: &Path) -> std::io::Result<()> {
+        if self.boxes.values().all(Container::is_empty) {
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => return Ok(()),
+            }
+        }
+        world::write_atomic(path, &self.encode())
+    }
+
+    pub fn read_file(path: &Path, grid: &Grid) -> Storage {
+        let Ok(bytes) = std::fs::read(path) else { return Storage::default() };
+        match Self::decode(&bytes, grid) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Skipped damaged storage file {}: {e}", path.display());
+                Storage::default()
+            }
+        }
+    }
+}
+
+pub(super) fn in_reach(w: &World, body: &player::Body, (t, k): Cell, max_blocks: f32) -> bool {
+    if !w.grid.is_tile(t) || !w.is_loaded(t) || !(0..w.spec().layers).contains(&k) {
+        return false;
+    }
+    let target = w.grid.center(t) * w.spec().radius(k as f32 + 0.5);
+    let step = w.spec().radius(body.y + 1.0) - w.spec().radius(body.y);
+    target.distance(body.world_at(w.spec(), 1.5)) <= max_blocks * step
+}
+
+fn can_merge(a: Stack, b: Stack) -> bool {
+    let max = a.item.def().max_stack;
+    a.item == b.item && max > 1 && a.durability == 0 && b.durability == 0 && b.count < max
+}
+
+fn merge_into(src: &mut Option<Stack>, dst: &mut Option<Stack>) -> bool {
+    let (Some(mut a), Some(mut b)) = (*src, *dst) else { return false };
+    if !can_merge(a, b) {
+        return false;
+    }
+    let put = (a.item.def().max_stack - b.count).min(a.count);
+    b.count += put;
+    a.count -= put;
+    *dst = Some(b);
+    *src = if a.count == 0 { None } else { Some(a) };
+    true
+}
+
+fn get_unified(inv: &Inventory, box_slots: &[Option<Stack>], idx: usize) -> Option<Option<Stack>> {
+    if idx < SLOTS {
+        Some(inv.slot(idx))
+    } else {
+        box_slots.get(idx - SLOTS).copied()
+    }
+}
+
+fn set_unified(inv: &mut Inventory, box_slots: &mut [Option<Stack>], idx: usize, val: Option<Stack>) {
+    if idx < SLOTS {
+        let mut all = *inv.slots();
+        all[idx] = val;
+        inv.set_slots(all);
+    } else if let Some(s) = box_slots.get_mut(idx - SLOTS) {
+        *s = val;
+    }
+}
+
+fn fits_unified(inv: &Inventory, idx: usize, val: Option<Stack>) -> bool {
+    idx >= SLOTS || inv.fits(idx, val)
+}
+
+fn quick_move_to_box(box_slots: &mut [Option<Stack>], mut st: Stack) -> Option<Stack> {
+    let d = st.item.def();
+    let max = d.max_stack;
+    if max > 1 && d.durability == 0 {
+        for slot in box_slots.iter_mut().flatten() {
+            if slot.item == st.item && slot.count < max {
+                let put = (max - slot.count).min(st.count);
+                slot.count += put;
+                st.count -= put;
+                if st.count == 0 {
+                    return None;
+                }
+            }
+        }
+    }
+    for slot in box_slots.iter_mut() {
+        if slot.is_none() {
+            let put = max.min(st.count);
+            *slot = Stack::with_durability(st.item, put, st.durability);
+            st.count -= put;
+            if st.count == 0 {
+                return None;
+            }
+        }
+    }
+    Some(st)
+}
+
+/// Apply one container operation across player `inv` and `box_slots`.
+pub(super) fn apply_store_op(inv: &mut Inventory, box_slots: &mut [Option<Stack>], op: StoreOp) -> bool {
+    let total = SLOTS + box_slots.len();
+    match op {
+        StoreOp::MoveOrSwap { from, to } => {
+            let (from, to) = (from as usize, to as usize);
+            if from >= total || to >= total || from == to {
+                return false;
+            }
+            if from < SLOTS && to < SLOTS {
+                return inv.move_or_swap(from, to);
+            }
+            let (mut a, mut b) = (get_unified(inv, box_slots, from).flatten(), get_unified(inv, box_slots, to).flatten());
+            if a.is_none() && b.is_none() {
+                return false;
+            }
+            if merge_into(&mut a, &mut b) {
+                set_unified(inv, box_slots, from, a);
+                set_unified(inv, box_slots, to, b);
+                return true;
+            }
+            if !fits_unified(inv, from, b) || !fits_unified(inv, to, a) {
+                return false;
+            }
+            set_unified(inv, box_slots, from, b);
+            set_unified(inv, box_slots, to, a);
+            true
+        }
+        StoreOp::Split { from, to } => {
+            let (from, to) = (from as usize, to as usize);
+            let is_armour = |i: usize| (INV_SLOTS..SLOTS).contains(&i);
+            if from >= total || to >= total || from == to || is_armour(from) || is_armour(to) {
+                return false;
+            }
+            if from < SLOTS && to < SLOTS {
+                return inv.split(from, to);
+            }
+            let Some(mut src) = get_unified(inv, box_slots, from).flatten() else { return false };
+            let max = src.item.def().max_stack;
+            if src.count < 2 || max <= 1 || src.durability != 0 {
+                return false;
+            }
+            let half = src.count.div_ceil(2);
+            match get_unified(inv, box_slots, to).flatten() {
+                None => {
+                    src.count -= half;
+                    set_unified(inv, box_slots, from, Some(src));
+                    set_unified(inv, box_slots, to, Some(Stack { item: src.item, count: half, durability: 0 }));
+                    true
+                }
+                Some(mut dst) if can_merge(src, dst) => {
+                    let put = half.min(max - dst.count);
+                    src.count -= put;
+                    dst.count += put;
+                    set_unified(inv, box_slots, from, Some(src));
+                    set_unified(inv, box_slots, to, Some(dst));
+                    true
+                }
+                _ => false,
+            }
+        }
+        StoreOp::QuickMove { slot } => {
+            let slot = slot as usize;
+            if slot >= total {
+                return false;
+            }
+            if slot < SLOTS {
+                let Some(st) = inv.slot(slot) else { return false };
+                let left = quick_move_to_box(box_slots, st);
+                if left == Some(st) {
+                    return false;
+                }
+                set_unified(inv, box_slots, slot, left);
+                true
+            } else {
+                let Some(st) = box_slots[slot - SLOTS] else { return false };
+                let left = inv.add_stack(st);
+                if left == Some(st) {
+                    return false;
+                }
+                box_slots[slot - SLOTS] = left;
+                true
+            }
+        }
+    }
+}
+
+impl Game {
+    pub(super) fn open_storage(&mut self, cell: Cell) {
+        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+        if cap == 0 || !in_reach(&self.realm.world, &self.player.body, cell, OPEN_REACH) {
+            return;
+        }
+        if let Role::Guest(g) = &mut self.role {
+            let idx = self.realm.world.cell_index(cell.0, cell.1);
+            g.conn.send(&Msg::OpenStore { cell: idx });
+            return;
+        }
+        let slots = self.realm.storage.slots_at(cell, cap);
+        self.craft_open = true;
+        self.inv_ui.clear();
+        self.inv_ui.store = Some(inv_ui::OpenStore::new(cell, slots));
+        self.ungrab = true;
+    }
+
+    pub(super) fn store_op(&mut self, op: StoreOp) -> bool {
+        let Some(open) = &mut self.inv_ui.store else { return false };
+        let cell = open.cell;
+        let cap = open.slots.len();
+        if self.role.is_guest() {
+            let ok = apply_store_op(&mut self.inv, &mut open.slots, op);
+            if ok && let Role::Guest(g) = &mut self.role {
+                let idx = self.realm.world.cell_index(cell.0, cell.1);
+                g.conn.send(&Msg::StoreAction { cell: idx, op });
+            }
+            return ok;
+        }
+        if self.realm.world.get(cell.0, cell.1).def().storage as usize != cap {
+            self.close_craft();
+            return false;
+        }
+        let ok = apply_store_op(&mut self.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
+        self.realm.storage.prune(cell);
+        if ok {
+            let latest = self.realm.storage.slots_at(cell, cap);
+            if let Some(open) = &mut self.inv_ui.store {
+                open.slots = latest.clone();
+            }
+            self.broadcast_store(cell, &latest);
+        }
+        ok
+    }
+
+    /// Drop every item stored in `cell` when its container block breaks, and
+    /// close any player currently viewing it.
+    pub(super) fn drop_storage(&mut self, cell: Cell, toward: Vec3) {
+        if let Some(c) = self.realm.storage.remove(cell) {
+            let w = &self.realm.world;
+            let base = w.grid.center(cell.0) * w.spec().radius(cell.1 as f32 + 0.6);
+            let (e1, e2) = planet::tangent_frame(w.grid.center(cell.0));
+            for (i, st) in c.slots.into_iter().enumerate().filter_map(|(i, s)| s.map(|st| (i, st))) {
+                let ang = i as f32 * 1.1;
+                let d = self.realm.drops.spawn(w, base, st);
+                d.body.vel = (e1 * ang.cos() + e2 * ang.sin()) * 2.2 + mobs::toward(d.body.dir, toward) * 1.5;
+                d.body.vy = 4.2 + (i % 3) as f32 * 0.6;
+            }
+        }
+        if self.here() && self.inv_ui.store.as_ref().is_some_and(|s| s.cell == cell) {
+            self.close_craft();
+        }
+        let idx = self.realm.world.cell_index(cell.0, cell.1);
+        let realm = self.realm.id;
+        if let Role::Host(h) = &mut self.role {
+            for c in h.clients.iter_mut().filter(|c| c.realm == realm && c.open_store == Some(cell)) {
+                c.open_store = None;
+                c.conn.send(&Msg::StoreContents { cell: idx, slots: Vec::new() });
+            }
+        }
+    }
+
+    fn broadcast_store(&mut self, cell: Cell, slots: &[Option<Stack>]) {
+        if self.here() && let Some(open) = &mut self.inv_ui.store && open.cell == cell {
+            open.slots = slots.to_vec();
+        }
+        let idx = self.realm.world.cell_index(cell.0, cell.1);
+        let realm = self.realm.id;
+        if let Role::Host(h) = &mut self.role {
+            for c in h.clients.iter_mut().filter(|c| c.realm == realm && c.open_store == Some(cell)) {
+                c.conn.send(&Msg::StoreContents { cell: idx, slots: slots.to_vec() });
+            }
+        }
+    }
+
+    pub(super) fn host_open_store(&mut self, id: u16, cell_idx: world::Cell) {
+        if !self.realm.world.is_cell(cell_idx) {
+            return;
+        }
+        let cell = self.realm.world.cell_of(cell_idx);
+        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+        if cap == 0 {
+            return;
+        }
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        if !c.body.as_ref().is_some_and(|b| in_reach(&self.realm.world, b, cell, OPEN_REACH)) {
+            return;
+        }
+        c.open_store = Some(cell);
+        let slots = self.realm.storage.slots_at(cell, cap);
+        c.conn.send(&Msg::StoreContents { cell: cell_idx, slots });
+    }
+
+    pub(super) fn host_close_store(&mut self, id: u16) {
+        if let Role::Host(h) = &mut self.role
+            && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
+        {
+            c.open_store = None;
+        }
+    }
+
+    pub(super) fn host_store_action(&mut self, id: u16, cell_idx: world::Cell, op: StoreOp) {
+        if !self.realm.world.is_cell(cell_idx) {
+            return;
+        }
+        let cell = self.realm.world.cell_of(cell_idx);
+        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+        let mut updated = None;
+        {
+            let Role::Host(h) = &mut self.role else { return };
+            let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+            let ok_open = cap > 0
+                && c.open_store == Some(cell)
+                && c.body.as_ref().is_some_and(|b| in_reach(&self.realm.world, b, cell, KEEP_REACH));
+            if !ok_open {
+                c.open_store = None;
+                c.conn.send(&Msg::StoreContents { cell: cell_idx, slots: Vec::new() });
+                c.sync_inventory();
+                return;
+            }
+            let changed = apply_store_op(&mut c.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
+            self.realm.storage.prune(cell);
+            c.sync_inventory();
+            if changed {
+                updated = Some(self.realm.storage.slots_at(cell, cap));
+            } else {
+                c.conn.send(&Msg::StoreContents { cell: cell_idx, slots: self.realm.storage.slots_at(cell, cap) });
+            }
+        }
+        if let Some(slots) = updated {
+            self.broadcast_store(cell, &slots);
+        }
+    }
+
+    pub(super) fn guest_store_contents(&mut self, cell_idx: world::Cell, slots: Vec<Option<Stack>>) {
+        if !self.realm.world.is_cell(cell_idx) {
+            return;
+        }
+        let cell = self.realm.world.cell_of(cell_idx);
+        if slots.is_empty() {
+            if self.inv_ui.store.as_ref().is_some_and(|s| s.cell == cell) {
+                self.close_craft();
+            }
+            return;
+        }
+        if let Some(open) = &mut self.inv_ui.store && open.cell == cell {
+            open.slots = slots;
+            if open.cursor >= open.slots.len() {
+                open.cursor = 0;
+            }
+            return;
+        }
+        self.craft_open = true;
+        self.inv_ui.clear();
+        self.inv_ui.store = Some(inv_ui::OpenStore::new(cell, slots));
+        self.ungrab = true;
+    }
+
+    /// Close any open container whose block vanished or moved out of reach.
+    pub(super) fn check_open_stores(&mut self) {
+        if self.here() && let Some(open) = &self.inv_ui.store {
+            let cell = open.cell;
+            let gone = self.realm.world.get(cell.0, cell.1).def().storage as usize != open.slots.len()
+                || !in_reach(&self.realm.world, &self.player.body, cell, KEEP_REACH);
+            if gone {
+                self.close_craft();
+            }
+        }
+        let realm = self.realm.id;
+        if let Role::Host(h) = &mut self.role {
+            for c in h.clients.iter_mut().filter(|c| c.realm == realm) {
+                let Some(cell) = c.open_store else { continue };
+                let gone = self.realm.world.get(cell.0, cell.1).def().storage == 0
+                    || !c.body.as_ref().is_some_and(|b| in_reach(&self.realm.world, b, cell, KEEP_REACH));
+                if gone {
+                    c.open_store = None;
+                    let idx = self.realm.world.cell_index(cell.0, cell.1);
+                    c.conn.send(&Msg::StoreContents { cell: idx, slots: Vec::new() });
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defs::realms::RealmId;
+
+    fn game() -> Game {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        g
+    }
+
+    #[test]
+    fn store_ops_move_merge_split_quick_move_and_guard_armour() {
+        let mut inv = Inventory::new();
+        inv.add(craft::STONE, 10);
+        inv.add(craft::IRON_HELM, 1);
+        let mut bx = vec![None; 18];
+        let b0 = SLOTS as u8;
+        let b1 = (SLOTS + 1) as u8;
+        // Split half of player slot 0 (10 stone) into container slot 0.
+        assert!(apply_store_op(&mut inv, &mut bx, StoreOp::Split { from: 0, to: b0 }));
+        assert_eq!(inv.slot(0), Stack::new(craft::STONE, 5));
+        assert_eq!(bx[0], Stack::new(craft::STONE, 5));
+        // Merge remaining 5 into container slot 0.
+        assert!(apply_store_op(&mut inv, &mut bx, StoreOp::MoveOrSwap { from: 0, to: b0 }));
+        assert_eq!(inv.slot(0), None);
+        assert_eq!(bx[0], Stack::new(craft::STONE, 10));
+        // Non-armour from container cannot swap into head armour slot.
+        let head = craft::armour_slot(crate::defs::items::ArmourSlot::Head) as u8;
+        assert!(!apply_store_op(&mut inv, &mut bx, StoreOp::MoveOrSwap { from: b0, to: head }));
+        // Quick-move helm into container, then stone back to player.
+        assert!(apply_store_op(&mut inv, &mut bx, StoreOp::QuickMove { slot: 1 }));
+        assert_eq!(inv.slot(1), None);
+        assert_eq!(bx[1], Stack::new(craft::IRON_HELM, 1));
+        assert!(apply_store_op(&mut inv, &mut bx, StoreOp::QuickMove { slot: b0 }));
+        assert_eq!(bx[0], None);
+        assert_eq!(inv.count(craft::STONE), 10);
+        // Quick-move helm straight into player's head armour via MoveOrSwap works.
+        assert!(apply_store_op(&mut inv, &mut bx, StoreOp::MoveOrSwap { from: b1, to: head }));
+        assert_eq!(inv.slot(head as usize), Stack::new(craft::IRON_HELM, 1));
+    }
+
+    #[test]
+    fn storage_save_roundtrips_and_rejects_bad_input() {
+        let grid = Grid::new(planet::PlanetSpec::new(40));
+        let mut s = Storage::default();
+        let c = s.ensure((5, 51), 18);
+        c.slots[0] = Stack::new(craft::BRICK, 12);
+        c.slots[17] = Stack::with_durability(craft::IRON_PICK, 1, 77);
+        let bytes = s.encode();
+        let back = Storage::decode(&bytes, &grid).unwrap();
+        assert_eq!(back, s);
+        for cut in 0..bytes.len() {
+            assert!(Storage::decode(&bytes[..cut], &grid).is_err(), "cut at {cut}");
+        }
+        let mut huge = MAGIC.to_vec();
+        huge.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Storage::decode(&huge, &grid).is_err());
+        let mut bad_cap = MAGIC.to_vec();
+        bad_cap.extend_from_slice(&1u32.to_le_bytes());
+        bad_cap.extend_from_slice(&5u32.to_le_bytes());
+        bad_cap.extend_from_slice(&51u16.to_le_bytes());
+        bad_cap.push(99); // cap > MAX_STORE_SLOTS
+        bad_cap.push(0);
+        assert!(Storage::decode(&bad_cap, &grid).is_err());
+        let mut bad_idx = MAGIC.to_vec();
+        bad_idx.extend_from_slice(&1u32.to_le_bytes());
+        bad_idx.extend_from_slice(&5u32.to_le_bytes());
+        bad_idx.extend_from_slice(&51u16.to_le_bytes());
+        bad_idx.push(18);
+        bad_idx.push(1);
+        bad_idx.push(18); // slot >= cap
+        bad_idx.extend_from_slice(&[1, 0, 1, 0, 0, 0]);
+        assert!(Storage::decode(&bad_idx, &grid).is_err());
+    }
+
+    #[test]
+    fn breaking_a_container_drops_all_contents_and_closes_screen() {
+        let mut g = game();
+        let t = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+        g.realm.world.set_edit(t, 51, world::CRATE);
+        g.inv.add(craft::LOAF, 5);
+        g.open_storage((t, 51));
+        assert!(g.craft_open && g.inv_ui.store.is_some());
+        assert!(g.store_op(StoreOp::QuickMove { slot: 0 }));
+        assert_eq!(g.inv.count(craft::LOAF), 0);
+        g.drop_storage((t, 51), g.player.up());
+        assert!(!g.craft_open && g.inv_ui.store.is_none());
+        assert!(g.realm.storage.boxes.is_empty());
+        assert_eq!(g.realm.drops.list.len(), 1);
+        assert_eq!(g.realm.drops.list[0].state.stack, Stack::new(craft::LOAF, 5).unwrap());
+    }
+
+    #[test]
+    fn storage_saves_and_loads_in_both_realms() {
+        let dir = std::env::temp_dir().join(format!("hexorb-storage-realms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut g = game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Store", 40, g.world_seed), old_file: None });
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 52, world::CRATE);
+        g.realm.storage.ensure((t, 52), 18).slots[2] = Stack::new(craft::GLIMMER, 9);
+        let up = g.player.up();
+        g.enter_realm(RealmId::CORE, up, 80.0);
+        let map = world::stream::RegionMap::new(&g.realm.world.grid);
+        g.realm.world.load_near(&map, &[up], 20.0, 2);
+        let ct = g.player.body.tile;
+        g.realm.world.set_edit(ct, 70, world::COFFER);
+        g.realm.storage.ensure((ct, 70), 36).slots[30] = Stack::new(craft::HEARTSTONE, 4);
+        g.write_place().unwrap();
+        let mut back = game();
+        back.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(back.realm.id, RealmId::CORE);
+        assert_eq!(back.realm.storage.slots_at((ct, 70), 36)[30], Stack::new(craft::HEARTSTONE, 4));
+        let surf = back.in_realm(RealmId::SURFACE, |g| g.realm.storage.slots_at((t, 52), 18)[2]);
+        assert_eq!(surf, Some(Stack::new(craft::GLIMMER, 9)));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

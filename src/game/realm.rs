@@ -13,6 +13,7 @@ pub struct Realm {
     pub drops: drops::Drops,
     pub shots: shots::Shots,
     pub courts: court::Courts,
+    pub storage: storage::Storage,
     /// weather of this realm (host-authoritative on LAN)
     pub weather: world::weather::Weather,
     /// region generation near the players, on spheres too big to hold whole
@@ -94,6 +95,7 @@ impl Realm {
             drops: drops::Drops::default(),
             shots: shots::Shots::default(),
             courts: Default::default(),
+            storage: storage::Storage::default(),
             weather: world::weather::Weather::new(seed),
             stream: None,
             coarse: None,

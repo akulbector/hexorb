@@ -25,7 +25,7 @@ pub(super) struct Court {
 }
 
 impl Court {
-    fn settle(w: &World, m: &mut Mobs, s: Site) -> Self {
+    fn settle(w: &mut World, m: &mut Mobs, storage: &mut storage::Storage, s: Site) -> Self {
         let mut town = Self {
             lenses: 0,
             standing: HashMap::new(),
@@ -49,6 +49,16 @@ impl Court {
                 s.floor + 1,
                 false,
             );
+        }
+        // Stock one crate in the arm-3 storehouse with local goods.
+        let store = s.tile(&w.grid.lat, (-4, -4));
+        if w.is_loaded(store) && w.get(store, s.floor) == world::BRICK && w.get(store, s.floor + 1) == AIR {
+            w.set_edit(store, s.floor + 1, world::CRATE);
+            let bx = storage.ensure((store, s.floor + 1), world::CRATE.def().storage as usize);
+            bx.slots[0] = craft::Stack::new(craft::LOAF, 4);
+            bx.slots[1] = craft::Stack::new(craft::WOOL, 6);
+            bx.slots[2] = craft::Stack::new(craft::PLANKS, 12);
+            bx.slots[3] = craft::Stack::new(craft::IRON_BAR, 2);
         }
         town
     }
@@ -181,9 +191,9 @@ impl Courts {
         &mut self,
         w: &mut World,
         m: &mut Mobs,
+        storage: &mut storage::Storage,
         players: &[&Body],
-        sun: Vec3,
-        wet: f32,
+        (sun, wet): (Vec3, f32),
         dt: f32,
     ) {
         self.timer -= dt;
@@ -208,7 +218,7 @@ impl Courts {
             let town = self
                 .records
                 .entry(id)
-                .or_insert_with(|| Court::settle(w, m, s));
+                .or_insert_with(|| Court::settle(w, m, storage, s));
             let light = w.grid.center(id).dot(sun);
             let target = town
                 .people
@@ -311,10 +321,11 @@ mod tests {
         let mut courts = Courts::default();
         let p = Body::new(&w, dir, s.floor as f32 + 4., 0.3, 1.8);
         let mut mobs = Mobs::new(17);
+        let mut storage = storage::Storage::default();
         for wet in [0., 1.] {
             let sun = planet::tangent_frame(dir).0 * 0.98 + dir * 0.2;
             for _ in 0..720 {
-                courts.step(&mut w, &mut mobs, &[&p], sun, wet, 1. / 60.);
+                courts.step(&mut w, &mut mobs, &mut storage, &[&p], (sun, wet), 1. / 60.);
                 mobs.update_safe(&w, &[&p], &[0.], sun, &mobs::Spawning::OFF, 1. / 60.);
             }
             for (arm, &id) in courts.records[&t].people[..6].iter().enumerate() {
@@ -330,7 +341,7 @@ mod tests {
     }
     #[test]
     fn court_routine_and_ward() {
-        let w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let mut w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
         let s = w
             .loaded_regions()
             .find_map(|r| w.region(r)?.sites.first().copied())
@@ -348,7 +359,11 @@ mod tests {
             Some(s.spoke(lat, 0, -2, 0))
         );
         let mut m = Mobs::new(7);
-        let mut town = Court::settle(&w, &mut m, s);
+        let mut st = storage::Storage::default();
+        let mut town = Court::settle(&mut w, &mut m, &mut st, s);
+        let store = s.tile(&w.grid.lat, (-4, -4));
+        assert_eq!(w.get(store, s.floor + 1), world::CRATE);
+        assert!(st.slots_at((store, s.floor + 1), 18)[0].is_some());
         town.growth = 30.;
         town.grow(&w, &mut m, s);
         assert_eq!(town.people[6], 0);

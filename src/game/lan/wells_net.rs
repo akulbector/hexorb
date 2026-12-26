@@ -72,6 +72,7 @@ impl Game {
             let Role::Host(h) = &mut self.role else { return };
             let Some(cl) = h.clients.iter_mut().find(|x| x.id == id) else { continue };
             cl.journey = None;
+            cl.open_store = None;
             cl.realm = j.to;
             cl.regions.clear();
             cl.waiting.clear();
@@ -113,6 +114,10 @@ impl Game {
         if was == WELLSTONE {
             self.well_stone_broken(c);
         }
+        if was.def().storage > 0 {
+            let dir = self.realm.world.grid.center(c.0);
+            self.drop_storage(c, dir);
+        }
     }
 
     /// Host: guest `id` died and went back to its spawn point, which is
@@ -125,6 +130,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         c.journey = None;
+        c.open_store = None;
         if c.realm == RealmId::SURFACE {
             return;
         }

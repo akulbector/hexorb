@@ -413,6 +413,8 @@ items! {
     207 CALL_SLAG_RAM call("Slag ram callstone", Kind::SlagRam);
     208 CALL_SHARDSHELL call("Shardshell callstone", Kind::Shardshell);
     209 CALL_CINDERMITE call("Cindermite callstone", Kind::Cindermite);
+    210 CRATE block_item("Hex crate", blocks::CRATE);
+    211 COFFER block_item("Iron coffer", blocks::COFFER);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

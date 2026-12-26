@@ -110,6 +110,8 @@ pub struct BlockDef {
     pub kindle: Option<(Item, Block)>,
     /// the inventory icon shows a dark opening with a fire of this colour
     pub icon_fire: Option<[f32; 3]>,
+    /// storage slots when opened as a container (0 for non-containers)
+    pub storage: u8,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -168,6 +170,7 @@ const SOLID: BlockDef = BlockDef {
     scalds: 0.0,
     kindle: None,
     icon_fire: None,
+    storage: 0,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -660,6 +663,29 @@ blocks! {
     85 BRAZIER_KINDLED BlockDef {name:"Kindled brazier",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.70,0.25]).with(Pattern::Molten,[1.0,0.93,0.62],[0.;3]).glowing(),icon:[1.0,0.70,0.25],sound:Sound::Stone,..SOLID};
     86 HEARTH BlockDef {name:"Cold hearth",hardness:UNBREAKABLE,look:Look::speckle([0.30,0.12,0.12],0.75,0.35).with(Pattern::Flecks,[0.62,0.24,0.16],[0.;3]),icon:[0.30,0.12,0.12],sound:Sound::Stone,..SOLID};
     87 HEARTH_LIT BlockDef {name:"Kindled hearth",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.52,0.20]).with(Pattern::Molten,[1.0,0.95,0.70],[0.;3]).glowing(),icon:[1.0,0.52,0.20],sound:Sound::Stone,..SOLID};
+    88 CRATE BlockDef {
+        name: "Hex crate",
+        drop: Some(items::CRATE),
+        hardness: 1.8,
+        tool: ToolClass::Axe,
+        storage: 18,
+        look: Look::speckle([0.66, 0.46, 0.25], 0.90, 0.14).with(Pattern::Pane, [0.38, 0.24, 0.12], [0.14, 1.0, 0.0]),
+        icon: [0.66, 0.46, 0.25],
+        sound: Sound::Wood,
+        ..SOLID
+    };
+    89 COFFER BlockDef {
+        name: "Iron coffer",
+        drop: Some(items::COFFER),
+        hardness: 3.2,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        storage: 36,
+        look: Look::speckle([0.36, 0.30, 0.26], 0.88, 0.16).with(Pattern::Pane, [0.74, 0.78, 0.84], [0.16, 1.0, 0.0]),
+        icon: [0.46, 0.44, 0.46],
+        sound: Sound::Stone,
+        ..SOLID
+    };
 }
 
 impl Block {
@@ -729,6 +755,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");
         ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
+        ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && d.storage.is_multiple_of(9)), "{n}: storage must be a solid block with 9..=36 slots");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

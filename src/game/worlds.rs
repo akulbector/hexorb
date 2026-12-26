@@ -121,6 +121,7 @@ impl Game {
             }
             if current {
                 self.realm.world.apply_cell_edits(&saved.edits);
+                self.realm.storage = storage::Storage::read_file(&place.dir.join("storage.bin"), &self.realm.world.grid);
                 self.realm.restore_entities(&saved.entities);
                 self.realm.park_unloaded_entities();
             }

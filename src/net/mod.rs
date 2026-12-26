@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 16;
+pub const PROTOCOL: u32 = 17;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -123,6 +123,18 @@ pub enum InvAction {
     Craft { recipe: u16 },
 }
 
+/// Largest number of slots in a placed storage container.
+pub const MAX_STORE_SLOTS: usize = 36;
+
+/// One slot edit between a player's inventory (0..SLOTS) and an open
+/// storage container (SLOTS..SLOTS + cap).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreOp {
+    MoveOrSwap { from: u8, to: u8 },
+    Split { from: u8, to: u8 },
+    QuickMove { slot: u8 },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
@@ -181,4 +193,12 @@ pub enum Msg {
     /// guest -> host: the guest died and now stands at its spawn point on
     /// the surface
     Respawned,
+    /// guest -> host: open the storage container at `cell`
+    OpenStore { cell: u64 },
+    /// guest -> host: closed the open storage container
+    CloseStore,
+    /// host -> guest: contents of the container at `cell` (empty closes it)
+    StoreContents { cell: u64, slots: Vec<Option<Stack>> },
+    /// guest -> host: move, split or quick-move inside the open container at `cell`
+    StoreAction { cell: u64, op: StoreOp },
 }

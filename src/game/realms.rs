@@ -88,6 +88,9 @@ impl Game {
         self.update_drops(dt);
         self.update_shots(dt);
         self.guest_needs(dt);
+        if self.sim_steps.is_multiple_of(15) {
+            self.check_open_stores();
+        }
         self.realm.world.update_light(world::light::STEP_BUDGET);
         // nothing here draws this realm, so no chunk needs meshing
         self.realm.world.changed.clear();

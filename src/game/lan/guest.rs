@@ -260,6 +260,7 @@ impl Game {
                 self.realm.weather.apply_net(wet, target);
             }
             Msg::Moved { realm, dir, y } => self.guest_moved(realm, dir, y),
+            Msg::StoreContents { cell, slots } => self.guest_store_contents(cell, slots),
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {
                     g.lost = Some(reason);

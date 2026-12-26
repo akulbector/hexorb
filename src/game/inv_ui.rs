@@ -7,7 +7,27 @@ use craft::{HOTBAR_SLOTS, INV_SLOTS, SLOTS, STORAGE_ROWS};
 /// The grid column of the armour slots, right of the storage.
 const ARMOUR_COLUMN: usize = HOTBAR_SLOTS;
 mod draw;
-use draw::inv_layout;
+use draw::{inv_layout, store_layout};
+
+pub(super) struct OpenStore {
+    pub cell: Cell,
+    pub slots: Vec<Option<craft::Stack>>,
+    /// Unified slot cursor: 0..SLOTS player, SLOTS..SLOTS + slots.len() container.
+    pub cursor: usize,
+}
+
+impl OpenStore {
+    pub fn new(cell: Cell, slots: Vec<Option<craft::Stack>>) -> Self {
+        let cursor = if slots.is_empty() { 0 } else { SLOTS };
+        Self { cell, slots, cursor }
+    }
+    pub fn rows(&self) -> usize {
+        self.slots.len().div_ceil(HOTBAR_SLOTS).max(1)
+    }
+    pub fn slot(&self, idx: usize) -> Option<craft::Stack> {
+        self.slots.get(idx).copied().flatten()
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum InvFocus {
@@ -20,6 +40,7 @@ use InvFocus::*;
 pub(super) struct InvUi {
     pub palette: palette::Palette,
     pub deal:Option<barter::Deal>,
+    pub store: Option<OpenStore>,
     /// seconds left of the look of a trade that went through
     pub deal_flash: f32,
     /// the goods of a trade asked for, how many the player held before,
@@ -37,11 +58,12 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { palette: Default::default(), deal:None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     pub fn clear(&mut self) {
         self.palette.open = false;
         self.deal=None;
+        self.store = None;
         self.deal_flash = 0.0;
         self.deal_watch = None;
         self.held = None;
@@ -177,9 +199,21 @@ impl Game {
         true
     }
     pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
+        if let Some(open) = &mut self.inv_ui.store {
+            let lay = store_layout(self.screen.0, self.screen.1, open.rows());
+            if let Some(slot) = lay.slot_at(x, y, open.slots.len()) {
+                open.cursor = slot;
+            }
+            return;
+        }
         if !self.inv_ui.palette.open && self.inv_ui.deal.is_none(){self.point(x, y);}
     }
     pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
+        if self.inv_ui.store.is_some() {
+            let quick = !right && (self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight));
+            self.store_click(x, y, right, quick);
+            return;
+        }
         if self.inv_ui.palette.open { self.palette_click(x, y); return; }
         if self.inv_ui.deal.is_some(){self.barter_click(x,y,right);return}
         if self.point(x, y) {
@@ -189,6 +223,7 @@ impl Game {
         }
     }
     pub(super) fn inv_scroll(&mut self, delta: f32) {
+        if self.inv_ui.store.is_some() { return; }
         if self.inv_ui.palette.open { self.inv_ui.palette.scroll(delta); return; }
         if self.inv_ui.deal.is_some(){return}
         let n = self.book().len();
@@ -201,6 +236,9 @@ impl Game {
 
     pub(super) fn inv_key(&mut self, code: KeyCode) -> bool {
         use KeyCode::*;
+        if self.inv_ui.store.is_some() {
+            return self.store_key(code);
+        }
         if self.inv_ui.palette.open && !matches!(code, KeyC | KeyE | Escape) {
             if let Some(i) = digit_to_hotbar(code) { self.hotbar = i; }
             return false;
@@ -247,6 +285,98 @@ impl Game {
         }
         false
     }
+    fn store_slot_stack(&self, slot: usize) -> Option<craft::Stack> {
+        if slot < SLOTS {
+            self.inv.slot(slot)
+        } else {
+            self.inv_ui.store.as_ref().and_then(|s| s.slot(slot - SLOTS))
+        }
+    }
+
+    fn store_activate(&mut self, slot: usize, split_click: bool, quick: bool) {
+        use crate::net::StoreOp;
+        if quick {
+            self.inv_ui.held = None;
+            self.store_op(StoreOp::QuickMove { slot: slot as u8 });
+            return;
+        }
+        match self.inv_ui.held {
+            None => {
+                if let Some(st) = self.store_slot_stack(slot) {
+                    if !split_click {
+                        self.inv_ui.held = Some((slot, false));
+                    } else if st.count >= 2 && st.item.def().max_stack > 1 && !(INV_SLOTS..SLOTS).contains(&slot) {
+                        self.inv_ui.held = Some((slot, true));
+                    }
+                }
+            }
+            Some((src, split_held)) => {
+                self.inv_ui.held = None;
+                if src == slot {
+                    return;
+                }
+                let op = if split_held || split_click {
+                    StoreOp::Split { from: src as u8, to: slot as u8 }
+                } else {
+                    StoreOp::MoveOrSwap { from: src as u8, to: slot as u8 }
+                };
+                self.store_op(op);
+            }
+        }
+    }
+
+    pub(super) fn store_click(&mut self, x: f32, y: f32, right: bool, quick: bool) {
+        let Some((rows, cap)) = self.inv_ui.store.as_ref().map(|s| (s.rows(), s.slots.len())) else { return };
+        let lay = store_layout(self.screen.0, self.screen.1, rows);
+        if let Some(slot) = lay.slot_at(x, y, cap) {
+            if let Some(open) = &mut self.inv_ui.store {
+                open.cursor = slot;
+            }
+            self.store_activate(slot, right, quick);
+        } else {
+            self.inv_ui.held = None;
+        }
+    }
+
+    fn store_key(&mut self, code: KeyCode) -> bool {
+        use KeyCode::*;
+        match code {
+            KeyC | KeyE | Escape => {
+                self.close_craft();
+                return true;
+            }
+            Enter | Space | NumpadEnter | KeyX | KeyF => {
+                let Some(slot) = self.inv_ui.store.as_ref().map(|s| s.cursor) else { return false };
+                let shift = self.keys.contains(&ShiftLeft) || self.keys.contains(&ShiftRight);
+                self.store_activate(slot, code == KeyX, code == KeyF || (shift && code != KeyX));
+            }
+            ArrowUp | KeyW | ArrowLeft | KeyA | ArrowDown | KeyS | ArrowRight | KeyD => {
+                let Some(open) = &mut self.inv_ui.store else { return false };
+                let box_rows = open.rows();
+                let total_rows = box_rows + STORAGE_ROWS + 1;
+                let (row, col) = store_grid_of_slot(open.cursor, box_rows);
+                let step = if matches!(code, ArrowUp | KeyW | ArrowLeft | KeyA) { -1i32 } else { 1 };
+                let (nr, nc) = if matches!(code, ArrowUp | KeyW | ArrowDown | KeyS) {
+                    ((row as i32 + step).rem_euclid(total_rows as i32) as usize, col)
+                } else {
+                    (row, (col as i32 + step).rem_euclid(HOTBAR_SLOTS as i32) as usize)
+                };
+                open.cursor = store_slot_of_grid(nr, nc, box_rows);
+            }
+            _ => {
+                if let Some(hb) = digit_to_hotbar(code)
+                    && let Some(slot) = self.inv_ui.store.as_ref().map(|s| s.cursor)
+                {
+                    self.inv_ui.held = None;
+                    if slot != hb {
+                        self.store_op(crate::net::StoreOp::MoveOrSwap { from: slot as u8, to: hb as u8 });
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub(super) fn inv_swap(&mut self, a: usize, b: usize) -> bool {
         let ok = self.inv.swap(a, b);
         if ok {
@@ -318,6 +448,24 @@ pub(super) fn grid_of_slot(slot: usize) -> (usize, usize) {
     } else {
         let s = slot - HOTBAR_SLOTS;
         (s / HOTBAR_SLOTS, s % HOTBAR_SLOTS)
+    }
+}
+
+pub(super) fn store_grid_of_slot(slot: usize, box_rows: usize) -> (usize, usize) {
+    if slot >= SLOTS {
+        let s = slot - SLOTS;
+        (s / HOTBAR_SLOTS, s % HOTBAR_SLOTS)
+    } else {
+        let (r, c) = grid_of_slot(slot);
+        (box_rows + r, c.min(HOTBAR_SLOTS - 1))
+    }
+}
+
+pub(super) fn store_slot_of_grid(row: usize, col: usize, box_rows: usize) -> usize {
+    if row < box_rows {
+        SLOTS + row * HOTBAR_SLOTS + col
+    } else {
+        slot_of_grid(row - box_rows, col)
     }
 }
 
@@ -543,5 +691,37 @@ mod tests {
         g.inv_ui.station = Some(world::FURNACE);
         let kiln: Vec<usize> = RECIPES.iter().enumerate().filter(|(_, r)| r.station == Some(world::FURNACE)).map(|(i, _)| i).collect();
         assert_eq!(g.book(), kiln);
+    }
+
+    #[test]
+    fn container_screen_fits_every_window_and_quick_moves() {
+        for rows in [2usize, 4] {
+            let cap = rows * HOTBAR_SLOTS;
+            for w in [640, 706, 800, 1280, 1920] {
+                for h in [480, 600, 720, 881, 1080] {
+                    let lay = store_layout(w as f32, h as f32, rows);
+                    let slots: Vec<usize> = (0..INV_SLOTS).chain(SLOTS..SLOTS + cap).collect();
+                    let rects: Vec<(usize, (f32, f32, f32, f32))> = slots.into_iter().map(|i| (i, lay.slot_rect(i))).collect();
+                    for (idx, &(i, (l, t, r, b))) in rects.iter().enumerate() {
+                        assert!(l > 0. && r < w as f32 && t > 0. && b < h as f32, "slot {i} out of {w}x{h}");
+                        assert_eq!(lay.slot_at((l + r) * 0.5, (t + b) * 0.5, cap), Some(i));
+                        for &(_, (x, y, u, v)) in &rects[..idx] {
+                            assert!(r <= x || u <= l || b <= y || v <= t, "overlap at {w}x{h}");
+                        }
+                    }
+                }
+            }
+        }
+        let mut g = game();
+        let t = g.player.body.tile;
+        g.player.body.y = 41.01;
+        g.realm.world.set_edit(t, 40, world::CRATE);
+        g.inv.add(craft::PLANKS, 16);
+        g.open_storage((t, 40));
+        let lay = store_layout(g.screen.0, g.screen.1, 2);
+        let (l, top, r, b) = lay.slot_rect(0);
+        g.store_click((l + r) * 0.5, (top + b) * 0.5, false, true);
+        assert_eq!(g.inv.count(craft::PLANKS), 0);
+        assert_eq!(g.realm.storage.slots_at((t, 40), 18)[0], craft::Stack::new(craft::PLANKS, 16));
     }
 }

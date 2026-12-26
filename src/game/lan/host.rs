@@ -185,6 +185,7 @@ impl Game {
             regions: HashSet::new(),
             waiting: Vec::new(),
             journey: None,
+            open_store: None,
         });
         self.ensure_realm(realm);
         self.say(format!("{name} joined"));
@@ -253,6 +254,9 @@ impl Game {
             Msg::EnterWell { cell } => self.guest_enter_well(id, cell),
             Msg::Respawned => self.guest_respawned(id),
             Msg::RingBell { cell, slot } => self.guest_ring_bell(id, cell, slot as usize),
+            Msg::OpenStore { cell } => self.host_open_store(id, cell),
+            Msg::CloseStore => self.host_close_store(id),
+            Msg::StoreAction { cell, op } => self.host_store_action(id, cell, op),
             _ => {}
         }
     }

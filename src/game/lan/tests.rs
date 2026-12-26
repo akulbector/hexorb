@@ -664,3 +664,44 @@ fn only_a_creative_host_grants_palette_stacks() {
         assert_eq!(g.creative, !creative);
     }
 }
+
+#[test]
+fn shared_container_syncs_between_host_and_guest_checks_reach_and_drops_on_break() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Keeper", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let near = g.realm.world.grid.locate(g.ahead(2.0, 0.0));
+    let far = g.realm.world.grid.locate(g.ahead(18.0, 0.0));
+    h.realm.world.set_edit(near, 101, world::CRATE);
+    h.realm.world.set_edit(far, 101, world::CRATE);
+    h.give_guest_item(1, craft::IRON_BAR, 6);
+    settle(&mut [&mut h, &mut g]);
+    // Guest cannot open a crate out of reach.
+    g.open_storage((far, 101));
+    settle(&mut [&mut h, &mut g]);
+    assert!(g.inv_ui.store.is_none(), "far container must stay closed");
+    // Both host and guest open the near crate.
+    h.open_storage((near, 101));
+    g.open_storage((near, 101));
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.inv_ui.store.is_some() && g.inv_ui.store.is_some());
+    // Guest quick-moves 6 iron bars into the crate; host sees them live.
+    let slot = g.inv.find_in_hotbar(craft::IRON_BAR).unwrap();
+    assert!(g.store_op(net::StoreOp::QuickMove { slot: slot as u8 }));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.inv_ui.store.as_ref().unwrap().slots[0], craft::Stack::new(craft::IRON_BAR, 6));
+    assert_eq!(g.inv.count(craft::IRON_BAR), 0);
+    // Host splits 3 iron bars into its own inventory; guest sees 3 remaining.
+    let b0 = craft::SLOTS as u8;
+    assert!(h.store_op(net::StoreOp::Split { from: b0, to: 0 }));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.inv.count(craft::IRON_BAR), 3);
+    assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[0], craft::Stack::new(craft::IRON_BAR, 3));
+    // Breaking the crate drops the remaining 3 iron bars and closes both UIs.
+    h.drop_storage((near, 101), h.player.up());
+    h.realm.world.set_edit(near, 101, world::AIR);
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.inv_ui.store.is_none() && g.inv_ui.store.is_none());
+    assert!(h.realm.drops.list.iter().any(|d| d.state.stack == craft::Stack::new(craft::IRON_BAR, 3).unwrap()));
+}

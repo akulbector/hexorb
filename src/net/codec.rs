@@ -366,6 +366,69 @@ fn get_moved(r: &mut R) -> Result<Msg, String> {
     Ok(Msg::Moved { realm, dir, y })
 }
 
+fn put_store_contents(w: &mut W, cell: u64, slots: &[Option<Stack>]) {
+    w.u64(cell);
+    w.u8(slots.len() as u8);
+    for s in slots {
+        match s {
+            Some(st) => {
+                w.u16(st.item.0);
+                w.u16(st.count);
+                w.u16(st.durability);
+            }
+            None => {
+                w.u16(0);
+                w.u16(0);
+                w.u16(0);
+            }
+        }
+    }
+}
+
+fn get_store_contents(r: &mut R) -> Result<Msg, String> {
+    let cell = r.u64()?;
+    let n = r.u8()? as usize;
+    if n > MAX_STORE_SLOTS || n.saturating_mul(6) > r.remaining() {
+        return Err("Invalid container slot count".into());
+    }
+    let mut slots = Vec::with_capacity(n);
+    for _ in 0..n {
+        let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
+        slots.push(crate::craft::Item::known(id).and_then(|item| Stack::with_durability(item, count, dur)));
+    }
+    Ok(Msg::StoreContents { cell, slots })
+}
+
+fn put_store_op(w: &mut W, op: StoreOp) {
+    match op {
+        StoreOp::MoveOrSwap { from, to } => { w.u8(1); w.u8(from); w.u8(to); }
+        StoreOp::Split { from, to } => { w.u8(2); w.u8(from); w.u8(to); }
+        StoreOp::QuickMove { slot } => { w.u8(3); w.u8(slot); }
+    }
+}
+
+fn get_store_op(r: &mut R) -> Result<StoreOp, String> {
+    let max = (SLOTS + MAX_STORE_SLOTS) as u8;
+    match r.u8()? {
+        1 => {
+            let (from, to) = (r.u8()?, r.u8()?);
+            if from >= max || to >= max { return Err("Invalid store slot".into()); }
+            Ok(StoreOp::MoveOrSwap { from, to })
+        }
+        2 => {
+            let (from, to) = (r.u8()?, r.u8()?);
+            if from >= max || to >= max { return Err("Invalid store slot".into()); }
+            Ok(StoreOp::Split { from, to })
+        }
+        3 => {
+            let slot = r.u8()?;
+            if slot >= max { return Err("Invalid store slot".into()); }
+            Ok(StoreOp::QuickMove { slot })
+        }
+        _ => Err("Unknown store action".into()),
+    }
+}
+
 impl Msg {
     pub fn tag(&self) -> u8 {
         match self {
@@ -400,6 +463,10 @@ impl Msg {
             Msg::Moved { .. } => 29,
             Msg::Respawned => 30,
             Msg::Mode(_) => 31,
+            Msg::OpenStore { .. } => 32,
+            Msg::CloseStore => 33,
+            Msg::StoreContents { .. } => 34,
+            Msg::StoreAction { .. } => 35,
         }
     }
 
@@ -421,7 +488,7 @@ impl Msg {
                     w.u16(v.0);
                 }
             }
-            Msg::InitDone | Msg::Bye | Msg::Respawned => {}
+            Msg::InitDone | Msg::Bye | Msg::Respawned | Msg::CloseStore => {}
             Msg::RegionCheck { region, hash } => {
                 w.u32(*region);
                 w.u64(*hash);
@@ -472,7 +539,12 @@ impl Msg {
             }
             Msg::Bed { cell } => w.u64(*cell),
             Msg::Courts(data)=>w.bytes(data),
-            Msg::EnterWell { cell } => w.u64(*cell),
+            Msg::EnterWell { cell } | Msg::OpenStore { cell } => w.u64(*cell),
+            Msg::StoreContents { cell, slots } => put_store_contents(w, *cell, slots),
+            Msg::StoreAction { cell, op } => {
+                w.u64(*cell);
+                put_store_op(w, *op);
+            }
             Msg::RingBell { cell, slot } => {
                 w.u64(*cell);
                 w.u8(*slot);
@@ -564,6 +636,10 @@ impl Msg {
                 1 => Msg::Mode(true),
                 _ => return Err("Unknown world mode".into()),
             },
+            32 => Msg::OpenStore { cell: r.u64()? },
+            33 => Msg::CloseStore,
+            34 => get_store_contents(&mut r)?,
+            35 => Msg::StoreAction { cell: r.u64()?, op: get_store_op(&mut r)? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
