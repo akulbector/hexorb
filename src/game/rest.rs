@@ -38,7 +38,7 @@ impl Game {
             self.say("Spawn set");
         }
         if let Role::Guest(g) = &mut self.role {
-            g.conn.send(&crate::net::Msg::Bed { cell: self.world.cell_index(cell.0, cell.1) as u32 });
+            g.conn.send(&crate::net::Msg::Bed { cell: self.world.cell_index(cell.0, cell.1) });
         }
         if self.is_night() {
             self.sleeping = true;
@@ -47,9 +47,9 @@ impl Game {
     }
 
     /// The host checks a guest's bed is a bed and near them.
-    pub(super) fn guest_bed(&mut self, id: u16, cell: u32) {
-        let (tile, k) = self.world.cell_of(cell.into());
-        if !self.world.is_cell(cell.into()) || self.world.get(tile, k) != world::BED {
+    pub(super) fn guest_bed(&mut self, id: u16, cell: world::Cell) {
+        let (tile, k) = self.world.cell_of(cell);
+        if !self.world.is_cell(cell) || self.world.get(tile, k) != world::BED {
             return;
         }
         let s = above(&self.world, (tile, k));

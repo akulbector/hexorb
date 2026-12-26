@@ -4,7 +4,7 @@ use crate::planet::Grid;
 use std::sync::Mutex;
 
 /// The network tests each hold several worlds; run them one at a time.
-static NET_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static NET_LOCK: Mutex<()> = Mutex::new(());
 
 fn flat_world() -> World {
     let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100);
@@ -13,23 +13,24 @@ fn flat_world() -> World {
         w.set_raw(t, 0, world::BEDROCK);
     }
     w.compute_all_surface_floors();
+    w.rehash_regions();
     w
 }
 
-fn opts() -> GameOpts {
+pub(super) fn opts() -> GameOpts {
     GameOpts {
         smoke: false,
     }
 }
 
 fn host() -> (Game, String) {
-    let w = flat_world();
-    let hashes = w.chunk_hashes(4);
-    let gh = w.grid_hash();
+    host_of(flat_world())
+}
+
+pub(super) fn host_of(w: World) -> (Game, String) {
     let mut g = Game::new(w, opts());
-    g.grid_hash = gh;
     g.name = "Host".into();
-    g.start_hosting(net::listen("127.0.0.1:0".parse().unwrap()).unwrap(), None, false, hashes);
+    g.start_hosting(net::listen("127.0.0.1:0".parse().unwrap()).unwrap(), None, false);
     let addr = match &g.role {
         Role::Host(h) => h.address.clone(),
         _ => unreachable!(),
@@ -37,7 +38,7 @@ fn host() -> (Game, String) {
     (g, addr)
 }
 
-fn step_all(games: &mut [&mut Game], steps: usize) {
+pub(super) fn step_all(games: &mut [&mut Game], steps: usize) {
     for _ in 0..steps {
         for g in games.iter_mut() {
             g.net_frame_begin();
@@ -62,8 +63,8 @@ fn settle(games: &mut [&mut Game]) {
     }
 }
 
-fn join(hostg: &mut Game, addr: &str, name: &str, world: World) -> Game {
-    let mut j = Joining::start(addr, name, world.grid_hash());
+pub(super) fn join(hostg: &mut Game, addr: &str, name: &str, world: World) -> Game {
+    let mut j = Joining::start(addr, name, planet::layout_hash());
     let t = Instant::now();
     loop {
         hostg.net_frame_begin();
@@ -94,15 +95,16 @@ fn host_and_guests_reach_the_same_world() {
         h.world.set_edit(t, 101, world::BRICK);
     }
     h.world.set_edit(ring[40], 100, world::AIR);
-    // a guest whose generated world differs in one chunk gets it fixed
+    // a guest whose generated world differs in one region gets it fixed
     let mut gw = flat_world();
     gw.set_raw(ring[50], 60, world::DIRT);
+    gw.rehash_regions();
     let mut g1 = join(&mut h, &addr, "Alice", gw);
+    step_all(&mut [&mut h, &mut g1], 20);
     match &g1.role {
-        Role::Guest(g) => assert_eq!(g.mismatched_chunks, 1, "{}", g.world_check),
+        Role::Guest(g) => assert!(g.regions_differed == 1 && g.in_world_at.is_some(), "{}", g.world_check),
         _ => unreachable!(),
     }
-    step_all(&mut [&mut h, &mut g1], 20);
     assert_eq!(h.world.all_cells(), g1.world.all_cells(), "guest has the edited world after joining");
     // host gives the guest a lamp to place and a wood axe (4 dmg) for combat
     let g1_id = match &h.role {
@@ -162,8 +164,8 @@ fn host_and_guests_reach_the_same_world() {
     let seen = g2.remotes.iter().find(|r| r.id == 0).unwrap().feet;
     assert!((seen - hp).length() < 0.5);
     // a refused change is corrected (bedrock cannot be dug, and placing an item the guest lacks is refused)
-    let bed = h.world.cell_index(ring[5], 0) as u32;
-    g1.world.set_synced(bed.into(), world::AIR.into());
+    let bed = h.world.cell_index(ring[5], 0);
+    g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: bed,
@@ -172,8 +174,8 @@ fn host_and_guests_reach_the_same_world() {
             slot: 0,
         });
     }
-    let fake_place = h.world.cell_index(ring[6], 101) as u32;
-    g1.world.set_synced(fake_place.into(), world::LAMP.into());
+    let fake_place = h.world.cell_index(ring[6], 101);
+    g1.world.set_synced(fake_place, world::LAMP.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: fake_place,
@@ -183,8 +185,8 @@ fn host_and_guests_reach_the_same_world() {
         });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
-    assert_eq!(g1.world.voxel_at(bed.into()).block(), world::BEDROCK);
-    assert_eq!(g1.world.voxel_at(fake_place.into()).block(), world::AIR, "host refused unowned block placement");
+    assert_eq!(g1.world.voxel_at(bed).block(), world::BEDROCK);
+    assert_eq!(g1.world.voxel_at(fake_place).block(), world::AIR, "host refused unowned block placement");
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);
@@ -375,7 +377,7 @@ fn mismatches_are_refused_clearly() {
     };
     assert!(msg.contains("different planet grid"), "{msg}");
     // a name already in use
-    let mut j = Joining::start(&addr, "host", h.grid_hash);
+    let mut j = Joining::start(&addr, "host", planet::layout_hash());
     let t = Instant::now();
     let msg = loop {
         h.net_frame_begin();
@@ -655,7 +657,7 @@ fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
     let mut g=join(&mut h,&addr,"Grower",flat_world());
     step_all(&mut [&mut h,&mut g],5);
     let t=g.player.body.tile;
-    let cell=g.world.cell_index(t,100) as u32;
+    let cell=g.world.cell_index(t,100);
     let use_at=|g:&mut Game,slot|g.send_inv_action(net::InvAction::Use{slot,cell});
     use_at(&mut g,0);
     settle(&mut [&mut h,&mut g]);

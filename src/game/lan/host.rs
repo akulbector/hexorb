@@ -4,7 +4,7 @@ impl Game {
     /// Start hosting on a bound listener. `beacon_targets` None sends no
     /// beacon; an empty list sends it to the LAN broadcast address and the
     /// multicast group.
-    pub fn start_hosting(&mut self, listener: TcpListener, beacon_targets: Option<Vec<SocketAddr>>, pvp: bool, gen_hashes: Vec<u64>) {
+    pub fn start_hosting(&mut self, listener: TcpListener, beacon_targets: Option<Vec<SocketAddr>>, pvp: bool) {
         let bind = listener.local_addr().unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], net::DEFAULT_PORT)));
         let port = bind.port();
         let address = if bind.ip().is_loopback() {
@@ -32,7 +32,6 @@ impl Game {
             pending: Vec::new(),
             clients: Vec::new(),
             next_id: 1,
-            gen_hashes,
             pvp,
             start: Instant::now(),
             spawn_override: None,
@@ -106,7 +105,7 @@ impl Game {
                 protocol
             ));
         }
-        if grid_hash != self.grid_hash {
+        if grid_hash != planet::layout_hash() {
             return Some("This computer builds a different planet grid than the host, so the worlds cannot match. Build the same code on both computers.".into());
         }
         if name.eq_ignore_ascii_case(&self.name) || h.clients.iter().any(|o| o.name.eq_ignore_ascii_case(name)) {
@@ -135,23 +134,20 @@ impl Game {
         let spawn = bed.or(h.spawn_override).unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]);
         let mut players = vec![(0u16, self.name.clone())];
         players.extend(h.clients.iter().map(|o| (o.id, o.name.clone())));
-        c.send(&Msg::Welcome(Box::new(Welcome {
+        let welcome = Welcome {
             id,
             seed: self.world.seed,
             time: self.time,
             spawn,
             saved: saved.clone(),
-            gen_hashes: h.gen_hashes.clone(),
+            freq: self.world.spec().freq as u32,
             host_name: self.name.clone(),
             pvp: h.pvp,
             players,
-        })));
-        // every change since the world was generated, sorted by cell
-        let mut edits: Vec<(u32, world::Voxel)> = self.world.edits.keys().filter_map(|&i| Some((u32::try_from(i).ok()?, self.world.voxel_at(i)))).collect();
-        edits.sort_unstable_by_key(|e| e.0);
-        for part in edits.chunks(100_000) {
-            c.send(&Msg::Cells { cells: part.to_vec() });
-        }
+        };
+        let start_dir = welcome_dir(&welcome);
+        // the guest generates the world itself and then asks about each region it holds
+        c.send(&Msg::Welcome(Box::new(welcome)));
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -175,9 +171,12 @@ impl Game {
             bed,
             joined: Instant::now(),
             join_ms: None,
+            start_dir,
+            regions: HashSet::new(),
+            waiting: Vec::new(),
         });
         self.say(format!("{name} joined"));
-        self.net_log(format!("{name} joined as player {id} ({} edits sent)", edits.len()));
+        self.net_log(format!("{name} joined as player {id}"));
     }
 
     fn host_remove(&mut self, id: u16, why: &str) {
@@ -209,7 +208,15 @@ impl Game {
             Msg::SetCell { cell, expect, to: block, slot } => self.host_set_cell(id, cell, expect, block, slot as usize),
             Msg::HitEntity { id: mid, slot, from } => self.host_hit_entity(id, mid, slot as usize, Vec3::from(from)),
             Msg::HitPlayer { id: target, slot, from } => self.host_hit_player(id, target, slot as usize, Vec3::from(from)),
-            Msg::RequestChunks { ids } => self.host_request_chunks(id, ids),
+            Msg::RegionCheck { region, hash } => self.host_region_check(id, region, hash),
+            Msg::RegionGone { region } => {
+                if let Role::Host(h) = &mut self.role
+                    && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
+                {
+                    c.regions.remove(&region);
+                    c.waiting.retain(|w| w.0 != region);
+                }
+            }
             Msg::Notice { text } => self.host_check_notice(&text),
             Msg::Bye => self.host_remove(id, "left the game"),
             _ => {}
@@ -261,10 +268,10 @@ impl Game {
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
-                    if !self.world.is_cell(cell.into()) {
+                    if !self.world.is_cell(cell) {
                         return;
                     }
-                    let at = self.world.cell_of(cell.into());
+                    let at = self.world.cell_of(cell);
                     crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,at);
                 }
             }
@@ -341,19 +348,37 @@ impl Game {
         }
     }
 
-    fn host_request_chunks(&mut self, id: u16, ids: Vec<u32>) {
-        let count = crate::mesh::chunk_count(&self.world);
-        let mut out = Vec::new();
-        for cid in ids.into_iter().take(count) {
-            if (cid as usize) < count {
-                let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.voxel_at(i)).collect();
-                out.push(Msg::ChunkData { id: cid, cells });
-            }
+    /// A guest generated `region` with cells hashing to `hash`. Answer now
+    /// if the region is loaded here; otherwise once it loads.
+    fn host_region_check(&mut self, id: u16, region: u32, hash: u64) {
+        if region as usize >= self.world.grid.region_count() {
+            return;
         }
+        let loaded = self.world.region(region as usize).is_some();
         let Role::Host(h) = &mut self.role else { return };
-        if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-            for m in &out {
-                c.conn.send(m);
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        if loaded {
+            send_region(&self.world, c, region, hash);
+        } else {
+            c.waiting.retain(|w| w.0 != region);
+            c.waiting.push((region, hash));
+        }
+    }
+
+    /// Answer the region checks waiting on regions that have loaded since.
+    fn host_answer_waiting(&mut self) {
+        let world = &self.world;
+        let Role::Host(h) = &mut self.role else { return };
+        for c in &mut h.clients {
+            let mut i = 0;
+            while i < c.waiting.len() {
+                let (r, hash) = c.waiting[i];
+                if world.region(r as usize).is_some() {
+                    c.waiting.swap_remove(i);
+                    send_region(world, c, r, hash);
+                } else {
+                    i += 1;
+                }
             }
         }
     }
@@ -371,6 +396,7 @@ impl Game {
     }
 
     pub(super) fn host_send(&mut self) {
+        self.host_answer_waiting();
         let mut cells = Vec::new();
         if let Some(d) = &mut self.world.net_dirty
             && !d.is_empty()
@@ -378,8 +404,9 @@ impl Game {
             d.sort_unstable();
             d.dedup();
             let dirty = std::mem::take(d);
-            cells = dirty.iter().filter_map(|&i| Some((u32::try_from(i).ok()?, self.world.voxel_at(i)))).collect();
+            cells = dirty.iter().map(|&i| (i, self.world.voxel_at(i))).collect();
         }
+        let per = region_cell_count(&self.world);
         let me = self.net_player(0);
         let entities = self.entities(false);
         let time = self.time;
@@ -388,10 +415,13 @@ impl Game {
         let mut players = vec![me];
         players.extend(h.clients.iter().filter_map(|c| Some(NetPlayer{vitals:c.needs.vitals,..c.last.clone()?})));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
-        let blocks = if cells.is_empty() { None } else { Some(Msg::Cells { cells }) };
         for c in &mut h.clients {
-            if let Some(b) = &blocks {
-                c.conn.send(b);
+            // only the changes in regions this guest holds
+            if !cells.is_empty() {
+                let mine: Vec<(world::Cell, world::Voxel)> = cells.iter().copied().filter(|&(i, _)| c.regions.contains(&((i / per) as u32))).collect();
+                if !mine.is_empty() {
+                    c.conn.send(&Msg::Cells { cells: mine });
+                }
             }
             c.conn.send(&snap);
             c.conn.flush();
@@ -403,11 +433,11 @@ impl Game {
 
     /// Validate and apply one guest block break or placement against the
     /// guest's authoritative slot inventory, then sync inventory back.
-    fn host_set_cell(&mut self, id: u16, cell: u32, expect: world::Voxel, block: world::Voxel, slot: usize) {
-        if !self.world.is_cell(cell.into()) {
+    fn host_set_cell(&mut self, id: u16, cell: world::Cell, expect: world::Voxel, block: world::Voxel, slot: usize) {
+        if !self.world.is_cell(cell) {
             return;
         }
-        let (t, k) = self.world.cell_of(cell.into());
+        let (t, k) = self.world.cell_of(cell);
         let cur = self.world.voxel(t, k);
         let (cb, eb, bb) = (cur.block(), expect.block(), block.block());
         // fluid may have flowed in or out since the guest looked
@@ -445,7 +475,7 @@ impl Game {
             }
         } else if let Some(d) = &mut self.world.net_dirty {
             // tell the guest what is really there
-            d.push(cell.into());
+            d.push(cell);
         }
     }
 
@@ -462,4 +492,27 @@ impl Game {
             }
         }
     }
+}
+
+/// Cells in one region of `world`.
+pub(super) fn region_cell_count(world: &World) -> world::Cell {
+    planet::SLOTS as world::Cell * world.spec().layers as world::Cell
+}
+
+/// Send guest `c` region `r`: all its cells if the guest generated it
+/// differently (`hash`), then every edit in it, then that it is done. From
+/// now on the guest gets the region's changes.
+fn send_region(world: &World, c: &mut Client, r: u32, hash: u64) {
+    let Some(region) = world.region(r as usize) else { return };
+    if region.gen_hash != hash {
+        c.conn.send(&Msg::RegionData { region: r, cells: region.cells.clone() });
+    }
+    let per = region_cell_count(world);
+    let start = r as world::Cell * per;
+    let edits: Vec<(world::Cell, world::Voxel)> = world.edits.range(start..start + per).map(|(&i, _)| (i, world.voxel_at(i))).collect();
+    for part in edits.chunks(50_000) {
+        c.conn.send(&Msg::Cells { cells: part.to_vec() });
+    }
+    c.conn.send(&Msg::RegionDone { region: r });
+    c.regions.insert(r);
 }

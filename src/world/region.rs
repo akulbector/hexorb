@@ -18,6 +18,9 @@ pub struct Region {
     pub group_min_surface: [u8; GROUPS_PER_REGION],
     /// whether any block in or next to each mesh group has been edited
     pub group_edited: [bool; GROUPS_PER_REGION],
+    /// hash of the cells as generated, before any edits; a LAN guest
+    /// compares it with the host's to see that both made the same region
+    pub gen_hash: u64,
 }
 
 impl Region {
@@ -30,7 +33,15 @@ impl Region {
             min_nbr_height: vec![0; SLOTS],
             group_min_surface: [0; GROUPS_PER_REGION],
             group_edited: [false; GROUPS_PER_REGION],
+            gen_hash: 0,
         }
+    }
+
+    /// Hash of `cells`, for `gen_hash`.
+    pub fn hash_cells(cells: &[Voxel]) -> u64 {
+        let mut h = crate::net::Hasher64::new();
+        h.voxels(cells);
+        h.finish()
     }
 }
 

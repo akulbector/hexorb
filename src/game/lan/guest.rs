@@ -89,10 +89,6 @@ impl Joining {
             JoinPoll::Waiting("Waiting".into())
         }
     }
-
-    pub fn seed(&self) -> Option<u64> {
-        self.welcome.as_ref().map(|w| w.seed)
-    }
 }
 
 impl Game {
@@ -107,32 +103,23 @@ impl Game {
     }
 
     /// Build a guest game from a finished join. `world` must be freshly
-    /// generated (no edits) with the host's seed.
+    /// generated (no edits) from the host's seed and size, with the regions
+    /// around `welcome_dir` loaded.
     pub fn new_guest(world: World, j: Joining, opts: crate::game::GameOpts) -> Game {
         let Joining { conn, welcome, early, started, name, .. } = j;
         let mut conn = conn.expect("joined");
         let wl = welcome.expect("joined");
-        // compare the freshly generated world with the host's, chunk by chunk
-        let mine = world.chunk_hashes(crate::game::THREADS);
-        let grid_hash = world.grid_hash();
-        let mut game = Game::new(world, opts);
-        game.grid_hash = grid_hash;
-        game.name = name;
-        let wanted: Vec<u32> = if mine.len() == wl.gen_hashes.len() {
-            mine.iter().zip(&wl.gen_hashes).enumerate().filter(|(_, (a, b))| a != b).map(|(i, _)| i as u32).collect()
-        } else {
-            (0..mine.len() as u32).collect()
-        };
-        let world_check = if wanted.is_empty() {
-            format!("World check: all {} chunks match the host", mine.len())
-        } else {
-            format!("World check: {} of {} chunks differ from the host; copying them from the host", wanted.len(), mine.len())
-        };
-        println!("{world_check}");
-        if !wanted.is_empty() {
-            conn.send(&Msg::RequestChunks { ids: wanted.clone() });
-            conn.flush();
+        // ask the host about every region held; it sends each one's edits
+        let mut checks = 0;
+        for r in world.loaded_regions() {
+            if let Some(region) = world.region(r) {
+                conn.send(&Msg::RegionCheck { region: r as u32, hash: region.gen_hash });
+                checks += 1;
+            }
         }
+        conn.flush();
+        let mut game = Game::new(world, opts);
+        game.name = name;
         // where to stand
         let s = wl.spawn;
         let sdir = Vec3::new(s[0], s[1], s[2]).normalize_or(Vec3::Y);
@@ -150,7 +137,6 @@ impl Game {
                 players.insert(*id, RemotePlayer { name: n.clone(), track: Track::default(), view: RemoteView::new(*id, n) });
             }
         }
-        let chunks_wanted = wanted.len();
         game.role = Role::Guest(Box::new(GuestNet {
             conn,
             id: wl.id,
@@ -160,14 +146,15 @@ impl Game {
             mobs: HashMap::new(),
             mob_ids: Vec::new(),
             mob_seen: std::collections::HashSet::new(),
-            world_check,
-            chunks_wanted,
+            world_check: format!("World check: waiting for {checks} regions"),
+            checks_wanted: checks,
+            checks_at_join: checks,
             join_started: started,
             join_ms: None,
             in_world_at: None,
             lost: None,
             start: Instant::now(),
-            mismatched_chunks: chunks_wanted,
+            regions_differed: 0,
         }));
         for m in early {
             game.guest_handle(m);
@@ -179,9 +166,14 @@ impl Game {
 
     fn check_guest_ready(&mut self) {
         if let Role::Guest(g) = &mut self.role
-            && g.chunks_wanted == 0
+            && g.checks_wanted == 0
             && g.in_world_at.is_none()
         {
+            g.world_check = match g.regions_differed {
+                0 => format!("World check: all {} regions match the host", g.checks_at_join),
+                n => format!("World check: {n} of {} regions differed and were copied from the host", g.checks_at_join),
+            };
+            println!("{}", g.world_check);
             g.in_world_at = Some(Instant::now());
             g.join_ms = Some(g.join_started.elapsed().as_secs_f64() * 1000.0);
         }
@@ -212,10 +204,16 @@ impl Game {
         match m {
             Msg::Cells { cells } => {
                 for (i, b) in cells {
-                    self.world.set_synced(i.into(), b);
+                    self.world.set_synced(i, b);
                 }
             }
-            Msg::ChunkData { id, cells } => self.guest_chunk_data(id, cells),
+            Msg::RegionData { region, cells } => self.guest_region_data(region, &cells),
+            Msg::RegionDone { .. } => {
+                if let Role::Guest(g) = &mut self.role {
+                    g.checks_wanted = g.checks_wanted.saturating_sub(1);
+                }
+                self.check_guest_ready();
+            }
             Msg::Snapshot { host_t, time, players, entities } => self.guest_snapshot(host_t, time, &players, &entities),
             Msg::PlayerJoined { id, name } => {
                 if let Role::Guest(g) = &mut self.role {
@@ -261,22 +259,34 @@ impl Game {
         }
     }
 
-    fn guest_chunk_data(&mut self, id: u32, cells: Vec<world::Voxel>) {
-        if (id as usize) < crate::mesh::chunk_count(&self.world) {
-            let idx: Vec<world::Cell> = self.world.chunk_cells(id as usize).collect();
-            if cells.len() == idx.len() {
-                for (i, v) in idx.into_iter().zip(cells) {
-                    self.world.set_synced(i, v);
-                }
-            }
+    /// The host generated region `r` differently: take its cells.
+    fn guest_region_data(&mut self, r: u32, cells: &[world::Voxel]) {
+        let per = host::region_cell_count(&self.world);
+        if cells.len() as world::Cell != per || self.world.region(r as usize).is_none() {
+            return;
+        }
+        let start = r as world::Cell * per;
+        for (i, &v) in (start..).zip(cells) {
+            self.world.set_synced(i, v);
         }
         if let Role::Guest(g) = &mut self.role {
-            g.chunks_wanted = g.chunks_wanted.saturating_sub(1);
-            if g.chunks_wanted == 0 {
-                g.world_check = format!("World check: {} chunks differed and were copied from the host", g.mismatched_chunks);
-            }
+            g.regions_differed += 1;
         }
-        self.check_guest_ready();
+    }
+
+    /// This guest loaded region `r` while playing: ask the host about it.
+    pub(in crate::game) fn guest_region_loaded(&mut self, r: usize, gen_hash: u64) {
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&Msg::RegionCheck { region: r as u32, hash: gen_hash });
+            g.checks_wanted += 1;
+        }
+    }
+
+    /// This guest dropped region `r`: the host stops sending its changes.
+    pub(in crate::game) fn guest_region_dropped(&mut self, r: usize) {
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&Msg::RegionGone { region: r as u32 });
+        }
     }
 
     fn guest_snapshot(&mut self, host_t: f32, time: f32, players: &[NetPlayer], entities: &[crate::net::NetEntity]) {

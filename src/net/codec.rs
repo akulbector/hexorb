@@ -176,10 +176,7 @@ fn put_welcome(w: &mut W, wl: &Welcome) {
         }
         None => w.u8(0),
     }
-    w.u32(wl.gen_hashes.len() as u32);
-    for &h in &wl.gen_hashes {
-        w.u64(h);
-    }
+    w.u32(wl.freq);
     w.str(&wl.host_name);
     w.u8(wl.pvp as u8);
     w.u32(wl.players.len() as u32);
@@ -195,11 +192,7 @@ fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
     let time = r.f32()?;
     let spawn = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
     let saved = if r.u8()? == 1 { Some(get_state(r)?) } else { None };
-    let n = r.count(8)?;
-    let mut gen_hashes = Vec::with_capacity(n);
-    for _ in 0..n {
-        gen_hashes.push(r.u64()?);
-    }
+    let freq = r.u32()?;
     let host_name = r.str()?;
     let pvp = r.u8()? != 0;
     let n = r.count(4)?;
@@ -207,7 +200,7 @@ fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
     for _ in 0..n {
         players.push((r.u16()?, r.str()?));
     }
-    Ok(Box::new(Welcome { id, seed, time, spawn, saved, gen_hashes, host_name, pvp, players }))
+    Ok(Box::new(Welcome { id, seed, time, spawn, saved, freq, host_name, pvp, players }))
 }
 
 fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entities: &[NetEntity]) {
@@ -243,7 +236,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
-        InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u32(cell); }
+        InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u64(cell); }
         InvAction::Swap { a, b } => {
             w.u8(1);
             w.u8(a);
@@ -276,7 +269,7 @@ fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
         7 => Ok(InvAction::Tend{slot:hotbar(r)?,id:r.u32()?}),
         6 => {
             let slot=r.u8()?;
-            let cell=r.u32()?;
+            let cell=r.u64()?;
             // the host checks the cell is one of its world's
             if slot as usize >= crate::craft::HOTBAR_SLOTS {
                 return Err("Invalid use target".into());
@@ -292,31 +285,22 @@ fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     }
 }
 
-fn get_cells(r: &mut R) -> Result<Vec<(u32, Voxel)>, String> {
-    let n = r.count(6)?;
-    let mut cells = Vec::with_capacity(n);
+fn get_cells(r: &mut R) -> Result<Vec<(u64, Voxel)>, String> {
+    let n = r.count(10)?;
+    let mut cells = Vec::new();
     for _ in 0..n {
-        cells.push((r.u32()?, get_voxel(r)?));
+        cells.push((r.u64()?, get_voxel(r)?));
     }
     Ok(cells)
 }
 
-fn get_chunk_ids(r: &mut R) -> Result<Vec<u32>, String> {
-    let n = r.count(4)?;
-    let mut ids = Vec::with_capacity(n);
-    for _ in 0..n {
-        ids.push(r.u32()?);
-    }
-    Ok(ids)
-}
-
-fn get_chunk_data(r: &mut R) -> Result<Msg, String> {
-    let id = r.u32()?;
-    let cells = rle_decode(&r.bytes()?, MAX_CHUNK_CELLS).ok_or("bad chunk data")?;
+fn get_region_data(r: &mut R) -> Result<Msg, String> {
+    let region = r.u32()?;
+    let cells = rle_decode(&r.bytes()?, MAX_REGION_CELLS).ok_or("bad region data")?;
     if cells.iter().any(|v| v.known().is_none()) {
         return Err("unknown block".into());
     }
-    Ok(Msg::ChunkData { id, cells })
+    Ok(Msg::RegionData { region, cells })
 }
 
 fn put_hurt(w: &mut W, damage: f32, from: Option<[f32; 3]>, knockback: f32) {
@@ -345,8 +329,10 @@ impl Msg {
             Msg::Welcome(_) => 3,
             Msg::Cells { .. } => 4,
             Msg::InitDone => 5,
-            Msg::RequestChunks { .. } => 6,
-            Msg::ChunkData { .. } => 7,
+            Msg::RegionCheck { .. } => 6,
+            Msg::RegionData { .. } => 7,
+            Msg::RegionDone { .. } => 23,
+            Msg::RegionGone { .. } => 24,
             Msg::Snapshot { .. } => 8,
             Msg::PlayerJoined { .. } => 9,
             Msg::PlayerLeft { .. } => 10,
@@ -379,21 +365,20 @@ impl Msg {
             Msg::Cells { cells } => {
                 w.u32(cells.len() as u32);
                 for &(c, v) in cells {
-                    w.u32(c);
+                    w.u64(c);
                     w.u16(v.0);
                 }
             }
             Msg::InitDone | Msg::Bye => {}
-            Msg::RequestChunks { ids } => {
-                w.u32(ids.len() as u32);
-                for &i in ids {
-                    w.u32(i);
-                }
+            Msg::RegionCheck { region, hash } => {
+                w.u32(*region);
+                w.u64(*hash);
             }
-            Msg::ChunkData { id, cells } => {
-                w.u32(*id);
+            Msg::RegionData { region, cells } => {
+                w.u32(*region);
                 w.bytes(&rle_encode(cells));
             }
+            Msg::RegionDone { region } | Msg::RegionGone { region } => w.u32(*region),
             Msg::Snapshot { host_t, time, players, entities } => put_snapshot(w, *host_t, *time, players, entities),
             Msg::PlayerJoined { id, name } | Msg::PlayerLeft { id, reason: name } => {
                 w.u16(*id);
@@ -405,7 +390,7 @@ impl Msg {
             }
             Msg::Inventory { slots } => put_slots(w, slots),
             Msg::SetCell { cell, expect, to, slot } => {
-                w.u32(*cell);
+                w.u64(*cell);
                 w.u16(expect.0);
                 w.u16(to.0);
                 w.u8(*slot);
@@ -433,7 +418,7 @@ impl Msg {
                 w.v3(*aim);
                 w.f32(*power);
             }
-            Msg::Bed { cell } => w.u32(*cell),
+            Msg::Bed { cell } => w.u64(*cell),
         }
     }
 
@@ -477,14 +462,14 @@ impl Msg {
             3 => Msg::Welcome(get_welcome(&mut r)?),
             4 => Msg::Cells { cells: get_cells(&mut r)? },
             5 => Msg::InitDone,
-            6 => Msg::RequestChunks { ids: get_chunk_ids(&mut r)? },
-            7 => get_chunk_data(&mut r)?,
+            6 => Msg::RegionCheck { region: r.u32()?, hash: r.u64()? },
+            7 => get_region_data(&mut r)?,
             8 => get_snapshot(&mut r)?,
             9 => Msg::PlayerJoined { id: r.u16()?, name: r.str()? },
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
             12 => Msg::Inventory { slots: Box::new(get_slots(&mut r)?) },
-            13 => Msg::SetCell { cell: r.u32()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)?, slot: r.u8()? },
+            13 => Msg::SetCell { cell: r.u64()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)?, slot: r.u8()? },
             14 => Msg::HitEntity { id: r.u32()?, slot: r.u8()?, from: r.v3()? },
             15 => Msg::HitPlayer { id: r.u16()?, slot: r.u8()?, from: r.v3()? },
             16 => get_hurt(&mut r)?,
@@ -493,7 +478,9 @@ impl Msg {
             19 => Msg::Bye,
             20 => Msg::InvAction { action: get_inv_action(&mut r)? },
             21 => Msg::Shoot { slot: r.u8()?, from: r.v3()?, aim: r.v3()?, power: r.f32()? },
-            22 => Msg::Bed { cell: r.u32()? },
+            22 => Msg::Bed { cell: r.u64()? },
+            23 => Msg::RegionDone { region: r.u32()? },
+            24 => Msg::RegionGone { region: r.u32()? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
@@ -551,7 +538,7 @@ mod tests {
                 time: 123.25,
                 spawn: [0.0, 0.6, 0.8, 101.01],
                 saved: Some(save.clone()),
-                gen_hashes: vec![1, 2, u64::MAX],
+                freq: 2560,
                 host_name: "Host".into(),
                 pvp: true,
                 players: vec![(0, "Host".into()), (1, "Other".into())],
@@ -562,15 +549,17 @@ mod tests {
                 time: 0.0,
                 spawn: [1.0, 0.0, 0.0, 99.0],
                 saved: None,
-                gen_hashes: vec![],
+                freq: 0,
                 host_name: String::new(),
                 pvp: false,
                 players: vec![],
             })),
-            Msg::Cells { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u32::MAX, world::water_flow(4))] },
+            Msg::Cells { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u64::MAX, world::water_flow(4))] },
             Msg::InitDone,
-            Msg::RequestChunks { ids: vec![0, 6743] },
-            Msg::ChunkData { id: 42, cells: vec![Voxel(1), Voxel(1), Voxel(1), Voxel(0), Voxel(0), world::lava_flow(2)] },
+            Msg::RegionCheck { region: 41_599, hash: u64::MAX - 3 },
+            Msg::RegionData { region: 42, cells: vec![Voxel(1), Voxel(1), Voxel(1), Voxel(0), Voxel(0), world::lava_flow(2)] },
+            Msg::RegionDone { region: 7 },
+            Msg::RegionGone { region: 0 },
             Msg::Snapshot {
                 host_t: 12.5,
                 time: 240.0,
@@ -593,9 +582,9 @@ mod tests {
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
-            Msg::Bed { cell: 123_456 },
+            Msg::Bed { cell: 9_000_000_000 },
             Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
-            Msg::InvAction { action:InvAction::Use{slot:2,cell:45} },
+            Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
             Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
@@ -609,7 +598,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 22, "a message type is missing from the test");
+        assert_eq!(tags.len(), 24, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();
@@ -629,16 +618,23 @@ mod tests {
         let hello = Msg::Hello { protocol: 1, version: "v".into(), name: "n".into(), grid_hash: 2 }.encode();
         assert_eq!(hello, [23, 0, 0, 0, 1, b'H', b'X', b'R', b'B', 1, 0, 0, 0, 1, 0, b'v', 1, 0, b'n', 2, 0, 0, 0, 0, 0, 0, 0]);
         let cells = Msg::Cells { cells: vec![(0x01020304, Voxel::new(world::WATER, 3))] }.encode();
-        assert_eq!(cells, [11, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 5, 12]);
+        assert_eq!(cells, [15, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 0, 0, 0, 0, 5, 12]);
         let f = Msg::HitEntity { id: 1, slot: 3, from: [0.0, -2.0, 0.5] }.encode();
         assert_eq!(f[9], 3);
     }
 
+    /// A whole region, even one with no two cells alike, fits one message;
+    /// a cell more is refused.
     #[test]
-    fn every_chunk_fits_a_chunk_message() {
-        let w = world::World::empty(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 1);
-        let most = crate::mesh::chunk_keys(&w).map(|c| w.chunk_cells(c.id()).count()).max().unwrap();
-        assert!(most <= MAX_CHUNK_CELLS, "{most} cells");
+    fn a_whole_region_fits_a_region_message() {
+        let cells: Vec<Voxel> = (0..MAX_REGION_CELLS).map(|i| Voxel((i % 2) as u16)).collect();
+        let one = Msg::RegionData { region: 3, cells: cells.clone() }.encode();
+        assert!(one.len() <= MAX_FRAME);
+        assert_eq!(Msg::decode(&one[4..]), Ok(Msg::RegionData { region: 3, cells: cells.clone() }));
+        let mut more = cells;
+        more.push(Voxel(0));
+        let one = Msg::RegionData { region: 3, cells: more }.encode();
+        assert!(Msg::decode(&one[4..]).is_err());
     }
 
     /// Cells with block ids this version lacks are refused, not stored.
@@ -647,7 +643,7 @@ mod tests {
         for m in [
             Msg::Cells { cells: vec![(5, Voxel(999))] },
             Msg::SetCell { cell: 5, expect: Voxel(0), to: Voxel(999), slot: 0 },
-            Msg::ChunkData { id: 1, cells: vec![Voxel(0), Voxel(999)] },
+            Msg::RegionData { region: 1, cells: vec![Voxel(0), Voxel(999)] },
         ] {
             let one = m.encode();
             assert_eq!(Msg::decode(&one[4..]), Err("unknown block".to_string()), "{m:?}");
@@ -674,7 +670,7 @@ mod tests {
     fn truncated_and_garbage_packets_are_refused() {
         assert!(Msg::decode(&[]).is_err());
         // unknown message tags
-        for tag in [0u8, 23, 24, 127, 255] {
+        for tag in [0u8, 25, 127, 255] {
             assert!(Msg::decode(&[tag]).is_err());
             assert!(Msg::decode(&[tag, 1, 2, 3, 4]).is_err());
         }
@@ -691,8 +687,10 @@ mod tests {
         let max = u32::MAX.to_le_bytes();
         let huge_cases: &[Vec<u8>] = &[
             [&[4u8][..], &max].concat(),                             // Cells
-            [&[6u8][..], &max].concat(),                             // RequestChunks
-            [&[7u8, 0, 0, 0, 0][..], &max].concat(),                 // ChunkData
+            vec![6, 1, 0, 0, 0, 9, 9],                               // short RegionCheck
+            [&[7u8, 0, 0, 0, 0][..], &max].concat(),                 // RegionData
+            vec![23, 1, 0],                                          // short RegionDone
+            vec![24],                                                // empty RegionGone
             [&[8u8][..], &[0; 8], &max].concat(),                    // Snapshot players
             [&[8u8][..], &[0; 8], &[0; 4], &max].concat(),           // Snapshot entities
             vec![12, 0xFF, 0xFF],                                    // Inventory huge slot count

@@ -59,7 +59,7 @@ impl Game {
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Use {
                 slot: self.hotbar as u8,
-                cell: self.world.cell_index(cell.0, cell.1) as u32,
+                cell: self.world.cell_index(cell.0, cell.1),
             });
         } else if use_cell(
             &mut self.world,

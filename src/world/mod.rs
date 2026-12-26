@@ -197,6 +197,15 @@ impl World {
     }
 
     /// Every tile of every loaded region.
+    /// Take each loaded region's cells as it was generated, as tests that
+    /// build worlds by hand need for LAN region checks.
+    #[cfg(test)]
+    pub fn rehash_regions(&mut self) {
+        for r in self.regions.iter_mut().flatten() {
+            r.gen_hash = Region::hash_cells(&r.cells);
+        }
+    }
+
     #[cfg(test)]
     pub fn tiles(&self) -> impl Iterator<Item = u32> + Clone + '_ {
         self.loaded_regions().flat_map(|r| self.grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]).iter().copied())
@@ -404,59 +413,6 @@ impl World {
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
         true
-    }
-
-    /// Hash of the tile grid's shape and nothing else.
-    pub fn grid_hash(&self) -> u64 {
-        let mut h = crate::net::Hasher64::new();
-        h.word(self.spec().tile_count() as u64);
-        h.word(self.spec().freq as u64 | (self.spec().layers as u64) << 32);
-        h.finish()
-    }
-
-    /// Cells of one chunk (group `id / 16`, layers `(id % 16) * 16 ..`),
-    /// in a fixed order: tile by tile, bottom to top.
-    pub fn chunk_cells(&self, id: usize) -> impl Iterator<Item = Cell> + '_ {
-        let cl = crate::mesh::CL as Cell;
-        let key = crate::mesh::ChunkKey::from_id(id);
-        let cy = key.cy as Cell;
-        let lay = self.spec().layers as Cell;
-        let tiles: &[u32] = if (cy as usize) < self.chunks_y() { self.grid.group_tiles(key.group) } else { &[] };
-        tiles.iter().flat_map(move |&t| {
-            let base = t as Cell * lay + cy * cl;
-            base..base + cl
-        })
-    }
-
-    pub fn chunk_hash(&self, id: usize) -> u64 {
-        let cl = crate::mesh::CL as usize;
-        let key = crate::mesh::ChunkKey::from_id(id);
-        let cy = key.cy as usize;
-        let mut h = crate::net::Hasher64::new();
-        let tiles: &[u32] = if cy < self.chunks_y() { self.grid.group_tiles(key.group) } else { &[] };
-        for &t in tiles {
-            if let Some(col) = self.column(t) {
-                h.voxels(&col[cy * cl..cy * cl + cl]);
-            }
-        }
-        h.finish()
-    }
-
-    /// Hash of every chunk, by chunk id, on up to `threads` threads.
-    pub fn chunk_hashes(&self, threads: usize) -> Vec<u64> {
-        let n = crate::mesh::chunk_count(self);
-        let mut out = vec![0u64; n];
-        let per = n.div_ceil(threads.max(1));
-        std::thread::scope(|s| {
-            for (ci, part) in out.chunks_mut(per).enumerate() {
-                s.spawn(move || {
-                    for (j, h) in part.iter_mut().enumerate() {
-                        *h = self.chunk_hash(ci * per + j);
-                    }
-                });
-            }
-        });
-        out
     }
 
     #[cfg(test)]

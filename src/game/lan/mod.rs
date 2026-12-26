@@ -24,13 +24,15 @@ use crate::player::{Body, PLAYER_HALF_W, PLAYER_HEIGHT};
 use crate::world::{self, SaveState, World};
 use crate::game::{Game, MAX_HEALTH};
 use glam::Vec3;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{SocketAddr, TcpListener};
 use std::time::{Duration, Instant};
 
 mod guest;
 mod host;
 mod smoke;
+#[cfg(test)]
+mod big_tests;
 #[cfg(test)]
 mod tests;
 
@@ -248,6 +250,14 @@ pub struct Client {
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
+    /// where they start, which keeps the regions there loaded until their
+    /// first player state arrives
+    pub start_dir: Vec3,
+    /// regions they hold and were sent; only these regions' changes go to them
+    pub regions: HashSet<u32>,
+    /// regions they asked about that are not loaded here yet, with the
+    /// hash of their generated cells
+    waiting: Vec<(u32, u64)>,
 }
 
 pub struct HostNet {
@@ -258,7 +268,6 @@ pub struct HostNet {
     pending: Vec<(Conn, Instant)>,
     pub clients: Vec<Client>,
     next_id: u16,
-    gen_hashes: Vec<u64>,
     pub pvp: bool,
     start: Instant,
     /// where new guests appear; None means the host's spawn point
@@ -290,19 +299,30 @@ pub struct GuestNet {
     mob_ids: Vec<u32>,
     mob_seen: std::collections::HashSet<u32>,
     pub world_check: String,
-    pub chunks_wanted: usize,
+    /// regions asked about that the host has not finished answering
+    pub checks_wanted: usize,
+    /// regions asked about when joining
+    pub checks_at_join: usize,
     pub join_started: Instant,
     pub join_ms: Option<f64>,
     pub in_world_at: Option<Instant>,
     pub lost: Option<String>,
     start: Instant,
-    pub mismatched_chunks: usize,
+    /// regions the host had generated differently and sent whole
+    pub regions_differed: usize,
 }
 
 impl Role {
     pub fn is_guest(&self) -> bool {
         matches!(self, Role::Guest(_))
     }
+}
+
+/// Where a joining player starts: where they stood last time, or else the spawn point.
+pub fn welcome_dir(wl: &Welcome) -> Vec3 {
+    let at = |p: [f32; 3]| Some(Vec3::from(p)).filter(|v| v.is_finite() && v.length() > 1e-3).map(Vec3::normalize);
+    let saved = wl.saved.as_ref().and_then(|s| at([s.player[0], s.player[1], s.player[2]]));
+    saved.or_else(|| at([wl.spawn[0], wl.spawn[1], wl.spawn[2]])).unwrap_or(Vec3::Y)
 }
 
 pub fn clean_name(s: &str) -> String {
@@ -386,9 +406,9 @@ impl Game {
             if !(0..self.world.spec().layers).contains(&k) {
                 return;
             }
-            let Ok(i) = u32::try_from(self.world.cell_index(t, k)) else { return };
+            let i = self.world.cell_index(t, k);
             let old = self.world.voxel(t, k);
-            self.world.set_synced(i.into(), b);
+            self.world.set_synced(i, b);
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
             self.world.set_edit(t, k, b);

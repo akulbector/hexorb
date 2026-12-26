@@ -70,7 +70,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ## What is in the game
 
-- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move and drops land you have left far behind; your changes there are kept. LAN games need a Small or Standard planet for now.
+- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move and drops land you have left far behind; your changes there are kept. LAN games work at every size.
 - **Terrain.** Eight climate-driven biomes from poles to equator (Polar Cap, Boreal Pines, Hex Meadow, Mire Fen, Sun Dunes, Ochre Scrub, Crag Highlands, and luminous Prism Reach) with blended borders, oceans and beaches, five tree shapes, instant-break ground plants (tall grass that drops wild seeds, flowers, reeds, thornbushes, frost tufts, prism sprouts), connected caves with chambers, hillside entrances and underground water/lava pools, and five ore veins (Pitchcoal, Copper, Iron, Glimmer, and deep Corestone).
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory (a brief notice appears once). Items sink in water, burn in lava and expire after five minutes.
@@ -95,7 +95,8 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
-- The host runs the world: block edits, water and lava, creatures, item drops, pickups and the time of day. Each player reports movement. The host checks inventories, farming actions and eating, and tracks food and air using protocol 8.
+- The host runs the world: block edits, water and lava, creatures, item drops, pickups and the time of day. Each player reports movement. The host checks inventories, farming actions and eating, and tracks food and air using protocol 9.
+- The guest generates the host's world itself from its size and seed, then asks the host about each region it holds. The host sends the changes in that region, or the whole region if the guest generated it differently, and from then on only changes in regions the guest holds. The host keeps the land around every player loaded.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
 - Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
 - The game uses TCP port 47800 for play and UDP port 47801 for finding games. On macOS, allow the prompt that asks whether hexorb may accept incoming connections. On Linux, open those ports if a firewall is on (see [UBUNTU.md](UBUNTU.md)).
@@ -104,7 +105,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 166 tests
+cargo test                        # 167 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 cargo run -- --smoke-test --size Huge   # short run on another size: pictures, a fast flight, the far side

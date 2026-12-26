@@ -42,14 +42,14 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
 pub const DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 71, 80);
 pub const MAX_FRAME: usize = 32 << 20;
-/// More cells than any chunk holds; a longer chunk message is damaged.
-pub const MAX_CHUNK_CELLS: usize = 1 << 16;
+/// Cells in one region; a longer region message is damaged.
+pub const MAX_REGION_CELLS: usize = crate::planet::SLOTS * crate::planet::LAYERS as usize;
 pub const MAX_PLAYERS: usize = 8;
 /// A connection that has sent nothing for this long is treated as gone.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
@@ -96,8 +96,9 @@ pub struct Welcome {
     pub spawn: [f32; 4],
     /// this player's state from an earlier visit
     pub saved: Option<SaveState>,
-    /// hash of every chunk of the freshly generated world, by chunk id
-    pub gen_hashes: Vec<u64>,
+    /// planet size (subdivisions along each icosahedron edge); the guest
+    /// generates the same world from it and `seed`
+    pub freq: u32,
     pub host_name: String,
     pub pvp: bool,
     pub players: Vec<(u16, String)>,
@@ -107,7 +108,7 @@ pub struct Welcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
     Tend {slot:u8,id:u32},
-    Use { slot:u8, cell:u32 },
+    Use { slot:u8, cell:u64 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },
     MoveOrSwap { from: u8, to: u8 },
@@ -121,10 +122,18 @@ pub enum Msg {
     Refuse { reason: String },
     Welcome(Box<Welcome>),
     /// cells the host changed: cell index and new value
-    Cells { cells: Vec<(u32, Voxel)> },
+    Cells { cells: Vec<(u64, Voxel)> },
     InitDone,
-    RequestChunks { ids: Vec<u32> },
-    ChunkData { id: u32, cells: Vec<Voxel> },
+    /// guest -> host: the guest generated this region, with this hash of
+    /// its cells; the host answers with the region's edits, and its cells
+    /// first if the hash differs
+    RegionCheck { region: u32, hash: u64 },
+    /// host -> guest: every cell of a region the guest generated differently
+    RegionData { region: u32, cells: Vec<Voxel> },
+    /// host -> guest: everything about this region has been sent
+    RegionDone { region: u32 },
+    /// guest -> host: the guest dropped this region; send no more of its changes
+    RegionGone { region: u32 },
     Snapshot { host_t: f32, time: f32, players: Vec<NetPlayer>, entities: Vec<NetEntity> },
     PlayerJoined { id: u16, name: String },
     PlayerLeft { id: u16, reason: String },
@@ -132,7 +141,7 @@ pub enum Msg {
     /// host -> guest authoritative slot inventory
     Inventory { slots: Box<[Option<Stack>; SLOTS]> },
     /// guest -> host block dig or place using hotbar `slot`
-    SetCell { cell: u32, expect: Voxel, to: Voxel, slot: u8 },
+    SetCell { cell: u64, expect: Voxel, to: Voxel, slot: u8 },
     /// guest -> host entity hit using hotbar `slot`
     HitEntity { id: u32, slot: u8, from: [f32; 3] },
     /// guest -> host player hit using hotbar `slot`
@@ -149,5 +158,5 @@ pub enum Msg {
     Shoot { slot: u8, from: [f32; 3], aim: [f32; 3], power: f32 },
     /// guest -> host: the guest used the bed in `cell`, which is now their
     /// spawn point
-    Bed { cell: u32 },
+    Bed { cell: u64 },
 }

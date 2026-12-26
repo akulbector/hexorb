@@ -14,7 +14,7 @@ impl Game {
     pub(super) fn player_dirs(&self) -> Vec<Vec3> {
         let mut dirs = vec![self.player.body.dir];
         if let Role::Host(h) = &self.role {
-            dirs.extend(h.clients.iter().filter_map(|c| c.body.as_ref().map(|b| b.dir)));
+            dirs.extend(h.clients.iter().map(|c| c.body.as_ref().map_or(c.start_dir, |b| b.dir)));
         }
         dirs
     }
@@ -22,23 +22,32 @@ impl Game {
     /// Once per frame: install finished regions, drop far ones and ask for
     /// missing ones.
     pub(super) fn stream_regions(&mut self, renderer: &mut Renderer) {
-        let Some(mut stream) = self.stream.take() else { return };
+        for key in self.stream_step() {
+            renderer.unload_chunk(key);
+        }
+    }
+
+    /// The work of `stream_regions`; returns the chunks of dropped regions.
+    pub(super) fn stream_step(&mut self) -> Vec<ChunkKey> {
+        let Some(mut stream) = self.stream.take() else { return Vec::new() };
         let dirs = self.player_dirs();
         for (r, region, geo) in stream.take_done(INSTALLS_PER_FRAME) {
             self.install_streamed(r, region, geo);
         }
+        let mut dropped = Vec::new();
         for r in stream.far_regions(&self.world, &dirs) {
-            for key in self.unload_streamed(r) {
-                renderer.unload_chunk(key);
-            }
+            dropped.extend(self.unload_streamed(r));
         }
         stream.request(&self.world, &dirs);
         self.stream = Some(stream);
+        dropped
     }
 
     fn install_streamed(&mut self, r: usize, region: world::Region, geo: std::sync::Arc<planet::RegionGeo>) {
         let edge: Vec<u32> = geo.tiles.iter().copied().filter(|&t| self.world.grid.tile(t).nbr[..self.world.grid.sides(t)].iter().any(|&n| Grid::region_of(n) != r)).collect();
+        let gen_hash = region.gen_hash;
         self.world.install_region(r, region, geo);
+        self.guest_region_loaded(r, gen_hash);
         self.remesh_new.extend(mesh::region_chunk_keys(&self.world, r));
         // chunks across the border hid their faces toward this region
         let mut groups = BTreeSet::new();
@@ -70,6 +79,7 @@ impl Game {
             self.parked_entities.insert(r, parked);
         }
         self.world.unload_region(r);
+        self.guest_region_dropped(r);
         keys
     }
 

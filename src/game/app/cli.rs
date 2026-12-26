@@ -70,9 +70,6 @@ impl Cli {
             }
             i += 1;
         }
-        if (c.host || c.net_smoke.is_some()) && !c.size.spec().fits_whole() {
-            return Err(format!("LAN games on {} planets are not ready yet", c.size.name));
-        }
         Ok(c)
     }
 

@@ -224,6 +224,7 @@ pub fn generate_region(ctx: &GenCtx, r: usize) -> (Region, Arc<RegionGeo>) {
     let mut region = Region::blank(ctx.spec.layers as usize);
     base_columns(&mut s, &mut region);
     finish_region(&mut s, &mut region);
+    region.gen_hash = Region::hash_cells(&region.cells);
     (region, geo)
 }
 
@@ -302,6 +303,7 @@ pub fn generate_all(world: &mut World, threads: usize) {
         let mut s = Scratch::new(&ctx, geo, Some(&shared));
         finish_region(&mut s, &mut region);
         let cells = std::mem::take(&mut region.cells);
+        region.gen_hash = Region::hash_cells(&cells);
         let changed: Vec<(usize, Voxel)> = cells.iter().zip(&base.cells).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (&a, _))| (i, a)).collect();
         Some((region, changed))
     });
@@ -398,6 +400,8 @@ mod tests {
             let (got, geo) = generate_region(&ctx, r);
             assert_eq!(got.heights, want.heights, "heights of region {r}");
             assert_eq!(got.biomes, want.biomes, "biomes of region {r}");
+            assert_eq!(got.gen_hash, want.gen_hash, "hash of region {r}");
+            assert_eq!(got.gen_hash, Region::hash_cells(&got.cells));
             for &t in &geo.tiles {
                 let i = slot(t);
                 let (a, b) = (&got.cells[i * lay..(i + 1) * lay], &want.cells[i * lay..(i + 1) * lay]);

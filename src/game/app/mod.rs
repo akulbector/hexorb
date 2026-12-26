@@ -28,6 +28,15 @@ struct Plan {
 }
 
 impl Plan {
+    /// The host's world, as the welcome describes it; None for a size this
+    /// version does not have.
+    fn of_welcome(wl: &crate::net::Welcome) -> Option<Plan> {
+        let size = crate::planet::SIZES.iter().copied().find(|s| s.freq == wl.freq as usize)?;
+        // a whole planet is the same wherever the player starts
+        let start = if size.spec().fits_whole() { first_spawn_dir() } else { lan::welcome_dir(wl) };
+        Some(Plan { seed: wl.seed, size, start })
+    }
+
     fn of(place: Option<&Place>, cli: &Cli) -> Plan {
         match place {
             Some(p) => Plan { seed: p.about.seed, size: p.about.size(), start: p.start_dir().unwrap_or_else(first_spawn_dir) },
@@ -262,19 +271,12 @@ impl App {
         // bind first, so a busy port leaves the menu and the world untouched
         let listener = net::listen(bind)?;
         let w = self.take_world();
-        if !w.spec().fits_whole() {
-            self.keep_world(self.plan(), w);
-            return Err("LAN games need a Small or Standard planet for now".into());
-        }
-        let hashes = w.chunk_hashes(THREADS);
-        let gh = w.grid_hash();
         let mut g = Game::new(w, opts);
         if let Some(p) = self.place.clone() {
             g.open_place(p);
         }
-        g.grid_hash = gh;
         g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
-        g.start_hosting(listener, beacon, self.cli.pvp, hashes);
+        g.start_hosting(listener, beacon, self.cli.pvp);
         if let Role::Host(h) = &g.role {
             println!("Hosting a LAN game at {} as {}", h.address, g.name);
         }
@@ -293,10 +295,10 @@ impl App {
     }
 
     fn begin_join(&mut self, addr: &str) {
+        // most hosts play the default world; have it ready
         let w = self.take_world_for(Self::guest_plan());
-        let gh = w.grid_hash();
         self.keep_world(Self::guest_plan(), w);
-        self.joining = Some(lan::Joining::start(addr, &self.menu.name, gh));
+        self.joining = Some(lan::Joining::start(addr, &self.menu.name, crate::planet::layout_hash()));
         self.menu.busy = true;
         self.menu.info("Connecting");
     }
@@ -380,13 +382,15 @@ impl App {
                 }
                 lan::JoinPoll::Ready => {
                     let j = self.joining.take().unwrap();
-                    let mut w = self.take_world_for(Self::guest_plan());
-                    if let Some(seed) = j.seed()
-                        && seed != w.seed
-                    {
-                        // the host uses another seed: build that world instead
-                        w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), seed, THREADS);
-                    }
+                    let Some(plan) = j.welcome.as_deref().and_then(Plan::of_welcome) else {
+                        if self.cli.net_smoke.is_some() {
+                            println!("[guest] FAILED to join: the host's planet size is unknown");
+                            self.done = true;
+                        }
+                        self.menu.error("Unknown planet size");
+                        return;
+                    };
+                    let w = self.take_world_for(plan);
                     let opts = GameOpts { smoke: self.cli.any_smoke() };
                     let mut g = Game::new_guest(w, j, opts);
                     if self.cli.net_smoke == Some(NetSmoke::Guest) {

@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 pub const LOAD_BLOCKS: f32 = 192.0;
 /// Regions with no tile within this many blocks of any player are dropped.
 pub const UNLOAD_BLOCKS: f32 = 256.0;
-/// Most regions loaded at once (430 KB of cells each, plus their meshes).
+/// Most regions loaded at once for each player (430 KB of cells each, plus
+/// their meshes).
 pub const MAX_LOADED: usize = 220;
 /// Worker threads; meshing uses the other two of the game's four.
 pub const WORKERS: usize = 2;
@@ -101,7 +102,7 @@ impl Streamer {
         if self.pending.len() >= MAX_PENDING {
             return;
         }
-        let room = MAX_LOADED.saturating_sub(world.loaded_count() + self.pending.len());
+        let room = (MAX_LOADED * dirs.len().max(1)).saturating_sub(world.loaded_count() + self.pending.len());
         let want = self.map.within(world.spec(), dirs, LOAD_BLOCKS);
         let take = room.min(MAX_PENDING - self.pending.len());
         let missing: Vec<usize> = want.into_iter().filter(|&r| world.region(r).is_none() && !self.pending.contains(&r)).take(take).collect();
@@ -130,12 +131,12 @@ impl Streamer {
     }
 
     /// Loaded regions no player is near, farthest first; when more than
-    /// `MAX_LOADED` are loaded, also the farthest of the rest.
+    /// `MAX_LOADED` for each player are loaded, also the farthest of the rest.
     pub fn far_regions(&self, world: &World, dirs: &[Vec3]) -> Vec<usize> {
         let spec = world.spec();
         let mut loaded: Vec<(f32, usize)> = world.loaded_regions().map(|r| (self.map.nearest(spec, r, dirs), r)).collect();
         loaded.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let over = loaded.len().saturating_sub(MAX_LOADED);
+        let over = loaded.len().saturating_sub(MAX_LOADED * dirs.len().max(1));
         loaded.iter().enumerate().filter(|&(i, &(d, _))| i < over || d > UNLOAD_BLOCKS).map(|(_, &(_, r))| r).collect()
     }
 }

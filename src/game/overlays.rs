@@ -105,7 +105,7 @@ impl Game {
             format!("Hexorb {}   LAN {}", crate::net::GAME_VERSION, crate::net::PROTOCOL),
         ];
         if let Role::Guest(g) = &self.role {
-            lines.push(format!("Chunks {} pending   {} changed", g.chunks_wanted, g.mismatched_chunks));
+            lines.push(format!("Regions {} pending   {} changed", g.checks_wanted, g.regions_differed));
         }
         let s = hud.scale;
         let x = 14. * s;

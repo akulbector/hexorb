@@ -49,6 +49,21 @@ pub const SIZES: &[PlanetSize] = &[
     PlanetSize { name: "Huge", freq: 2560 },
 ];
 
+/// Layers in every column, at every size.
+pub const LAYERS: i32 = 128;
+
+/// Hash of the size table and region layout, the same at every size. Two
+/// builds that agree on it number tiles and cells the same way.
+pub fn layout_hash() -> u64 {
+    let mut h = crate::net::Hasher64::new();
+    for s in SIZES {
+        h.word(s.freq as u64);
+    }
+    h.word(LAYERS as u64);
+    h.word(SLOTS as u64 | (lattice::REGION_STEPS as u64) << 32);
+    h.finish()
+}
+
 impl PlanetSize {
     pub const STANDARD: PlanetSize = PlanetSize { name: "Standard", freq: DEFAULT_FREQ };
 
@@ -91,7 +106,7 @@ fn top_ratio(r_sea: f32, layers: i32, sea_level: i32) -> f32 {
 
 impl PlanetSpec {
     pub fn new(freq: usize) -> PlanetSpec {
-        let layers = 128;
+        let layers = LAYERS;
         let sea_level = 96;
         let r_sea = DEFAULT_R_SEA * (freq as f32 / DEFAULT_FREQ as f32);
         let q = 1.0 + 1.0 / r_sea;
