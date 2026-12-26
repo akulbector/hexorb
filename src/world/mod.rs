@@ -102,6 +102,8 @@ pub struct World {
     pub edits: BTreeMap<Cell, Voxel>,
     /// bumped whenever `edits` changes so coarse terrain can refresh edited patches
     pub edit_rev: u64,
+    /// true once any edit placed a light-emitting block (lets meshing skip scanning `edits` otherwise)
+    pub has_light_edits: bool,
     /// what unloaded regions were doing
     parked: HashMap<usize, residency::Parked>,
     /// region file groups with edits not yet saved
@@ -137,6 +139,7 @@ impl World {
             regions,
             edits: BTreeMap::new(),
             edit_rev: 0,
+            has_light_edits: false,
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
             seed,
@@ -253,12 +256,6 @@ impl World {
         if let Some(r) = self.region_mut(Grid::region_of(t)) {
             r.heights[slot(t)] = h;
         }
-    }
-
-    /// Lowest surface layer among tile `t` and its neighbours.
-    #[inline]
-    pub fn min_nbr_height(&self, t: u32) -> u8 {
-        self.region(Grid::region_of(t)).map_or(0, |r| r.min_nbr_height[slot(t)])
     }
 
     pub fn group_min_surface(&self, g: u32) -> u8 {
@@ -388,6 +385,9 @@ impl World {
         self.schedule(i, v);
         self.edits.insert(i, v);
         self.edit_rev = self.edit_rev.wrapping_add(1);
+        if v.block().def().light > 0 {
+            self.has_light_edits = true;
+        }
         self.dirty_groups.insert(self.group_of_cell(i));
         if let Some(d) = &mut self.net_dirty {
             d.push(i);
@@ -412,6 +412,9 @@ impl World {
         self.set_raw(t, k, v);
         self.edits.insert(i, v);
         self.edit_rev = self.edit_rev.wrapping_add(1);
+        if v.block().def().light > 0 {
+            self.has_light_edits = true;
+        }
         if before.block() == v.block() && matches!(v.block().def().tick, Some((_, _, Tick::Moisture))) {
             return true;
         }

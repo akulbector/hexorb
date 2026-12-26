@@ -56,7 +56,7 @@ pub const STEP: f32 = 1.0 / 60.0;
 const REMESH_PER_FRAME: usize = 8;
 const LAZY_REMESH_PER_FRAME: usize = 2;
 /// Chunks of newly loaded regions meshed per frame.
-const NEW_REMESH_PER_FRAME: usize = 12;
+const NEW_REMESH_PER_FRAME: usize = 8;
 const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);

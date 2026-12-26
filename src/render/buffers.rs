@@ -88,7 +88,8 @@ impl VertexArena {
             return None;
         }
         let quads = quads.min(SLAB_QUADS);
-        // 1. Try free list (best-fit across slabs)
+        // 1. Try free list: prefer lowest-index slab first (best-fit within that slab)
+        // so live chunks pack toward front slabs and trailing slabs can empty and be freed.
         let mut best: Option<(usize, usize, u32)> = None;
         for (si, s) in self.slabs.iter().enumerate() {
             for (fi, &(_, len)) in s.free.iter().enumerate() {
@@ -98,6 +99,9 @@ impl VertexArena {
                         break;
                     }
                 }
+            }
+            if best.is_some() {
+                break;
             }
         }
         let (slab_idx, first_quad, cap_quads) = if let Some((si, fi, len)) = best {
@@ -152,6 +156,10 @@ impl VertexArena {
         {
             s.used = fs;
             s.free.pop();
+        }
+        // Release trailing completely empty slabs so GPU memory stays bounded after streaming bursts.
+        while self.slabs.len() > 2 && self.slabs.last().is_some_and(|s| s.used == 0 && s.free.is_empty()) {
+            self.slabs.pop();
         }
     }
 }

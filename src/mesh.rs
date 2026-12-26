@@ -205,19 +205,21 @@ fn collect_chunk_lights(world: &World, key: ChunkKey, mode: MeshMode) -> Vec<(Ve
     let mid_r = world.spec().radius((k0 + k1) as f32 * 0.5);
     let center = world.grid.center(tiles[0]) * mid_r;
     // Edited light blocks (e.g. placed lamps or poured lava) from anywhere nearby.
-    for (&idx, &vox) in &world.edits {
-        let b = vox.block();
-        let strength = b.def().light;
-        if strength == 0 {
-            continue;
-        }
-        let (lt, lk) = world.cell_of(idx);
-        if lk < k0 - 12 || lk > k1 + 12 {
-            continue;
-        }
-        let pos = world.grid.center(lt) * world.spec().radius(lk as f32 + 0.5);
-        if pos.distance_squared(center) <= 28.0 * 28.0 {
-            lights.push((pos, strength as f32));
+    if world.has_light_edits {
+        for (&idx, &vox) in &world.edits {
+            let b = vox.block();
+            let strength = b.def().light;
+            if strength == 0 {
+                continue;
+            }
+            let (lt, lk) = world.cell_of(idx);
+            if lk < k0 - 12 || lk > k1 + 12 {
+                continue;
+            }
+            let pos = world.grid.center(lt) * world.spec().radius(lk as f32 + 0.5);
+            if pos.distance_squared(center) <= 28.0 * 28.0 {
+                lights.push((pos, strength as f32));
+            }
         }
     }
     // In full-meshed chunks (near the player / caves), also pick up generated light blocks like lava pools.
@@ -271,6 +273,9 @@ pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
 
 struct CellMeshCtx<'a> {
     world: &'a World,
+    reg_id: usize,
+    reg: &'a crate::world::Region,
+    layers: i32,
     lights: &'a [(Vec3, f32)],
     cs: &'a [Vec3; 6],
     nb: &'a [u32; 6],
@@ -285,9 +290,27 @@ struct CellMeshCtx<'a> {
     ao_ok: bool,
 }
 
-#[inline(always)]
-fn cell_opaque(world: &World, t: u32, k: i32) -> u32 {
-    world.get(t, k).is_opaque() as u32
+impl CellMeshCtx<'_> {
+    #[inline(always)]
+    fn get_fast(&self, t: u32, k: i32) -> Block {
+        if k < 0 {
+            return crate::world::BEDROCK;
+        }
+        if k >= self.layers || t == planet::NONE {
+            return AIR;
+        }
+        let r = Grid::region_of(t);
+        if r == self.reg_id {
+            self.reg.cells[(t as usize % planet::SLOTS) * self.layers as usize + k as usize].block()
+        } else {
+            self.world.get(t, k)
+        }
+    }
+
+    #[inline(always)]
+    fn opaque_fast(&self, t: u32, k: i32) -> u32 {
+        self.get_fast(t, k).is_opaque() as u32
+    }
 }
 
 #[inline(always)]
@@ -299,7 +322,7 @@ fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
         let kp1 = (c.k + 1) as usize;
         let mut nb_op = [0u32; 6];
         for (i, slot) in nb_op.iter_mut().enumerate().take(c.n) {
-            *slot = cell_opaque(c.world, c.nb[i], kp1 as i32);
+            *slot = c.opaque_fast(c.nb[i], kp1 as i32);
         }
         for i in 0..c.n {
             let a1 = nb_op[(i + c.n - 1) % c.n];
@@ -371,7 +394,7 @@ fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vertex>) {
     for i in 0..c.n {
         let other = c.nb[i];
-        let nbb = c.world.get(other, c.k);
+        let nbb = c.get_fast(other, c.k);
         if !face_visible(c.b, nbb) {
             continue;
         }
@@ -380,10 +403,10 @@ fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vert
         let (ao_bl, ao_br, ao_tr, ao_tl) = if c.ao_ok {
             let left = c.nb[if i == 0 { c.n - 1 } else { i - 1 }];
             let right = c.nb[j];
-            let up = cell_opaque(c.world, other, c.k + 1);
-            let dn = cell_opaque(c.world, other, c.k - 1);
-            let l = cell_opaque(c.world, left, c.k);
-            let r = cell_opaque(c.world, right, c.k);
+            let up = c.opaque_fast(other, c.k + 1);
+            let dn = c.opaque_fast(other, c.k - 1);
+            let l = c.opaque_fast(left, c.k);
+            let r = c.opaque_fast(right, c.k);
             let f = |a: u32, b: u32| 3 - a - b - (a & b);
             (f(dn, l), f(dn, r), f(up, r), f(up, l))
         } else {
@@ -413,12 +436,18 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
     if !any {
         return out;
     }
+    let reg_id = key.group as usize / planet::GROUPS_PER_REGION;
+    let Some(reg) = world.region(reg_id) else {
+        return out;
+    };
     let (g, spec, hex_uv, pent_uv) = (&world.grid, world.spec(), &*HEX_UV_PACKED, &*PENT_UV_PACKED);
     let surface_only = mode == MeshMode::Surface;
     let lights = collect_chunk_lights(world, key, mode);
+    let lay = spec.layers as usize;
     for &t in tiles {
+        let tslot = t as usize % planet::SLOTS;
         let k_start = if surface_only {
-            let floor = (world.min_nbr_height(t) as i32 - SURFACE_CAVE_MARGIN).max(0);
+            let floor = (reg.min_nbr_height[tslot] as i32 - SURFACE_CAVE_MARGIN).max(0);
             if floor >= k1 {
                 continue;
             }
@@ -430,7 +459,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         let n = geo.sides as usize;
         let (cs, nb) = (&geo.corners, &geo.nbr);
         let uv_tab: &[u32] = if n == 6 { hex_uv } else { pent_uv };
-        let Some(col) = world.column(t) else { continue };
+        let col = &reg.cells[tslot * lay..(tslot + 1) * lay];
         for k in k_start..k1 {
             let cell = col[k as usize];
             let b = cell.block();
@@ -443,7 +472,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let rb = spec.layer_radius(k);
             let rt = if fluid && top_h != 1.0 { spec.radius(k as f32 + top_h) } else { spec.layer_radius(k + 1) };
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
-            let ctx = CellMeshCtx { world, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
+            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
             if b.def().rail {
                 emit_rail(&ctx,cell.closed_rail(),target);
                 continue;
