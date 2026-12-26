@@ -92,8 +92,13 @@ impl Game {
     }
 
     /// Where the wayglass points in Cinderdeep before the hearth is kindled.
+    /// A guest is not told about the kindling, so it also looks for the lit
+    /// hearth in the land it holds.
     pub(super) fn hearth_dir(&self) -> Option<Vec3> {
         if self.kindled || self.realm.id != RealmId::CORE {
+            return None;
+        }
+        if self.hearth_cells().any(|(t, k)| self.realm.world.get(t, k) == HEARTH_LIT) {
             return None;
         }
         let plan = world::structures::hearth_plan(&self.realm.world.grid.lat, self.realm.world.seed);
@@ -191,6 +196,11 @@ mod tests {
         }
         assert!(braziers.iter().all(|&(t, k)| g.realm.world.get(t, k) == BRAZIER_KINDLED), "kindled braziers never go out");
         assert_eq!(g.hearth_dir(), None, "the wayglass points at wells again");
+        // a guest sees only the lit hearth, and its wayglass stops pointing there too
+        g.kindled = false;
+        assert_eq!(g.hearth_dir(), None);
+        g.realm.world.set_edit(centre.0, centre.1, HEARTH);
+        assert!(g.hearth_dir().is_some());
     }
 
     #[test]
