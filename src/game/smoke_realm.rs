@@ -3,7 +3,9 @@
 //! down through it to the core. There, stand in each of its biomes for a
 //! picture and walk a while to time frames, go to the ember hearth with
 //! the core's creatures round it and kindle it, then go back to the
-//! arrival well and up through it to the surface.
+//! arrival well and up through it to the surface. Last, save in the
+//! core, load the world again as a new session would, die there and check
+//! that the land at home is loaded and drawn.
 
 use super::smoke::footprint_mb;
 use super::*;
@@ -16,6 +18,9 @@ const CORE_BIOMES: [Biome; 4] = [biomes::EMBER_FLATS, biomes::SHARD_GROVE, biome
 const LOAD_WAIT: u32 = 900;
 /// Frames walked in the core to time it.
 const WALK_FRAMES: u32 = 300;
+/// Frames spent in the core after loading, so a surface left alone has
+/// time to unload if it wrongly would.
+const RELOAD_FRAMES: u32 = 60;
 /// Seconds into the way down when the picture of the journey is taken.
 const TRAVEL_SHOT_AT: f32 = 0.8;
 
@@ -40,6 +45,11 @@ enum Stage {
     /// back to the arrival well to go home through it
     Return { since: u32 },
     Home { since: u32 },
+    /// saved in the core and loaded again; dies once the surface has sat
+    /// unused for a while
+    Reloaded { since: u32 },
+    /// died in the core and woke at home
+    Woke { since: u32 },
     Done,
 }
 
@@ -54,6 +64,7 @@ enum Act {
     ToHearth,
     Kindle,
     ToArrivalWell,
+    SaveAndReload,
 }
 
 #[derive(Default)]
@@ -67,6 +78,8 @@ pub(super) struct RealmRun {
     walk_ms: Vec<f32>,
     travel_ms: Vec<f32>,
     peak_core: f64,
+    /// a check of the run failed; the run exits with an error
+    pub failed: bool,
 }
 
 impl Game {
@@ -118,6 +131,7 @@ impl Game {
                 Act::ToHearth => self.go_to_hearth(),
                 Act::Kindle => self.light_braziers(),
                 Act::ToArrivalWell => self.back_to_arrival_well(),
+                Act::SaveAndReload => self.save_and_reload(),
             }
             return;
         }
@@ -166,6 +180,14 @@ impl Game {
             }),
             Stage::Return { since } => self.return_step(since),
             Stage::Home { since } => self.settled(since, 3).then(|| self.home_step()),
+            Stage::Reloaded { since } => (n >= since + RELOAD_FRAMES).then(|| {
+                self.creative = false;
+                self.safe = 0.0;
+                self.player.flying = false;
+                self.player.health = 0.0;
+                Stage::Woke { since: n + 1 }
+            }),
+            Stage::Woke { since } => self.settled(since, 3).then(|| self.woke_step()),
             Stage::Done => None,
         };
         if let Some(s) = next {
@@ -387,12 +409,58 @@ impl Game {
         })
     }
 
-    /// Home on the surface: the last picture, and the run is over.
+    /// Home on the surface: a picture, then save in the core and load again.
     fn home_step(&mut self) -> Stage {
-        self.smoke_state.realm.shot = Some("realm_home.png".into());
         let (_, peak) = footprint_mb();
         let realm = self.realm.id.def().name;
-        self.smoke_note(|| format!("realm run done: in {realm}, peak memory {peak:.0} MB"));
+        self.smoke_note(|| format!("home: in {realm}, peak memory {peak:.0} MB"));
+        self.shoot_then("realm_home.png", Act::SaveAndReload);
+        Stage::Reloaded { since: self.frame_no + 1 }
+    }
+
+    fn reload_dir() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("hexorb-smoke-realm-{}", std::process::id()))
+    }
+
+    /// Stand in the core and save there, then load the world again as a
+    /// new session does: a freshly made surface with the save on top.
+    fn save_and_reload(&mut self) {
+        let dir = Self::reload_dir();
+        let _ = std::fs::remove_dir_all(&dir);
+        let up = self.player.up();
+        let top = RealmId::CORE.spec(self.surface_freq).layers as f32 - 6.0;
+        self.enter_realm(RealmId::CORE, up, top);
+        self.player.flying = true;
+        self.place = Some(Place { dir: dir.clone(), about: world::About::new("Smoke realm", self.surface_freq, self.world_seed), old_file: None });
+        let saved = self.write_place();
+        let world = World::generate(Grid::new(planet::PlanetSpec::new(self.surface_freq)), self.world_seed, THREADS);
+        self.realm = realm::Realm::new(RealmId::SURFACE, world);
+        self.away.clear();
+        match Place::at(dir) {
+            Some(p) => self.open_place(p),
+            None => self.smoke_state.realm.failed = true,
+        }
+        let realm = self.realm.id.def().name;
+        self.smoke_note(|| format!("saved in the core ({saved:?}) and loaded again: in {realm}"));
+    }
+
+    /// Woke at home after dying in the core of a loaded save: the ground
+    /// under the player must be loaded and drawn.
+    fn woke_step(&mut self) -> Stage {
+        let t = self.player.body.tile;
+        let r = Grid::region_of(t);
+        let home = self.realm.id == RealmId::SURFACE;
+        let loaded = self.realm.world.is_loaded(t);
+        let drawn = self.region_meshed.get(r).copied().unwrap_or(false);
+        let biome = self.realm.world.biome(t).name();
+        let ok = home && loaded && drawn;
+        self.smoke_state.realm.failed |= !ok;
+        self.smoke_note(|| format!("died in the core after loading: home {home}, ground loaded {loaded}, drawn {drawn}, biome {biome}"));
+        self.smoke_state.realm.shot = Some("realm_death_home.png".into());
+        let _ = std::fs::remove_dir_all(Self::reload_dir());
+        let (_, peak) = footprint_mb();
+        let failed = self.smoke_state.realm.failed;
+        self.smoke_note(|| format!("realm run done: peak memory {peak:.0} MB, failed {failed}"));
         self.smoke_state.realm.done = true;
         Stage::Done
     }

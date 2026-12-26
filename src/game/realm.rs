@@ -39,6 +39,28 @@ impl Realm {
         r
     }
 
+    /// Whether this realm holds every region at once. It has no streamer,
+    /// so it must keep them all, even while nobody is in it.
+    pub fn whole(&self) -> bool {
+        self.world.spec().fits_whole() && !self.id.def().always_streams
+    }
+
+    /// Load the regions round `dir` now, with the creatures and items that
+    /// waited while they were unloaded, and return the regions loaded.
+    /// Only a realm that streams has regions to load.
+    pub fn load_round(&mut self, dir: Vec3, threads: usize) -> Vec<usize> {
+        let Some(s) = &self.stream else { return Vec::new() };
+        let before: BTreeSet<usize> = self.world.loaded_regions().collect();
+        self.world.load_near(&s.map, &[dir], world::stream::LOAD_BLOCKS, threads);
+        let new: Vec<usize> = self.world.loaded_regions().filter(|r| !before.contains(r)).collect();
+        for r in &new {
+            if let Some(es) = self.parked_entities.remove(r) {
+                self.restore_entities(&es);
+            }
+        }
+        new
+    }
+
     /// Load the regions near `dirs` and unload the others, for a realm the
     /// local player is not in, whose chunks nobody here draws.
     pub fn stream_unseen(&mut self, dirs: &[Vec3]) {

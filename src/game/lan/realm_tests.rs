@@ -177,12 +177,17 @@ fn a_guest_who_dies_in_the_core_comes_back_to_the_surface() {
     g.enter_realm(RealmId::CORE, up, 100.0);
     g.player.flying = true;
     step_all(&mut [&mut h, &mut g], 6);
+    let regions = g.away[0].world.grid.region_count();
+    for _ in 0..30 {
+        g.stream_away();
+    }
     g.player.health = 0.0;
     until(&mut h, &mut g, "the guest never came home", |h, g| {
         g.realm.id == RealmId::SURFACE && h.guest_realms() == vec![RealmId::SURFACE] && matches!(&g.role, Role::Guest(x) if x.checks_wanted == 0)
     });
     assert_eq!(g.deaths, 1);
     assert_eq!(g.player.body.tile, g.realm.world.grid.locate(spawn.0));
+    assert_eq!(g.realm.world.loaded_count(), regions, "the guest's whole surface is all there");
     step_all(&mut [&mut h, &mut g], 6);
     let Role::Host(x) = &h.role else { unreachable!() };
     let body = x.clients[0].body.as_ref().expect("the host places the guest again");

@@ -18,6 +18,10 @@ impl App {
                 for l in &game.smoke_state.log {
                     println!("{l}");
                 }
+                if game.smoke_state.realm.failed {
+                    eprintln!("realm run failed");
+                    std::process::exit(1);
+                }
                 return true;
             }
             return false;

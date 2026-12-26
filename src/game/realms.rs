@@ -96,7 +96,8 @@ impl Game {
     /// Each frame: stream every away realm around the players in it. A
     /// realm nobody is in stops its workers and unloads its regions a few
     /// per frame without spawning workers just to unload; its edits and
-    /// set-aside creatures stay in memory until it is saved.
+    /// set-aside creatures stay in memory until it is saved. A whole
+    /// realm is left as it is.
     pub(super) fn stream_away(&mut self) {
         let mut dirs = std::mem::take(&mut self.stream_dirs);
         for i in 0..self.away.len() {
@@ -104,6 +105,11 @@ impl Game {
             dirs.clear();
             self.in_realm(id, |g| g.fill_player_dirs(&mut dirs));
             let r = &mut self.away[i];
+            // a whole planet has no streamer to bring its land back and no
+            // far terrain to stand in for it, so it keeps every region
+            if r.whole() {
+                continue;
+            }
             if dirs.is_empty() {
                 if let Some(s) = r.stream.as_mut() {
                     s.request_stop();
@@ -133,7 +139,7 @@ impl Game {
             if self.realm.stream.as_ref().is_some_and(|s| s.is_stopping()) {
                 self.realm.stream = None;
             }
-            if (self.realm.stream.is_none() && !self.realm.world.spec().fits_whole()) || self.realm.id.def().always_streams {
+            if (self.realm.stream.is_none() && !self.realm.whole()) || self.realm.id.def().always_streams {
                 self.realm.stream.get_or_insert_with(|| world::stream::Streamer::new(&self.realm.world));
             }
             self.reset_view();
@@ -239,6 +245,51 @@ mod tests {
         assert!(g.away.iter().any(|r| r.id == RealmId::CORE), "the core waits aside");
     }
 
+    /// Whether the region under the player is loaded and has its chunks
+    /// drawn or queued for drawing.
+    fn ground_ready(g: &Game) -> bool {
+        let r = Grid::region_of(g.player.body.tile);
+        g.realm.world.is_loaded(g.player.body.tile) && (g.region_meshed[r] || g.region_pending.contains_key(&r))
+    }
+
+    #[test]
+    fn dying_in_the_core_long_after_leaving_a_whole_surface_finds_its_ground() {
+        let mut g = game();
+        let all = g.realm.world.loaded_count();
+        let dir = g.player.up();
+        g.enter_realm(RealmId::CORE, dir, 70.0);
+        for _ in 0..50 {
+            g.stream_away();
+        }
+        assert_eq!(g.away[0].world.loaded_count(), all, "a whole surface keeps its land while nobody is on it");
+        g.player.health = 0.0;
+        g.update(crate::game::STEP);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert!(ground_ready(&g), "the ground at the spawn point is there and queued for drawing");
+    }
+
+    #[test]
+    fn dying_in_the_core_of_a_streamed_planet_loads_home_at_once_with_its_creatures() {
+        let mut w = World::unloaded(Grid::new(crate::planet::PlanetSize::by_name("Huge").unwrap().spec()), 11);
+        let map = world::stream::RegionMap::new(&w.grid);
+        w.load_near(&map, &[first_spawn_dir()], 48.0, 4);
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        g.start_streaming();
+        let up = g.player.up();
+        let k = g.realm.world.surface_height(g.player.body.tile) + 1;
+        g.realm.mobs.spawn(&g.realm.world, Kind::Cow, up, k as f32 + 0.01);
+        g.enter_realm(RealmId::CORE, up, 70.0);
+        for _ in 0..50 {
+            g.stream_away();
+        }
+        assert_eq!(g.away[0].world.loaded_count(), 0, "the streamed surface unloads while nobody is on it");
+        g.player.health = 0.0;
+        g.update(crate::game::STEP);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert!(ground_ready(&g));
+        assert!(g.realm.mobs.list.iter().any(|m| m.state.kind == Kind::Cow), "the cow that waited comes back");
+    }
+
     #[test]
     fn entering_a_realm_moves_the_player_and_keeps_the_old_one() {
         let mut g = game();
@@ -280,16 +331,17 @@ mod tests {
     fn empty_away_realm_unloads_gradually_without_spawning_workers() {
         let mut g = game();
         let dir = g.player.up();
-        // Surface starts with all 20 regions loaded and no streamer.
-        assert!(g.realm.stream.is_none());
+        g.enter_realm(RealmId::CORE, dir, 70.0);
+        let map = world::stream::RegionMap::new(&g.realm.world.grid);
+        g.realm.world.load_near(&map, &[dir], 120.0, 2);
         let total = g.realm.world.loaded_count();
         assert!(total > realm::AWAY_UNLOADS_PER_FRAME);
-        g.enter_realm(RealmId::CORE, dir, 70.0);
-        // Surface is now in `g.away[0]` with no streamer.
+        g.realm.stream = None;
+        g.enter_realm(RealmId::SURFACE, dir, 60.0);
         g.stream_away();
         assert!(g.away[0].stream.is_none(), "must not spawn a streamer just to unload");
         assert_eq!(g.away[0].world.loaded_count(), total - realm::AWAY_UNLOADS_PER_FRAME);
-        for _ in 0..4 {
+        for _ in 0..(total / realm::AWAY_UNLOADS_PER_FRAME + 1) {
             g.stream_away();
         }
         assert_eq!(g.away[0].world.loaded_count(), 0);

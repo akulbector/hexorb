@@ -79,6 +79,9 @@ impl Game {
                 g.conn.send(&crate::net::Msg::Respawned);
             }
             self.enter_realm(home, self.spawn.0, self.spawn.1);
+            // on a planet that streams, the land at home is loaded now so
+            // the player does not wake over nothing
+            self.load_land_round_player();
         }
         self.player = Player::new(&self.realm.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;

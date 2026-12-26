@@ -132,9 +132,8 @@ impl Game {
     /// Load the land round the player in the realm they are in now.
     pub(super) fn load_land_round_player(&mut self) {
         let dir = self.player.body.dir;
-        let r = &mut self.realm;
-        if let Some(s) = &r.stream {
-            r.world.load_near(&s.map, &[dir], world::stream::LOAD_BLOCKS, THREADS);
+        for r in self.realm.load_round(dir, THREADS) {
+            self.queue_region_meshes(r);
         }
     }
 }
@@ -192,6 +191,31 @@ mod tests {
         assert_eq!(surface, Some(world::BRICK));
         assert_eq!(back.wells, g.wells, "the wells and their partners come back");
         assert!(back.kindled, "the kindled hearth stays kindled");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn dying_after_loading_a_save_made_in_the_core_wakes_on_loaded_ground() {
+        let dir = std::env::temp_dir().join(format!("hexorb-core-death-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut g = game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Deep", 40, g.world_seed), old_file: None });
+        let up = g.player.up();
+        g.enter_realm(RealmId::CORE, up, 80.0);
+        g.write_place().unwrap();
+        let mut back = game();
+        let regions = back.realm.world.loaded_count();
+        back.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(back.realm.id, RealmId::CORE);
+        for _ in 0..50 {
+            back.stream_away();
+        }
+        back.player.health = 0.0;
+        back.update(crate::game::STEP);
+        assert_eq!(back.realm.id, RealmId::SURFACE);
+        assert_eq!(back.realm.world.loaded_count(), regions, "the whole surface is all there");
+        let r = Grid::region_of(back.player.body.tile);
+        assert!(back.region_meshed[r] || back.region_pending.contains_key(&r), "and its chunks are queued for drawing");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
