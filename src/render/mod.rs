@@ -27,6 +27,7 @@ pub struct Uniforms {
     pub cam: [f32; 4],
     pub sun: [f32; 4],
     pub params: [f32; 4],
+    pub fog_tint: [f32; 4],
 }
 
 #[repr(C)]

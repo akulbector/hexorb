@@ -62,12 +62,20 @@ impl Game {
             Some(false) => 1.0,
             Some(true) => 2.0,
         };
+        let target_tint = if self.orbit {
+            Vec3::ONE
+        } else {
+            Vec3::from(self.world.biome(self.player.body.tile).def().sky_tint)
+        };
+        self.sky_tint = self.sky_tint.lerp(target_tint, 0.08);
+        let tint = if self.orbit { Vec3::ONE } else { self.sky_tint };
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [sun.x, sun.y, sun.z, 0.0],
             params: [alt, under, planet::R_SEA, 0.0],
+            fog_tint: [tint.x, tint.y, tint.z, 1.0],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),

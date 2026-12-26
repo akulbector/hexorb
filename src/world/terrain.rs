@@ -1,8 +1,7 @@
 use super::*;
 
 pub struct Terrain {
-    pn: Perlin,
-    pm: Perlin,
+    clim: climate::ClimateGen,
     pc1: Perlin,
     pc2: Perlin,
 }
@@ -10,22 +9,10 @@ pub struct Terrain {
 impl Terrain {
     pub fn new(seed: u64) -> Self {
         Terrain {
-            pn: Perlin::new(seed),
-            pm: Perlin::new(seed.wrapping_add(1)),
+            clim: climate::ClimateGen::new(seed),
             pc1: Perlin::new(seed.wrapping_add(2)),
             pc2: Perlin::new(seed.wrapping_add(3)),
         }
-    }
-
-    /// Surface layer for a column direction.
-    pub fn height(&self, d: Vec3) -> i32 {
-        let p = d * planet::R_SEA;
-        let cont = self.pn.fbm(p.x / 95.0, p.y / 95.0, p.z / 95.0, 4);
-        let detail = self.pn.fbm(p.x / 23.0 + 50.0, p.y / 23.0, p.z / 23.0, 3);
-        let ridge = 1.0 - self.pm.fbm(p.x / 40.0, p.y / 40.0, p.z / 40.0, 3).abs();
-        let land = (cont + 0.1).max(0.0);
-        let h = SEA_LEVEL as f32 + (cont + 0.08) * 16.0 + detail * 3.5 + ridge.powi(3) * 30.0 * land.min(0.6);
-        (h.round() as i32).clamp(SEA_LEVEL - 28, LAYERS - 12)
     }
 
     #[inline(always)]
@@ -38,21 +25,26 @@ impl Terrain {
         b.abs() < 0.075
     }
 
-    fn fill_column(&self, t: u32, d: Vec3, col: &mut [Voxel], seed: u64, cave_radii: &[f32; LAYERS as usize]) -> u8 {
-        let h = self.height(d);
+    fn fill_column(&self, t: u32, d: Vec3, col: &mut [Voxel], seed: u64, cave_radii: &[f32; LAYERS as usize]) -> (u8, u8) {
+        let sample = self.clim.sample(t, d);
+        let h = sample.height;
+        let sb = sample.surface_biome;
+        let bdef = sb.def();
         let fill_top = h.max(SEA_LEVEL);
         let h_sub3 = h - 3;
         let h_sub6 = h - 6;
         let beach = h <= SEA_LEVEL + 1;
-        let sub_top = if beach { SAND } else { DIRT };
+        let sub_top = if beach { bdef.shore } else { bdef.subsurface };
         let surf_block = if beach {
-            SAND
-        } else if h >= SEA_LEVEL + 22 {
+            bdef.shore
+        } else if h >= SEA_LEVEL + 21 && sample.climate.temp < 0.58 {
             SNOW
-        } else if h >= SEA_LEVEL + 17 {
-            STONE
+        } else if sb == biomes::HIGHLANDS && h >= SEA_LEVEL + 16 {
+            if sample.climate.temp < 0.45 { SNOW } else { STONE }
+        } else if sb == biomes::HIGHLANDS && h <= SEA_LEVEL + 8 {
+            if sample.climate.temp < 0.40 { FROST_GRASS } else { GRASS }
         } else {
-            GRASS
+            bdef.surface
         };
         for k in 0..=fill_top {
             let b = if k <= 1 {
@@ -62,6 +54,8 @@ impl Terrain {
                     ORE
                 } else if k < h_sub6 && hash01(t as i64, k as i64, 11, seed) < 0.022 {
                     IRON_ORE
+                } else if sb == biomes::PRISM_REACH && k >= h - 7 {
+                    BASALT
                 } else {
                     STONE
                 }
@@ -106,7 +100,7 @@ impl Terrain {
             }
             k += 1;
         }
-        h as u8
+        (h as u8, sample.biome.0)
     }
 }
 
@@ -121,24 +115,33 @@ impl World {
         }
         let per = TILE_COUNT.div_ceil(threads.max(1));
         let lay = LAYERS as usize;
-        let mut iter = w.cells.chunks_mut(per * lay).zip(w.heights.chunks_mut(per)).enumerate();
+        let mut iter = w
+            .cells
+            .chunks_mut(per * lay)
+            .zip(w.heights.chunks_mut(per))
+            .zip(w.biomes.chunks_mut(per))
+            .enumerate();
         let first = iter.next();
         let grid = &w.grid;
         let terrain_ref = &terrain;
         let cave_ref = &cave_radii;
         std::thread::scope(|s| {
-            for (ti, (bchunk, hchunk)) in iter {
+            for (ti, ((bchunk, hchunk), bmchunk)) in iter {
                 s.spawn(move || {
                     for (i, col) in bchunk.chunks_mut(lay).enumerate() {
                         let t = (ti * per + i) as u32;
-                        hchunk[i] = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                        let (h, bm) = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                        hchunk[i] = h;
+                        bmchunk[i] = bm;
                     }
                 });
             }
-            if let Some((ti, (bchunk, hchunk))) = first {
+            if let Some((ti, ((bchunk, hchunk), bmchunk))) = first {
                 for (i, col) in bchunk.chunks_mut(lay).enumerate() {
                     let t = (ti * per + i) as u32;
-                    hchunk[i] = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                    let (h, bm) = terrain_ref.fill_column(t, grid.centers[t as usize], col, seed, cave_ref);
+                    hchunk[i] = h;
+                    bmchunk[i] = bm;
                 }
             }
         });

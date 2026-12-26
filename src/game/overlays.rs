@@ -92,7 +92,7 @@ impl Game {
         let mut lines = vec![
             format!("{:.2} ms", self.frame_ms),
             format!("XYZ  {:.1}  {:.1}  {:.1}", p.x, p.y, p.z),
-            format!("Tile {}   Layer {:.1}", b.tile, b.y),
+            format!("Tile {}   Layer {:.1}   {}", b.tile, b.y, self.world.biome(b.tile).name()),
             format!("Mobs {}   Drops {}", self.mobs.list.len(), self.drops.list.len()),
             format!(
                 "{}{}{}{}{}",

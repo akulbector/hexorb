@@ -91,6 +91,8 @@ struct Game {
     pending_place: bool,
     pending_attack: bool,
     dig: Option<(Cell, f32)>,
+    /// smoothed sky/fog tint for the biome the player is in
+    sky_tint: Vec3,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
     attack_cd: f32,
@@ -265,6 +267,7 @@ impl Game {
             pending_place: false,
             pending_attack: false,
             dig: None,
+            sky_tint: Vec3::ONE,
             eye_fluid: None,
             attack_cd: 0.0,
             lava_cd: 0.0,

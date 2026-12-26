@@ -5,6 +5,7 @@ use crate::planet::{self, Grid, LAYERS, SEA_LEVEL, TILE_COUNT};
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
+pub mod climate;
 mod fluids;
 mod save;
 mod save_legacy;
@@ -14,6 +15,7 @@ pub use fluids::*;
 pub use save::*;
 pub use save_legacy::*;
 
+pub use crate::defs::biomes::{self, Biome};
 pub use crate::defs::blocks::*;
 
 /// What one cell holds: a block id in the low `ID_BITS` bits and state
@@ -81,6 +83,8 @@ pub struct World {
     pub seed: u64,
     /// generated surface layer per tile
     pub heights: Vec<u8>,
+    /// biome id per tile
+    pub biomes: Vec<u8>,
     /// lowest surface (or edited air/fluid) layer among tile and its neighbours
     pub min_nbr_height: Vec<u8>,
     /// lowest min_nbr_height across all tiles in each group
@@ -117,6 +121,7 @@ impl World {
             edits: HashMap::new(),
             seed,
             heights: vec![0; TILE_COUNT],
+            biomes: vec![biomes::MEADOW.0; TILE_COUNT],
             min_nbr_height: vec![0; TILE_COUNT],
             group_min_surface: vec![0; gcount],
             group_edited: vec![false; gcount],
@@ -308,6 +313,12 @@ impl World {
             }
         });
         out
+    }
+
+    /// Biome of tile `t`.
+    #[inline]
+    pub fn biome(&self, t: u32) -> Biome {
+        Biome(self.biomes.get(t as usize).copied().unwrap_or(biomes::MEADOW.0))
     }
 
     pub fn surface_height(&self, t: u32) -> i32 {

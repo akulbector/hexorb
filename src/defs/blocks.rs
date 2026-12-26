@@ -70,6 +70,8 @@ pub struct BlockDef {
     pub sound: Sound,
     /// players and creatures may spawn standing on it
     pub spawn_on: bool,
+    /// trees and soil-rooted plants may grow on it
+    pub soil: bool,
 }
 
 pub const UNBREAKABLE: f32 = f32::INFINITY;
@@ -102,6 +104,7 @@ const SOLID: BlockDef = BlockDef {
     icon: [1.0, 0.0, 1.0],
     sound: Sound::Soft,
     spawn_on: true,
+    soil: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 
@@ -129,7 +132,7 @@ const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 blocks! {
     0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
     1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
-    2 DIRT BlockDef { name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, ..SOLID };
+    2 DIRT BlockDef { name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, soil: true, ..SOLID };
     3 GRASS BlockDef {
         name: "Grass",
         hardness: 0.75,
@@ -137,6 +140,7 @@ blocks! {
         drop: Some(items::DIRT),
         look: Look::speckle([0.33, 0.62, 0.25], 0.85, 0.25).with(Pattern::Capped, [0.33, 0.60, 0.25], DIRT_BROWN),
         icon: [0.33, 0.62, 0.25],
+        soil: true,
         ..SOLID
     };
     4 SAND BlockDef { name: "Sand", drop: Some(items::SAND), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.86, 0.80, 0.55], 0.92, 0.12), icon: [0.86, 0.80, 0.55], sound: Sound::Sand, ..SOLID };
@@ -236,6 +240,99 @@ blocks! {
         look: Look::speckle([0.62, 0.16, 0.14], 0.85, 0.2).with(Pattern::Capped, [0.92, 0.9, 0.84], [0.6, 0.45, 0.28]),
         icon: [0.62, 0.16, 0.14],
         sound: Sound::Soft,
+        ..SOLID
+    };
+    18 FROST_GRASS BlockDef {
+        name: "Frost turf",
+        hardness: 0.75,
+        tool: ToolClass::Shovel,
+        drop: Some(items::DIRT),
+        look: Look::speckle([0.24, 0.46, 0.36], 0.85, 0.22).with(Pattern::Capped, [0.24, 0.44, 0.35], DIRT_BROWN),
+        icon: [0.24, 0.46, 0.36],
+        soil: true,
+        ..SOLID
+    };
+    19 DRY_GRASS BlockDef {
+        name: "Scrub turf",
+        hardness: 0.75,
+        tool: ToolClass::Shovel,
+        drop: Some(items::DIRT),
+        look: Look::speckle([0.58, 0.54, 0.23], 0.85, 0.22).with(Pattern::Capped, [0.55, 0.50, 0.22], DIRT_BROWN),
+        icon: [0.58, 0.54, 0.23],
+        soil: true,
+        ..SOLID
+    };
+    20 PEAT_TURF BlockDef {
+        name: "Fen turf",
+        hardness: 0.75,
+        tool: ToolClass::Shovel,
+        drop: Some(items::DIRT),
+        look: Look::speckle([0.23, 0.36, 0.18], 0.82, 0.28).with(Pattern::Capped, [0.22, 0.34, 0.17], [0.34, 0.31, 0.26]),
+        icon: [0.23, 0.36, 0.18],
+        soil: true,
+        ..SOLID
+    };
+    21 CLAY_MUD BlockDef {
+        name: "Silt",
+        hardness: 0.85,
+        tool: ToolClass::Shovel,
+        drop: Some(items::CLAY_MUD),
+        look: Look::speckle([0.39, 0.36, 0.32], 0.86, 0.20),
+        icon: [0.39, 0.36, 0.32],
+        soil: true,
+        ..SOLID
+    };
+    22 RED_SAND BlockDef {
+        name: "Ochre sand",
+        hardness: 0.75,
+        tool: ToolClass::Shovel,
+        drop: Some(items::RED_SAND),
+        look: Look::speckle([0.84, 0.56, 0.30], 0.90, 0.15),
+        icon: [0.84, 0.56, 0.30],
+        sound: Sound::Sand,
+        ..SOLID
+    };
+    23 SANDSTONE BlockDef {
+        name: "Sandstone",
+        hardness: 2.2,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::SANDSTONE),
+        look: Look::speckle([0.82, 0.68, 0.44], 0.90, 0.14).with(Pattern::Boards, [0.0; 3], [0.0; 3]),
+        icon: [0.82, 0.68, 0.44],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    24 FROST_ICE BlockDef {
+        name: "Glacier ice",
+        hardness: 1.5,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::SNOW),
+        look: Look::speckle([0.74, 0.88, 0.97], 0.92, 0.10),
+        icon: [0.74, 0.88, 0.97],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    25 BASALT BlockDef {
+        name: "Hex basalt",
+        hardness: 3.2,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::BASALT),
+        look: Look::speckle([0.24, 0.24, 0.30], 0.82, 0.26),
+        icon: [0.24, 0.24, 0.30],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    26 PRISM_TURF BlockDef {
+        name: "Prism turf",
+        hardness: 0.85,
+        tool: ToolClass::Shovel,
+        drop: Some(items::DIRT),
+        look: Look::speckle([0.24, 0.56, 0.60], 0.85, 0.24).with(Pattern::Capped, [0.38, 0.42, 0.70], [0.24, 0.24, 0.30]),
+        icon: [0.24, 0.56, 0.60],
+        soil: true,
         ..SOLID
     };
 }

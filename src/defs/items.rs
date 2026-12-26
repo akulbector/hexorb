@@ -215,6 +215,10 @@ items! {
     53 GLIMMER_GREAVES armour("Glimmer greaves", Legs, GLIMMER_COLOUR, looks::GLIMMER_WORN, 6., 320);
     54 GLIMMER_BOOTS armour("Glimmer boots", Feet, GLIMMER_COLOUR, looks::GLIMMER_WORN, 3., 320);
     55 BED block_item("Bed", blocks::BED);
+    56 RED_SAND block_item("Ochre sand", blocks::RED_SAND);
+    57 SANDSTONE block_item("Sandstone", blocks::SANDSTONE);
+    58 BASALT block_item("Hex basalt", blocks::BASALT);
+    59 CLAY_MUD block_item("Silt", blocks::CLAY_MUD);
 }
 
 impl Item {

@@ -37,6 +37,7 @@ macro_rules! ensure {
     };
 }
 
+pub mod biomes;
 pub mod blocks;
 pub mod combat;
 pub mod creatures;
@@ -53,6 +54,7 @@ pub use blocks::*;
 pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
+    biomes::check()?;
     creatures::check()?;
     shots::check()?;
     recipes::check()

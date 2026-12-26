@@ -58,6 +58,7 @@ impl Game {
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
             params: [0., 0., R_SEA, 0.],
+            fog_tint: [1., 1., 1., 1.],
         };
         Stage { up, side, y, base, s, eye, forward, uniforms, vp }
     }
@@ -223,6 +224,7 @@ impl Game {
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
             params: [0., 0., R_SEA, 0.],
+            fog_tint: [1., 1., 1., 1.],
         };
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
             let mut v = Vec::new();

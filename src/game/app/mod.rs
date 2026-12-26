@@ -356,6 +356,7 @@ impl App {
                 cam: [eye.x, eye.y, eye.z, t],
                 sun: [sun.x, sun.y, sun.z, 0.0],
                 params: [0.0, 0.0, planet::R_SEA, 0.0],
+                fog_tint: [1.0, 1.0, 1.0, 1.0],
             },
             view_proj: vp,
             cam: eye,

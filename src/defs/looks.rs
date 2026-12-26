@@ -4,9 +4,9 @@
 //! Every vertex carries an 8-bit material index into one palette that the
 //! shader reads from a uniform buffer:
 //! - 0 to 159: blocks, by block id (so block ids must stay below 160);
-//! - 160 to 224: creature, player, armour and projectile parts, from
+//! - 160 to 209: creature, player, armour and projectile parts, from
 //!   `FIGURE_LOOKS`;
-//! - 225 to 239: shared item icon colours, for loose items;
+//! - 210 to 239: shared item icon colours, for loose items;
 //! - 240 to 249: dig damage stages, drawn by their own shader entry point.
 //!
 //! The index also seeds the per-pixel noise, so changing a block's id or a
@@ -98,29 +98,29 @@ pub const CINDER_GLOW: Material = 174;
 pub const LEATHER_WORN: Material = 175;
 pub const IRON_WORN: Material = 176;
 pub const GLIMMER_WORN: Material = 177;
-pub const SHELL: Material = 200;
-pub const MOSS: Material = 201;
-pub const BEAK: Material = 202;
-pub const HOOF: Material = 203;
-pub const EYE: Material = 204;
-pub const DUSK: Material = 205;
-pub const SPINE: Material = 206;
-pub const EMBER: Material = 207;
-pub const FLASH: Material = 208;
-pub const SHIRT: Material = 209;
-pub const TROUSERS: Material = 210;
-pub const SKIN: Material = 211;
-pub const VISOR: Material = 212;
-pub const CAP: Material = 213;
+pub const SHELL: Material = 180;
+pub const MOSS: Material = 181;
+pub const BEAK: Material = 182;
+pub const HOOF: Material = 183;
+pub const EYE: Material = 184;
+pub const DUSK: Material = 185;
+pub const SPINE: Material = 186;
+pub const EMBER: Material = 187;
+pub const FLASH: Material = 188;
+pub const SHIRT: Material = 189;
+pub const TROUSERS: Material = 190;
+pub const SKIN: Material = 191;
+pub const VISOR: Material = 192;
+pub const CAP: Material = 193;
 
-pub const FLEECE: Material = 217;
-pub const PATCH: Material = 218;
-pub const ROSE: Material = 219;
-pub const SNOUT: Material = 220;
-pub const GOLD: Material = 221;
-pub const COMB: Material = 222;
-pub const SLATE: Material = 223;
-pub const CREAM: Material = 224;
+pub const FLEECE: Material = 197;
+pub const PATCH: Material = 198;
+pub const ROSE: Material = 199;
+pub const SNOUT: Material = 200;
+pub const GOLD: Material = 201;
+pub const COMB: Material = 202;
+pub const SLATE: Material = 203;
+pub const CREAM: Material = 204;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -156,8 +156,8 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (SKIN, Look::flat([0.86, 0.68, 0.52])),                // player skin
     (VISOR, Look::flat([0.08, 0.08, 0.10])),               // player eye band
     (CAP, Look::flat([0.90, 0.20, 0.20])),                 // player caps, one per player id
-    (214, Look::flat([0.95, 0.80, 0.20])),
-    (215, Look::flat([0.25, 0.80, 0.35])),
+    (CAP + 1, Look::flat([0.95, 0.80, 0.20])),
+    (CAP + 2, Look::flat([0.25, 0.80, 0.35])),
     (FLEECE, Look::speckle([0.98, 0.92, 0.8], 0.91, 0.14)),
     (PATCH, Look::speckle([0.2, 0.105, 0.06], 0.91, 0.14)),
     (ROSE, Look::speckle([0.98, 0.55, 0.46], 0.91, 0.14)),
@@ -166,7 +166,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (COMB, Look::speckle([0.94, 0.13, 0.08], 0.91, 0.14)),
     (SLATE, Look::speckle([0.25, 0.23, 0.27], 0.91, 0.14)),
     (CREAM, Look::speckle([1., 0.94, 0.83], 0.91, 0.14)),
-    (216, Look::flat([0.85, 0.40, 0.90])),
+    (CAP + 3, Look::flat([0.85, 0.40, 0.90])),
 ];
 
 /// One palette entry as the shader reads it.
@@ -197,7 +197,7 @@ impl GpuLook {
 }
 
 // Loose items share a palette entry whenever their icon colours match.
-const DROP_BASE: usize = 225;
+const DROP_BASE: usize = 210;
 static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync::LazyLock::new(|| {
     use super::items::{Icon::*, ITEMS};
     let mut colours = Vec::new();

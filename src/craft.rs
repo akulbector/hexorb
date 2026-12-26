@@ -217,10 +217,15 @@ mod tests {
     /// in survival play.
     #[test]
     fn every_recipe_is_reachable_from_raw_materials() {
-        use crate::world::{DIRT as B_DIRT, GRASS, IRON_ORE, LEAVES as B_LEAVES, LOG as B_LOG, ORE, SAND as B_SAND, SNOW as B_SNOW, STONE as B_STONE};
+        use crate::world::{
+            BASALT as B_BASALT, CLAY_MUD as B_CLAY_MUD, DIRT as B_DIRT, GRASS, IRON_ORE, LEAVES as B_LEAVES, LOG as B_LOG, ORE,
+            RED_SAND as B_RED_SAND, SAND as B_SAND, SANDSTONE as B_SANDSTONE, SNOW as B_SNOW, STONE as B_STONE,
+        };
         use std::collections::HashSet;
 
-        let natural_blocks = [B_DIRT, GRASS, B_SAND, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE];
+        let natural_blocks = [
+            B_DIRT, GRASS, B_SAND, B_RED_SAND, B_SANDSTONE, B_BASALT, B_CLAY_MUD, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE,
+        ];
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {
             have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));

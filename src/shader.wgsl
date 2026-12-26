@@ -4,6 +4,7 @@ struct U {
     cam: vec4<f32>,     // xyz camera position, w time
     sun: vec4<f32>,     // xyz sun direction, w unused
     params: vec4<f32>,  // x altitude (0 surface .. 1 space), y camera under water (1) or lava (2), z surface radius
+    fog_tint: vec4<f32>, // rgb biome sky/fog tint, w unused
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -103,7 +104,7 @@ fn sky_color(dir: vec3<f32>) -> vec3<f32> {
     let zenith = vec3<f32>(0.30, 0.52, 0.90);
     let horizon = vec3<f32>(0.72, 0.83, 0.96);
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(horizon, zenith, sqrt(t));
+    var day_col = mix(horizon, zenith, sqrt(t)) * u.fog_tint.rgb;
     // warm tint near the sun at dusk
     let dusk = (1.0 - abs(dot(up, u.sun.xyz))) * max(dot(dir, u.sun.xyz), 0.0);
     day_col = mix(day_col, vec3<f32>(1.0, 0.55, 0.3), clamp(dusk * dusk * 0.8, 0.0, 1.0));
