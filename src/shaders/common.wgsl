@@ -36,6 +36,8 @@ struct ShadowU {
 @group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
 @group(1) @binding(2) var scene_depth: texture_depth_2d;
+@group(1) @binding(3) var noise_tex: texture_3d<f32>;
+@group(1) @binding(4) var noise_sampler: sampler;
 
 // Convert authored sRGB colour to linear light.
 fn lin(c: vec3<f32>) -> vec3<f32> {
@@ -72,22 +74,7 @@ fn hash3(p: vec3<f32>) -> f32 {
 }
 
 fn noise3(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let n000 = hash3(i + vec3<f32>(0.0, 0.0, 0.0));
-    let n100 = hash3(i + vec3<f32>(1.0, 0.0, 0.0));
-    let n010 = hash3(i + vec3<f32>(0.0, 1.0, 0.0));
-    let n110 = hash3(i + vec3<f32>(1.0, 1.0, 0.0));
-    let n001 = hash3(i + vec3<f32>(0.0, 0.0, 1.0));
-    let n101 = hash3(i + vec3<f32>(1.0, 0.0, 1.0));
-    let n011 = hash3(i + vec3<f32>(0.0, 1.0, 1.0));
-    let n111 = hash3(i + vec3<f32>(1.0, 1.0, 1.0));
-    let nx00 = mix(n000, n100, u.x);
-    let nx10 = mix(n010, n110, u.x);
-    let nx01 = mix(n001, n101, u.x);
-    let nx11 = mix(n011, n111, u.x);
-    return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+    return textureSampleLevel(noise_tex, noise_sampler, p * 0.015625, 0.0).r;
 }
 
 // Cloud shell radii (layer 0 lower cumulus, layer 1 higher wisps).
@@ -98,6 +85,8 @@ fn cloud_radii() -> vec2<f32> {
 }
 
 // Smooth drifting cloud density (0..1) on the planet sphere at unit direction `sdir`.
+// Uses two hardware trilinear fetches from the 64^3 tileable 3D noise volume
+// (R = octave 1 at period 64, G = pre-blended octaves 2 + 3).
 fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
     let r_sea = max(u.coarse.w, 32.0);
     let freq = clamp(r_sea * 0.052, 3.4, 46.0) * select(1.0, 1.38, layer > 0.5);
@@ -106,10 +95,9 @@ fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
     let sa = sin(drift_a);
     let rot_dir = vec3<f32>(sdir.x * ca - sdir.z * sa, sdir.y, sdir.x * sa + sdir.z * ca);
     let p = rot_dir * freq + vec3<f32>(layer * 17.3, layer * 5.7, layer * 11.1);
-    let n1 = noise3(p);
-    let n2 = noise3(p * 2.13 + vec3<f32>(4.1, 2.3, 7.9));
-    let n3 = noise3(p * 4.35 - vec3<f32>(1.7, 6.2, 3.4));
-    let fbm = n1 * 0.56 + n2 * 0.30 + n3 * 0.14;
+    let n1 = textureSampleLevel(noise_tex, noise_sampler, p * 0.015625, 0.0).r;
+    let n23 = textureSampleLevel(noise_tex, noise_sampler, p * 0.0665625 + vec3<f32>(0.13, 0.07, 0.21), 0.0).g;
+    let fbm = n1 * 0.56 + n23 * 0.44;
     let cover = select(0.51, 0.60, layer > 0.5) - wet * select(0.20, 0.14, layer > 0.5);
     return smoothstep(cover, cover + 0.22, fbm);
 }
@@ -313,7 +301,7 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
 // Brightness of a light level given as 0..1 for 0..15: each level is 80%
 // of the one above, and level 0 is black.
 fn level(l: f32) -> f32 {
-    return max(pow(0.8, (1.0 - l) * 15.0) - 0.035, 0.0) / 0.965;
+    return max(exp2((1.0 - l) * -3.4828922) - 0.035, 0.0) / 0.965;
 }
 
 struct SkyParts {
@@ -383,7 +371,10 @@ fn shade_surface(
     let ao_mul = 0.42 + 0.58 * (ao / 3.0);
     let sky_lv = pow(level(lv.x), 1.75);
     let sp = open_sky_parts(n, up, 1.0);
-    let csh = cloud_ground_shadow(wpos, up);
+    var csh = 1.0;
+    if sky_lv > 0.001 && shadow > 0.001 && (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
+        csh = cloud_ground_shadow(wpos, up);
+    }
     let sky = (sp.ambient + sp.direct * shadow * csh) * sky_lv;
 
     // A held light (u.sun.w, 0..15) lights what is near the player, fading one level a block.

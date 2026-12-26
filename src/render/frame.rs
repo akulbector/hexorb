@@ -415,6 +415,8 @@ impl Renderer {
             &self.shadow_res.array_view,
             &self.shadow_sampler,
             &self.scene_depth_view,
+            &self.noise_view,
+            &self.noise_sampler,
         );
     }
 

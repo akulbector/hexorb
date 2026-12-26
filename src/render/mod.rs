@@ -87,6 +87,8 @@ pub struct Renderer {
     scene_bgl: wgpu::BindGroupLayout,
     scene_bg: wgpu::BindGroup,
     shadow_sampler: wgpu::Sampler,
+    noise_view: wgpu::TextureView,
+    noise_sampler: wgpu::Sampler,
     shadow_res: shadows::ShadowResources,
     shadow_c0_pipeline: wgpu::RenderPipeline,
     shadow_c1_pipeline: wgpu::RenderPipeline,

@@ -88,7 +88,20 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     }
 
     // Full water: world-space waves, depth absorption, shoreline foam, Fresnel sky reflection, caustics.
-    let wv = water_waves(wpos, up, t);
+    var wv: vec4<f32>;
+    if dist < 110.0 {
+        wv = water_waves(wpos, up, t);
+    } else {
+        // Beyond 110 blocks the fine ripples are sub-pixel; keep the two primary swells.
+        let k0 = vec3<f32>(1.72, 0.61, 1.18);
+        let k1 = vec3<f32>(-1.35, 1.44, 0.96);
+        let p0 = dot(wpos, k0) + t * 1.45;
+        let p1 = dot(wpos, k1) - t * 1.15;
+        let h = 0.36 * sin(p0) + 0.30 * sin(p1);
+        var grad = k0 * (0.36 * cos(p0)) + k1 * (0.30 * cos(p1));
+        grad = grad - up * dot(grad, up);
+        wv = vec4<f32>(grad, h);
+    }
     let wave_amp = mix(0.11, 0.04, clamp(dist / 90.0, 0.0, 1.0));
     let wn = normalize(nn + wv.xyz * wave_amp);
 
@@ -109,7 +122,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     var col = shade_surface(wpos, wn, base_srgb, 3.0, false, i.light, sh);
 
     // Cheap shallow caustics shimmering on sunlit beds.
-    if water_thick < 6.5 && day > 0.05 && u.params.y < 0.5 {
+    if dist < 110.0 && water_thick < 6.5 && day > 0.05 && u.params.y < 0.5 {
         let seabed = wpos - v * water_thick;
         let caust = shallow_caustic(seabed, t) * exp(-water_thick * 0.38) * smoothstep(0.05, 0.55, water_thick);
         col += vec3<f32>(0.24, 0.42, 0.46) * caust * day * sky_open * sh;
@@ -133,11 +146,12 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     // Animated shoreline foam where water meets land or blocks.
     var alpha = mix(0.30, 0.90, clamp(1.0 - exp(-water_thick * 0.42), 0.0, 1.0));
     alpha = clamp(alpha + fresnel * 0.32, 0.26, 0.95);
-    if u.params.y < 0.5 && water_thick < 0.45 {
+    if dist < 110.0 && u.params.y < 0.5 && water_thick < 0.45 {
         let shore_band = 1.0 - smoothstep(0.04, 0.45, water_thick);
         let lap = smoothstep(0.18, 0.72, 0.52 + 0.48 * wv.w);
         let foam = shore_band * (0.45 + 0.55 * lap);
-        let foam_lit = shade_surface(wpos, up, vec3<f32>(0.88, 0.94, 0.96), 3.0, false, i.light, sh);
+        let sp = open_sky_parts(up, up, 1.0);
+        let foam_lit = lin(vec3<f32>(0.88, 0.94, 0.96)) * (sp.ambient + sp.direct * sh) * pow(sky_open, 1.75);
         col = mix(col, foam_lit, foam * 0.72);
         alpha = max(alpha, foam * 0.82);
     }

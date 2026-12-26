@@ -217,6 +217,8 @@ struct Pipelines {
     scene_bgl: wgpu::BindGroupLayout,
     scene_bg: wgpu::BindGroup,
     shadow_sampler: wgpu::Sampler,
+    noise_view: wgpu::TextureView,
+    noise_sampler: wgpu::Sampler,
     shadow_res: shadows::ShadowResources,
     shadow_c0: wgpu::RenderPipeline,
     shadow_c1: wgpu::RenderPipeline,
@@ -239,6 +241,8 @@ pub(super) fn build_scene_bind_group(
     shadow_view: &wgpu::TextureView,
     shadow_sampler: &wgpu::Sampler,
     scene_depth_view: &wgpu::TextureView,
+    noise_view: &wgpu::TextureView,
+    noise_sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("scene_bg"),
@@ -247,8 +251,103 @@ pub(super) fn build_scene_bind_group(
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(shadow_view) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(shadow_sampler) },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(scene_depth_view) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(noise_view) },
+            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(noise_sampler) },
         ],
     })
+}
+
+const NOISE_DIM: u32 = 64;
+
+fn hash3_unit(x: u32, y: u32, z: u32, salt: u32) -> f32 {
+    let mut h = x.wrapping_mul(374_761_393)
+        ^ y.wrapping_mul(668_265_263)
+        ^ z.wrapping_mul(2_147_483_647)
+        ^ salt.wrapping_mul(1_597_334_677);
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    ((h ^ (h >> 16)) & 0x00ff_ffff) as f32 / 16_777_216.0
+}
+
+fn periodic_noise3(x: f32, y: f32, z: f32, period: u32, salt: u32) -> f32 {
+    let p = period as i32;
+    let ix = x.floor() as i32;
+    let iy = y.floor() as i32;
+    let iz = z.floor() as i32;
+    let fx = x - ix as f32;
+    let fy = y - iy as f32;
+    let fz = z - iz as f32;
+    let ux = fx * fx * (3.0 - 2.0 * fx);
+    let uy = fy * fy * (3.0 - 2.0 * fy);
+    let uz = fz * fz * (3.0 - 2.0 * fz);
+    let w = |v: i32| v.rem_euclid(p) as u32;
+    let (x0, x1) = (w(ix), w(ix + 1));
+    let (y0, y1) = (w(iy), w(iy + 1));
+    let (z0, z1) = (w(iz), w(iz + 1));
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let c00 = lerp(hash3_unit(x0, y0, z0, salt), hash3_unit(x1, y0, z0, salt), ux);
+    let c10 = lerp(hash3_unit(x0, y1, z0, salt), hash3_unit(x1, y1, z0, salt), ux);
+    let c01 = lerp(hash3_unit(x0, y0, z1, salt), hash3_unit(x1, y0, z1, salt), ux);
+    let c11 = lerp(hash3_unit(x0, y1, z1, salt), hash3_unit(x1, y1, z1, salt), ux);
+    lerp(lerp(c00, c10, uy), lerp(c01, c11, uy), uz)
+}
+
+/// Tileable 64^3 3D Rg8Unorm noise volume (512 KB): R holds 1-octave noise at
+/// period 64; G holds pre-blended octave 2 (period 32, weight 0.682) and
+/// octave 3 (period 64, weight 0.318) so 3-octave FBM needs only 2 fetches.
+fn build_noise_data() -> Vec<u8> {
+    let n = NOISE_DIM as usize;
+    let mut out = vec![0u8; n * n * n * 2];
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let r = hash3_unit(x as u32, y as u32, z as u32, 1);
+                let n32 = periodic_noise3(x as f32 * 0.5, y as f32 * 0.5, z as f32 * 0.5, 32, 2);
+                let n64 = hash3_unit(x as u32, y as u32, z as u32, 3);
+                let g = ((30.0 * n32 + 14.0 * n64) / 44.0).clamp(0.0, 1.0);
+                let idx = ((z * n + y) * n + x) * 2;
+                out[idx] = (r * 255.0).round() as u8;
+                out[idx + 1] = (g * 255.0).round() as u8;
+            }
+        }
+    }
+    out
+}
+
+fn create_noise_resources(device: &wgpu::Device, queue: &wgpu::Queue) -> (wgpu::TextureView, wgpu::Sampler) {
+    let data = build_noise_data();
+    let size = wgpu::Extent3d { width: NOISE_DIM, height: NOISE_DIM, depth_or_array_layers: NOISE_DIM };
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("noise_3d"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D3,
+        format: wgpu::TextureFormat::Rg8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        &data,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(NOISE_DIM * 2), rows_per_image: Some(NOISE_DIM) },
+        size,
+    );
+    let view = tex.create_view(&wgpu::TextureViewDescriptor {
+        label: Some("noise_3d_view"),
+        dimension: Some(wgpu::TextureViewDimension::D3),
+        ..Default::default()
+    });
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("noise_sampler"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    (view, sampler)
 }
 
 fn build_shadow_pipeline(
@@ -290,7 +389,7 @@ fn build_shadow_pipeline(
     })
 }
 
-fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_depth_view: &wgpu::TextureView) -> Pipelines {
+fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat, scene_depth_view: &wgpu::TextureView) -> Pipelines {
     let shader_src = concat!(
         include_str!("../shaders/common.wgsl"),
         "\n",
@@ -374,6 +473,22 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
                 },
                 count: None,
             },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
         ],
     });
     let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -386,8 +501,9 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
         compare: Some(wgpu::CompareFunction::LessEqual),
         ..Default::default()
     });
+    let (noise_view, noise_sampler) = create_noise_resources(device, queue);
     let shadow_res = shadows::ShadowResources::new(device, crate::settings::ShadowQuality::Off);
-    let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler, scene_depth_view);
+    let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler, scene_depth_view, &noise_view, &noise_sampler);
 
     let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("shadow_layout"),
@@ -429,6 +545,8 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_de
         scene_bgl,
         scene_bg,
         shadow_sampler,
+        noise_view,
+        noise_sampler,
         shadow_res,
         shadow_c0,
         shadow_c1,
@@ -533,7 +651,7 @@ impl Renderer {
             });
             t.create_view(&wgpu::TextureViewDescriptor::default())
         });
-        let pipes = create_pipelines(&device, config.format, &scene_depth_view);
+        let pipes = create_pipelines(&device, &queue, config.format, &scene_depth_view);
         let bufs = create_buffers(&device);
         let ts_cap = 600u32;
         let (ts_query_set, ts_resolve_buf) = create_timestamps(&device, gpu_timestamps, ts_cap);
@@ -555,6 +673,8 @@ impl Renderer {
             scene_bgl: pipes.scene_bgl,
             scene_bg: pipes.scene_bg,
             shadow_sampler: pipes.shadow_sampler,
+            noise_view: pipes.noise_view,
+            noise_sampler: pipes.noise_sampler,
             shadow_res: pipes.shadow_res,
             shadow_c0_pipeline: pipes.shadow_c0,
             shadow_c1_pipeline: pipes.shadow_c1,
@@ -609,5 +729,24 @@ impl Renderer {
             ts_cap,
             ts_period_ns,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn noise_volume_is_periodic_and_well_distributed() {
+        let data = build_noise_data();
+        assert_eq!(data.len(), (NOISE_DIM as usize).pow(3) * 2);
+        let r_mean = data.iter().step_by(2).map(|&v| v as f64).sum::<f64>() / (NOISE_DIM as f64).powi(3);
+        let g_mean = data.iter().skip(1).step_by(2).map(|&v| v as f64).sum::<f64>() / (NOISE_DIM as f64).powi(3);
+        assert!((110.0..145.0).contains(&r_mean), "r_mean={r_mean}");
+        assert!((110.0..145.0).contains(&g_mean), "g_mean={g_mean}");
+        // Periodic wrap: offset by period must match identically.
+        let a = periodic_noise3(3.25, 7.5, 11.75, 32, 2);
+        let b = periodic_noise3(35.25, 39.5, 43.75, 32, 2);
+        assert!((a - b).abs() < 1e-6, "a={a} b={b}");
     }
 }

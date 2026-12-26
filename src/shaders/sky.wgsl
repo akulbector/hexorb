@@ -154,7 +154,11 @@ fn hit_cloud_shell(cam: vec3<f32>, dir: vec3<f32>, r: f32) -> f32 {
     return -1.0;
 }
 
-fn eval_cloud_layer(cam: vec3<f32>, dir: vec3<f32>, r: f32, layer: f32, t_scene: f32) -> vec4<f32> {
+fn eval_cloud_layer(cam: vec3<f32>, cam_r: f32, cam_up: vec3<f32>, dir: vec3<f32>, r: f32, layer: f32, t_scene: f32) -> vec4<f32> {
+    let elev = abs(dot(dir, cam_up));
+    if cam_r < r && elev <= 0.02 {
+        return vec4<f32>(0.0);
+    }
     let t = hit_cloud_shell(cam, dir, r);
     if t < 0.0 || t >= t_scene {
         return vec4<f32>(0.0);
@@ -194,10 +198,8 @@ fn eval_cloud_layer(cam: vec3<f32>, dir: vec3<f32>, r: f32, layer: f32, t_scene:
     col += lin(vec3<f32>(0.22, 0.14, 0.20)) * twilight * (1.0 - wet * 0.6) * (1.0 - u.coarse.z * 0.6);
 
     // Distance and horizon fade on the ground; wrap cleanly from orbit.
-    let cam_r = length(cam);
     var alpha = dens * select(0.76, 0.44, layer > 0.5);
     if cam_r < r {
-        let elev = abs(dot(dir, normalize(cam)));
         let hor_fade = smoothstep(0.02, 0.22, elev);
         alpha *= hor_fade;
     } else {
@@ -222,23 +224,35 @@ fn fs_cloud(i: SkyOut) -> @location(0) vec4<f32> {
     let wp = u.inv_view_proj * vec4<f32>(i.ndc, 0.5, 1.0);
     let dir = normalize(wp.xyz / wp.w - u.cam.xyz);
 
+    let radii = cloud_radii();
+    let cam_r = length(u.cam.xyz);
+    let cam_up = u.cam.xyz / max(cam_r, 1e-4);
     let sd = textureLoad(scene_depth, vec2<i32>(i.clip.xy), 0);
+    // Below the cloud deck, rays hitting terrain below horizontal never reach
+    // the shell, and rays inside the horizon fade band contribute zero alpha.
+    if cam_r < radii.x {
+        let up_dot = dot(dir, cam_up);
+        if abs(up_dot) <= 0.02 || (sd > 1e-6 && up_dot <= 0.02) {
+            discard;
+        }
+    }
+
     var t_scene = 1e9;
     if sd > 1e-6 {
         let sp = u.inv_view_proj * vec4<f32>(i.ndc, sd, 1.0);
         t_scene = length(sp.xyz / sp.w - u.cam.xyz);
     }
 
-    let radii = cloud_radii();
-    let cam_r = length(u.cam.xyz);
-    // Composite the two cloud layers in strict back-to-front order depending on altitude.
-    let c_lo = eval_cloud_layer(u.cam.xyz, dir, radii.x, 0.0, t_scene);
-    let c_hi = eval_cloud_layer(u.cam.xyz, dir, radii.y, 1.0, t_scene);
-    var back = c_hi;
-    var front = c_lo;
-    if cam_r > radii.x {
-        back = c_lo;
-        front = c_hi;
+    // Evaluate front layer first so opaque cumulus skips the far layer.
+    let above_lo = cam_r > radii.x;
+    let front_r = select(radii.x, radii.y, above_lo);
+    let front_l = select(0.0, 1.0, above_lo);
+    let front = eval_cloud_layer(u.cam.xyz, cam_r, cam_up, dir, front_r, front_l, t_scene);
+    var back = vec4<f32>(0.0);
+    if front.a < 0.86 {
+        let back_r = select(radii.y, radii.x, above_lo);
+        let back_l = select(1.0, 0.0, above_lo);
+        back = eval_cloud_layer(u.cam.xyz, cam_r, cam_up, dir, back_r, back_l, t_scene);
     }
     let out_a = front.a + back.a * (1.0 - front.a);
     if out_a < 0.004 {
