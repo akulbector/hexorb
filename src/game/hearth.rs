@@ -15,6 +15,9 @@ use crate::net::{R, W};
 pub(super) const SECTION: &str = "hearth";
 /// Steps between checks of the braziers.
 const CHECK_EVERY: u64 = 30;
+/// Blocks from the hearth within which the wayglass points at the nearest
+/// brazier that is not burning.
+const BRAZIER_GUIDE: f32 = 40.0;
 /// Most surface wells that keep hostile creatures away.
 pub(super) const WARDS: usize = 8;
 
@@ -103,6 +106,20 @@ impl Game {
         }
         let plan = world::structures::hearth_plan(&self.realm.world.grid.lat, self.realm.world.seed);
         Some(self.realm.world.grid.center(plan.centre))
+    }
+
+    /// Where the wayglass points in Cinderdeep before the hearth is
+    /// kindled: the hearth, and near it the nearest brazier not burning.
+    pub(super) fn hearth_goal(&self) -> Option<Vec3> {
+        let hearth = self.hearth_dir()?;
+        let w = &self.realm.world;
+        let me = self.player.body.dir;
+        let far = |d: Vec3| w.spec().blocks_between(d, me);
+        if far(hearth) > BRAZIER_GUIDE {
+            return Some(hearth);
+        }
+        let cold = self.hearth_cells().filter(|&(t, k)| w.get(t, k) == crate::defs::blocks::BRAZIER).map(|(t, _)| w.grid.center(t));
+        Some(cold.min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(hearth))
     }
 
     /// The lit wells on the surface that keep hostile creatures away once
@@ -217,5 +234,36 @@ mod tests {
         assert!(g.hearth_dir().is_none());
         g.enter_realm(RealmId::CORE, g.realm.world.grid.center(plan.centre), 120.0);
         assert_eq!(g.wards().count(), 0, "no wards in the core");
+    }
+
+    #[test]
+    fn a_click_on_a_plinth_lights_its_brazier_and_the_wayglass_finds_the_cold_ones() {
+        let mut g = core_game();
+        let plan = world::structures::hearth_plan(&g.realm.world.grid.lat, g.realm.world.seed);
+        let centre = g.realm.world.grid.center(plan.centre);
+        let braziers: Vec<(u32, i32)> = g.hearth_cells().filter(|&(t, k)| g.realm.world.get(t, k) == BRAZIER).collect();
+        let b = braziers[0];
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(b.0), b.1 as f32 + 1.01);
+        g.player.flying = true;
+        g.inv.add(craft::CINDER, 3);
+        g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::CINDER).unwrap();
+        g.target = Some(((b.0, b.1 - 2), None));
+        g.pending_place = true;
+        g.place_block();
+        assert_eq!(g.realm.world.get(b.0, b.1), BRAZIER_LIT, "a click on the brick plinth lights the brazier on it");
+        assert_eq!(g.inv.count(craft::CINDER), 2);
+        assert!(g.message.1 <= 0.0, "and says nothing");
+        // near the hearth the wayglass points at the nearest brazier still cold
+        g.player = Player::new(&g.realm.world, centre, 120.0);
+        let goal = g.hearth_goal().unwrap();
+        let cold: Vec<Vec3> = braziers[1..].iter().map(|&(t, _)| g.realm.world.grid.center(t)).collect();
+        assert!(cold.iter().any(|&c| c.dot(goal) > 0.9999), "the wayglass points at a cold brazier");
+        let far = |d: Vec3| g.realm.world.spec().blocks_between(d, centre);
+        let nearest = cold.iter().copied().fold(f32::MAX, |m, c| m.min(far(c)));
+        assert!((far(goal) - nearest).abs() < 1e-3, "the nearest one");
+        for &(t, k) in &braziers {
+            g.realm.world.set_edit(t, k, BRAZIER_LIT);
+        }
+        assert!(g.hearth_goal().unwrap().dot(centre) > 0.9999, "with all burning it points at the hearth");
     }
 }

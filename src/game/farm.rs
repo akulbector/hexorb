@@ -5,6 +5,18 @@ fn hoe(i: Item) -> bool {
     i.def().tool.is_some_and(|t| t.class == ToolClass::Hoe)
 }
 
+/// Most solid blocks under something that kindles that still count as its
+/// stand, such as a brazier's plinth.
+const STAND_MAX: i32 = 16;
+
+/// The cell that a click on `(t, k)` with `item` kindles: that cell, or the
+/// block that kindles on top of the solid stand that was clicked; None if
+/// neither kindles with `item`.
+pub(super) fn kindle_target(w: &World, (t, k): Cell, item: Item) -> Option<Cell> {
+    let lights = |j: i32| w.get(t, j).def().kindle.is_some_and(|(fuel, _)| fuel == item);
+    (k..k + STAND_MAX).take_while(|&j| j == k || w.get(t, j - 1).is_solid()).find(|&j| lights(j)).map(|j| (t, j))
+}
+
 impl Game {
     pub(super) fn use_field(&mut self) -> bool {
         let held = self.held();
@@ -43,7 +55,7 @@ impl Game {
                 .map(|v| v.0)
             }
             Some(_) => self.target.and_then(|v| v.1),
-            None => self.target.map(|v| v.0),
+            None => self.target.map(|v| kindle_target(&self.realm.world, v.0, held).unwrap_or(v.0)),
         };
         let Some(cell) = cell else {
             return false;

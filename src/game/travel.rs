@@ -216,7 +216,7 @@ impl Game {
     /// The nearest well, lit or ruined, in the loaded land of this realm;
     /// in Cinderdeep the ember hearth until it is kindled.
     pub(super) fn nearest_well(&self) -> Option<Vec3> {
-        if let Some(h) = self.hearth_dir() {
+        if let Some(h) = self.hearth_goal() {
             return Some(h);
         }
         let w = &self.realm.world;

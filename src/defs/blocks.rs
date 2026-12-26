@@ -654,7 +654,7 @@ blocks! {
     // A ring of wellstone round one open cell is a well; a bell lights it (game/wells.rs).
     81 WELLSTONE BlockDef {name:"Wellstone",drop:Some(items::WELLSTONE),hardness:5.0,tool:ToolClass::Pick,min_tier:2,look:Look::speckle([0.34,0.40,0.42],0.86,0.14).with(Pattern::Bricks,[0.14,0.20,0.22],[0.;3]),icon:[0.34,0.40,0.42],sound:Sound::Stone,..SOLID};
     82 WELL_LIGHT BlockDef {name:"Well light",solid:false,opaque:false,translucent:true,spawn_on:false,dim:0,light:15,hardness:UNBREAKABLE,look:Look::flat(WELL_GLOW).with(Pattern::Pane,WELL_GLOW,[0.;3]).glowing(),icon:WELL_GLOW,..SOLID};
-    83 BRAZIER BlockDef {name:"Brazier",hardness:UNBREAKABLE,kindle:Some((items::CINDER,BRAZIER_LIT)),look:Look::speckle([0.22,0.17,0.15],0.8,0.3).with(Pattern::Bricks,[0.48,0.20,0.10],[0.;3]),icon:[0.22,0.17,0.15],sound:Sound::Stone,..SOLID};
+    83 BRAZIER BlockDef {name:"Brazier",hardness:UNBREAKABLE,light:5,kindle:Some((items::CINDER,BRAZIER_LIT)),look:Look::flat([0.20,0.07,0.04]).with(Pattern::Molten,[0.85,0.36,0.10],[0.;3]).glowing(),icon:[0.22,0.17,0.15],sound:Sound::Stone,..SOLID};
     // a lit brazier burns for 1200 steps, twenty seconds
     84 BRAZIER_LIT BlockDef {name:"Lit brazier",hardness:UNBREAKABLE,light:14,tick:Some((1200,0,Tick::Burnout(BRAZIER))),look:Look::flat([0.95,0.40,0.10]).with(Pattern::Molten,[1.0,0.80,0.36],[0.;3]).glowing(),icon:[0.95,0.40,0.10],sound:Sound::Stone,..SOLID};
     85 BRAZIER_KINDLED BlockDef {name:"Kindled brazier",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.70,0.25]).with(Pattern::Molten,[1.0,0.93,0.62],[0.;3]).glowing(),icon:[1.0,0.70,0.25],sound:Sound::Stone,..SOLID};
