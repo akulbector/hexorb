@@ -1,4 +1,5 @@
 use super::*;
+use crate::planet::{PlanetSize, SIZES};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum NetSmoke {
@@ -18,12 +19,13 @@ pub(super) struct Cli {
     pub(super) name: String,
     pub(super) port: u16,
     pub(super) pvp: bool,
+    pub(super) size: PlanetSize,
 }
 
 impl Cli {
     pub(super) fn parse() -> Result<Cli, String> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false };
+        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false, size: PlanetSize::STANDARD };
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_str();
@@ -42,12 +44,14 @@ impl Cli {
                 "--name" => c.name = lan::clean_name(&value()?),
                 "--port" => c.port = value()?.parse().map_err(|_| "--port needs a number".to_string())?,
                 "--pvp" => c.pvp = true,
+                "--size" => c.size = parse_size(&value()?)?,
                 "--version" => {
                     println!("Hexorb {} (LAN protocol {})", net::GAME_VERSION, net::PROTOCOL);
                     std::process::exit(0);
                 }
                 "--help" | "-h" => {
-                    println!("hexorb [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
+                    println!("hexorb [--size SIZE] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
+                    println!("       sizes: {}", size_names());
                     println!("       hexorb --smoke-test | --smoke-test-net   (scripted tests; no window unless --window)");
                     std::process::exit(0);
                 }
@@ -64,5 +68,30 @@ impl Cli {
 
     pub(super) fn headless(&self) -> bool {
         self.any_smoke() && !self.window
+    }
+}
+
+fn size_names() -> String {
+    SIZES.iter().map(|s| s.name).collect::<Vec<_>>().join(", ")
+}
+
+fn parse_size(name: &str) -> Result<PlanetSize, String> {
+    let size = PlanetSize::by_name(name).ok_or_else(|| format!("unknown size {name} (sizes: {})", size_names()))?;
+    if !size.spec().fits_whole() {
+        return Err(format!("{} worlds do not fit in memory yet", size.name));
+    }
+    Ok(size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_parse_by_name_in_any_case() {
+        assert_eq!(parse_size("small").map(|s| s.freq), Ok(40));
+        assert!(parse_size("huge").is_err());
+        assert_eq!(parse_size("Small").map(|s| s.name), Ok("Small"));
+        assert!(parse_size("tiny").unwrap_err().contains("Standard"));
     }
 }

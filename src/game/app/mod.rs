@@ -18,10 +18,10 @@ mod ui_shots;
 
 type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 
-fn spawn_worldgen(seed: u64) -> WorldJob {
+fn spawn_worldgen(seed: u64, size: crate::planet::PlanetSize) -> WorldJob {
     std::thread::spawn(move || {
         let t = Instant::now();
-        let grid = Grid::new(crate::planet::PlanetSpec::default_size());
+        let grid = Grid::new(size.spec());
         let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
         let world = World::generate(grid, seed, THREADS);
@@ -83,7 +83,7 @@ impl App {
     /// and start whatever the command line asked for.
     fn begin(&mut self, window: Option<Arc<Window>>) {
         // grid + world generation overlaps GPU init, on THREADS workers
-        self.world_job = Some(spawn_worldgen(SEED));
+        self.world_job = Some(spawn_worldgen(SEED, self.cli.size));
         let renderer = Renderer::new(window.clone(), (1280, 720), 0, self.cli.any_smoke(), self.cli.uncapped);
         self.window = window;
         self.renderer = Some(renderer);
@@ -114,7 +114,7 @@ impl App {
         if let Some(w) = self.spare_world.take() {
             return w;
         }
-        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(SEED));
+        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(SEED, self.cli.size));
         let (w, g, ge) = job.join().expect("worldgen thread");
         self.grid_ms = g;
         self.gen_ms = ge;
@@ -237,7 +237,7 @@ impl App {
         if let Some(r) = &mut self.renderer {
             r.unload_all();
         }
-        self.world_job = Some(spawn_worldgen(SEED));
+        self.world_job = Some(spawn_worldgen(SEED, self.cli.size));
         self.menu.busy = false;
         // back to the main screen, as the prompt says, not the join list
         self.menu.close_join();

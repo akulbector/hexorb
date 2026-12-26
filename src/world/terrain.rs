@@ -193,4 +193,35 @@ mod tests {
         assert!(glimmer > 4_000, "too little glimmer ore ({glimmer})");
         assert!(iron > glimmer, "iron ({iron}) should be more common than glimmer ({glimmer})");
     }
+
+    /// Mean height step between neighbouring land columns and the share of
+    /// land, which stay about the same on every size because noise scales
+    /// are in blocks.
+    fn texture(w: &World) -> (f64, f64) {
+        let sea = w.spec().sea_level;
+        let (mut steps, mut n, mut land) = (0.0f64, 0usize, 0usize);
+        for t in 0..w.spec().tile_count() as u32 {
+            let h = w.heights[t as usize] as i32;
+            if h <= sea {
+                continue;
+            }
+            land += 1;
+            for &nb in w.grid.neighbors(t) {
+                steps += (h - w.heights[nb as usize] as i32).abs() as f64;
+                n += 1;
+            }
+        }
+        (steps / n as f64, land as f64 / w.spec().tile_count() as f64)
+    }
+
+    #[test]
+    fn a_small_planet_has_the_same_terrain_texture_in_blocks() {
+        let small = World::generate(Grid::new(crate::planet::PlanetSize::by_name("Small").unwrap().spec()), 20261225, 4);
+        let standard = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
+        let (step_s, land_s) = texture(&small);
+        let (step_d, land_d) = texture(&standard);
+        assert!((step_s / step_d - 1.0).abs() < 0.35, "height steps {step_s:.3} vs {step_d:.3}");
+        assert!(land_s > 0.15 && land_s < 0.85, "land share {land_s:.2} (standard {land_d:.2})");
+        assert!(small.cells.iter().any(|v| v.block() == IRON_ORE) && small.cells.iter().any(|v| v.block() == WATER));
+    }
 }

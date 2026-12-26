@@ -18,6 +18,8 @@ pub struct CaveGen {
     tunnel_radii: Vec<f32>,
     chamber_radii: Vec<f32>,
     layers: i32,
+    /// aquifer noise per unit of direction, so aquifers are the same size in blocks on every planet
+    aquifer_scale: f32,
 }
 
 impl CaveGen {
@@ -32,6 +34,7 @@ impl CaveGen {
             tunnel_radii,
             chamber_radii,
             layers: spec.layers,
+            aquifer_scale: 5.0 * spec.scale(),
         }
     }
 
@@ -85,7 +88,8 @@ impl CaveGen {
         if cave_max_k < 4 {
             return 0;
         }
-        let has_aquifer = self.paquifer.noise(d.x * 5.0, d.y * 5.0, d.z * 5.0) > 0.30 && cave_max_k >= AQUIFER_WATER_TOP + 6;
+        let a = d * self.aquifer_scale;
+        let has_aquifer = self.paquifer.noise(a.x, a.y, a.z) > 0.30 && cave_max_k >= AQUIFER_WATER_TOP + 6;
         let k_end = (cave_max_k + 1).min(self.layers - 1) as usize;
         let dx = Vec4::splat(d.x);
         let dy = Vec4::splat(d.y);

@@ -70,7 +70,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ## What is in the game
 
-- **A round world.** 256,002 columns, 128 layers deep, about 835 blocks around. Walking straight brings you back to where you started in about three minutes.
+- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around. Blocks, terrain, caves and ores are the same size on every planet. Only Standard planets are saved for now.
 - **Terrain.** Eight climate-driven biomes from poles to equator (Polar Cap, Boreal Pines, Hex Meadow, Mire Fen, Sun Dunes, Ochre Scrub, Crag Highlands, and luminous Prism Reach) with blended borders, oceans and beaches, five tree shapes, instant-break ground plants (tall grass that drops wild seeds, flowers, reeds, thornbushes, frost tufts, prism sprouts), connected caves with chambers, hillside entrances and underground water/lava pools, and five ore veins (Pitchcoal, Copper, Iron, Glimmer, and deep Corestone).
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory (a brief notice appears once). Items sink in water, burn in lava and expire after five minutes.
@@ -104,7 +104,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 146 tests
+cargo test                        # 149 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

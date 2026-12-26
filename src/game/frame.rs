@@ -4,7 +4,7 @@ impl Game {
     fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
-            let eye = up * self.world.spec().r_sea * 3.4;
+            let eye = up * self.world.spec().orbit_distance();
             (eye, -up, self.player.heading)
         } else {
             (self.player.eye_world(self.world.spec()), self.player.look_dir(), self.player.up())

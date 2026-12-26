@@ -215,7 +215,9 @@ impl Game {
         let spawn = find_spawn(&world, Vec3::new(0.2, 0.3, 1.0).normalize());
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
-        let save_file = if opts.load_save && !opts.smoke { World::read_save(SAVE_PATH) } else { None };
+        // the single save file holds a Standard planet only
+        let no_disk = smoke || *world.spec() != crate::planet::PlanetSpec::default_size();
+        let save_file = if opts.load_save && !no_disk { World::read_save(SAVE_PATH) } else { None };
         let chunk_count = mesh::chunk_count(&world);
         let mut g = Game {
             world,
@@ -288,7 +290,7 @@ impl Game {
             saved_players: HashMap::new(),
             grid_hash: 0,
             smoke_net: None,
-            no_disk: smoke,
+            no_disk,
         };
         if let Some(f) = save_file {
             g.load_save_file(f);

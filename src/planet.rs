@@ -17,9 +17,41 @@ use glam::{DVec3, Vec3};
 /// tile count * (sqrt(3)/2) = 4 pi R^2. Other sizes scale it linearly.
 const DEFAULT_R_SEA: f32 = 132.825;
 const DEFAULT_FREQ: usize = 160;
+/// How far out the orbit view looks from, in sea radii, on a planet whose
+/// top layer is as far out as the default planet's.
+const ORBIT_RADII: f32 = 3.4;
 /// Tiles grouped together into one mesh column (in triangle-grid steps).
 pub const GROUP_SIZE: usize = 20;
 const LOOKUP_BINS: usize = 32;
+
+/// A planet size offered when a world is created.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanetSize {
+    pub name: &'static str,
+    /// subdivisions along each icosahedron edge
+    pub freq: usize,
+}
+
+/// Every size a new world can have, smallest first. Saves store `freq`, so
+/// a row's `freq` never changes; add new sizes as new rows.
+pub const SIZES: &[PlanetSize] = &[
+    PlanetSize { name: "Small", freq: 40 },
+    PlanetSize::STANDARD,
+    PlanetSize { name: "Large", freq: 640 },
+    PlanetSize { name: "Huge", freq: 2560 },
+];
+
+impl PlanetSize {
+    pub const STANDARD: PlanetSize = PlanetSize { name: "Standard", freq: DEFAULT_FREQ };
+
+    pub fn by_name(name: &str) -> Option<PlanetSize> {
+        SIZES.iter().copied().find(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn spec(self) -> PlanetSpec {
+        PlanetSpec::new(self.freq)
+    }
+}
 
 /// The size and shape of one planet, fixed when its world is created.
 /// Everything else about the tiling (tile count, radii, circumference) is
@@ -36,8 +68,17 @@ pub struct PlanetSpec {
     pub r_sea: f32,
     /// ratio between the radii of consecutive layers
     pub q: f32,
+    /// radius of layer boundary 0
+    r0: f32,
     radii: Vec<f32>,
     radii_half: Vec<f32>,
+    orbit_distance: f32,
+}
+
+/// How far out the top layer is, in sea radii, on a planet of sea radius
+/// `r_sea` with `layers` layers and the sea at `sea_level`.
+fn top_ratio(r_sea: f32, layers: i32, sea_level: i32) -> f32 {
+    (1.0 + 1.0 / r_sea).powf((layers - sea_level) as f32)
 }
 
 impl PlanetSpec {
@@ -46,10 +87,18 @@ impl PlanetSpec {
         let sea_level = 96;
         let r_sea = DEFAULT_R_SEA * (freq as f32 / DEFAULT_FREQ as f32);
         let q = 1.0 + 1.0 / r_sea;
-        let r0 = r_sea / q.powi(sea_level);
+        // f32 powi gives different results when the compiler folds it, so
+        // build q^sea_level in f64, where every way of computing it rounds
+        // to the same f32.
+        let below = (0..sea_level).fold(1.0f64, |p, _| p * q as f64);
+        let r0 = (r_sea as f64 / below) as f32;
         let radii = (0..=layers).map(|k| r0 * q.powf(k as f32)).collect();
         let radii_half = (0..layers).map(|k| r0 * q.powf(k as f32 + 0.5)).collect();
-        PlanetSpec { freq, layers, sea_level, r_sea, q, radii, radii_half }
+        // Small planets have tall layers, so look from farther out to see
+        // all of the top layer.
+        let top = top_ratio(r_sea, layers, sea_level) / top_ratio(DEFAULT_R_SEA, layers, sea_level);
+        let orbit_distance = r_sea * ORBIT_RADII * top.max(1.0);
+        PlanetSpec { freq, layers, sea_level, r_sea, q, r0, radii, radii_half, orbit_distance }
     }
 
     /// The planet every world had before sizes could be chosen.
@@ -70,8 +119,25 @@ impl PlanetSpec {
         self.r_sea * std::f32::consts::TAU
     }
 
+    /// How much larger than the default planet this one is across. Sizes
+    /// that stay the same in blocks on every planet multiply by it, which
+    /// leaves the default planet unchanged.
+    pub fn scale(&self) -> f32 {
+        self.r_sea / DEFAULT_R_SEA
+    }
+
+    /// Distance from the centre to the orbit view's camera.
+    pub fn orbit_distance(&self) -> f32 {
+        self.orbit_distance
+    }
+
+    /// Whether a whole world of this size fits in memory at once.
+    pub fn fits_whole(&self) -> bool {
+        self.freq <= DEFAULT_FREQ
+    }
+
     pub fn r0(&self) -> f32 {
-        self.r_sea / self.q.powi(self.sea_level)
+        self.r0
     }
 
     /// Radius at integer layer boundary k (fast table lookup for 0..=layers).
@@ -521,9 +587,11 @@ pub fn project(r_sea: f32, up: Vec3, e1: Vec3, e2: Vec3, d: Vec3) -> glam::Vec2 
 mod tests {
     use super::*;
 
-    #[test]
-    fn neighbours_reciprocal_and_twelve_pentagons() {
-        let g = Grid::new(PlanetSpec::default_size());
+    /// Tile count, twelve pentagons, neighbours on both sides of every
+    /// edge sharing its two corners, unit spacing, and every tile found
+    /// again from its own centre.
+    fn check_grid(spec: PlanetSpec) {
+        let g = Grid::new(spec);
         let tile_count = g.spec.tile_count();
         let r_sea = g.spec.r_sea;
         assert_eq!(g.centers.len(), tile_count);
@@ -538,7 +606,6 @@ mod tests {
             for (k, &n) in ns.iter().enumerate() {
                 assert_ne!(n, t);
                 assert!(g.neighbors(n).contains(&t), "tile {t} -> {n} not reciprocal");
-                // the shared edge must use the same two corners
                 let a = g.corners[t as usize][k];
                 let b = g.corners[t as usize][(k + 1) % ns.len()];
                 let nk = g.neighbors(n).iter().position(|&x| x == t).unwrap();
@@ -548,18 +615,39 @@ mod tests {
                 dist_sum += ((g.centers[t as usize] - g.centers[n as usize]).length() * r_sea) as f64;
                 dist_n += 1;
             }
-            // locate finds each tile from its own centre
             assert_eq!(g.locate(g.centers[t as usize]), t);
         }
         let mean = dist_sum / dist_n as f64;
         assert!((mean - 1.0).abs() < 0.06, "mean spacing {mean}");
+        let total: usize = g.groups.iter().map(|x| x.len()).sum();
+        assert_eq!(total, tile_count);
     }
 
     #[test]
-    fn groups_cover_all_tiles() {
-        let g = Grid::new(PlanetSpec::default_size());
-        let tile_count = g.spec.tile_count();
-        let total: usize = g.groups.iter().map(|x| x.len()).sum();
-        assert_eq!(total, tile_count);
+    fn small_and_standard_grids_are_sound() {
+        check_grid(PlanetSize::by_name("Small").unwrap().spec());
+        check_grid(PlanetSpec::default_size());
+    }
+
+    #[test]
+    fn sizes_grow_and_keep_blocks_one_unit_wide() {
+        let around: Vec<f32> = SIZES.iter().map(|s| s.spec().circumference()).collect();
+        assert!(around.windows(2).all(|w| w[1] > w[0] * 2.0), "{around:?}");
+        assert!((200.0..220.0).contains(&around[0]), "{around:?}");
+        assert!((834.0..836.0).contains(&around[1]), "{around:?}");
+        assert!(around[3] > 13_000.0, "{around:?}");
+        assert_eq!(PlanetSize::STANDARD.spec(), PlanetSpec::default_size());
+        assert_eq!(PlanetSize::by_name("huge").unwrap().spec().tile_count(), 65_536_002);
+    }
+
+    #[test]
+    fn the_orbit_view_sees_the_top_layer_of_every_size() {
+        let d = PlanetSpec::default_size();
+        assert_eq!(d.orbit_distance(), d.r_sea * ORBIT_RADII);
+        assert_eq!(d.scale(), 1.0);
+        for s in SIZES {
+            let spec = s.spec();
+            assert!(spec.orbit_distance() > spec.layer_radius(spec.layers) * 2.0, "{}", s.name);
+        }
     }
 }
