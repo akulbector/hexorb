@@ -1,0 +1,112 @@
+use super::*;
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+const BUDGET: usize = 16;
+
+#[derive(Default)]
+pub(super) struct Queue {
+    now: u64,
+    due: BinaryHeap<Reverse<(u64, u32)>>,
+    pending: HashMap<u32, u64>,
+}
+
+impl World {
+    // Edits wake only the affected cells. A deadline also identifies a stale
+    // entry after a block is dug and replaced before its first tick.
+    pub(super) fn schedule(&mut self, i: u32, v: Voxel) {
+        let Some((delay, jitter, _)) = v.block().def().tick else {
+            self.ticks.pending.remove(&i);
+            if v.block() == AIR && cell_of(i).1 > 0 {
+                let below = i - 1;
+                let soil = self.cells[below as usize];
+                if soil.block() == DIRT {
+                    self.schedule(below, soil);
+                }
+            }
+            return;
+        };
+        let roll = crate::noise::hash01(i.into(), self.ticks.now as i64, 71, self.seed);
+        let due = self.ticks.now + u64::from(delay.max(1)) + (roll * jitter as f32) as u64;
+        if self.ticks.pending.insert(i, due) != Some(due) {
+            self.ticks.due.push(Reverse((due, i)));
+        }
+    }
+
+    pub fn tick_blocks(&mut self, players: &[Vec3]) -> usize {
+        self.ticks.now += 1;
+        for n in 0..BUDGET {
+            let Some(&Reverse((due, i))) = self.ticks.due.peek() else {
+                return n;
+            };
+            if due > self.ticks.now {
+                return n;
+            }
+            self.ticks.due.pop();
+            if self.ticks.pending.get(&i) != Some(&due) {
+                continue;
+            }
+            self.ticks.pending.remove(&i);
+            let (t, k) = cell_of(i);
+            let v = self.voxel(t, k);
+            let Some((_, jitter, op)) = v.block().def().tick else {
+                continue;
+            };
+            if jitter != 0
+                && !players
+                    .iter()
+                    .any(|p| p.dot(self.grid.centers[t as usize]) > (48. / planet::R_SEA).cos())
+            {
+                self.schedule(i, v);
+                continue;
+            }
+            match op {
+                Tick::Spread => {
+                    if self.get(t, k + 1) != AIR {
+                        continue;
+                    }
+                    if self
+                        .grid
+                        .neighbors(t)
+                        .iter()
+                        .any(|&u| self.get(u, k) == GRASS)
+                    {
+                        self.set_edit(t, k, GRASS);
+                    } else {
+                        self.schedule(i, v);
+                    }
+                }
+            }
+        }
+        BUDGET
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_repeatable_deadlines_and_local_spread() {
+        let mut w = World::empty(Grid::new(), 4);
+        assert_eq!(w.tick_blocks(&[]), 0);
+        let p = w.grid.centers[0];
+        let u = w.grid.neighbors(0)[0];
+        w.set_edit(u, 40, GRASS);
+        w.set_edit(0, 40, DIRT);
+        let first = w.ticks.due.peek().copied();
+        w.set_edit(0, 40, DIRT);
+        assert_eq!(w.ticks.due.peek().copied(), first);
+        for t in 1..100 {
+            w.set_edit(t, 39, DIRT);
+        }
+        w.ticks.now = 1500;
+        assert_eq!(w.tick_blocks(&[]), BUDGET);
+        for _ in 0..10 {
+            w.tick_blocks(&[]);
+        }
+        assert_eq!(w.get(0, 40), DIRT);
+        for _ in 0..1300 {
+            w.tick_blocks(&[p]);
+        }
+        assert_eq!(w.get(0, 40), GRASS);
+    }
+}

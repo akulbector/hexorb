@@ -15,6 +15,7 @@ mod lan;
 mod overlays;
 mod save;
 mod smoke;
+mod smoke_field;
 mod smoke_biomes;
 mod smoke_combat;
 mod update;

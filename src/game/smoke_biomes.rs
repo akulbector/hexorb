@@ -304,7 +304,7 @@ impl Game {
         self.world.set_edit(lamp_spot, k, old_vox);
     }
 
-    fn sync_viewpoint_chunks(&mut self, renderer: &mut Renderer, dir: Vec3, y: f32, force_full: bool) {
+    pub(super) fn sync_viewpoint_chunks(&mut self, renderer: &mut Renderer, dir: Vec3, y: f32, force_full: bool) {
         let far_cos = (76.0f32 / planet::R_SEA).cos();
         let near_cos = (52.0f32 / planet::R_SEA).cos();
         let center_cy = (y.floor() as i32 / mesh::CL).clamp(0, CHUNKS_Y - 1);

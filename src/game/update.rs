@@ -107,6 +107,14 @@ impl Game {
         self.time += dt * speed;
         if !guest {
             let tf = self.smoke.then(Instant::now);
+            let mut near = [Vec3::ZERO; crate::net::MAX_PLAYERS];
+            near[0] = self.player.up();
+            if let Role::Host(host) = &self.role {
+                for (dir, body) in near[1..].iter_mut().zip(host.clients.iter().filter_map(|c| c.body.as_ref())) {
+                    *dir = body.dir;
+                }
+            }
+            self.world.tick_blocks(&near);
             self.world.tick_fluids(dt);
             if let Some(tf) = tf {
                 self.smoke_state.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);

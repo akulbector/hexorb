@@ -48,7 +48,14 @@ impl Sound {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum Tick {
+    Spread,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct BlockDef {
+    /// Earliest delay in simulation steps, random extra delay, operation.
+    pub tick: Option<(u32, u32, Tick)>,
     pub name: &'static str,
     /// blocks movement and can be targeted and dug
     pub solid: bool,
@@ -93,6 +100,7 @@ impl BlockDef {
 
 /// Defaults for a row; rows override what differs.
 const SOLID: BlockDef = BlockDef {
+    tick: None,
     name: "",
     solid: true,
     opaque: true,
@@ -136,7 +144,7 @@ const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 blocks! {
     0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
     1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
-    2 DIRT BlockDef { name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, soil: true, ..SOLID };
+    2 DIRT BlockDef { tick: Some((300, 900, Tick::Spread)), name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, soil: true, ..SOLID };
     3 GRASS BlockDef {
         name: "Grass",
         hardness: 0.75,

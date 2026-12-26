@@ -108,7 +108,7 @@ impl Finder {
             }
         }
         self.found.retain(|f| f.seen.elapsed() < Duration::from_secs(4));
-        self.found.sort_by(|a, b| a.addr.cmp(&b.addr));
+        self.found.sort_by_key(|a| a.addr);
     }
 }
 

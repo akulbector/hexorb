@@ -8,6 +8,7 @@ pub mod caves;
 pub mod climate;
 pub mod flora;
 mod fluids;
+mod ticks;
 pub mod ores;
 mod save;
 mod save_legacy;
@@ -77,6 +78,7 @@ pub fn cell_of(i: u32) -> (u32, i32) {
 }
 
 pub struct World {
+    ticks: ticks::Queue,
     pub grid: Grid,
     /// every cell of the planet, by `cell_index`
     pub cells: Vec<Voxel>,
@@ -118,6 +120,7 @@ impl World {
     pub fn empty(grid: Grid, seed: u64) -> World {
         let gcount = grid.groups.len();
         World {
+            ticks: ticks::Queue::default(),
             grid,
             cells: vec![Voxel::from(AIR); TILE_COUNT * LAYERS as usize],
             edits: HashMap::new(),
@@ -242,6 +245,7 @@ impl World {
     /// Note a change already written to cell `i`: keep it for saving and
     /// for the LAN guests, and remesh around it.
     fn record_change(&mut self, i: u32, v: Voxel) {
+        self.schedule(i, v);
         self.edits.insert(i, v);
         if let Some(d) = &mut self.net_dirty {
             d.push(i);

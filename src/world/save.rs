@@ -285,6 +285,7 @@ impl World {
             if (i as usize) < self.cells.len() {
                 self.cells[i as usize] = v;
                 self.edits.insert(i, v);
+                self.schedule(i, v);
                 if let Some(d) = &mut self.net_dirty {
                     d.push(i);
                 }
