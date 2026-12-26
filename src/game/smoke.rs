@@ -311,6 +311,7 @@ impl Game {
             634 => self.smoke_shot = Some("smoke_drops.png"),
             640 => self.smoke_crowd(),
             700 => self.smoke_shot = Some("smoke_crowd.png"),
+            n if n >= SMOKE_FRAMES => self.combat_script(n - SMOKE_FRAMES),
             _ => {}
         }
     }

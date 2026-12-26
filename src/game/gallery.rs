@@ -5,8 +5,43 @@ use super::*;
 /// A player figure with no armour and the first cap colour.
 const PLAIN: mobs::Outfit = mobs::Outfit { cap: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false };
 
+/// The raised platform and camera that figure screenshots share.
+pub(super) struct Stage {
+    pub up: Vec3,
+    pub side: Vec3,
+    pub y: f32,
+    pub base: Vec3,
+    /// one block in world units
+    pub s: f32,
+    pub eye: Vec3,
+    forward: Vec3,
+    uniforms: Uniforms,
+    vp: Mat4,
+}
+
+impl Stage {
+    /// Three places on the platform: front, side and three-quarter views,
+    /// as (direction, feet, heading, walking).
+    pub fn spots(&self) -> [(Vec3, Vec3, Vec3, bool); 3] {
+        [(-2., 0.), (0., std::f32::consts::FRAC_PI_2), (2., 0.78)].map(|(x, angle)| {
+            let dir = (self.base + self.side * x * self.s).normalize();
+            let feet = dir * planet::radius(self.y);
+            let heading = glam::Quat::from_axis_angle(dir, angle) * (self.eye - feet - self.up * 1.45 * self.s).normalize();
+            (dir, feet, heading, x > 0.)
+        })
+    }
+
+    /// Save `vertices` on the platform as `name`.
+    pub fn shoot(&self, renderer: &mut Renderer, mut vertices: Vec<mesh::Vertex>, name: &str) {
+        let s = self.s;
+        mesh::push_cube(&mut vertices, self.base - self.up * 0.25 * s, [self.side * 4. * s, self.up * 0.23 * s, self.forward * 1.5 * s], world::GRASS.material());
+        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[] };
+        renderer.screenshot(&frame, 1280, 720, name).expect("figure screenshot");
+    }
+}
+
 impl Game {
-    pub(super) fn gallery(&self, renderer: &mut Renderer) {
+    pub(super) fn stage(&self) -> Stage {
         let up = self.sun_dir();
         let (side, _) = planet::tangent_frame(up);
         let forward = up.cross(side);
@@ -24,44 +59,40 @@ impl Game {
             sun: [light.x, light.y, light.z, 0.],
             params: [0., 0., R_SEA, 0.],
         };
+        Stage { up, side, y, base, s, eye, forward, uniforms, vp }
+    }
+
+    /// Every creature, and a plain player, from the front, side and three-quarters.
+    pub(super) fn gallery(&self, renderer: &mut Renderer) {
+        let st = self.stage();
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
-            let mut models = Mobs::new(1);
             let mut vertices = vec![];
-            for (x, angle) in [(-2., 0.), (0., std::f32::consts::FRAC_PI_2), (2., 0.78)] {
-                let dir = (base + side * x * s).normalize();
-                let feet = dir * planet::radius(y);
-                let heading = glam::Quat::from_axis_angle(dir, angle) * (eye - feet - up * 1.45 * s).normalize();
-                if let Some(k) = kind {
-                    let i = models.spawn(&self.world, k, dir, y);
-                    models.list[i].state.heading = heading;
-                    if x > 0. {
-                        models.list[i].body.vel = heading * 3.;
+            match kind {
+                Some(k) => self.figures(&mut vertices, k, &st, 0.),
+                None => {
+                    for (dir, feet, heading, walking) in st.spots() {
+                        mobs::mesh_player_into(&mut vertices, feet, dir, heading, 0.25, if walking { 1.5 } else { 0. }, PLAIN);
                     }
-                } else {
-                    mobs::mesh_player_into(&mut vertices, feet, dir, heading, 0.25, if x > 0. { 1.5 } else { 0. }, PLAIN);
                 }
             }
-            if kind.is_some() {
-                models.mesh_into(&self.world, 0.17, &mut vertices);
-            }
-            mesh::push_cube(
-                &mut vertices,
-                base - up * 0.25 * s,
-                [side * 4. * s, up * 0.23 * s, forward * 1.5 * s],
-                world::GRASS.material(),
-            );
-            let frame = Frame {
-                uniforms,
-                view_proj: vp,
-                cam: eye,
-                outline: &[],
-                mobs: &vertices,
-                crack: &[],
-                hud: &[],
-            };
-            let name = format!("smoke_{}.png", kind.map_or("Player", Kind::name));
-            renderer.screenshot(&frame, 1280, 720, &name).expect("figure screenshot");
+            st.shoot(renderer, vertices, &format!("smoke_{}.png", kind.map_or("Player", Kind::name)));
         }
+    }
+
+    /// Three of `kind` on the stage's spots, `charge` of the way through a
+    /// wind-up; the one on the right walks.
+    pub(super) fn figures(&self, out: &mut Vec<mesh::Vertex>, kind: Kind, st: &Stage, charge: f32) {
+        let mut models = Mobs::new(1);
+        for (dir, _, heading, walking) in st.spots() {
+            let i = models.spawn(&self.world, kind, dir, st.y);
+            let m = &mut models.list[i];
+            m.state.heading = heading;
+            m.state.charge = charge;
+            if walking {
+                m.body.vel = heading * 3.;
+            }
+        }
+        models.mesh_into(&self.world, 0.17, out);
     }
 }
 

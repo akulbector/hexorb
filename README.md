@@ -95,7 +95,7 @@ cargo run -- --smoke-test         # scripted single-player run, no window, saves
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
 
-Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. The loopback run also checks pickup by a guest.
+Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. After those it fights on a meadow with a sling and iron armour, times 40 creatures with 20 projectiles, checks that flying projectiles save and load, and saves wind-up views of the three night creatures, the player in each armour tier and each projectile in flight. The loopback run also checks pickup by a guest, and that the host sees a guest's armour and takes the stone from a guest's sling throw.
 
 Setting `HEXORB_MUTE=1` starts the game muted.
 

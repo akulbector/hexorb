@@ -15,6 +15,7 @@ mod lan;
 mod overlays;
 mod save;
 mod smoke;
+mod smoke_combat;
 mod update;
 
 pub(crate) use app::run;
@@ -107,6 +108,12 @@ struct Game {
     recovery: combat::Recovery,
     ambience_timer: f32,
     smoke_log: Vec<String>,
+    /// where the combat part of the smoke log starts
+    combat_log: usize,
+    /// the smoke test has taken its picture of an ember in flight
+    ember_shot: bool,
+    /// the layer the smoke test's timed crowd stands on
+    crowd_y: f32,
     remesh: BTreeSet<ChunkKey>,
     remesh_lazy: BTreeSet<ChunkKey>,
     chunk_mode: Vec<u8>,
@@ -280,6 +287,9 @@ impl Game {
             recovery: combat::Recovery::default(),
             ambience_timer: 0.0,
             smoke_log: Vec::new(),
+            combat_log: 0,
+            ember_shot: false,
+            crowd_y: 0.,
             remesh: BTreeSet::new(),
             remesh_lazy: BTreeSet::new(),
             chunk_mode: vec![0; chunk_count],

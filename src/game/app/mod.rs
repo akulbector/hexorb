@@ -459,10 +459,13 @@ impl App {
             smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
             game.gallery(renderer);
         }
-        if fixed && game.frame_no >= SMOKE_FRAMES {
+        if fixed && game.frame_no == SMOKE_FRAMES {
             game.crowd_results(renderer);
             game.slope_gallery(renderer);
             game.ui_shots(renderer);
+        }
+        if fixed && game.frame_no >= SMOKE_FRAMES + smoke_combat::COMBAT_LENGTH {
+            game.combat_results(renderer);
             self.done = true;
             return;
         }

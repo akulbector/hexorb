@@ -12,6 +12,8 @@ pub struct SmokeNet {
     pub joined_at: Option<Instant>,
     pub bytes_at_join: (u64, u64),
     pub frame_times: Vec<f32>,
+    /// the host has seen the guest's cuirass on its figure
+    pub armour_seen: bool,
 }
 
 impl SmokeNet {
@@ -26,6 +28,7 @@ impl SmokeNet {
             joined_at: None,
             bytes_at_join: (0, 0),
             frame_times: Vec::new(),
+            armour_seen: false,
         }
     }
 }
@@ -147,7 +150,18 @@ impl Game {
                     let pos = dir * planet::radius(self.world.surface_height(tile) as f32 + 1.4);
                     self.drops.spawn(&self.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
                 }
+                226 => {
+                    // kit for the guest's armour and sling check
+                    let gid = self.remotes.first().expect("guest view").id;
+                    for (item, n) in [(craft::IRON_CUIRASS, 1), (craft::SLING, 1), (craft::SLING_STONE, 4)] {
+                        self.give_guest_item(gid, item, n);
+                    }
+                }
                 _ => {}
+            }
+            if !sn.armour_seen && self.remotes.first().is_some_and(|r| r.armour[1] == craft::IRON_CUIRASS) {
+                sn.armour_seen = true;
+                self.net_log("host sees the guest's iron cuirass".into());
             }
             let guest_gone = matches!(&self.role, Role::Host(h) if h.clients.is_empty());
             if (j > 200 && guest_gone) || j > 1200 {
@@ -232,6 +246,20 @@ impl Game {
                     assert_eq!(self.inv.count(craft::FEATHER), 3);
                     assert!(!self.drops.list.iter().any(|d| d.state.stack.item == craft::FEATHER));
                     self.net_log("guest received all three feathers and the stack disappeared".into());
+                    self.hotbar = self.inv.find_in_hotbar(craft::IRON_CUIRASS).expect("cuirass from the host");
+                    self.pending_place = true;
+                }
+                340 => {
+                    self.hotbar = self.inv.find_in_hotbar(craft::SLING).expect("sling from the host");
+                    self.player.pitch = 0.3;
+                    self.mouse_right = true;
+                }
+                // the sling takes 0.8 s to draw fully
+                400 => self.mouse_right = false,
+                450 => {
+                    assert_eq!(self.inv.worn()[1], craft::IRON_CUIRASS);
+                    assert_eq!(self.inv.count(craft::SLING_STONE), 3, "the host took one stone");
+                    self.net_log("guest wears the cuirass and the host took one sling stone".into());
                     sn.finished = true;
                 }
                 _ => {}
