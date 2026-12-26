@@ -473,7 +473,8 @@ fn guests_see_tosses_and_the_host_awards_each_stack_once() {
     assert!(h.drops.list.is_empty() && g.drops.list.is_empty());
     // With a full guest inventory the same pickup goes to the host.
     if let Role::Host(h) = &mut h.role {
-        h.clients[0].inv = craft::Inventory::from_slots([craft::Stack::new(craft::SAND, 64); craft::INV_SLOTS]);
+        h.clients[0].inv = craft::Inventory::new();
+        h.clients[0].inv.add(craft::SAND, 64 * craft::INV_SLOTS as u32);
     }
     h.drops.spawn(&h.world, g.player.feet_world(), craft::Stack::new(craft::WOOL, 2).unwrap());
     h.update_drops(STEP);
@@ -555,4 +556,52 @@ fn the_host_checks_and_moves_a_guests_sling_stones() {
     assert_eq!(mob_health(&g1, mid), Some(hit), "the guest sees the host's result");
     assert_eq!(g1.inv.count(craft::SLING_STONE), 1);
     assert!(h.shots.list.is_empty() && g1.shots.list.is_empty());
+}
+
+#[test]
+fn the_host_applies_a_guests_armour_and_everyone_sees_it_worn() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g1 = join(&mut h, &addr, "Alice", flat_world());
+    step_all(&mut [&mut h, &mut g1], 20);
+    let gid = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(gid, craft::IRON_CUIRASS, 1);
+    h.inv.add(craft::GLIMMER_HELM, 1);
+    step_all(&mut [&mut h, &mut g1], 10);
+    // the guest puts it on with the right button; the host keeps the inventory
+    g1.hotbar = 0;
+    g1.pending_place = true;
+    h.hotbar = h.inv.find_in_hotbar(craft::GLIMMER_HELM).unwrap();
+    h.pending_place = true;
+    step_all(&mut [&mut h, &mut g1], 20);
+    let body = craft::armour_slot(craft::ArmourSlot::Body);
+    let host_copy = |h: &Game| match &h.role {
+        Role::Host(x) => x.clients[0].inv.clone(),
+        _ => unreachable!(),
+    };
+    assert_eq!(host_copy(&h).worn()[1], craft::IRON_CUIRASS);
+    assert_eq!(g1.inv.worn()[1], craft::IRON_CUIRASS);
+    // a hit on the guest is reduced and wears the cuirass
+    let before = g1.player.health;
+    h.hurt_guest(gid, combat::Blow { damage: 10.0, knockback: 0.0, from: h.player.up() });
+    step_all(&mut [&mut h, &mut g1], 20);
+    let cut = 6.0 * combat::RULES.armour_per_point;
+    assert!((before - g1.player.health - 10.0 * (1.0 - cut)).abs() < 1e-3, "took {}", before - g1.player.health);
+    let full = craft::IRON_CUIRASS.def().durability;
+    assert_eq!(host_copy(&h).slot(body).unwrap().durability, full - 1);
+    assert_eq!(g1.inv.slot(body).unwrap().durability, full - 1, "the guest's copy follows");
+    // each sees the other's armour on their figure
+    let t = Instant::now();
+    let seen = |g: &Game, id: u16| g.remotes.iter().find(|r| r.id == id).map(|r| r.armour);
+    while (seen(&h, gid).map(|a| a[1]) != Some(craft::IRON_CUIRASS) || seen(&g1, 0).map(|a| a[0]) != Some(craft::GLIMMER_HELM))
+        && t.elapsed() < Duration::from_secs(3)
+    {
+        step_all(&mut [&mut h, &mut g1], 1);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(seen(&h, gid).unwrap()[1], craft::IRON_CUIRASS);
+    assert_eq!(seen(&g1, 0).unwrap()[0], craft::GLIMMER_HELM);
 }

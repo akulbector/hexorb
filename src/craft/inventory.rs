@@ -1,5 +1,5 @@
 //! Stacks and the slot inventory: the hotbar, the storage rows and their
-//! limits, merging, splitting and wear.
+//! limits, merging, splitting and wear, and the armour slots.
 use super::*;
 
 /// One occupied inventory slot: an item id, a non-zero count up to
@@ -46,8 +46,11 @@ impl Stack {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inventory {
-    /// Fixed slot array: 0..HOTBAR_SLOTS is the hotbar, the rest is storage.
-    slots: [Option<Stack>; INV_SLOTS],
+    /// Fixed slot array: 0..HOTBAR_SLOTS is the hotbar, then storage up to
+    /// INV_SLOTS, then the armour slots. Adding, counting, removing and
+    /// crafting use only the hotbar and storage, so worn armour is never
+    /// spent or filled with other things.
+    slots: [Option<Stack>; SLOTS],
 }
 
 impl Default for Inventory {
@@ -58,10 +61,10 @@ impl Default for Inventory {
 
 impl Inventory {
     pub fn new() -> Inventory {
-        Inventory { slots: [None; INV_SLOTS] }
+        Inventory { slots: [None; SLOTS] }
     }
 
-    pub fn from_slots(slots: [Option<Stack>; INV_SLOTS]) -> Inventory {
+    pub fn from_slots(slots: [Option<Stack>; SLOTS]) -> Inventory {
         Inventory { slots }
     }
 
@@ -69,12 +72,38 @@ impl Inventory {
         self.slots.get(idx).copied().flatten()
     }
 
-    pub fn slots(&self) -> &[Option<Stack>; INV_SLOTS] {
+    pub fn slots(&self) -> &[Option<Stack>; SLOTS] {
         &self.slots
     }
 
-    pub fn set_slots(&mut self, slots: [Option<Stack>; INV_SLOTS]) {
+    pub fn set_slots(&mut self, slots: [Option<Stack>; SLOTS]) {
         self.slots = slots;
+    }
+
+    /// The hotbar and storage slots.
+    fn pack(&self) -> std::slice::Iter<'_, Option<Stack>> {
+        self.slots[..INV_SLOTS].iter()
+    }
+
+    /// Whether `stack` may go in slot `idx`: anything goes in the hotbar
+    /// and storage, only matching armour in an armour slot.
+    pub fn fits(&self, idx: usize, stack: Option<Stack>) -> bool {
+        match (idx.checked_sub(INV_SLOTS), stack) {
+            (None, _) | (Some(_), None) => true,
+            (Some(a), Some(s)) => s.item.def().wear.is_some_and(|w| w.slot as usize == a),
+        }
+    }
+
+    /// What is worn in each armour slot, in `ArmourSlot` order.
+    pub fn worn(&self) -> [Item; ARMOUR_SLOTS] {
+        std::array::from_fn(|i| self.slot(INV_SLOTS + i).map_or(NOTHING, |s| s.item))
+    }
+
+    /// Put on the armour in slot `idx`, swapping out whatever was worn there.
+    pub fn equip(&mut self, idx: usize) -> Option<usize> {
+        let wear = self.slot(idx)?.item.def().wear?;
+        let to = armour_slot(wear.slot);
+        (idx < INV_SLOTS && self.swap(idx, to)).then_some(to)
     }
 
     pub fn hotbar_item(&self, idx: usize) -> Item {
@@ -97,7 +126,7 @@ impl Inventory {
         if item == NOTHING {
             return 0;
         }
-        self.slots.iter().flatten().filter(|s| s.item == item).map(|s| s.count as u32).sum()
+        self.pack().flatten().filter(|s| s.item == item).map(|s| s.count as u32).sum()
     }
 
     /// True if `n` of `item` can all fit without overflowing the inventory.
@@ -108,7 +137,7 @@ impl Inventory {
         let max = item.def().max_stack as u32;
         let stackable = max > 1 && item.def().durability == 0;
         let mut space = 0u32;
-        for slot in &self.slots {
+        for slot in self.pack() {
             match slot {
                 Some(s) if stackable && s.item == item => space += max.saturating_sub(s.count as u32),
                 None => space += max,
@@ -153,7 +182,7 @@ impl Inventory {
         let d = stack.item.def();
         let max = d.max_stack;
         if max > 1 && d.durability == 0 {
-            for slot in self.slots.iter_mut().flatten() {
+            for slot in self.slots[..INV_SLOTS].iter_mut().flatten() {
                 if slot.item == stack.item && slot.count < max {
                     let put = (max - slot.count).min(stack.count);
                     slot.count += put;
@@ -164,7 +193,7 @@ impl Inventory {
                 }
             }
         }
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..INV_SLOTS] {
             if slot.is_none() {
                 let put = max.min(stack.count);
                 *slot = Stack::with_durability(stack.item, put, stack.durability);
@@ -206,7 +235,7 @@ impl Inventory {
 
     /// Take up to `n` items from one slot, clearing it when empty.
     pub fn take_from_slot(&mut self, idx: usize, n: u16) -> Option<Stack> {
-        if n == 0 || idx >= INV_SLOTS {
+        if n == 0 || idx >= SLOTS {
             return None;
         }
         let s = self.slots[idx]?;
@@ -222,7 +251,7 @@ impl Inventory {
 
     /// Swap two slots unconditionally.
     pub fn swap(&mut self, a: usize, b: usize) -> bool {
-        if a >= INV_SLOTS || b >= INV_SLOTS || a == b {
+        if a >= SLOTS || b >= SLOTS || a == b || !self.fits(a, self.slots[b]) || !self.fits(b, self.slots[a]) {
             return false;
         }
         self.slots.swap(a, b);
@@ -232,7 +261,7 @@ impl Inventory {
     /// Merge `from` into `to` when both hold the same stackable item and `to`
     /// has room; otherwise swap them.
     pub fn move_or_swap(&mut self, from: usize, to: usize) -> bool {
-        if from >= INV_SLOTS || to >= INV_SLOTS || from == to {
+        if from >= SLOTS || to >= SLOTS || from == to {
             return false;
         }
         if let (Some(mut a), Some(mut b)) = (self.slots[from], self.slots[to]) {
@@ -246,13 +275,13 @@ impl Inventory {
                 return true;
             }
         }
-        self.slots.swap(from, to);
-        true
+        self.swap(from, to)
     }
 
     /// Split half of the stack in `from` into `to` (which must be empty or
     /// hold the same stackable item with room).
     pub fn split(&mut self, from: usize, to: usize) -> bool {
+        // armour does not stack, so only the pack takes part
         if from >= INV_SLOTS || to >= INV_SLOTS || from == to {
             return false;
         }
@@ -284,7 +313,7 @@ impl Inventory {
     /// Spend `amount` durability on the tool in `idx`. If durability reaches
     /// zero the tool is removed and its item id is returned.
     pub fn damage_slot(&mut self, idx: usize, amount: u16) -> Option<Item> {
-        if amount == 0 || idx >= INV_SLOTS {
+        if amount == 0 || idx >= SLOTS {
             return None;
         }
         let mut s = self.slots[idx]?;
@@ -338,7 +367,7 @@ impl Inventory {
     /// Total count of each held item, in item id order.
     pub fn items(&self) -> Vec<(Item, u32)> {
         let mut totals = vec![0u32; ITEMS.len()];
-        for s in self.slots.iter().flatten() {
+        for s in self.pack().flatten() {
             if let Some(c) = totals.get_mut(s.item.0 as usize) {
                 *c += s.count as u32;
             }
@@ -478,5 +507,35 @@ mod tests {
         assert_eq!(inv.count(STONE), 150);
         assert_eq!(inv.count(DIRT), 7);
         assert!(inv.slots.iter().flatten().all(|s| s.count <= s.item.def().max_stack));
+    }
+
+    #[test]
+    fn armour_slots_take_only_matching_armour_and_stay_out_of_the_pack() {
+        let mut inv = Inventory::new();
+        inv.add(IRON_HELM, 1);
+        inv.add(LEATHER_BOOTS, 1);
+        inv.add(STONE, 3);
+        let head = armour_slot(ArmourSlot::Head);
+        assert!(!inv.swap(2, head), "stone is not a helm");
+        assert!(!inv.move_or_swap(1, head), "boots are not a helm");
+        assert_eq!(inv.equip(0), Some(head));
+        assert_eq!(inv.worn(), [IRON_HELM, NOTHING, NOTHING, NOTHING]);
+        assert_eq!(inv.count(IRON_HELM), 0, "worn armour is not in the pack");
+        assert!(!inv.remove(IRON_HELM, 1));
+        // a second helm swaps with the first
+        inv.add(GLIMMER_HELM, 1);
+        let spare = (0..INV_SLOTS).find(|&i| inv.hotbar_item(i) == GLIMMER_HELM).unwrap();
+        assert_eq!(inv.equip(spare), Some(head));
+        assert_eq!(inv.hotbar_item(spare), IRON_HELM);
+        assert!(!inv.split(head, 5));
+        // filling the pack never fills an armour slot
+        assert_eq!(inv.add(DIRT, 64 * 40), 64 * 40 - 64 * (INV_SLOTS as u32 - 3));
+        assert_eq!(inv.worn()[1..], [NOTHING; 3]);
+        // taking it off into the pack is allowed
+        let mut inv = Inventory::new();
+        inv.add(IRON_HELM, 1);
+        inv.equip(0);
+        assert!(inv.move_or_swap(head, 4));
+        assert_eq!(inv.hotbar_item(4), IRON_HELM);
     }
 }

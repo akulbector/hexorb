@@ -240,7 +240,8 @@ mod tests {
     fn merge_caps_pickup_keeps_overflow_and_despawns() {
         let mut g = game();
         let pos = g.player.body.world_at(0.6);
-        g.inv = Inventory::from_slots([Stack::new(craft::STONE, 64); craft::INV_SLOTS]);
+        g.inv = Inventory::new();
+        g.inv.add(craft::STONE, 64 * craft::INV_SLOTS as u32);
         for count in [60, 12] {
             g.drops.spawn(&g.world, pos, Stack::new(craft::DIRT, count).unwrap());
         }

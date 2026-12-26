@@ -33,6 +33,21 @@ const fn shovel(m: Item, out: Item) -> Recipe {
 const fn axe(m: Item, out: Item) -> Recipe {
     pattern([STICK, m, m, m, STICK, E, E], out)
 }
+// Armour shapes: an arch of three for the head, a ring with the centre
+// for the body, four in a row round the ring for the legs, and two
+// opposite cells for the feet.
+const fn hood(m: Item, out: Item) -> Recipe {
+    pattern([E, m, m, E, E, E, m], out)
+}
+const fn jerkin(m: Item, out: Item) -> Recipe {
+    pattern([m, m, m, E, m, m, m], out)
+}
+const fn leggings(m: Item, out: Item) -> Recipe {
+    pattern([E, m, m, m, m, E, E], out)
+}
+const fn boots(m: Item, out: Item) -> Recipe {
+    pattern([E, m, E, E, m, E, E], out)
+}
 const fn sword(m: Item, out: Item) -> Recipe {
     pattern([m, m, E, E, STICK, E, E], out)
 }
@@ -67,6 +82,18 @@ pub const RECIPES: &[Recipe] = &[
     pattern([LEATHER, WOOL, E, E, WOOL, E, E], SLING),
     mix([STONE, STONE, E, E, E, E, E], (SLING_STONE, 4)),
     mix([CINDER, STONE, E, E, E, E, E], (CINDER_SHOT, 4)),
+    hood(LEATHER, LEATHER_HOOD),
+    jerkin(LEATHER, LEATHER_JERKIN),
+    leggings(LEATHER, LEATHER_LEGGINGS),
+    boots(LEATHER, LEATHER_BOOTS),
+    hood(IRON_BAR, IRON_HELM),
+    jerkin(IRON_BAR, IRON_CUIRASS),
+    leggings(IRON_BAR, IRON_GREAVES),
+    boots(IRON_BAR, IRON_BOOTS),
+    hood(GLIMMER, GLIMMER_HELM),
+    jerkin(GLIMMER, GLIMMER_CUIRASS),
+    leggings(GLIMMER, GLIMMER_GREAVES),
+    boots(GLIMMER, GLIMMER_BOOTS),
 ];
 
 impl Recipe {

@@ -415,7 +415,7 @@ mod ambush;
 mod lob;
 mod plod;
 mod spawn;
-pub use figure::{mesh_player_into, ray_hits_figure, stance};
+pub use figure::{mesh_player_into, ray_hits_figure, stance, Outfit};
 #[cfg(test)]
 mod tests {
     use super::spawn::{MAX_HOSTILE, MAX_MOBS};

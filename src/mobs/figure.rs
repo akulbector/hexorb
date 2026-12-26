@@ -1,4 +1,5 @@
 use super::*;
+use crate::craft::Item;
 
 // Collision can hold a body on the lip of the next hex before its centre
 // crosses the edge. Shift the stance towards that supporting tile only
@@ -103,11 +104,55 @@ impl Rig {
     }
 }
 
+/// How an armour plate moves with the figure.
+#[derive(Clone, Copy, PartialEq)]
+enum Moves {
+    Body,
+    Head,
+    /// one plate per leg, swinging with it
+    Legs,
+    /// one plate per arm, swinging with it
+    Arms,
+}
+
+/// A box drawn over the figure: centre, half size and pivot as in
+/// `Rig::draw` (x mirrored for legs and arms).
+struct Plate(Moves, [f32; 3], [f32; 3], f32);
+
+/// The plates of each armour slot, in `ArmourSlot` order. Each is a little
+/// larger than the part it covers so it shows on top.
+const PLATES: [&[Plate]; 4] = [
+    &[
+        Plate(Moves::Head, [0., 0.3, 0.], [0.2, 0.07, 0.2], 0.),
+        Plate(Moves::Head, [0.2, 0.17, -0.01], [0.022, 0.12, 0.185], 0.),
+        Plate(Moves::Head, [-0.2, 0.17, -0.01], [0.022, 0.12, 0.185], 0.),
+        Plate(Moves::Head, [0., 0.17, -0.2], [0.19, 0.12, 0.022], 0.),
+    ],
+    &[
+        Plate(Moves::Body, [0., 1.13, 0.], [0.245, 0.29, 0.162], 0.),
+        Plate(Moves::Arms, [0.304, 1.31, 0.], [0.1, 0.09, 0.12], 0.06),
+    ],
+    &[Plate(Moves::Body, [0., 0.82, 0.], [0.24, 0.06, 0.135], 0.), Plate(Moves::Legs, [0.115, 0.5, 0.], [0.115, 0.27, 0.127], 0.3)],
+    &[Plate(Moves::Legs, [0.115, 0.1, 0.01], [0.118, 0.1, 0.135], 0.7)],
+];
+
+/// What tells players apart on their figure.
+#[derive(Clone, Copy)]
+pub struct Outfit {
+    /// one of four cap colours
+    pub cap: u8,
+    /// drawn in the hurt colour
+    pub hurt: bool,
+    /// armour worn, in `ArmourSlot` order
+    pub armour: [Item; 4],
+}
+
 /// A LAN player as others see them: a stocky figure with a blue tunic,
-/// brown trousers, a tan head with a dark visor band and a coloured cap.
-/// `feet` is the feet position, `walk` the swing phase input, `pitch` tilts
-/// the head. `cap` picks one of four cap colours so players differ.
-pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Vec3, pitch: f32, walk: f32, cap: u8, hurt: bool) {
+/// brown trousers, a tan head with a dark visor band and a coloured cap,
+/// and the armour they wear; a helm replaces the cap. `feet` is the feet
+/// position, `walk` the swing phase input, `pitch` tilts the head.
+pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Vec3, pitch: f32, walk: f32, outfit: Outfit) {
+    let Outfit { cap, hurt, armour } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let y = planet::layer_of_radius(feet.length());
@@ -138,8 +183,25 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
     };
     head.draw(out, [0., 0.155, 0.], [0.18, 0.18, 0.18], SKIN, 0., 0.);
     head.draw(out, [0., 0.187, 0.17], [0.161, 0.045, 0.025], VISOR, 0., 0.);
-    head.draw(out, [0., 0.36, 0.], [0.195, 0.04, 0.19], cap_id, 0., 0.);
-    head.draw(out, [0., 0.338, 0.213], [0.19, 0.017, 0.045], cap_id, 0., 0.);
+    if armour[0] == crate::craft::NOTHING {
+        head.draw(out, [0., 0.36, 0.], [0.195, 0.04, 0.19], cap_id, 0., 0.);
+        head.draw(out, [0., 0.338, 0.213], [0.19, 0.017, 0.045], cap_id, 0., 0.);
+    }
+    for (plates, item) in PLATES.iter().zip(armour) {
+        let Some(wear) = item.def().wear else { continue };
+        for &Plate(moves, c, h, pivot) in plates.iter() {
+            match moves {
+                Moves::Body => rig.draw(out, c, h, wear.look, 0., pivot),
+                Moves::Head => head.draw(out, c, h, wear.look, 0., pivot),
+                Moves::Legs | Moves::Arms => {
+                    for sign in [-1., 1.] {
+                        let angle = if moves == Moves::Legs { sign * swing } else { -sign * swing };
+                        rig.draw(out, [sign * c[0], c[1], c[2]], h, wear.look, angle, pivot);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Ray test against a standing figure at `feet` (for player-versus-player hits).

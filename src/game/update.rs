@@ -43,7 +43,12 @@ impl Game {
         if !self.can_be_hurt() || !self.player.guard.admit(combat::RULES.player_invulnerable) {
             return false;
         }
-        self.hurt(blow.damage, Some((blow.from, blow.knockback)));
+        let (damage, broken) = combat::absorb(&mut self.inv, blow.damage);
+        self.hurt(damage, Some((blow.from, blow.knockback)));
+        for b in broken {
+            self.audio.play(Sfx::ToolBreak);
+            self.say(format!("{} broke", b.name()));
+        }
         true
     }
 

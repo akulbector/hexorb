@@ -1,4 +1,16 @@
 use super::*;
+use crate::defs::items::ArmourSlot;
+
+/// Rectangles (left, top, right, bottom in eighths of the icon) that make
+/// each armour icon.
+fn armour_shape(slot: ArmourSlot) -> &'static [[f32; 4]] {
+    match slot {
+        ArmourSlot::Head => &[[2.5, 1.2, 5.5, 2.0], [1.5, 2.0, 6.5, 4.0], [1.5, 4.0, 2.6, 6.2], [5.4, 4.0, 6.5, 6.2]],
+        ArmourSlot::Body => &[[0.8, 1.5, 7.2, 3.0], [2.0, 3.0, 6.0, 6.6]],
+        ArmourSlot::Legs => &[[2.0, 1.2, 6.0, 2.6], [2.0, 2.6, 3.6, 6.8], [4.4, 2.6, 6.0, 6.8]],
+        ArmourSlot::Feet => &[[1.2, 3.4, 3.2, 6.8], [0.6, 5.4, 3.2, 6.8], [4.8, 3.4, 6.8, 6.8], [4.8, 5.4, 7.4, 6.8]],
+    }
+}
 
 impl Game {
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
@@ -53,6 +65,11 @@ impl Game {
                 hud.rect(x + 1.2 * u, y + 3.0 * u, x + 6.8 * u, y + 5.6 * u, rgba(c));
                 let hi = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
                 hud.rect(x + 2.0 * u, y + 2.2 * u, x + 6.0 * u, y + 3.2 * u, hi);
+            }
+            Icon::Armour(slot, c) => {
+                for &[l, t, r, b] in armour_shape(slot) {
+                    hud.rect(x + l * u, y + t * u, x + r * u, y + b * u, rgba(c));
+                }
             }
             Icon::Sling(c) => {
                 let cord = [0.82, 0.78, 0.7, 1.0];

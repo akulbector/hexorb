@@ -77,6 +77,8 @@ pub struct Pose {
     pub flags: u8,
     /// creature wind-up progress, 0 to 1
     pub charge: f32,
+    /// armour a player wears, in `ArmourSlot` order
+    pub armour: [craft::Item; craft::ARMOUR_SLOTS],
 }
 
 impl Pose {
@@ -90,10 +92,11 @@ impl Pose {
             speed: self.speed + (b.speed - self.speed) * f,
             flags: b.flags,
             charge: self.charge + (b.charge - self.charge) * f,
+            armour: b.armour,
         }
     }
     fn of_player(p: &NetPlayer) -> Pose {
-        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags, charge: 0.0 }
+        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags, charge: 0.0, armour: p.armour.map(|id| craft::Item::known(id).unwrap_or(craft::NOTHING)) }
     }
 }
 
@@ -143,6 +146,7 @@ pub struct RemoteView {
     pub hurt: bool,
     pub tile: u32,
     pub health: f32,
+    pub armour: [craft::Item; craft::ARMOUR_SLOTS],
 }
 
 impl RemoteView {
@@ -160,10 +164,11 @@ impl RemoteView {
         self.pitch = p.pitch;
         self.hurt = p.hurt > 0.05;
         self.health = p.health;
+        self.armour = p.armour;
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS] }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)
@@ -304,7 +309,8 @@ impl Game {
             | (self.safe_hidden() as u8) << 3
             | ((self.safe > 0.0) as u8) << 4
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
-        NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags }
+        let armour = self.inv.worn().map(|i| i.0);
+        NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
     }
 
     pub fn players_online(&self) -> Vec<String> {
@@ -406,7 +412,15 @@ impl Game {
                 if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
                     return;
                 }
-                c.conn.send(&Msg::Hurt { damage: blow.damage, from: Some(blow.from.into()), knockback: blow.knockback });
+                let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
+                c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
+                // worn armour lost durability
+                if damage < blow.damage || !broken.is_empty() {
+                    c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+                }
+                for b in broken {
+                    c.conn.send(&Msg::Notice { text: format!("{} broke", b.name()) });
+                }
             }
         }
     }

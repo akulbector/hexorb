@@ -22,7 +22,7 @@
 //! and read it in `parse_v3`. Formats 1 and 2 are read by save_legacy.rs.
 
 use super::*;
-use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, INV_SLOTS, NOTHING};
+use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
@@ -41,7 +41,7 @@ mod section {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveState {
     pub player: [f32; 8], // position xyz, heading xyz, time, health
-    pub slots: [Option<Stack>; INV_SLOTS],
+    pub slots: [Option<Stack>; SLOTS],
 }
 
 /// A save file: the world edits, the local player and every LAN guest by
@@ -58,8 +58,8 @@ pub struct SaveFile {
 
 /// Exact slot inventory: u16 slot count, then (u16 item, u16 count, u16 durability)
 /// per slot. Unknown item ids and broken tools become empty slots.
-pub fn put_slots(w: &mut W, slots: &[Option<Stack>; INV_SLOTS]) {
-    w.u16(INV_SLOTS as u16);
+pub fn put_slots(w: &mut W, slots: &[Option<Stack>; SLOTS]) {
+    w.u16(SLOTS as u16);
     for s in slots {
         match s {
             Some(st) => {
@@ -76,12 +76,12 @@ pub fn put_slots(w: &mut W, slots: &[Option<Stack>; INV_SLOTS]) {
     }
 }
 
-pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; INV_SLOTS], String> {
+pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; SLOTS], String> {
     let n = r.u16()? as usize;
-    let mut slots = [None; INV_SLOTS];
+    let mut slots = [None; SLOTS];
     for i in 0..n {
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        if i < INV_SLOTS {
+        if i < SLOTS {
             if let Some(item) = Item::known(id) {
                 slots[i] = Stack::with_durability(item, count, dur);
             }
@@ -261,7 +261,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let (mut seed, mut state) = (None, None);
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut entities = Vec::new();
-    let mut saved_slots: Option<([Option<Stack>; INV_SLOTS], Vec<(String, [Option<Stack>; INV_SLOTS])>)> = None;
+    let mut saved_slots: Option<([Option<Stack>; SLOTS], Vec<(String, [Option<Stack>; SLOTS])>)> = None;
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
@@ -326,11 +326,12 @@ mod tests {
         w.set_edit(77, 40, AIR);
         w.set_edit(1000, 45, LAMP);
         w.set_edit(2000, 41, water_flow(5));
-        let mut slots = [None; INV_SLOTS];
+        let mut slots = [None; SLOTS];
         slots[0] = Stack::new(craft::PLANKS, 12);
         slots[1] = Stack::with_durability(craft::IRON_PICK, 1, 117);
         slots[14] = Stack::new(craft::PLANKS, 5); // split stack in storage
         slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
+        slots[craft::armour_slot(craft::ArmourSlot::Body)] = Stack::with_durability(craft::IRON_CUIRASS, 1, 77);
         let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots };
         (w, state)
     }
@@ -343,7 +344,7 @@ mod tests {
     fn save_and_load_round_trip() {
         let (w, state) = sample_world();
         let path = temp_path("hexorb_save_test.bin");
-        let mut gslots = [None; INV_SLOTS];
+        let mut gslots = [None; SLOTS];
         gslots[0] = Stack::new(craft::SAND, 2);
         gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
         gslots[20] = Stack::new(craft::IRON_BAR, 16);
@@ -493,5 +494,28 @@ mod tests {
         assert_eq!(f.state.slots[0], None);
         assert_eq!(f.state.slots[1], Stack::new(craft::SAND, 3));
         assert!(f.players.is_empty());
+    }
+
+    #[test]
+    fn a_slot_list_from_before_armour_loads_with_nothing_worn() {
+        // the slot list as versions before armour wrote it: 36 slots
+        let mut w = W::default();
+        w.u16(36);
+        for i in 0..36u16 {
+            let (item, count) = if i == 35 { (craft::DIRT.0, 9) } else { (0, 0) };
+            w.u16(item);
+            w.u16(count);
+            w.u16(0);
+        }
+        let slots = get_slots(&mut R::new(&w.0)).unwrap();
+        assert_eq!(slots[35], Stack::new(craft::DIRT, 9));
+        assert!(slots[craft::INV_SLOTS..].iter().all(Option::is_none));
+        // and armour survives a round trip
+        let (_, state) = sample_world();
+        let mut w = W::default();
+        put_slots(&mut w, &state.slots);
+        let back = get_slots(&mut R::new(&w.0)).unwrap();
+        assert_eq!(back, state.slots);
+        assert_eq!(Inventory::from_slots(back).worn()[1], craft::IRON_CUIRASS);
     }
 }

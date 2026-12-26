@@ -2,6 +2,9 @@
 //! keeps the same sight lines even if the terrain generator changes.
 use super::*;
 
+/// A player figure with no armour and the first cap colour.
+const PLAIN: mobs::Outfit = mobs::Outfit { cap: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS] };
+
 impl Game {
     pub(super) fn gallery(&self, renderer: &mut Renderer) {
         let up = self.sun_dir();
@@ -35,7 +38,7 @@ impl Game {
                         models.list[i].body.vel = heading * 3.;
                     }
                 } else {
-                    mobs::mesh_player_into(&mut vertices, feet, dir, heading, 0.25, if x > 0. { 1.5 } else { 0. }, 0, false);
+                    mobs::mesh_player_into(&mut vertices, feet, dir, heading, 0.25, if x > 0. { 1.5 } else { 0. }, PLAIN);
                 }
             }
             if kind.is_some() {
@@ -198,7 +201,7 @@ impl Game {
                 m.list[0].state.heading = heading;
                 m.mesh_into(w, 0., &mut v);
             } else {
-                mobs::mesh_player_into(&mut v, mobs::stance(w, feet, low, y), dir, heading, 0., 0., 0, false);
+                mobs::mesh_player_into(&mut v, mobs::stance(w, feet, low, y), dir, heading, 0., 0., PLAIN);
             }
             let frame = Frame {
                 uniforms,

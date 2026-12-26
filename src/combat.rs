@@ -3,7 +3,7 @@
 //! hit, and health coming back out of combat. The numbers come from
 //! `defs::combat::RULES`, the item table and the creature table.
 
-use crate::craft::Item;
+use crate::craft::{Inventory, Item, ARMOUR_SLOTS, INV_SLOTS};
 pub use crate::defs::combat::RULES;
 use crate::player::Body;
 use glam::Vec3;
@@ -23,6 +23,19 @@ pub fn swing(item: Item, falling: bool, from: Vec3) -> Blow {
     let d = item.def();
     let bonus = if falling { RULES.falling_bonus } else { 1.0 };
     Blow { damage: d.damage * bonus, knockback: d.knockback, from }
+}
+
+/// The damage left of a hit after the armour worn in `inv`, and the
+/// pieces that broke. Every worn piece wears a little from each hit.
+/// Falls and lava are not hits and do not go through armour.
+pub fn absorb(inv: &mut Inventory, damage: f32) -> (f32, Vec<Item>) {
+    let defence: f32 = inv.worn().iter().filter_map(|i| i.def().wear).map(|w| w.defence).sum();
+    if defence <= 0.0 || damage <= 0.0 {
+        return (damage, Vec::new());
+    }
+    let cut = (defence * RULES.armour_per_point).min(RULES.armour_most);
+    let broken = (0..ARMOUR_SLOTS).filter_map(|i| inv.damage_slot(INV_SLOTS + i, RULES.armour_wear)).collect();
+    (damage * (1.0 - cut), broken)
 }
 
 /// True when a body moving at `vy` counts as falling for `swing`.
@@ -130,5 +143,36 @@ mod tests {
         let expected = 10.0 + ((20.0 - 3.0 - RULES.calm_after) / RULES.regen_every).floor();
         assert_eq!(health, expected);
         assert_eq!(r.step(dt, 20.0, 20.0), 0.0);
+    }
+
+    #[test]
+    fn armour_takes_a_share_of_each_hit_and_wears_out() {
+        use crate::craft::{self, armour_slot, ArmourSlot};
+        let mut inv = Inventory::new();
+        assert_eq!(absorb(&mut inv, 10.0), (10.0, vec![]), "nothing worn");
+        let tier = |items: [Item; 4]| {
+            let mut inv = Inventory::new();
+            for item in items {
+                inv.add(item, 1);
+                inv.equip(0);
+            }
+            inv
+        };
+        let mut leather = tier([craft::LEATHER_HOOD, craft::LEATHER_JERKIN, craft::LEATHER_LEGGINGS, craft::LEATHER_BOOTS]);
+        let mut iron = tier([craft::IRON_HELM, craft::IRON_CUIRASS, craft::IRON_GREAVES, craft::IRON_BOOTS]);
+        let mut glimmer = tier([craft::GLIMMER_HELM, craft::GLIMMER_CUIRASS, craft::GLIMMER_GREAVES, craft::GLIMMER_BOOTS]);
+        let (l, i, g) = (absorb(&mut leather, 10.0).0, absorb(&mut iron, 10.0).0, absorb(&mut glimmer, 10.0).0);
+        assert!(10.0 > l && l > i && i > g, "better tiers take more: {l} {i} {g}");
+        assert!((g - 10.0 * (1.0 - RULES.armour_most)).abs() < 1e-4, "never more than the cap");
+        assert!((l - 10.0 * (1.0 - 7.0 * RULES.armour_per_point)).abs() < 1e-4);
+        let head = armour_slot(ArmourSlot::Head);
+        let full = craft::LEATHER_HOOD.def().durability;
+        assert_eq!(leather.slot(head).unwrap().durability, full - RULES.armour_wear);
+        // a worn-out piece breaks and stops protecting
+        let mut inv = Inventory::new();
+        inv.add_stack(craft::Stack::with_durability(craft::IRON_HELM, 1, 1).unwrap());
+        inv.equip(0);
+        assert_eq!(absorb(&mut inv, 10.0).1, vec![craft::IRON_HELM]);
+        assert_eq!(absorb(&mut inv, 10.0).0, 10.0);
     }
 }

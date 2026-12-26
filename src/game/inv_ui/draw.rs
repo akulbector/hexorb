@@ -14,8 +14,8 @@ pub(super) struct Layout {
     s: f32,
 }
 pub(super) fn inv_layout(w: f32, h: f32) -> Layout {
-    let s = text::ui_scale(w, h).min(w / 1040.).min(h / 430.);
-    Layout { left: w / 2. - 500. * s, top: h / 2. - 194. * s, s }
+    let s = text::ui_scale(w, h).min(w / 1100.).min(h / 430.);
+    Layout { left: w / 2. - 530. * s, top: h / 2. - 194. * s, s }
 }
 
 impl Layout {
@@ -24,11 +24,13 @@ impl Layout {
     }
     pub(super) fn slot_rect(&self, i: usize) -> (f32, f32, f32, f32) {
         let (row, col) = grid_of_slot(i);
-        let (x, y) = self.xy(492. + 53. * col as f32, 105. + 53. * row as f32 + if row == 3 { 12. } else { 0. });
+        // the armour column stands a little apart from the storage
+        let gap = if col == ARMOUR_COLUMN { 18. } else { 0. };
+        let (x, y) = self.xy(492. + 53. * col as f32 + gap, 105. + 53. * row as f32 + if row == 3 { 12. } else { 0. });
         (x, y, x + 48. * self.s, y + 48. * self.s)
     }
     pub(super) fn slot_at(&self, x: f32, y: f32) -> Option<usize> {
-        (0..INV_SLOTS).find(|&i| {
+        (0..SLOTS).find(|&i| {
             let (a, b, c, d) = self.slot_rect(i);
             x >= a && x <= c && y >= b && y <= d
         })
@@ -56,7 +58,7 @@ impl Layout {
     }
     fn book_slot(&self, k: usize, n: usize) -> (f32, f32, f32) {
         let step = (936. / n.max(1) as f32).min(51.);
-        let (x, y) = self.xy(500. + (k as f32 + 0.5 - n as f32 * 0.5) * step, 42.);
+        let (x, y) = self.xy(530. + (k as f32 + 0.5 - n as f32 * 0.5) * step, 42.);
         (x, y, (step - 4.) * self.s)
     }
     pub(super) fn book_at(&self, x: f32, y: f32, n: usize) -> Option<usize> {
@@ -65,6 +67,13 @@ impl Layout {
             (x - cx).abs().max((y - cy).abs()) <= size / 2.
         })
     }
+}
+
+/// The first armour item worn in armour slot `a`, drawn faintly in an
+/// empty slot to show what goes there.
+fn armour_outline(a: usize) -> Option<Item> {
+    let i = craft::ITEMS.iter().position(|d| d.wear.is_some_and(|w| w.slot as usize == a))?;
+    Some(Item(i as u16))
 }
 
 fn square(hud: &mut Hud, x: f32, y: f32, r: f32, color: Color) {
@@ -88,7 +97,7 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
         let lay = inv_layout(hud.w, hud.h);
-        let (x, y) = lay.xy(1000., 388.);
+        let (x, y) = lay.xy(1060., 388.);
         hud.rect(lay.left, lay.top, x, y, [0.025, 0.04, 0.07, 0.96]);
         hud.rect(lay.left + 24. * lay.s, lay.top + 78. * lay.s, x - 24. * lay.s, lay.top + 80. * lay.s, EDGE);
         let ui = &self.inv_ui;
@@ -117,7 +126,7 @@ impl Game {
             Craft => Some(if ui.cells[ui.cursor] != NOTHING { ui.cells[ui.cursor] } else { ui.ghost.map_or(NOTHING, |id| RECIPES[id].cells[ui.cursor]) }),
         };
         if let Some(item) = selected.filter(|&i| i != NOTHING) {
-            let (x, y) = lay.xy(500., 351.);
+            let (x, y) = lay.xy(530., 351.);
             let px = Hud::fit_px(item.name(), 2.1 * lay.s, 490. * lay.s);
             hud.text(x - Hud::text_width(item.name(), px) / 2., y, item.name(), px, WHITE);
         }
@@ -188,7 +197,7 @@ impl Game {
     fn draw_slots(&self, hud: &mut Hud, lay: &Layout, free: &Inventory) {
         let ui = &self.inv_ui;
         let s = lay.s;
-        for idx in 0..INV_SLOTS {
+        for idx in 0..SLOTS {
             let (l, t, r, b) = lay.slot_rect(idx);
             let (x, y) = ((l + r) / 2., (t + b) / 2.);
             let held = ui.held.is_some_and(|(src, _)| src == idx);
@@ -205,11 +214,18 @@ impl Game {
             square(hud, x, y, 22. * s, if idx < HOTBAR_SLOTS { BASE } else { [0.065, 0.085, 0.13, 1.] });
             if let Some(st) = free.slot(idx) {
                 icon(hud, x, y, 32. * s, st.item, false);
-                if st.item.is_tool() {
+                if st.max_durability() > 0 {
                     Self::draw_durability_bar(hud, l + 4. * s, b - 7. * s, 40. * s, 3. * s, st.durability, st.max_durability());
                 } else {
                     let amount = if ui.held == Some((idx, true)) { st.count / 2 } else { st.count };
                     count(hud, r - 4. * s, b - 4. * s, amount, s);
+                }
+            } else if let Some(shape) = idx.checked_sub(INV_SLOTS).and_then(armour_outline) {
+                // an empty armour slot shows a grey outline of the kind it takes
+                let start = hud.v.len();
+                icon(hud, x, y, 32. * s, shape, true);
+                for v in &mut hud.v[start..] {
+                    v.color = [0.55, 0.6, 0.68, v.color[3]];
                 }
             }
         }

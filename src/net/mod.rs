@@ -22,7 +22,7 @@
 //! so the network never needs threads of its own and the game never waits
 //! on it. Only the first TCP connect runs on a short-lived thread.
 
-use crate::craft::{Stack, INV_SLOTS};
+use crate::craft::{Stack, SLOTS};
 use crate::world::{SaveState, Voxel};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
@@ -65,6 +65,8 @@ pub struct NetPlayer {
     pub health: f32,
     /// bit 0 flying, bit 1 in water, bit 2 just hurt
     pub flags: u8,
+    /// item ids of the armour worn, in `ArmourSlot` order (0 for none)
+    pub armour: [u16; crate::craft::ARMOUR_SLOTS],
 }
 
 /// One moving thing in the world, as the host sends it in snapshots.
@@ -121,7 +123,7 @@ pub enum Msg {
     PlayerLeft { id: u16, reason: String },
     PlayerState { t: f32, p: NetPlayer },
     /// host -> guest authoritative slot inventory
-    Inventory { slots: Box<[Option<Stack>; INV_SLOTS]> },
+    Inventory { slots: Box<[Option<Stack>; SLOTS]> },
     /// guest -> host block dig or place using hotbar `slot`
     SetCell { cell: u32, expect: Voxel, to: Voxel, slot: u8 },
     /// guest -> host entity hit using hotbar `slot`

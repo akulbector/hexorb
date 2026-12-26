@@ -2,7 +2,10 @@
 //! taken. Closing, taking damage or disconnecting can never strand a stack,
 //! even when every inventory slot is full.
 use super::*;
-use craft::{HOTBAR_SLOTS, INV_SLOTS, STORAGE_ROWS};
+use craft::{HOTBAR_SLOTS, INV_SLOTS, SLOTS, STORAGE_ROWS};
+
+/// The grid column of the armour slots, right of the storage.
+const ARMOUR_COLUMN: usize = HOTBAR_SLOTS;
 mod draw;
 use draw::inv_layout;
 
@@ -217,7 +220,7 @@ impl Game {
                         self.inv_ui.slot_cursor = if matches!(code, ArrowUp | KeyW | ArrowDown | KeyS) {
                             slot_of_grid(cycle(row, STORAGE_ROWS + 1), col)
                         } else {
-                            slot_of_grid(row, cycle(col, HOTBAR_SLOTS))
+                            slot_of_grid(row, cycle(col, ARMOUR_COLUMN + 1))
                         };
                     }
                     Craft => self.inv_ui.cursor = cycle(self.inv_ui.cursor, self.inv_ui.count() + 1),
@@ -284,14 +287,24 @@ impl Game {
         }
     }
 }
-/// Grid row (0..=3, storage top then hotbar bottom) and column (0..9) -> slot index.
+/// Grid row (0..=3, storage top then hotbar bottom) and column (0..9, then
+/// the armour column) -> slot index.
 pub(super) fn slot_of_grid(row: usize, col: usize) -> usize {
-    if row < STORAGE_ROWS { HOTBAR_SLOTS + row * HOTBAR_SLOTS + col } else { col }
+    if col == ARMOUR_COLUMN {
+        INV_SLOTS + row
+    } else if row < STORAGE_ROWS {
+        HOTBAR_SLOTS + row * HOTBAR_SLOTS + col
+    } else {
+        col
+    }
 }
 
-/// Slot index -> grid (row, col), with storage rows 0..3 above hotbar row 3.
+/// Slot index -> grid (row, col), with storage rows 0..3 above hotbar row 3
+/// and the armour slots top to bottom in the last column.
 pub(super) fn grid_of_slot(slot: usize) -> (usize, usize) {
-    if slot < HOTBAR_SLOTS {
+    if slot >= INV_SLOTS {
+        (slot - INV_SLOTS, ARMOUR_COLUMN)
+    } else if slot < HOTBAR_SLOTS {
         (STORAGE_ROWS, slot)
     } else {
         let s = slot - HOTBAR_SLOTS;
@@ -320,9 +333,9 @@ mod tests {
 
     #[test]
     fn grid_slot_mapping_is_bijective() {
-        let mut seen = [false; INV_SLOTS];
+        let mut seen = [false; SLOTS];
         for row in 0..=STORAGE_ROWS {
-            for col in 0..HOTBAR_SLOTS {
+            for col in 0..=ARMOUR_COLUMN {
                 let idx = slot_of_grid(row, col);
                 assert_eq!(grid_of_slot(idx), (row, col));
                 assert!(!seen[idx]);

@@ -124,15 +124,15 @@ mod tests {
         let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
         let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
         let edits: Vec<(u32, Voxel)> = vec![(5, BRICK.into()), (900, AIR.into()), (12_345, LAMP.into()), (40_001, WATER.into()), (40_002, water_flow(3)), (40_003, LAVA.into()), (40_004, lava_flow(2)), (2_000_000, PLANKS.into())];
-        use craft::{GLIMMER, INV_SLOTS, STICK, STONE_PICK, WOOD_PICK};
-        let mut slots = [None; INV_SLOTS];
+        use craft::{GLIMMER, SLOTS, STICK, STONE_PICK, WOOD_PICK};
+        let mut slots = [None; SLOTS];
         slots[0] = craft::Stack::new(craft::PLANKS, 12);
         slots[1] = craft::Stack::new(WOOD_PICK, 1);
         slots[2] = craft::Stack::new(GLIMMER, 3);
         slots[7] = craft::Stack::new(STICK, 4);
         slots[8] = craft::Stack::new(craft::LAVA, 1);
         let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots };
-        let mut gslots = [None; INV_SLOTS];
+        let mut gslots = [None; SLOTS];
         gslots[0] = craft::Stack::new(craft::DIRT, 7);
         gslots[1] = craft::Stack::new(STONE_PICK, 1);
         let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], slots: gslots };

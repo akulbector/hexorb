@@ -13,8 +13,17 @@ mod inventory;
 pub const HOTBAR_SLOTS: usize = 9;
 /// Storage rows below/above the hotbar.
 pub const STORAGE_ROWS: usize = 3;
-/// Total slots in a player inventory (hotbar + storage rows).
+/// Slots that hold anything: the hotbar and the storage rows.
 pub const INV_SLOTS: usize = HOTBAR_SLOTS + STORAGE_ROWS * HOTBAR_SLOTS;
+/// Armour slots come after them, one per `ArmourSlot` in its order.
+pub const ARMOUR_SLOTS: usize = 4;
+/// Every slot of a player inventory.
+pub const SLOTS: usize = INV_SLOTS + ARMOUR_SLOTS;
+
+/// The inventory slot for armour worn at `slot`.
+pub fn armour_slot(slot: ArmourSlot) -> usize {
+    INV_SLOTS + slot as usize
+}
 
 pub fn recipe_text(r: &Recipe) -> String {
     let ins: Vec<String> = r.inputs().map(|(i, n)| format!("{n} {}", i.name())).collect();

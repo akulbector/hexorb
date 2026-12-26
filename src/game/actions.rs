@@ -184,6 +184,14 @@ impl Game {
             if item.def().draw > 0.0 {
                 return;
             }
+            // and puts on armour
+            if item.def().wear.is_some() {
+                if let Some(to) = self.inv.equip(self.hotbar) {
+                    self.send_inv_action(crate::net::InvAction::Swap { a: self.hotbar as u8, b: to as u8 });
+                    self.audio.play(Sfx::Place);
+                }
+                return;
+            }
             if let Some((_, Some(cell))) = self.target {
                 let Some(block) = item.def().places else {
                     if item != NOTHING {

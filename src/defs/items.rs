@@ -3,6 +3,7 @@
 //! in `places`. See `defs/mod.rs` for how to add an item.
 
 use super::blocks::{self, Block, ToolClass};
+use super::looks::{self, Material};
 use super::shots::Shot;
 
 /// An item id. Ids are saved in world files, so an item keeps its id
@@ -19,6 +20,26 @@ pub struct Tool {
     pub tier: u8,
     /// dig speed multiplier for blocks of each tool class; 1 for others
     pub speeds: &'static [(ToolClass, f32)],
+}
+
+/// Where a piece of armour is worn. The order is the order of the armour
+/// slots in the inventory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmourSlot {
+    Head,
+    Body,
+    Legs,
+    Feet,
+}
+
+/// A piece of armour. `combat::absorb` turns the defence of everything
+/// worn into a share of each hit that is taken away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wear {
+    pub slot: ArmourSlot,
+    pub defence: f32,
+    /// how it looks on the player figure
+    pub look: Material,
 }
 
 /// How the inventory icon is drawn.
@@ -44,6 +65,8 @@ pub enum Icon {
     Ingot([f32; 3]),
     /// a cord with a pouch of this colour
     Sling([f32; 3]),
+    /// a piece of armour of this colour, shaped for its slot
+    Armour(ArmourSlot, [f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +89,8 @@ pub struct ItemDef {
     pub draw: f32,
     /// what it flies as when a launcher throws it
     pub ammo: Option<Shot>,
+    /// where it is worn when it is armour
+    pub wear: Option<Wear>,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -80,6 +105,7 @@ const PLAIN: ItemDef = ItemDef {
     icon: Icon::Block,
     draw: 0.0,
     ammo: None,
+    wear: None,
 };
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
@@ -104,6 +130,10 @@ const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, dura
     }
 }
 
+const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Material, defence: f32, durability: u16) -> ItemDef {
+    ItemDef { name, max_stack: 1, durability, icon: Icon::Armour(slot, colour), wear: Some(Wear { slot, defence, look }), ..PLAIN }
+}
+
 /// Defines a constant per item and the `ITEMS` table in id order, like
 /// `blocks!` in blocks.rs.
 macro_rules! items {
@@ -125,6 +155,8 @@ const WOOD_COLOUR: [f32; 3] = [0.74, 0.58, 0.36];
 const STONE_COLOUR: [f32; 3] = [0.55, 0.55, 0.58];
 const IRON_COLOUR: [f32; 3] = [0.80, 0.82, 0.85];
 const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
+const LEATHER_COLOUR: [f32; 3] = [0.57, 0.3, 0.13];
+use ArmourSlot::{Body, Feet, Head, Legs};
 
 items! {
     0 NOTHING ItemDef { name: "Empty hand", ..PLAIN };
@@ -170,6 +202,18 @@ items! {
     40 SLING_STONE ItemDef { name: "Sling stone", icon: Icon::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
     41 CINDER ItemDef { name: "Cinder", icon: Icon::Gem([0.95,0.45,0.12]), ..PLAIN };
     42 CINDER_SHOT ItemDef { name: "Cinder shot", icon: Icon::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::CinderShot), ..PLAIN };
+    43 LEATHER_HOOD armour("Leather hood", Head, LEATHER_COLOUR, looks::LEATHER_WORN, 1., 80);
+    44 LEATHER_JERKIN armour("Leather jerkin", Body, LEATHER_COLOUR, looks::LEATHER_WORN, 3., 80);
+    45 LEATHER_LEGGINGS armour("Leather leggings", Legs, LEATHER_COLOUR, looks::LEATHER_WORN, 2., 80);
+    46 LEATHER_BOOTS armour("Leather boots", Feet, LEATHER_COLOUR, looks::LEATHER_WORN, 1., 80);
+    47 IRON_HELM armour("Iron helm", Head, IRON_COLOUR, looks::IRON_WORN, 2., 180);
+    48 IRON_CUIRASS armour("Iron cuirass", Body, IRON_COLOUR, looks::IRON_WORN, 6., 180);
+    49 IRON_GREAVES armour("Iron greaves", Legs, IRON_COLOUR, looks::IRON_WORN, 5., 180);
+    50 IRON_BOOTS armour("Iron boots", Feet, IRON_COLOUR, looks::IRON_WORN, 2., 180);
+    51 GLIMMER_HELM armour("Glimmer helm", Head, GLIMMER_COLOUR, looks::GLIMMER_WORN, 3., 320);
+    52 GLIMMER_CUIRASS armour("Glimmer cuirass", Body, GLIMMER_COLOUR, looks::GLIMMER_WORN, 8., 320);
+    53 GLIMMER_GREAVES armour("Glimmer greaves", Legs, GLIMMER_COLOUR, looks::GLIMMER_WORN, 6., 320);
+    54 GLIMMER_BOOTS armour("Glimmer boots", Feet, GLIMMER_COLOUR, looks::GLIMMER_WORN, 3., 320);
 }
 
 impl Item {
@@ -224,12 +268,16 @@ pub fn check() -> Result<(), String> {
                     ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
                 }
             }
-            None => ensure!(d.durability == 0 || d.draw > 0.0, "{n}: only tools and launchers wear out"),
+            None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some(), "{n}: only tools, launchers and armour wear out"),
         }
         if d.draw > 0.0 {
             ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none(), "{n}: a launcher does not stack and wears out");
         }
         ensure!(d.ammo.is_none() || (d.max_stack > 1 && d.places.is_none()), "{n}: ammunition stacks and places nothing");
+        if let Some(w) = d.wear {
+            ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none() && w.defence > 0.0, "{n}: armour does not stack, wears out and defends");
+            ensure!(looks::FIGURE_LOOKS.iter().any(|(m, _)| *m == w.look), "{n}: armour has no look");
+        }
     }
     Ok(())
 }

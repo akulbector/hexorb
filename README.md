@@ -36,7 +36,7 @@ The start screen offers **Single player**, **Host LAN** and **Join LAN**.
 | Ctrl or R | Sprint |
 | Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
-| Right mouse | Place the selected block, or open a Furnace |
+| Right mouse | Place the selected block, put on the selected armour, or open a Furnace |
 | Hold right mouse | Draw a sling; let go to throw a stone |
 | 1–9 or wheel | Select a hotbar slot |
 | Q / Shift+Q | Toss one held item / the entire stack |
@@ -60,12 +60,12 @@ The strip above the grid shows available and previously made results. Click an i
 - **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves, iron ore and deep glimmer ore.
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, iron, glimmer). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory. Items sink in water, burn in lava and expire after five minutes.
-- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 29 recipes, and a Furnace block for smelting iron ore into iron bars (planks or peat as fuel).
-- **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table. A swing made while falling onto a target does half as much again. After a hit, players and creatures cannot be hurt again for a moment. Creatures raise their arms or swell before they strike, so you can step back. A sling (leather and wool) throws sling stones (two stone make four); hold the right button longer to throw farther and harder. Stones fall in an arc, stop at walls and hit creatures, and other players only when the host allows player hits. Health comes back slowly after a few seconds without fighting.
+- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) and four armour slots, with per-item stack limits, splitting and swapping, durability bars, 41 recipes, and a Furnace block for smelting iron ore into iron bars (planks or peat as fuel).
+- **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table. A swing made while falling onto a target does half as much again. After a hit, players and creatures cannot be hurt again for a moment. Creatures raise their arms or swell before they strike, so you can step back. A sling (leather and wool) throws sling stones (two stone make four); hold the right button longer to throw farther and harder. Stones fall in an arc, stop at walls and hit creatures, and other players only when the host allows player hits. Armour for the head, body, legs and feet comes in leather, iron and glimmer. Put it on with the right button or in the four slots right of the inventory. Each piece takes a share of every hit from a creature, burst, stone or player (up to 80% for a full glimmer set) and wears a little with each hit; falls and lava go straight through. Other players see what you wear. Health comes back slowly after a few seconds without fighting.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
 - **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack. Mirehulks are slow and tough, walk in groups of two or three and hit hard after a long swing; in daylight they root where they stand and dry out. They drop peat. Shardblooms sit silent in the dark looking like mossy mounds; when you come close they rattle and swell for over a second, then burst and hurt everyone nearby. Hit one while it swells, or run, and the burst does not reach you. A burst breaks a few soft blocks the world made, never ones a player placed. Their shards make lamps. Cinderstilts stalk on long legs and keep their distance; their throat glows and swells, then they spit a slow ember in an arc. Step aside or hide behind a wall, or hit one while its throat swells. Their cinders make cinder shot, which a sling throws harder than stone. Hostile creatures do not appear during the first day of a new world, within 8 blocks of a lamp or within 24 blocks of a spawn point, and each player has their own limit on how many are around them. Creatures far from every player are removed.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
-- **Saving.** The world, creatures, ground items, stones in flight and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Versions 1–3 load. Older v3 readers skip the optional entities section.
+- **Saving.** The world, creatures, ground items, stones in flight and your position, health, inventory and armour are saved to `planet_save.bin` in the folder you start the game from. Versions 1–3 load. Older v3 readers skip the optional entities section.
 
 ## Playing on a LAN
 
@@ -90,7 +90,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 101 tests
+cargo test                        # 105 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

@@ -51,6 +51,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
             speed,
             flags: 0,
             charge,
+            armour: [NOTHING; craft::ARMOUR_SLOTS],
         },
     ))
 }

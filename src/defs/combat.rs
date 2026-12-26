@@ -17,6 +17,12 @@ pub struct Rules {
     pub calm_after: f32,
     /// seconds per point of health regained while calm
     pub regen_every: f32,
+    /// share of a hit each point of worn armour defence takes away
+    pub armour_per_point: f32,
+    /// the largest share armour can take away
+    pub armour_most: f32,
+    /// durability every worn piece loses per hit taken
+    pub armour_wear: u16,
 }
 
 pub const RULES: Rules = Rules {
@@ -27,4 +33,7 @@ pub const RULES: Rules = Rules {
     knock_lift: 5.0,
     calm_after: 6.0,
     regen_every: 2.0,
+    armour_per_point: 0.04,
+    armour_most: 0.8,
+    armour_wear: 1,
 };

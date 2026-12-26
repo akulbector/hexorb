@@ -11,7 +11,10 @@
 //! To add an item: add one row at the end of the `items!` table in
 //! `items.rs` with the next free id. A placeable item names its block in
 //! `places`; a tool gives its class, tier and dig speeds. If breaking a
-//! block should give the new item, set the block's `drop`.
+//! block should give the new item, set the block's `drop`. A piece of
+//! armour is an `armour(...)` row: its slot, defence, durability and the
+//! figure look it is drawn with; the inventory, damage rules, saving and
+//! the player figure read it from there.
 //!
 //! To add a creature, append a stable id and a model row in creatures.rs.
 //! The host uses the same row for spawning, behaviour, calls and loot.

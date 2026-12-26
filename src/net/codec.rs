@@ -99,10 +99,21 @@ fn put_player(w: &mut W, p: &NetPlayer) {
     w.f32(p.pitch);
     w.f32(p.health);
     w.u8(p.flags);
+    for a in p.armour {
+        w.u16(a);
+    }
 }
 
 fn get_player(r: &mut R) -> Result<NetPlayer, String> {
-    Ok(NetPlayer { id: r.u16()?, pos: r.v3()?, heading: r.v3()?, pitch: r.f32()?, health: r.f32()?, flags: r.u8()? })
+    Ok(NetPlayer {
+        id: r.u16()?,
+        pos: r.v3()?,
+        heading: r.v3()?,
+        pitch: r.f32()?,
+        health: r.f32()?,
+        flags: r.u8()?,
+        armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
+    })
 }
 
 pub fn put_entity(w: &mut W, e: &NetEntity) {
@@ -437,8 +448,8 @@ mod tests {
     use crate::world::{self, Voxel};
 
     fn every_message() -> Vec<Msg> {
-        let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5 };
-        let mut slots = [None; INV_SLOTS];
+        let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
+        let mut slots = [None; SLOTS];
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
         slots[8] = Stack::new(craft::GLIMMER, 3);
