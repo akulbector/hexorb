@@ -134,6 +134,9 @@ impl Game {
                         let def = b.def();
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
                         let drop = craft::block_drop_rolled(b, held, roll);
+                        if !self.role.is_guest() {
+                            self.drops.bonus(&self.world,cell,roll,self.player.up());
+                        }
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
@@ -174,6 +177,7 @@ impl Game {
     pub(super) fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
+            if self.use_field() { return; }
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
                 if !shift && self.world.get(hit.0, hit.1) == world::BED {

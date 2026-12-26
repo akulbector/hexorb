@@ -647,3 +647,29 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     assert_eq!(g.spawn, top(&g.world, gb));
     assert!(h.all_player_saves().iter().any(|(n, s)| n == "Erin" && s.spawn.is_some()));
 }
+
+#[test]
+fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
+    let _lock = NET_LOCK.lock().unwrap();
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Grower",flat_world());
+    step_all(&mut [&mut h,&mut g],5);
+    let t=g.player.body.tile;
+    let cell=world::cell_index(t,100) as u32;
+    let use_at=|g:&mut Game,slot|g.send_inv_action(net::InvAction::Use{slot,cell});
+    use_at(&mut g,0);
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(h.world.get(t,100),world::GRASS);
+    h.give_guest_item(1,craft::WOOD_HOE,1);
+    h.give_guest_item(1,craft::SEEDS,1);
+    settle(&mut [&mut h,&mut g]);
+    use_at(&mut g,0);
+    use_at(&mut g,1);
+    assert_eq!(g.world.get(t,100),world::GRASS);
+    settle(&mut [&mut h,&mut g]);
+    for game in [&h,&g] {
+        assert_eq!(game.world.get(t,100),world::TILLED);
+        assert_eq!(game.world.get(t,101),world::GRAIN);
+    }
+    assert_eq!(g.inv.count(craft::SEEDS),0);
+}

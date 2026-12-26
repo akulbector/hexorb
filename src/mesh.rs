@@ -316,7 +316,11 @@ fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.centers[c.t as usize];
     let light = pack_light(cell_sky_occ(c.world, c.t, c.k), local_light_level(c.world, c.lights, c.t, c.k));
     let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
-    let rt = c.rb + (c.rt - c.rb) * 0.88;
+    let v = c.world.voxel(c.t,c.k);
+    let height = if matches!(v.block().def().tick, Some((_,_,crate::defs::Tick::Grow{..}))) {
+        0.24 + 0.24 * v.state().min(3) as f32
+    } else { 0.88 };
+    let rt = c.rb + (c.rt - c.rb) * height;
     for (ia, ib) in pairs {
         // Inset slightly toward column centre so diagonal cards fit cleanly inside the hex.
         let da = ctr.lerp(c.cs[ia], 0.82).normalize();

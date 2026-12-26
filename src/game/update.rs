@@ -91,6 +91,9 @@ impl Game {
         let was_in_water = self.player.body.in_water;
         self.player.update(&self.world, &input, dt);
         let p = &self.player.body;
+        if !guest && p.on_ground && !self.player.flying && vy_before < -11.0 {
+            self.world.trample(p.tile,p.y.floor() as i32 - 1);
+        }
         if p.on_ground && !self.player.flying && vy_before < -17.0 {
             self.hurt((-vy_before - 17.0) * 0.6, None);
         }

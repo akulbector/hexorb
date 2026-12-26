@@ -28,8 +28,8 @@ impl Game {
                     as i32
             });
             for t in row.into_iter().take(20) {
-                self.world.set_edit(t, 112, world::DIRT);
-                self.world.set_edit(t, 113, world::TALL_GRASS);
+                self.world.set_edit(t, 112, world::TILLED);
+                self.world.set_edit(t, 113, world::GRAIN);
                 if count % 10 == 0 {
                     self.mobs.spawn(
                         &self.world,

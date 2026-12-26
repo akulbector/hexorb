@@ -212,6 +212,27 @@ fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
             keep = (y == 0 && x >= 1 && x <= 6) || (y == 1 && x >= 1 && x <= 6) || (y == 2 && (x == 2 || x == 3 || x == 5)) || (y == 3 && (x == 3 || x == 4)) || d == 0;
             accent = y >= 2;
         }
+        case 6u: {
+            let h = select(6, 8, x == 4);
+            keep = (x == 1 || x == 4 || x == 6) && y < h || (y == 3 && x == 3);
+            accent = y >= h - 3;
+        }
+        case 7u: {
+            accent = abs(x-3) + abs(y-1) < 3;
+            keep = accent || (y >= 2 && abs(x-3) <= 3 && (x == 3 || y == abs(x-3)+2));
+        }
+        case 8u: {
+            accent = (x == 2 || x == 5) && y >= 4 && y <= 6;
+            keep = accent || ((x == 3 || x == 4) && y <= 6) || (y == 2 && abs(x-3)<3);
+        }
+        case 9u: {
+            accent = abs(x-5)+abs(y-4)<=2;
+            keep = accent || (x == 2 && y <= 6) || (y == 3 && x < 4);
+        }
+        case 10u: {
+            accent = abs(x-3)+abs(y-5)<3 || (y == 3 && x >= 1 && x <= 6);
+            keep = accent || (x == 3 && y <= 4);
+        }
         default: {
             // Prism sprout: angled crystal shards rising from base
             let s1 = x == 2 && y <= 4;

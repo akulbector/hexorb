@@ -240,6 +240,11 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::Use {slot,cell} => {
+                if let Some(body)=&c.body {
+                    crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,world::cell_of(cell));
+                }
+            }
             net::InvAction::Drop { slot, all } => {
                 if let (Some(b), Some(last)) = (&c.body, &c.last) {
                     self.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
@@ -397,10 +402,11 @@ impl Game {
                         if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
                             self.drops.mined(&self.world, (t, k), item, miner);
+                            self.drops.bonus(&self.world,(t,k),roll,miner);
                         }
                         c.wear_tool(slot, 1);
                     }
-                } else if slot < craft::HOTBAR_SLOTS
+                } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
                     && block == world::Voxel::from(bb)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)
                     && c.inv.take_from_slot(slot, 1).is_some()

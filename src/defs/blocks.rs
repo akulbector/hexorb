@@ -24,6 +24,7 @@ pub enum ToolClass {
     Shovel,
     Axe,
     Sword,
+    Hoe,
 }
 
 /// How a block sounds when stepped on or broken.
@@ -50,6 +51,9 @@ impl Sound {
 #[derive(Clone, Copy, Debug)]
 pub enum Tick {
     Spread,
+    Moisture,
+    Grow { home: super::biomes::Biome, produce: Item, aquatic: bool },
+    Tree(super::biomes::Biome),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +73,7 @@ pub struct BlockDef {
     pub min_tier: u8,
     /// what breaking it gives
     pub drop: Option<Item>,
+    pub sapling: Option<Item>,
     /// probability (0..=1) of yielding `drop` when harvested
     pub drop_chance: f32,
     /// light given off, 0 to 15; blocks with light > 0 are drawn at full brightness
@@ -109,6 +114,7 @@ const SOLID: BlockDef = BlockDef {
     tool: ToolClass::None,
     min_tier: 0,
     drop: None,
+    sapling: None,
     drop_chance: 1.0,
     light: 0,
     look: Look::flat([1.0, 0.0, 1.0]),
@@ -141,6 +147,15 @@ macro_rules! blocks {
 const STONE_GREY: [f32; 3] = [0.50, 0.50, 0.52];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
+const fn plant(name: &'static str, seed: Item, colour: [f32;3], shape: f32, tick: (u32,u32,Tick)) -> BlockDef {
+    BlockDef { name, drop: Some(seed), tick: Some(tick), icon: colour,
+        look: Look::speckle([0.25,0.62,0.21],0.84,0.22).with(Pattern::Plant,colour,[shape,0.,0.]), ..PLANT }
+}
+const fn furrow(name: &'static str, colour: [f32;3]) -> BlockDef {
+    BlockDef {name, tick:Some((180,0,Tick::Moisture)), drop:Some(items::DIRT), tool:ToolClass::Shovel,
+        look: Look::speckle(colour,0.68,0.5), icon:colour, ..SOLID}
+}
+use super::biomes;
 blocks! {
     0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
     1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
@@ -168,7 +183,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    7 LEAVES BlockDef { name: "Leaves", drop: Some(items::LEAVES), hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
+    7 LEAVES BlockDef { sapling:Some(items::BROAD_SAPLING), name: "Leaves", drop: Some(items::LEAVES), hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
     8 SNOW BlockDef { name: "Snow", drop: Some(items::SNOW), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.93, 0.95, 0.98], 0.95, 0.06), icon: [0.95, 0.96, 0.98], sound: Sound::Sand, ..SOLID };
     9 BEDROCK BlockDef { name: "Bedrock", hardness: UNBREAKABLE, look: Look::speckle([0.15, 0.15, 0.16], 0.6, 0.6), icon: [0.15, 0.15, 0.16], sound: Sound::Stone, ..SOLID };
     10 PLANKS BlockDef {
@@ -358,7 +373,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    28 PINE_NEEDLES BlockDef {
+    28 PINE_NEEDLES BlockDef { sapling:Some(items::PINE_SAPLING),
         name: "Frostpine needles",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -378,7 +393,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    30 SCRUB_LEAVES BlockDef {
+    30 SCRUB_LEAVES BlockDef { sapling:Some(items::SCRUB_SAPLING),
         name: "Scrub leaves",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -387,7 +402,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    31 FEN_LEAVES BlockDef {
+    31 FEN_LEAVES BlockDef { sapling:Some(items::FEN_SAPLING),
         name: "Fen leaves",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -396,7 +411,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    32 PRISM_CRYSTAL BlockDef {
+    32 PRISM_CRYSTAL BlockDef { sapling:Some(items::PRISM_SAPLING),
         name: "Prism crystal",
         drop: Some(items::SHARD),
         drop_chance: 0.5,
@@ -496,6 +511,17 @@ blocks! {
         sound: Sound::Stone,
         ..SOLID
     };
+    43 TILLED furrow("Dry furrow",[0.62,0.39,0.19]);
+    44 WET furrow("Wet furrow",[0.31,0.17,0.12]);
+    45 GRAIN plant("Amber sheaf",items::SEEDS,[0.98,0.72,0.13],6.,(300,300,Tick::Grow {home:biomes::MEADOW,produce:items::GRAIN,aquatic:false}));
+    46 ROOT plant("Rose bulb",items::ROOT_SEED,[0.96,0.26,0.52],7.,(380,380,Tick::Grow {home:biomes::BOREAL,produce:items::ROOT,aquatic:false}));
+    47 POD plant("Pool pod",items::POD_SEED,[0.26,0.93,0.94],8.,(220,220,Tick::Grow {home:biomes::MIRE_FEN,produce:items::POD,aquatic:true}));
+    48 MELON plant("Ember pear",items::PEAR_SEED,[1.,0.42,0.12],9.,(410,410,Tick::Grow {home:biomes::SUN_DUNES,produce:items::MELON,aquatic:false}));
+    49 BROAD_SAPLING plant("Broad sapling",items::BROAD_SAPLING,[0.23,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::MEADOW)));
+    50 PINE_SAPLING plant("Pine sapling",items::PINE_SAPLING,[0.34,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::BOREAL)));
+    51 SCRUB_SAPLING plant("Scrub sapling",items::SCRUB_SAPLING,[0.45,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::OCHRE_SCRUB)));
+    52 FEN_SAPLING plant("Fen sapling",items::FEN_SAPLING,[0.56,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::MIRE_FEN)));
+    53 PRISM_SAPLING plant("Prism sapling",items::PRISM_SAPLING,[0.67,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::PRISM_REACH)));
 }
 
 impl Block {

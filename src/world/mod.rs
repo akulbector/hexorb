@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 pub mod caves;
 pub mod climate;
 pub mod flora;
+pub mod farm;
 mod fluids;
 mod ticks;
 pub mod ores;
@@ -53,7 +54,13 @@ impl Voxel {
     /// This value, if its block is one this version has (a file or a host
     /// from a later version may hold others).
     pub fn known(self) -> Option<Voxel> {
-        ((self.block().0 as usize) < BLOCKS.len()).then_some(self)
+        let d = BLOCKS.get(self.block().0 as usize)?;
+        match d.tick {
+            Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
+            Some((_,_,Tick::Moisture)) if self.state()>20 => None,
+            Some((_,_,Tick::Tree(_))) if self.state()!=0 => None,
+            _ => Some(self),
+        }
     }
 }
 

@@ -40,7 +40,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -101,6 +101,7 @@ pub struct Welcome {
 /// An inventory or crafting request sent from a guest to the authoritative host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
+    Use { slot:u8, cell:u32 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },
     MoveOrSwap { from: u8, to: u8 },

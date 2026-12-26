@@ -225,6 +225,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
+        InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u32(cell); }
         InvAction::Swap { a, b } => {
             w.u8(1);
             w.u8(a);
@@ -254,6 +255,14 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        6 => {
+            let slot=r.u8()?;
+            let cell=r.u32()?;
+            if slot as usize >= crate::craft::HOTBAR_SLOTS || cell as usize >= crate::planet::TILE_COUNT * crate::planet::LAYERS as usize {
+                return Err("Invalid use target".into());
+            }
+            Ok(InvAction::Use{slot,cell})
+        }
         1 => Ok(InvAction::Swap { a: r.u8()?, b: r.u8()? }),
         2 => Ok(InvAction::MoveOrSwap { from: r.u8()?, to: r.u8()? }),
         3 => Ok(InvAction::Split { from: r.u8()?, to: r.u8()? }),
@@ -480,6 +489,13 @@ mod tests {
     use crate::craft;
     use crate::world::{self, Voxel};
 
+    #[test]
+    fn bad_use_targets_are_rejected() {
+        for bytes in [[6,9,0,0,0,0], [6,1,255,255,255,255]] {
+            assert!(get_inv_action(&mut R::new(&bytes)).is_err());
+        }
+    }
+
     fn every_message() -> Vec<Msg> {
         let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
         let mut slots = [None; SLOTS];
@@ -539,6 +555,7 @@ mod tests {
             Msg::Bye,
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
             Msg::Bed { cell: 123_456 },
+            Msg::InvAction { action:InvAction::Use{slot:2,cell:45} },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
             Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },

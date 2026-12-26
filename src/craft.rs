@@ -264,6 +264,14 @@ mod tests {
                     progress = true;
                 }
             }
+            for b in crate::defs::BLOCKS {
+                if let Some(s) = b.sapling { progress |= have.insert(s); }
+                if let Some((_,_,crate::defs::Tick::Grow { produce,.. })) = b.tick
+                    && b.drop.is_some_and(|s| have.contains(&s))
+                    && have.iter().any(|i| i.def().tool.is_some_and(|t| t.class == crate::defs::ToolClass::Hoe)) {
+                    progress |= have.insert(produce);
+                }
+            }
             for &item in &have {
                 if let Some(b) = item.def().places
                     && stations.insert(b)

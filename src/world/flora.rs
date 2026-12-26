@@ -47,14 +47,14 @@ fn can_root_tree(world: &World, t: u32, h: i32, tall: i32, has_trunk: &[bool]) -
     true
 }
 
-fn fill_air(world: &mut World, t: u32, k: i32, b: Block) {
+fn fill_air<const EDIT: bool>(world: &mut World, t: u32, k: i32, b: Block) {
     if k > 0 && k < LAYERS && world.get(t, k) == AIR {
-        world.set_raw(t, k, b);
+        if EDIT { world.set_edit(t,k,b); } else { world.set_raw(t,k,b); }
     }
 }
 
 /// Build one tree from a `TreeSpec` row on column `t` at ground layer `h`.
-fn place_tree(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, seed: u64) {
+pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, seed: u64) {
     let r1 = world.grid.ring(t, 1);
     let r2 = world.grid.ring(t, 2);
     let top = h + tall;
@@ -63,10 +63,10 @@ fn place_tree(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, see
             for dy in -2..=1i32 {
                 let tiles = if dy <= -1 { &r2 } else { &r1 };
                 for &n in tiles {
-                    fill_air(world, n, top + dy, spec.leaves);
+                    fill_air::<EDIT>(world, n, top + dy, spec.leaves);
                 }
             }
-            fill_air(world, t, top + 2, spec.leaves);
+            fill_air::<EDIT>(world, t, top + 2, spec.leaves);
         }
         CrownShape::Spire => {
             // Tapered conifer cone from wide lower boughs up to a needle tip.
@@ -74,61 +74,61 @@ fn place_tree(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, see
                 let k = top + dy;
                 if dy <= -2 {
                     for &n in &r2 {
-                        fill_air(world, n, k, spec.leaves);
+                        fill_air::<EDIT>(world, n, k, spec.leaves);
                     }
                 } else if dy <= 0 {
                     for &n in &r1 {
-                        fill_air(world, n, k, spec.leaves);
+                        fill_air::<EDIT>(world, n, k, spec.leaves);
                     }
                 } else {
-                    fill_air(world, t, k, spec.leaves);
+                    fill_air::<EDIT>(world, t, k, spec.leaves);
                 }
             }
         }
         CrownShape::Umbrella => {
             // Flat wide savanna canopy perched on top of the trunk with open space below.
             for &n in &r2 {
-                fill_air(world, n, top, spec.leaves);
+                fill_air::<EDIT>(world, n, top, spec.leaves);
             }
             for &n in &r1 {
-                fill_air(world, n, top + 1, spec.leaves);
+                fill_air::<EDIT>(world, n, top + 1, spec.leaves);
             }
         }
         CrownShape::Droop => {
             // Wide wetland canopy with hanging outer leaf curtains.
             for &n in &r2 {
-                fill_air(world, n, top, spec.leaves);
+                fill_air::<EDIT>(world, n, top, spec.leaves);
                 if !r1.contains(&n) && hash01(n as i64, t as i64, 53, seed) < 0.65 {
-                    fill_air(world, n, top - 1, spec.leaves);
+                    fill_air::<EDIT>(world, n, top - 1, spec.leaves);
                     if hash01(n as i64, t as i64, 59, seed) < 0.45 {
-                        fill_air(world, n, top - 2, spec.leaves);
+                        fill_air::<EDIT>(world, n, top - 2, spec.leaves);
                     }
                 }
             }
             for &n in &r1 {
-                fill_air(world, n, top + 1, spec.leaves);
+                fill_air::<EDIT>(world, n, top + 1, spec.leaves);
             }
         }
         CrownShape::Prism => {
             // Faceted crystal spire: diamond ring around upper trunk and glowing peak.
             for &n in &r1 {
-                fill_air(world, n, top - 1, spec.leaves);
-                fill_air(world, n, top, spec.leaves);
+                fill_air::<EDIT>(world, n, top - 1, spec.leaves);
+                fill_air::<EDIT>(world, n, top, spec.leaves);
             }
             for &n in &r2 {
                 if !r1.contains(&n) && hash01(n as i64, t as i64, 61, seed) < 0.45 {
-                    fill_air(world, n, top - 1, spec.leaves);
+                    fill_air::<EDIT>(world, n, top - 1, spec.leaves);
                 }
             }
-            fill_air(world, t, top + 1, spec.leaves);
-            fill_air(world, t, top + 2, spec.leaves);
+            fill_air::<EDIT>(world, t, top + 1, spec.leaves);
+            fill_air::<EDIT>(world, t, top + 2, spec.leaves);
         }
     }
     for d in 1..=tall {
-        world.set_raw(t, h + d, spec.trunk);
+        if EDIT { world.set_edit(t,h+d,spec.trunk); } else { world.set_raw(t, h + d, spec.trunk); }
     }
     let root = if spec.trunk == BASALT { BASALT } else { DIRT };
-    world.set_raw(t, h, root);
+    if EDIT { world.set_edit(t,h,root); } else { world.set_raw(t, h, root); }
 }
 
 fn pick_tree(trees: &[TreeSpec], roll: f32) -> Option<&TreeSpec> {
@@ -178,7 +178,7 @@ pub fn plant_flora(world: &mut World) {
             continue;
         }
         has_trunk[t as usize] = true;
-        place_tree(world, t, h, tall, spec, seed);
+        place_tree::<false>(world, t, h, tall, spec, seed);
     }
 
     // Pass 2: ground plants on open eligible surface tiles.

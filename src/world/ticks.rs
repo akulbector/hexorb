@@ -5,7 +5,7 @@ const BUDGET: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Queue {
-    now: u64,
+    pub(super) now: u64,
     due: BinaryHeap<Reverse<(u64, u32)>>,
     pending: HashMap<u32, u64>,
 }
@@ -60,6 +60,9 @@ impl World {
                 continue;
             }
             match op {
+                Tick::Moisture => self.moisture(t,k,v),
+                Tick::Grow {home,aquatic,..} => self.grow(t,k,v,home,aquatic),
+                Tick::Tree(home) => self.sapling(t,k,v,home),
                 Tick::Spread => {
                     if self.get(t, k + 1) != AIR {
                         continue;

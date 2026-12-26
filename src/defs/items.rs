@@ -74,6 +74,7 @@ pub enum Icon {
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDef {
     pub name: &'static str,
+    pub sows: Option<Block>,
     pub places: Option<Block>,
     pub tool: Option<Tool>,
     /// damage dealt when hitting with it
@@ -97,6 +98,7 @@ pub struct ItemDef {
 
 const PLAIN: ItemDef = ItemDef {
     name: "",
+    sows: None,
     places: None,
     tool: None,
     damage: 2.0,
@@ -223,7 +225,7 @@ items! {
     57 SANDSTONE block_item("Sandstone", blocks::SANDSTONE);
     58 BASALT block_item("Hex basalt", blocks::BASALT);
     59 CLAY_MUD block_item("Silt", blocks::CLAY_MUD);
-    60 SEEDS ItemDef { name: "Wild seeds", icon: Icon::Seed([0.64, 0.76, 0.30]), ..PLAIN };
+    60 SEEDS ItemDef { sows: Some(blocks::GRAIN), name: "Wild seeds", icon: Icon::Seed([0.64, 0.76, 0.30]), ..PLAIN };
     61 SUNPETAL block_item("Sunpetal", blocks::SUNPETAL);
     62 SKYBELL block_item("Skybell", blocks::SKYBELL);
     63 REEDS block_item("Reeds", blocks::REEDS);
@@ -238,6 +240,24 @@ items! {
     72 CORESTONE_PICK tool("Corestone pick", Icon::Pick(CORE_COLOUR), ToolClass::Pick, 5, &[(ToolClass::Pick, 11.0), (ToolClass::Shovel, 3.0), (ToolClass::Axe, 2.0)], 6.0, 750);
     73 CORESTONE_SWORD sword("Corestone sword", CORE_COLOUR, 5, 13.0, 750, 10.5);
     74 CORESTONE_CUIRASS armour("Corestone cuirass", Body, CORE_COLOUR, looks::CORE_WORN, 10., 500);
+    75 WOOD_HOE tool("Wood hoe",Icon::Pick(WOOD_COLOUR),ToolClass::Hoe,1,&[(ToolClass::Hoe,2.)],2.,103);
+    76 STONE_HOE tool("Stone hoe",Icon::Pick(STONE_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
+    77 COPPER_HOE tool("Copper hoe",Icon::Pick(COPPER_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
+    78 IRON_HOE tool("Iron hoe",Icon::Pick(IRON_COLOUR),ToolClass::Hoe,3,&[(ToolClass::Hoe,2.)],2.,199);
+    79 GLIMMER_HOE tool("Glimmer hoe",Icon::Pick(GLIMMER_COLOUR),ToolClass::Hoe,4,&[(ToolClass::Hoe,2.)],2.,247);
+    80 CORE_HOE tool("Core hoe",Icon::Pick(CORE_COLOUR),ToolClass::Hoe,5,&[(ToolClass::Hoe,2.)],2.,295);
+    81 GRAIN ItemDef {name:"Amber sheaf",icon:Icon::Chunk([0.98,0.72,0.13]),..PLAIN};
+    82 ROOT ItemDef {name:"Rose bulb",icon:Icon::Chunk([0.96,0.26,0.52]),..PLAIN};
+    83 POD ItemDef {name:"Pool pod",icon:Icon::Chunk([0.26,0.93,0.94]),..PLAIN};
+    84 MELON ItemDef {name:"Ember pear",icon:Icon::Chunk([1.,0.42,0.12]),..PLAIN};
+    85 ROOT_SEED ItemDef {name:"Rose bulb seeds",icon:Icon::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
+    86 POD_SEED ItemDef {name:"Pool pod seeds",icon:Icon::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
+    87 PEAR_SEED ItemDef {name:"Ember pear seeds",icon:Icon::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
+    88 BROAD_SAPLING ItemDef {name:"Broad sapling",icon:Icon::Seed([0.2,0.7,0.12]),sows:Some(blocks::BROAD_SAPLING),..PLAIN};
+    89 PINE_SAPLING ItemDef {name:"Pine sapling",icon:Icon::Seed([0.2,0.7,0.3]),sows:Some(blocks::PINE_SAPLING),..PLAIN};
+    90 SCRUB_SAPLING ItemDef {name:"Scrub sapling",icon:Icon::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
+    91 FEN_SAPLING ItemDef {name:"Fen sapling",icon:Icon::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
+    92 PRISM_SAPLING ItemDef {name:"Prism sapling",icon:Icon::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
 }
 
 impl Item {
