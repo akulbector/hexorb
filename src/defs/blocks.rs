@@ -108,6 +108,8 @@ pub struct BlockDef {
     pub scalds: f32,
     /// the item that lights this block and the block it becomes when lit
     pub kindle: Option<(Item, Block)>,
+    /// the inventory icon shows a dark opening with a fire of this colour
+    pub icon_fire: Option<[f32; 3]>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -165,6 +167,7 @@ const SOLID: BlockDef = BlockDef {
     fixture: None,
     scalds: 0.0,
     kindle: None,
+    icon_fire: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -311,6 +314,7 @@ blocks! {
         drop: Some(items::FURNACE),
         look: Look::speckle([0.40, 0.40, 0.44], 0.85, 0.25).with(Pattern::Bricks, [0.75, 0.35, 0.12], [0.0; 3]),
         icon: [0.42, 0.40, 0.42],
+        icon_fire: Some([1.0, 0.55, 0.15]),
         sound: Sound::Stone,
         ..SOLID
     };

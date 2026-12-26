@@ -33,8 +33,13 @@ impl Game {
         }
         match item.def().icon {
             Icon::Block => {
-                let c = item.def().places.map_or([1.0, 0.0, 1.0], |b| b.def().icon);
-                hud.rect(x, y, x + size, y + size, rgba(c));
+                let def = item.def().places.map(|b| b.def());
+                hud.rect(x, y, x + size, y + size, rgba(def.map_or([1.0, 0.0, 1.0], |d| d.icon)));
+                if let Some(fire) = def.and_then(|d| d.icon_fire) {
+                    hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);
+                    hud.rect(x + 2.5 * u, y + 5.0 * u, x + 5.5 * u, y + 7.0 * u, rgba(fire));
+                    hud.rect(x + 3.5 * u, y + 4.0 * u, x + 4.5 * u, y + 5.0 * u, rgba(fire));
+                }
             }
             Icon::Stick => handle(hud),
             Icon::Pick(c) => {
@@ -296,5 +301,15 @@ mod tests {
         g.paint_hud(&mut hud);
         let labels: Vec<&str> = hud.labels.as_ref().unwrap().iter().map(|(_, s)| s.as_str()).collect();
         assert_eq!(labels, vec!["7"], "durable items draw durability bars, not a count of 1");
+    }
+
+    #[test]
+    fn furnace_icon_shows_an_opening_that_plain_blocks_lack() {
+        let rects = |item| {
+            let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
+            Game::draw_item_icon(&mut hud, 10.0, 10.0, 32.0, item);
+            hud.v.len()
+        };
+        assert!(rects(craft::FURNACE) > rects(craft::STONE));
     }
 }
