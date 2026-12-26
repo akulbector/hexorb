@@ -180,7 +180,7 @@ pub fn emit_quad(out: &mut Vec<Vertex>, mut q: [Vertex; 4], outward: Vec3) {
     out.extend_from_slice(&q);
 }
 
-/// Write a pentagon or hexagon as quads facing up (or down).
+/// Write a 4-, 5-, or 6-sided convex polygon as quads facing up (or down).
 /// Tile corners are pre-sorted CCW seen from outside.
 #[inline]
 fn emit_polygon_ccw(out: &mut Vec<Vertex>, v: &[Vertex], up: bool) {
@@ -189,14 +189,14 @@ fn emit_polygon_ccw(out: &mut Vec<Vertex>, v: &[Vertex], up: bool) {
         out.extend_from_slice(&[v[0], v[1], v[2], v[3]]);
         if n == 6 {
             out.extend_from_slice(&[v[0], v[3], v[4], v[5]]);
-        } else {
+        } else if n == 5 {
             out.extend_from_slice(&[v[0], v[3], v[4], v[4]]);
         }
     } else {
         out.extend_from_slice(&[v[3], v[2], v[1], v[0]]);
         if n == 6 {
             out.extend_from_slice(&[v[5], v[4], v[3], v[0]]);
-        } else {
+        } else if n == 5 {
             out.extend_from_slice(&[v[4], v[4], v[3], v[0]]);
         }
     }
@@ -419,5 +419,36 @@ mod tests {
         w.set_edit(t, 51, crate::world::Voxel::new(PITCH_TORCH, 1));
         assert_eq!(count(&w, PITCH_TORCH), (6 * 4, 0));
         assert_eq!(count(&w, crate::world::LOG).0, 6 * 4);
+    }
+
+    #[test]
+    fn building_blocks_mesh_on_hexagons_and_pentagons() {
+        use crate::world::{BRICK_STEP, COFFER, CRATE, HATCH, LADDER, MARKER, PLANK_SLAB, ROPE, Voxel};
+        let mut w = World::flat(Grid::new(PlanetSpec::new(40)), 50);
+        let hex = (0..w.grid.id_space() as u32).find(|&t| w.grid.is_tile(t) && w.grid.sides(t) == 6).unwrap();
+        let pent = (0..w.grid.id_space() as u32).find(|&t| w.grid.is_tile(t) && w.grid.sides(t) == 5).unwrap();
+        let samples = [
+            (hex, 51, Voxel::new(CRATE, 0)),
+            (hex, 52, Voxel::new(COFFER, 0)),
+            (hex, 53, Voxel::new(LADDER, 0)),
+            (hex, 54, Voxel::new(ROPE, 0)),
+            (hex, 55, Voxel::new(PLANK_SLAB, 0)),
+            (hex, 56, Voxel::new(PLANK_SLAB, 1)),
+            (hex, 57, Voxel::new(PLANK_SLAB, 2)),
+            (hex, 58, Voxel::new(BRICK_STEP, 2)),
+            (hex, 59, Voxel::new(HATCH, 0)),
+            (hex, 60, Voxel::new(HATCH, 1)),
+            (hex, 61, Voxel::new(MARKER, 4)),
+            (pent, 51, Voxel::new(BRICK_STEP, 3)),
+            (pent, 52, Voxel::new(HATCH, 1)),
+        ];
+        for (t, k, v) in samples {
+            w.set_edit(t, k, v);
+        }
+        for (t, k) in [(hex, 51), (hex, 58), (pent, 51)] {
+            let m = mesh_chunk_mode(&w, ChunkKey::of_cell(&w, t, k).unwrap(), MeshMode::Full);
+            assert!(!m.opaque.is_empty());
+            assert_eq!(m.opaque.len() % 4, 0);
+        }
     }
 }
