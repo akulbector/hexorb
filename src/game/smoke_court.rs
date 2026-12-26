@@ -198,6 +198,11 @@ impl Game {
                 );
             }
         }
+        // a trade that just went through: the pile is back to one
+        self.inv_ui.deal = Some(barter::Deal { id, row: 0, give: 1 });
+        self.inv_ui.deal_flash = barter::DEAL_FLASH * 0.6;
+        self.render_shot_sized(r, "smoke_court_done_800.png", 800, 600, true, false);
+        self.inv_ui.deal_flash = 0.0;
         println!("Court gallery peak {:.0} MB", smoke::footprint_mb().1);
     }
 }
