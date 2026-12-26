@@ -450,8 +450,7 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     let dist = length(diff);
     let to_cam = -diff / max(dist, 1e-6);
     let up = normalize(wpos);
-    var n = normalize(i.normal);
-    if dot(n, to_cam) < 0.0 { n = -n; }
+    let n = normalize(i.normal);
 
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.12, 0.2, sun_up);
@@ -472,7 +471,8 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
 
     var light = mix(night_light, day_light, day) * terminator_tint * i.color.a;
     if i.flags.y > 0.5 {
-        light = max(light, vec3<f32>(0.95));
+        let glow_floor = mix(0.92, 0.30, u.coarse.z);
+        light = max(light, vec3<f32>(glow_floor));
     }
 
     var base = i.color.rgb;
@@ -500,6 +500,14 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
         let dusk_rim = exp(-pow(sun_up * 4.5, 2.0));
         let atm_col = vec3<f32>(0.36, 0.66, 1.0) * lit_rim * 0.72 + vec3<f32>(1.0, 0.46, 0.20) * dusk_rim * 0.52;
         col += atm_col * rim * u.coarse.z;
+    }
+
+    // Grazing-angle horizon haze at low-to-mid altitudes so the curved limb blends smoothly into sky.
+    if u.params.w > 0.0 && u.params.x < 0.85 {
+        let graze = pow(1.0 - max(dot(up, to_cam), 0.0), 3.2);
+        let limb_fog = graze * (1.0 - u.params.x) * 0.72 * smoothstep(140.0, 620.0, dist);
+        let sky_fog = sky_color(diff / max(dist, 1e-6));
+        col = mix(col, sky_fog, clamp(limb_fog, 0.0, 0.82));
     }
 
     col = apply_atmosphere(col, diff, dist, 1.0);

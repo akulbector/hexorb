@@ -83,8 +83,8 @@ impl Game {
             let rim = if self.orbit { 0.85 } else { ((alt - 0.35) / 0.5).clamp(0.0, 1.0) * 0.85 };
             (0.0035 * (1.0 - alt), 0.0, rim)
         } else {
-            let atm = (-eye_alt / 320.0).exp();
-            let density = if self.orbit { 0.0 } else { 0.00135 * atm * (1.0 - alt * 0.65) };
+            let atm = (-eye_alt / 400.0).exp();
+            let density = if self.orbit { 0.0 } else { 0.00145 * atm * (1.0 - alt * 0.65) };
             let geom_blocks = coarse::horizon_cap_angle(spec, eye_r) * spec.r_sea;
             let fade = match self.view_distance.max_blocks() {
                 Some(b) if !self.orbit && eye_alt < 200.0 && b < geom_blocks * 0.95 => b,

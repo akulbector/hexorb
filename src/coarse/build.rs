@@ -4,7 +4,7 @@
 
 use super::tree::{PatchBounds, PatchKey};
 use super::{CoarseEdits, CoarseVertex};
-use crate::defs::biomes::Biome;
+use crate::defs::biomes::{Biome, CrownShape};
 use crate::noise::hash01;
 use crate::planet::{Lattice, PlanetSpec};
 use crate::world::climate::{ClimateGen, CoarseSample};
@@ -127,16 +127,17 @@ fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/// Weighted canopy cover, colour, average height and emissive flag from a biome's tree table.
-fn canopy_info(b: Biome) -> (f32, [f32; 3], f32, bool) {
+/// Weighted canopy cover, colour, average height, emissive flag, and spire-ness from a biome's tree table.
+fn canopy_info(b: Biome) -> (f32, [f32; 3], f32, bool, bool) {
     let trees = b.def().trees;
     if trees.is_empty() {
-        return (0.0, [0.0; 3], 0.0, false);
+        return (0.0, [0.0; 3], 0.0, false, false);
     }
     let mut dens = 0.0f32;
     let mut col = [0.0f32; 3];
     let mut tall = 0.0f32;
     let mut glow = false;
+    let mut spire = 0.0f32;
     for t in trees {
         dens += t.density;
         let lc = t.leaves.coarse_color();
@@ -145,32 +146,51 @@ fn canopy_info(b: Biome) -> (f32, [f32; 3], f32, bool) {
         col[2] += lc[2] * t.density;
         tall += 0.5 * (t.min_height + t.max_height) as f32 * t.density;
         glow |= t.leaves.coarse_emissive();
+        if matches!(t.shape, CrownShape::Spire | CrownShape::Prism) {
+            spire += t.density;
+        }
     }
     let inv = 1.0 / dens.max(1e-6);
-    (dens, [col[0] * inv, col[1] * inv, col[2] * inv], tall * inv, glow)
+    (dens, [col[0] * inv, col[1] * inv, col[2] * inv], tall * inv, glow, spire > dens * 0.5)
 }
 
-/// Surface colour for one sampled point, combining block looks, ocean depth tint,
+/// Linear-space alpha blend matching `fs_water` (`alpha = 0.68` over `seabed`)
+/// with gentle deep-water darkening so coarse bays match full-detail water seamlessly.
+fn blend_water_over_seabed(seabed: [f32; 3], depth: f32) -> [f32; 3] {
+    // Average `fs_water` sRGB base colour.
+    const WATER_SRGB: [f32; 3] = [0.18, 0.385, 0.775];
+    let seabed_share = 0.32 * (0.38 + 0.62 * (-depth * 0.08).exp());
+    let water_share = 1.0 - seabed_share;
+    let mut out = [0.0f32; 3];
+    for i in 0..3 {
+        let w_lin = WATER_SRGB[i].powf(2.2);
+        let s_lin = seabed[i].max(0.0).powf(2.2);
+        out[i] = (w_lin * water_share + s_lin * seabed_share).powf(1.0 / 2.2);
+    }
+    out
+}
+
+/// Surface colour (top & side) for one sampled point, combining block looks, ocean depth tint,
 /// and biome canopy tinting so distant forests read as wooded rather than bare grass.
-fn sample_surface_visual(s: CoarseSample, spec: &PlanetSpec, d: Vec3, step_blocks: f32) -> ([f32; 3], bool, bool, bool) {
+fn sample_surface_visual(s: CoarseSample, spec: &PlanetSpec, d: Vec3, step_blocks: f32) -> ([f32; 3], [f32; 3], bool, bool, bool) {
     let b1 = surface_block(s.primary, s.height, s.temp, spec.sea_level);
     let mut col = b1.coarse_color();
+    let mut side = b1.coarse_side_color();
     let mut emissive = b1.coarse_emissive();
     if s.second_share > 0.0 {
         let b2 = surface_block(s.secondary, s.height, s.temp, spec.sea_level);
         col = mix3(col, b2.coarse_color(), s.second_share);
+        side = mix3(side, b2.coarse_side_color(), s.second_share);
         emissive |= b2.coarse_emissive();
     }
     if s.height < spec.sea_level {
-        // Blend seabed colour with ocean blue to match transparent full-detail water.
         let depth = (spec.sea_level - s.height) as f32;
-        let water_col = [0.17, 0.37, 0.76];
-        let shallow = (0.42 * (-depth * 0.24).exp()).clamp(0.0, 0.42);
-        return (mix3(water_col, col, shallow), true, false, false);
+        let wcol = blend_water_over_seabed(col, depth);
+        return (wcol, wcol, true, false, false);
     }
     let soil_ok = s.height > spec.sea_level + 1 && b1.def().soil;
     if soil_ok {
-        let (dens, leaf_col, _, leaf_glow) = canopy_info(s.primary);
+        let (dens, leaf_col, _, _, _) = canopy_info(s.primary);
         if dens > 0.0 {
             // Coherent clump modulation so forests have wooded groves and clearings.
             let p = d * (spec.r_sea / 26.0);
@@ -180,12 +200,9 @@ fn sample_surface_visual(s: CoarseSample, spec: &PlanetSpec, d: Vec3, step_block
             let coarse_boost = ((step_blocks - 2.0) / 14.0).clamp(0.0, 1.0);
             let tint = cover * (0.45 + 0.55 * coarse_boost) * (0.65 + 0.55 * clump);
             col = mix3(col, leaf_col, tint.clamp(0.0, 0.72));
-            if leaf_glow && tint > 0.18 {
-                emissive = true;
-            }
         }
     }
-    (col, false, emissive, soil_ok)
+    (col, side, false, emissive, soil_ok)
 }
 
 /// Evaluate exact unit sphere direction for grid coordinate `(r, c)` directly from
@@ -210,6 +227,7 @@ struct GridData {
     radii: [f32; SURFACE_VERTS],
     heights: [i32; SURFACE_VERTS],
     colors: [[f32; 3]; SURFACE_VERTS],
+    side_colors: [[f32; 3]; SURFACE_VERTS],
     water: [bool; SURFACE_VERTS],
     emissive: [bool; SURFACE_VERTS],
     soil_ok: [bool; SURFACE_VERTS],
@@ -226,6 +244,7 @@ fn sample_patch_grid(lat: &Lattice, key: PatchKey, bounds: &PatchBounds, clim: &
     let mut radii = [0.0f32; SURFACE_VERTS];
     let mut heights = [0i32; SURFACE_VERTS];
     let mut colors = [[0.0f32; 3]; SURFACE_VERTS];
+    let mut side_colors = [[0.0f32; 3]; SURFACE_VERTS];
     let mut water = [false; SURFACE_VERTS];
     let mut emissive = [false; SURFACE_VERTS];
     let mut soil_ok = [false; SURFACE_VERTS];
@@ -244,10 +263,11 @@ fn sample_patch_grid(lat: &Lattice, key: PatchKey, bounds: &PatchBounds, clim: &
         let samples = clim.sample_coarse4(ds);
         for (lane, &s) in samples.iter().enumerate().take(count) {
             let k = idx + lane;
-            let (col, is_water, is_emissive, is_soil) = sample_surface_visual(s, spec, dirs[k], step_blocks);
+            let (col, side, is_water, is_emissive, is_soil) = sample_surface_visual(s, spec, dirs[k], step_blocks);
             heights[k] = s.height;
             biomes[k] = s.primary;
             colors[k] = col;
+            side_colors[k] = side;
             water[k] = is_water;
             emissive[k] = is_emissive;
             soil_ok[k] = is_soil;
@@ -259,7 +279,7 @@ fn sample_patch_grid(lat: &Lattice, key: PatchKey, bounds: &PatchBounds, clim: &
         }
         idx += 4;
     }
-    GridData { dirs, radii, heights, colors, water, emissive, soil_ok, biomes }
+    GridData { dirs, radii, heights, colors, side_colors, water, emissive, soil_ok, biomes }
 }
 
 /// Apply saved player edits (tall towers or deep pits) to the nearest grid vertices in this patch.
@@ -303,6 +323,7 @@ fn apply_edits(key: PatchKey, lat: &Lattice, spec: &PlanetSpec, edits: &CoarseEd
             g.heights[k] = top_k as i32;
             g.radii[k] = spec.layer_radius(top_k as i32 + 1) - 0.14;
             g.colors[k] = blk.coarse_color();
+            g.side_colors[k] = blk.coarse_side_color();
             g.water[k] = false;
             g.emissive[k] = blk.coarse_emissive();
             g.soil_ok[k] = false;
@@ -313,7 +334,13 @@ fn apply_edits(key: PatchKey, lat: &Lattice, spec: &PlanetSpec, edits: &CoarseEd
             g.heights[k] = pit_h;
             g.water[k] = pit_h < spec.sea_level;
             g.radii[k] = if g.water[k] { sea_r } else { spec.layer_radius(pit_h + 1) - 0.14 };
-            g.colors[k] = if g.water[k] { [0.17, 0.37, 0.76] } else { crate::defs::blocks::STONE.coarse_color() };
+            let c = if g.water[k] {
+                blend_water_over_seabed(crate::defs::blocks::STONE.coarse_color(), (spec.sea_level - pit_h) as f32)
+            } else {
+                crate::defs::blocks::STONE.coarse_color()
+            };
+            g.colors[k] = c;
+            g.side_colors[k] = c;
             g.soil_ok[k] = false;
         }
     }
@@ -391,7 +418,7 @@ fn emit_forest_crowns(key: PatchKey, bounds: &PatchBounds, spec: &PlanetSpec, se
             if !g.soil_ok[k] {
                 continue;
             }
-            let (dens, leaf_col, avg_tall, leaf_glow) = canopy_info(g.biomes[k]);
+            let (dens, leaf_col, avg_tall, leaf_glow, is_spire) = canopy_info(g.biomes[k]);
             if dens <= 0.0 {
                 continue;
             }
@@ -402,13 +429,15 @@ fn emit_forest_crowns(key: PatchKey, bounds: &PatchBounds, spec: &PlanetSpec, se
             }
             let up = g.dirs[k];
             let (e1, e2) = crate::planet::tangent_frame(up);
-            let base_r = g.radii[k] + 0.6;
-            let tip_r = spec.layer_radius((g.heights[k] + avg_tall.round() as i32 + 2).min(spec.layers - 1));
+            let cw = if is_spire { width * 0.85 } else { width * 1.2 };
+            let ch = if is_spire { avg_tall + 2.0 } else { (avg_tall * 0.72).max(2.5) };
+            let base_r = g.radii[k] + 0.5;
+            let tip_r = spec.layer_radius((g.heights[k] + ch.round() as i32).min(spec.layers - 1));
             let base_c = up * base_r;
             let tip = up * tip_r;
             let dark = [leaf_col[0] * 0.78, leaf_col[1] * 0.78, leaf_col[2] * 0.78];
-            let bright = [(leaf_col[0] * 1.08).min(1.0), (leaf_col[1] * 1.08).min(1.0), (leaf_col[2] * 1.08).min(1.0)];
-            let offsets = [e1 * width, e2 * width, -e1 * width, -e2 * width];
+            let bright = [(leaf_col[0] * 1.06).min(1.0), (leaf_col[1] * 1.06).min(1.0), (leaf_col[2] * 1.06).min(1.0)];
+            let offsets = [e1 * cw, e2 * cw, -e1 * cw, -e2 * cw];
             for off in offsets {
                 let n = (off.normalize() * 0.65 + up * 0.75).normalize();
                 verts.push(CoarseVertex {
@@ -446,6 +475,19 @@ pub fn build_patch(
     let normals = compute_normals(&g);
     let morph_dr = compute_morph_dr(&g.radii);
 
+    // Blend steep land slopes toward the surface block's side colour (e.g. brown dirt on grassy hills)
+    // so terraced hillsides match full-detail hex walls across the handover boundary.
+    for (k, &n) in normals.iter().enumerate() {
+        if !g.water[k] {
+            let cos_s = n.dot(g.dirs[k]).clamp(0.0, 1.0);
+            let sin_s = (1.0 - cos_s * cos_s).max(0.0).sqrt();
+            let cliff = ((sin_s - 0.14) * 1.15).clamp(0.0, 0.76);
+            if cliff > 0.0 {
+                g.colors[k] = mix3(g.colors[k], g.side_colors[k], cliff);
+            }
+        }
+    }
+
     let mut verts = Vec::with_capacity(MAX_PATCH_VERTS);
     // 1. Surface vertices
     for k in 0..SURFACE_VERTS {
@@ -461,7 +503,8 @@ pub fn build_patch(
     let skirt_drop = (bounds.edge_blocks * 0.14).clamp(10.0, 44.0);
     for k in edge_ring_indices() {
         let p = g.dirs[k] * (g.radii[k] - skirt_drop).max(1.0);
-        let col = [g.colors[k][0] * 0.88, g.colors[k][1] * 0.88, g.colors[k][2] * 0.88];
+        let sc = g.side_colors[k];
+        let col = [sc[0] * 0.88, sc[1] * 0.88, sc[2] * 0.88];
         verts.push(CoarseVertex {
             pos: p.to_array(),
             normal_flags: pack_normal_flags(normals[k], key.depth, g.water[k], g.emissive[k], true, false),

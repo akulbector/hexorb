@@ -558,6 +558,11 @@ impl Block {
     pub fn coarse_color(self) -> [f32; 3] {
         self.def().look.coarse_color()
     }
+    /// Average side-face sRGB colour for steep coarse terrain slopes.
+    #[inline]
+    pub fn coarse_side_color(self) -> [f32; 3] {
+        self.def().look.coarse_side_color()
+    }
     /// True if coarse terrain should draw this block as self-lit.
     #[inline]
     pub fn coarse_emissive(self) -> bool {

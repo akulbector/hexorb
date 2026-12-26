@@ -100,6 +100,17 @@ impl Look {
             Pattern::Plant => mix(scale(self.a, speck), scale(self.b, speck), 0.35),
         }
     }
+
+    /// Average side-face sRGB colour matching `block_base` in `shader.wgsl`,
+    /// used on steep coarse terrain slopes so terraced hillsides match hex walls.
+    pub fn coarse_side_color(&self) -> [f32; 3] {
+        let speck = self.lo + 0.5 * self.amp;
+        match self.pattern {
+            Pattern::Capped => [self.c[0] * speck, self.c[1] * speck, self.c[2] * speck],
+            Pattern::Rings => [self.a[0] * 0.9, self.a[1] * 0.9, self.a[2] * 0.9],
+            _ => self.coarse_color(),
+        }
+    }
 }
 
 pub const PEAT_HIDE: Material = 160;
