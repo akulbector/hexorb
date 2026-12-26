@@ -309,7 +309,7 @@ impl Game {
     }
 
     fn held(&self) -> Item {
-        self.inv.hotbar[self.hotbar]
+        self.inv.hotbar_item(self.hotbar)
     }
 
     fn say(&mut self, s: impl Into<String>) {

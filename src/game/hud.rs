@@ -77,6 +77,24 @@ impl Game {
         }
     }
 
+    pub(super) fn draw_durability_bar(hud: &mut Hud, x: f32, y: f32, w: f32, h: f32, cur: u16, max: u16) {
+        if max == 0 {
+            return;
+        }
+        let frac = (cur as f32 / max as f32).clamp(0.0, 1.0);
+        let col = if frac > 0.5 {
+            [0.25, 0.85, 0.30, 1.0]
+        } else if frac > 0.25 {
+            [0.95, 0.80, 0.20, 1.0]
+        } else {
+            [0.92, 0.25, 0.20, 1.0]
+        };
+        hud.rect(x, y, x + w, y + h, [0.08, 0.08, 0.08, 0.85]);
+        if frac > 0.0 {
+            hud.rect(x, y, x + w * frac, y + h, col);
+        }
+    }
+
     pub(super) fn hud(&mut self, w: f32, h: f32) {
         let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
         let s = hud.scale;
@@ -117,12 +135,12 @@ impl Game {
                 hud.rect(x - 3.0 * s, y0 - 3.0 * s, x + slot + 3.0 * s, y0 + slot + 3.0 * s, [1.0, 1.0, 1.0, 0.95]);
                 hud.rect(x, y0, x + slot, y0 + slot, [0.15, 0.15, 0.15, 1.0]);
             }
-            let item = self.inv.hotbar[i];
-            if item != NOTHING {
-                Self::draw_item_icon(&mut hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, item);
-                let c = self.inv.count(item);
-                if !item.is_tool() {
-                    let t = format!("{c}");
+            if let Some(st) = self.inv.slot(i) {
+                Self::draw_item_icon(&mut hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, st.item);
+                if st.item.is_tool() {
+                    Self::draw_durability_bar(&mut hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
+                } else {
+                    let t = format!("{}", st.count);
                     let tw = Hud::text_width(&t, s * 1.5);
                     hud.text(x + slot - tw - 2.0 * s, y0 + slot - 12.0 * s, &t, s * 1.5, white);
                 }
@@ -142,13 +160,10 @@ impl Game {
             }
         }
         // selected item
-        let item = self.held();
-        let sel = if item == NOTHING {
-            "Empty hand".to_string()
-        } else if item.is_tool() {
-            item.name().to_string()
-        } else {
-            format!("{} x{}", item.name(), self.inv.count(item))
+        let sel = match self.inv.slot(self.hotbar) {
+            None => "Empty hand".to_string(),
+            Some(st) if st.item.is_tool() => format!("{} ({}/{})", st.item.name(), st.durability, st.max_durability()),
+            Some(st) => format!("{} x{}", st.item.name(), st.count),
         };
         let tw = Hud::text_width(&sel, px);
         hud.text((w - tw) * 0.5, y0 - 26.0 * s, &sel, px, white);

@@ -71,7 +71,7 @@ impl Game {
             150 => self.mouse_left = true,
             215 => self.mouse_left = false,
             220 => {
-                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == craft::DIRT) {
+                if let Some(slot) = self.inv.find_in_hotbar(craft::DIRT) {
                     self.hotbar = slot;
                     let before = self.inv.count(craft::DIRT);
                     self.pending_place = true;
@@ -103,7 +103,7 @@ impl Game {
                     craft::dig_time(world::STONE, craft::STONE_PICK),
                     craft::dig_time(world::STONE, craft::GLIMMER_PICK)
                 ));
-                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == craft::GLIMMER_PICK) {
+                if let Some(slot) = self.inv.find_in_hotbar(craft::GLIMMER_PICK) {
                     self.hotbar = slot;
                 }
             }

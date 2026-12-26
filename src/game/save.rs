@@ -33,7 +33,7 @@ impl Game {
         world::SaveState {
             player: [p.x, p.y, p.z, h.x, h.y, h.z, self.time, self.player.health],
             inventory: self.inv.items(),
-            hotbar: self.inv.hotbar,
+            hotbar: self.inv.hotbar_items(),
         }
     }
 

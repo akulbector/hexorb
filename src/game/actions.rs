@@ -33,15 +33,22 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Optio
 
 impl Game {
     pub(super) fn craft(&mut self, r: usize) -> bool {
-        let ok = self.inv.craft(&RECIPES[r]);
-        if ok {
-            self.audio.play(Sfx::Craft);
-            let (i, c) = RECIPES[r].output;
-            self.say(format!("Made {c} {}", i.name()));
-        } else {
-            self.say("Not enough materials");
+        match self.inv.craft(&RECIPES[r]) {
+            Ok(()) => {
+                self.audio.play(Sfx::Craft);
+                let (i, c) = RECIPES[r].output;
+                self.say(format!("Made {c} {}", i.name()));
+                true
+            }
+            Err(craft::CraftError::MissingMaterials) => {
+                self.say("Not enough materials");
+                false
+            }
+            Err(craft::CraftError::InventoryFull) => {
+                self.say("Inventory full");
+                false
+            }
         }
-        ok
     }
 
     pub(super) fn update_targets(&mut self) {
@@ -113,6 +120,13 @@ impl Game {
                     let need = craft::dig_time(b, self.held());
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
+                        if let Some(item) = b.def().drop {
+                            if !self.inv.can_add(item, 1) {
+                                self.say("Inventory full");
+                                self.dig = None;
+                                return;
+                            }
+                        }
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(b.def().sound.brightness()));
                         self.burst(cell, b);
@@ -158,7 +172,7 @@ impl Game {
                     self.say("Another player is in the way");
                 } else if self.lost_reason().is_some() {
                     self.say("Not connected to the host");
-                } else if self.inv.remove(item, 1) {
+                } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
                     self.change_block(cell.0, cell.1, block);
                     self.audio.play(Sfx::Place);
                     if self.smoke {

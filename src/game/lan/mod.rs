@@ -429,7 +429,7 @@ impl Game {
             Role::Guest(g) => {
                 if g.lost.is_none() && g.in_world_at.is_some() {
                     g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } });
-                    let inv = (self.inv.items(), self.inv.hotbar);
+                    let inv = (self.inv.items(), self.inv.hotbar_items());
                     if inv != g.last_inv {
                         g.conn.send(&Msg::Inventory { items: inv.0.clone(), hotbar: inv.1 });
                         g.last_inv = inv;
