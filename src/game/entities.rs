@@ -24,6 +24,7 @@ pub(super) fn mob_entity(m: &Mob, saving: bool) -> NetEntity {
     } else {
         body.f32(m.state.charge);
     }
+    m.state.herd.write(&mut body);
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
@@ -43,13 +44,21 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     if !health.is_finite() || !hurt.is_finite() || !speed.is_finite() || !pos.is_finite() || !heading.is_finite() {
         return None;
     }
-    let charge = if e.body.len() == MOB_PREFIX + 4 { r.f32().ok()?.clamp(0.0, 1.0) } else { 0.0 };
+    let (charge,herd)=match r.remaining() {
+        4 | 21 => {
+            let charge=r.f32().ok()?;
+            (charge,mobs::Herd::read(&mut r).ok()?)
+        }
+        33 | 50 => (0.,Default::default()),
+        _=>return None
+    };
     if !charge.is_finite() {
         return None;
     }
     Some((
         kind,
         Pose {
+            herd,
             pos,
             heading,
             pitch: 0.0,
@@ -149,7 +158,10 @@ impl Game {
                         hint: planet::NONE,
                     },
                 );
-                if m.read_motion(&mut R::new(&e.body[MOB_PREFIX..])).is_ok() {
+                let Some(bytes)=e.body.get(MOB_PREFIX..) else {continue};
+                let mut r=R::new(bytes);
+                if m.read_motion(&mut r).is_ok() && let Ok(herd)=mobs::Herd::read(&mut r) {
+                    m.set_herd(herd);
                     self.mobs.restore(m);
                 }
             }
@@ -166,6 +178,10 @@ mod tests {
         let up = g.player.up();
         let i = g.mobs.spawn(&g.world, Kind::Cow, up, 101.01);
         g.mobs.hit(i, 3., up);
+        g.mobs.list[i].state.herd.cooldown=45.;
+        g.mobs.list[i].state.herd.young=77.;
+        let snapshot=mob_entity(&g.mobs.list[i],false);
+        assert_eq!(mob_pose(&snapshot).unwrap().1.herd.young,77.);
         let stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
         let d = g.drops.spawn(&g.world, up * planet::radius(103.), stack);
         d.body.vy = -2.;
@@ -181,6 +197,8 @@ mod tests {
         g.mobs = Mobs::new(1);
         g.restore_entities(&file.entities);
         assert_eq!(g.mobs.list[0].state.health, 9.);
+        assert_eq!(g.mobs.list[0].state.herd.cooldown,45.);
+        assert_eq!(g.mobs.list[0].state.herd.young,77.);
         assert_eq!(g.mobs.list[0].body.vy, 5.);
         let item = &g.drops.list[0];
         assert_eq!((item.state.stack, item.state.age, item.body.vy), (stack, 175., -2.));

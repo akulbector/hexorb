@@ -158,6 +158,12 @@ impl Game {
         if guest {
             return;
         }
+        self.mobs.held[0]=self.held();
+        if let Role::Host(h)=&self.role {
+            for (slot,c) in self.mobs.held[1..].iter_mut().zip(h.clients.iter().filter(|c|c.body.is_some())){
+                *slot=c.last.as_ref().map_or(NOTHING,|p|c.inv.hotbar_item(p.slot as usize));
+            }
+        }
         let sun = self.sun_dir();
         let hostile = self.time >= self.first_day_end;
         let events = if matches!(self.role, Role::Single) {

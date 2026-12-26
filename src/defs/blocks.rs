@@ -73,6 +73,8 @@ pub struct BlockDef {
     pub min_tier: u8,
     /// what breaking it gives
     pub drop: Option<Item>,
+    pub rail: bool,
+    pub gate: bool,
     pub sapling: Option<Item>,
     /// probability (0..=1) of yielding `drop` when harvested
     pub drop_chance: f32,
@@ -114,6 +116,7 @@ const SOLID: BlockDef = BlockDef {
     tool: ToolClass::None,
     min_tier: 0,
     drop: None,
+    rail: false, gate:false,
     sapling: None,
     drop_chance: 1.0,
     light: 0,
@@ -522,6 +525,8 @@ blocks! {
     51 SCRUB_SAPLING plant("Scrub sapling",items::SCRUB_SAPLING,[0.45,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::OCHRE_SCRUB)));
     52 FEN_SAPLING plant("Fen sapling",items::FEN_SAPLING,[0.56,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::MIRE_FEN)));
     53 PRISM_SAPLING plant("Prism sapling",items::PRISM_SAPLING,[0.67,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::PRISM_REACH)));
+    54 FENCE BlockDef {name:"Rail fence",rail:true,opaque:false,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::FENCE),look:Look::flat([0.54,0.32,0.17]),icon:[0.54,0.32,0.17],sound:Sound::Wood,..SOLID};
+    55 GATE BlockDef {name:"Swing gate",gate:true,rail:true,opaque:false,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::GATE),look:Look::flat([0.82,0.49,0.21]),icon:[0.82,0.49,0.21],sound:Sound::Wood,..SOLID};
 }
 
 impl Block {

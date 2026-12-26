@@ -40,7 +40,13 @@ pub struct Attack {
 
 const HARMLESS: Attack = Attack { damage: 0., reach: 0., windup: 1., cooldown: 1., knockback: 0., interrupt: false };
 
+pub struct Livestock {
+    pub feed: Item,
+    pub collect: Option<(Item,Item)>,
+}
+
 pub struct CreatureDef {
+    pub farm: Option<Livestock>,
     pub name: &'static str,
     pub half_width: f32,
     pub height: f32,
@@ -130,6 +136,7 @@ macro_rules! creatures {
 
 creatures! {
     0 Mossback CreatureDef {
+        farm:None,
         name:"Mossback",half_width:0.42,height:1.,health:8.,speed:1.4,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,MIRE_FEN,BOREAL],call:Some(Sfx::MossbackCall),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(LEAVES,2,1.)],
@@ -143,6 +150,7 @@ creatures! {
         ]
     };
     1 Gloomstalker CreatureDef {
+        farm:None,
         name:"Gloomstalker",half_width:0.3,height:1.9,health:12.,speed:3.3,
         behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,biomes:&[],call:Some(Sfx::StalkerGrowl),warn:None,release:None,
         attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.,interrupt:false},group:(1,1),sun_damage:1.5,shot:None,
@@ -159,6 +167,7 @@ creatures! {
         ]
     };
     2 Cow CreatureDef {
+        farm:Some(Livestock {feed:GRAIN,collect:Some((BUCKET,MILK))}),
         name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB],call:Some(Sfx::Moo),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(RAW_MEAT,2,1.),(LEATHER,1,0.8)],
@@ -178,6 +187,7 @@ creatures! {
         ]
     };
     3 Sheep CreatureDef {
+        farm:Some(Livestock {feed:POD,collect:Some((NOTHING,WOOL))}),
         name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,HIGHLANDS,BOREAL],call:Some(Sfx::Bleat),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(WOOL,2,1.),(RAW_MEAT,1,1.)],
@@ -196,6 +206,7 @@ creatures! {
         ]
     };
     4 Pig CreatureDef {
+        farm:Some(Livestock {feed:ROOT,collect:None}),
         name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,MIRE_FEN,OCHRE_SCRUB],call:Some(Sfx::Grunt),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(RAW_MEAT,2,1.)],
@@ -213,6 +224,7 @@ creatures! {
         ]
     };
     5 Chicken CreatureDef {
+        farm:Some(Livestock {feed:SEEDS,collect:None}),
         name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB,BOREAL],call:Some(Sfx::Cluck),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(FEATHER,2,1.),(RAW_MEAT,1,1.)],
@@ -229,6 +241,7 @@ creatures! {
         ]
     };
     6 Mirehulk CreatureDef {
+        farm:None,
         name:"Mirehulk",half_width:0.5,height:2.05,health:30.,speed:1.5,
         behaviour:Behaviour::Plod,habitat:Habitat::NightOrCave,biomes:&[MIRE_FEN,MEADOW,BOREAL],call:Some(Sfx::MireDrone),warn:Some(Sfx::MireHeave),release:None,
         attack:Attack{damage:5.,reach:1.7,windup:0.65,cooldown:1.8,knockback:11.,interrupt:false},group:(2,3),sun_damage:0.8,shot:None,
@@ -250,6 +263,7 @@ creatures! {
         ]
     };
     7 Shardbloom CreatureDef {
+        farm:None,
         name:"Shardbloom",half_width:0.45,height:0.9,health:14.,speed:0.7,
         behaviour:Behaviour::Ambush,habitat:Habitat::NightOrCave,biomes:&[PRISM_REACH,HIGHLANDS,MEADOW,BOREAL],call:None,warn:Some(Sfx::ShardRattle),release:Some(Sfx::ShardBurst),
         attack:Attack{damage:9.,reach:3.2,windup:1.4,cooldown:6.,knockback:12.,interrupt:true},group:(1,1),sun_damage:0.,shot:None,
@@ -269,6 +283,7 @@ creatures! {
         ]
     };
     8 Cinderstilt CreatureDef {
+        farm:None,
         name:"Cinderstilt",half_width:0.3,height:2.5,health:12.,speed:2.4,
         behaviour:Behaviour::Lob,habitat:Habitat::NightOrCave,biomes:&[SUN_DUNES,OCHRE_SCRUB,PRISM_REACH,HIGHLANDS],call:Some(Sfx::StiltClack),warn:Some(Sfx::StiltDraw),release:Some(Sfx::StiltSpit),
         attack:Attack{damage:4.,reach:14.,windup:0.9,cooldown:2.6,knockback:4.,interrupt:true},group:(1,2),sun_damage:1.,shot:Some(Shot::Ember),
@@ -288,6 +303,7 @@ creatures! {
         ]
     };
     9 Frosthare CreatureDef {
+        farm:None,
         name:"Frosthare",half_width:0.25,height:0.78,health:5.,speed:2.3,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[POLAR_CAP,BOREAL],call:None,warn:None,release:None,attack:HARMLESS,group:(1,2),sun_damage:0.,shot:None,
         drops:&[(WOOL,1,1.),(RAW_MEAT,1,0.7)],
@@ -304,6 +320,7 @@ creatures! {
         ]
     };
     10 Dunestrider CreatureDef {
+        farm:None,
         name:"Dunestrider",half_width:0.38,height:1.38,health:10.,speed:1.9,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[SUN_DUNES,OCHRE_SCRUB],call:None,warn:None,release:None,attack:HARMLESS,group:(1,2),sun_damage:0.,shot:None,
         drops:&[(LEATHER,2,1.),(RAW_MEAT,1,1.)],

@@ -116,6 +116,9 @@ pub const RECIPES: &[Recipe] = &[
     mix([SKYBELL,SEEDS,E,E,E,E,E],(ROOT_SEED,3)),
     mix([REEDS,SEEDS,E,E,E,E,E],(POD_SEED,3)),
     mix([SUNPETAL,SEEDS,E,E,E,E,E],(PEAR_SEED,3)),
+    mix([STICK,PLANKS,STICK,PLANKS,STICK,E,E],(FENCE,4)),
+    mix([FENCE,FENCE,COPPER_BAR,E,E,E,E],(GATE,1)),
+    mix([COPPER_BAR,COPPER_BAR,COPPER_BAR,STICK,E,E,E],(BUCKET,1)),
 ];
 
 impl Recipe {

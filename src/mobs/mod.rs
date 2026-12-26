@@ -11,6 +11,8 @@ use crate::player::Body;
 use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
+mod herd;
+pub use herd::Herd;
 pub use spawn::Spawning;
 use spawn::DESPAWN_DIST;
 /// Seconds of respawn safety: no stalker spawns near the player.
@@ -28,6 +30,7 @@ pub struct Entity<T> {
 
 pub type Mob = Entity<Creature>;
 pub struct Creature {
+    pub herd:Herd,
     pub kind: Kind,
     pub heading: Vec3,
     pub health: f32,
@@ -103,6 +106,7 @@ pub enum MobEvent {
 }
 
 pub struct Mobs {
+    pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
     pub list: Vec<Mob>,
     spawn_timer: f32,
     rng: u64,
@@ -137,6 +141,7 @@ fn kin_near(places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
 }
 
 struct StepCtx<'a> {
+    held:&'a [crate::craft::Item],
     world: &'a World,
     players: &'a [&'a Body],
     safe: &'a [f32],
@@ -167,7 +172,8 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         }
     }
     let player = ctx.players[target];
-    if dist > DESPAWN_DIST {
+    m.age(ctx.world,dt);
+    if dist > DESPAWN_DIST && !m.state.herd.kept {
         m.state.alive = false;
         return;
     }
@@ -179,7 +185,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.places, i) } else { None };
     let s = Senses { players: ctx.players, prey, sunlit, kin, r, dt };
     let speed = match def.behaviour {
-        Behaviour::Wander => ai::wander(m, ctx.world, player, r),
+        Behaviour::Wander => m.follow(ctx).unwrap_or_else(||ai::wander(m,ctx.world,player,r)),
         Behaviour::Chase => ai::chase(m, ctx.players, prey, r, dt, events),
         Behaviour::Plod => plod::step(m, &s, events),
         Behaviour::Ambush => ambush::step(m, &s, events),
@@ -266,6 +272,7 @@ impl Mobs {
 
     pub fn new(seed: u64) -> Mobs {
         Mobs {
+            held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
             list: Vec::new(),
             spawn_timer: 0.0,
             rng: seed | 1,
@@ -298,6 +305,7 @@ impl Mobs {
             id,
             body,
             state: Creature {
+                herd:Default::default(),
                 kind,
                 heading,
                 health: kind.def().health,
@@ -325,6 +333,7 @@ impl Mobs {
             id: m.id,
             body,
             state: Creature {
+                herd:Default::default(),
                 kind: m.kind,
                 heading: m.heading,
                 health: m.health,
@@ -386,7 +395,7 @@ impl Mobs {
         if self.list.iter().any(|m| m.state.kind.def().behaviour == Behaviour::Plod) {
             places.extend(self.list.iter().map(|m| (m.state.kind, m.body.dir)));
         }
-        let ctx = StepCtx { world, players, safe, sun, places: &places, dt };
+        let held=self.held; let ctx = StepCtx { held:&held,world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             step_mob(&mut self.list[i], &ctx, i, r, &mut events);

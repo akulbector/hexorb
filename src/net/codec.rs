@@ -108,9 +108,16 @@ fn put_player(w: &mut W, p: &NetPlayer) {
     w.f32(p.pitch);
     w.f32(p.health);
     w.u8(p.flags);
+    w.u8(p.slot);
     for a in p.armour {
         w.u16(a);
     }
+}
+
+fn hotbar(r:&mut R)->Result<u8,String>{
+    let slot=r.u8()?;
+    if slot as usize >= crate::craft::HOTBAR_SLOTS {return Err("Invalid slot".into());}
+    Ok(slot)
 }
 
 fn get_player(r: &mut R) -> Result<NetPlayer, String> {
@@ -121,6 +128,7 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         pitch: r.f32()?,
         health: r.f32()?,
         flags: r.u8()?,
+        slot: hotbar(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
     })
 }
@@ -225,6 +233,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
+        InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
         InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u32(cell); }
         InvAction::Swap { a, b } => {
             w.u8(1);
@@ -255,6 +264,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        7 => Ok(InvAction::Tend{slot:hotbar(r)?,id:r.u32()?}),
         6 => {
             let slot=r.u8()?;
             let cell=r.u32()?;
@@ -497,7 +507,7 @@ mod tests {
     }
 
     fn every_message() -> Vec<Msg> {
-        let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
+        let p = NetPlayer { slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54] };
         let mut slots = [None; SLOTS];
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
@@ -555,6 +565,7 @@ mod tests {
             Msg::Bye,
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
             Msg::Bed { cell: 123_456 },
+            Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
             Msg::InvAction { action:InvAction::Use{slot:2,cell:45} },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },

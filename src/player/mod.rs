@@ -126,7 +126,10 @@ impl Body {
     }
 
     fn column_solid(world: &World, t: u32, k0: i32, k1: i32) -> bool {
-        (k0..=k1).any(|k| world.get(t, k).is_solid())
+        world.voxel(t,k0-1).closed_rail() || (k0..=k1).any(|k| {
+            let v=world.voxel(t,k);
+            v.block().is_solid() && (!v.block().def().rail || v.closed_rail())
+        })
     }
 
     /// Tiles near direction `dir` (its own tile and the ring around it) with

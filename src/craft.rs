@@ -264,6 +264,11 @@ mod tests {
                     progress = true;
                 }
             }
+            for kind in crate::mobs::Kind::ALL {
+                if let Some((need,out))=kind.def().farm.as_ref().and_then(|f|f.collect) && have.contains(&need) {
+                    progress |= have.insert(out);
+                }
+            }
             for b in crate::defs::BLOCKS {
                 if let Some(s) = b.sapling { progress |= have.insert(s); }
                 if let Some((_,_,crate::defs::Tick::Grow { produce,.. })) = b.tick

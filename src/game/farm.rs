@@ -7,10 +7,34 @@ fn hoe(i: Item) -> bool {
 
 impl Game {
     pub(super) fn use_field(&mut self) -> bool {
+        if let Some(m) = self.target_mob.and_then(|i| self.mobs.list.get(i))
+            && let Some(f) = &m.state.kind.def().farm
+            && (f.feed == self.held() || f.collect.is_some_and(|(need, _)| need == self.held()))
+        {
+            let id = m.id;
+            if self.role.is_guest() {
+                self.send_inv_action(crate::net::InvAction::Tend {
+                    slot: self.hotbar as u8,
+                    id,
+                });
+            } else if self.mobs.tend(
+                &self.world,
+                &mut self.inv,
+                self.hotbar,
+                &self.player.body,
+                id,
+            ) {
+                self.audio.play(Sfx::Place);
+            }
+            return true;
+        }
         let Some((cell, _)) = self.target else {
             return false;
         };
-        if !hoe(self.held()) && self.held().def().sows.is_none() {
+        if !self.world.get(cell.0, cell.1).def().gate
+            && !hoe(self.held())
+            && self.held().def().sows.is_none()
+        {
             return false;
         }
         if self.role.is_guest() {
@@ -52,6 +76,9 @@ pub(super) fn use_cell(
     }
     let item = inv.hotbar_item(slot);
     let soil = w.get(t, k);
+    if soil.def().gate {
+        return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
+    }
     if w.get(t, k + 1) != AIR {
         return false;
     }

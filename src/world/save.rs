@@ -31,6 +31,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V4:&[u8;8]=b"HEXW0004";
 const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Terrain generator version stored in saves. Bumped when world generation
 /// changes so older saves keep player state while dropping mismatched edits.
@@ -200,10 +201,10 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 }
 
 impl World {
-    /// Write the save file in format 3.
+    /// Write the save file in format 4.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity]) -> std::io::Result<()> {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V3);
+        out.0.extend_from_slice(MAGIC_V4);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
         put_section(&mut out, section::PLAYER, |w| {
@@ -275,7 +276,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 => parse_v3(body),
+            m if m == MAGIC_V3 || m == MAGIC_V4 => parse_v3(body),
             _ => None,
         }
     }
@@ -434,7 +435,7 @@ mod tests {
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!(&data[..8], MAGIC_V3);
+        assert_eq!(&data[..8], MAGIC_V4);
         assert_eq!(f.seed, w.seed);
         assert_eq!(f.gen_version, GENERATOR_VERSION);
         assert_eq!(f.state, state);

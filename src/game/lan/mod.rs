@@ -68,6 +68,7 @@ impl Clock {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
+    pub herd:mobs::Herd,
     pub pos: Vec3,
     pub heading: Vec3,
     pub pitch: f32,
@@ -84,6 +85,7 @@ pub struct Pose {
 impl Pose {
     fn lerp(&self, b: &Pose, f: f32) -> Pose {
         Pose {
+            herd:b.herd,
             pos: self.pos.lerp(b.pos, f),
             heading: self.heading.lerp(b.heading, f).normalize_or(b.heading),
             pitch: self.pitch + (b.pitch - self.pitch) * f,
@@ -97,6 +99,7 @@ impl Pose {
     }
     fn of_player(p: &NetPlayer) -> Pose {
         Pose {
+            herd:Default::default(),
             pos: Vec3::from(p.pos),
             heading: Vec3::from(p.heading),
             pitch: p.pitch,
@@ -358,7 +361,7 @@ impl Game {
             | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
-        NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
+        NetPlayer { slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
     }
 
     pub fn players_online(&self) -> Vec<String> {
@@ -592,6 +595,7 @@ impl Game {
                             mobs::NetMob { id: *id, kind: mt.kind, dir, y, heading: p.heading, health: p.health, hurt: p.hurt, speed: p.speed, hint: mt.tile },
                         );
                         m.state.charge = p.charge;
+                        m.set_herd(p.herd);
                         mt.tile = m.body.tile;
                         list.push(m);
                     }

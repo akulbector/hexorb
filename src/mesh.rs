@@ -312,6 +312,26 @@ fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 }
 
 #[inline(always)]
+fn emit_rail(c:&CellMeshCtx<'_>,closed:bool,out:&mut Vec<Vertex>){
+    let up=c.world.grid.centers[c.t as usize];
+    let (x,z)=planet::tangent_frame(up);
+    let s=c.rt-c.rb;
+    let center=up*(c.rb+s*0.8);
+    if closed {
+        push_cube(out,center,[x*s*0.12,up*s*0.8,z*s*0.12],c.m);
+    }
+    for &n in &c.nb[..c.n] {
+        if !c.world.get(n,c.k).def().rail {continue;}
+        let delta=(c.world.grid.centers[n as usize]-up)*c.rb;
+        let side=delta.cross(up).normalize()*s*0.07;
+        if closed {
+            for h in [-0.28,0.51] {push_cube(out,center+delta*0.25+up*s*h,[delta*0.26,up*s*0.09,side],c.m);}
+        } else {
+            push_cube(out,center+delta*0.48,[delta*0.05,up*s*0.8,side],c.m);
+        }
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.centers[c.t as usize];
     let light = pack_light(cell_sky_occ(c.world, c.t, c.k), local_light_level(c.world, c.lights, c.t, c.k));
@@ -422,6 +442,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let rt = if fluid && top_h != 1.0 { planet::radius(k as f32 + top_h) } else { radii[k as usize + 1] };
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
             let ctx = CellMeshCtx { world, cells, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
+            if b.def().rail {
+                emit_rail(&ctx,cell.closed_rail(),target);
+                continue;
+            }
             if b.is_plant() {
                 emit_plant(&ctx, target);
                 continue;

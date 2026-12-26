@@ -43,7 +43,7 @@ impl Mobs {
             let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
             let right = fwd.cross(up).normalize();
             let feet = m.body.feet_world();
-            let s = feet.length() * (planet::Q - 1.0);
+            let s = feet.length() * (planet::Q - 1.0) * m.state.herd.scale();
             let base = stance(world, feet, m.body.tile, m.body.y);
             let flash = m.state.hurt_flash > 0.0;
             let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
@@ -57,12 +57,13 @@ impl Mobs {
             };
             let charge = m.state.charge;
             for part in m.state.kind.def().model {
-                let grow = 1. + part.swell * charge;
+                let clipped=part.look==FLEECE && m.state.herd.graze>0.;
+                let grow = if clipped {0.81} else {1. + part.swell * charge};
                 let half = part.half.map(|h| h * grow);
                 for sign in [1., -1.].into_iter().take(if part.pair { 2 } else { 1 }) {
                     let mut c = part.center;
                     c[0] *= sign;
-                    rig.draw(out, c, half, part.look, sign * walk * part.stride + charge * part.raise, half[1]);
+                    rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
                 }
             }
         }

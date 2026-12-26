@@ -258,6 +258,10 @@ items! {
     90 SCRUB_SAPLING ItemDef {name:"Scrub sapling",icon:Icon::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
     91 FEN_SAPLING ItemDef {name:"Fen sapling",icon:Icon::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
     92 PRISM_SAPLING ItemDef {name:"Prism sapling",icon:Icon::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
+    93 FENCE block_item("Rail fence",blocks::FENCE);
+    94 GATE block_item("Swing gate",blocks::GATE);
+    95 BUCKET ItemDef {name:"Copper bucket",icon:Icon::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
+    96 MILK ItemDef {name:"Milk",icon:Icon::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
 }
 
 impl Item {

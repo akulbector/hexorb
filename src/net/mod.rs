@@ -40,7 +40,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -57,6 +57,7 @@ const BEACON_TAG: &[u8; 8] = b"HXRB-LAN";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetPlayer {
+    pub slot:u8,
     pub id: u16,
     /// feet position in world space
     pub pos: [f32; 3],
@@ -101,6 +102,7 @@ pub struct Welcome {
 /// An inventory or crafting request sent from a guest to the authoritative host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
+    Tend {slot:u8,id:u32},
     Use { slot:u8, cell:u32 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },

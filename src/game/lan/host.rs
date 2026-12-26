@@ -240,6 +240,9 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::Tend{slot,id}=>{
+                if let Some(body)=&c.body {self.mobs.tend(world,&mut c.inv,slot as usize,body,id);}
+            }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
                     crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,world::cell_of(cell));

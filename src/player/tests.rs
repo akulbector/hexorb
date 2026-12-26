@@ -326,3 +326,17 @@ fn tint_only_when_the_eye_is_under_the_surface() {
 }
 
 const STONE_T: crate::world::Block = crate::world::STONE;
+
+#[test]
+fn closed_rails_block_jump_and_step_but_open_gates_clear_the_column() {
+    let mut w=World::flat(crate::planet::Grid::new(),50);
+    let dir=w.grid.centers[100];
+    let b=Body::new(&w,dir,51.01,0.3,1.);
+    for rail in [crate::world::FENCE,crate::world::GATE] {
+        w.set_edit(100,51,rail);
+        assert!(b.overlaps(&w,dir,100,51.01));
+        assert!(b.overlaps(&w,dir,100,52.32));
+    }
+    w.set_edit(100,51,crate::world::Voxel::new(crate::world::GATE,1));
+    assert!(!b.overlaps(&w,dir,100,51.01));
+}

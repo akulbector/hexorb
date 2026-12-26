@@ -5,7 +5,7 @@ pub(super) fn turn(m: &mut Mob, r: [f32; 3]) {
     m.state.heading = Quat::from_axis_angle(m.body.dir, (r[2] - 0.5) * 3.) * m.state.heading;
 }
 
-fn safe_path(m: &Mob, world: &World, heading: Vec3) -> bool {
+pub(super) fn safe_path(m: &Mob, world: &World, heading: Vec3) -> bool {
     let b = &m.body;
     let k = b.y.floor() as i32;
     // Check both the next step and braking distance, even when crossing

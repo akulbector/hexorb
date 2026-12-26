@@ -53,8 +53,10 @@ impl Voxel {
     }
     /// This value, if its block is one this version has (a file or a host
     /// from a later version may hold others).
+    pub fn closed_rail(self)->bool { self.block().def().rail && !(self.block().def().gate && self.state()==1) }
     pub fn known(self) -> Option<Voxel> {
         let d = BLOCKS.get(self.block().0 as usize)?;
+        if d.gate && self.state()>1 {return None;}
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
