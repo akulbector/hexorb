@@ -213,6 +213,34 @@ pub fn cascade_planes(vp: Mat4) -> [Vec4; 5] {
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length().max(1e-6))
 }
 
+/// Highest a caster can stand above the ground it shades and still matter,
+/// in blocks. Terrain never rises this far above a nearby valley floor
+/// within one cascade.
+pub const CASTER_REACH: f32 = 48.0;
+
+/// The planes, facing inward, of the part of the camera's view that
+/// cascade `c` shades: the camera's lateral planes from `view` and the
+/// cascade's near and far distances along `forward`.
+pub fn cascade_slice_planes(view: &[Vec4; 5], eye: Vec3, forward: Vec3, c: usize) -> [Vec4; 6] {
+    let f = forward.normalize_or(Vec3::Z);
+    let d = f.dot(eye);
+    let near = f.extend(-(d + CASCADE_NEAR[c]));
+    let far = (-f).extend(d + CASCADE_SPLITS[c]);
+    [view[0], view[1], view[2], view[3], near, far]
+}
+
+/// Whether a chunk bounded by sphere `(ctr, rad)` can shade anything in
+/// the slice of the view bounded by `slice`: some point of it, moved up to
+/// `CASTER_REACH` away from the light along `-light`, lies inside every
+/// plane. This is much smaller than a cascade's bounding sphere, which
+/// also covers ground beside and behind the view.
+pub fn caster_can_shade_view(slice: &[Vec4; 6], light: Vec3, ctr: Vec3, rad: f32) -> bool {
+    slice.iter().all(|p| {
+        let n = p.truncate();
+        n.dot(ctr) + p.w + CASTER_REACH * (-n.dot(light)).max(0.0) > -rad
+    })
+}
+
 /// GPU depth-array texture and per-layer render views for cascaded shadows.
 pub struct ShadowResources {
     pub quality: ShadowQuality,
@@ -329,6 +357,31 @@ mod tests {
                 assert!(clip.x.abs() <= 1.0 && clip.y.abs() <= 1.0 && (0.0..=1.0).contains(&clip.z), "bad clip {clip:?}");
             }
         }
+    }
+
+    #[test]
+    fn casters_count_only_if_their_shadow_can_reach_the_view() {
+        let eye = Vec3::new(0.0, 100.0, 0.0);
+        let view = glam::camera::rh::view::look_to_mat4(eye, Vec3::Z, Vec3::Y);
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), 16.0 / 9.0, 0.05);
+        let m = proj * view;
+        let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
+        let view: [Vec4; 5] = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length());
+        let planes = cascade_slice_planes(&view, eye, Vec3::Z, 1);
+        let sun = Vec3::new(1.0, 0.3, 0.0).normalize();
+        // in front of the camera: drawn
+        assert!(caster_can_shade_view(&planes, sun, eye + Vec3::Z * 40.0, 4.0));
+        // behind the camera: never shades what it sees
+        assert!(!caster_can_shade_view(&planes, sun, eye - Vec3::Z * 40.0, 4.0));
+        // off to the sun side, outside the view, its shadow falls back into it
+        let beside = eye + Vec3::Z * 40.0 + Vec3::X * 70.0;
+        assert!(caster_can_shade_view(&planes, sun, beside, 4.0));
+        // the same distance on the side away from the sun shades nothing in view
+        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 40.0 - Vec3::X * 70.0, 4.0));
+        // nearer or farther than the cascade's slice: left to the other cascade or unshaded
+        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 8.0, 4.0));
+        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 160.0, 4.0));
+        assert!(caster_can_shade_view(&cascade_slice_planes(&view, eye, Vec3::Z, 0), sun, eye + Vec3::Z * 8.0, 4.0));
     }
 
     #[test]

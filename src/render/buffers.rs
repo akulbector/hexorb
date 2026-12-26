@@ -214,17 +214,21 @@ impl Renderer {
             self.total_quads -= m.quads as u64;
             self.opaque_arena.free(m);
         }
+        if let Some(m) = old.cutout {
+            self.total_quads -= m.quads as u64;
+            self.cutout_arena.free(m);
+        }
         if let Some(m) = old.water {
             self.total_quads -= m.quads as u64;
             self.water_arena.free(m);
         }
     }
 
-    fn store_chunk_meta(&mut self, id: usize, opaque: Option<SlabAlloc>, water: Option<SlabAlloc>, mesh: MeshData) {
-        if opaque.is_none() && water.is_none() {
+    fn store_chunk_meta(&mut self, id: usize, [opaque, cutout, water]: [Option<SlabAlloc>; 3], mesh: MeshData) {
+        if opaque.is_none() && water.is_none() && cutout.is_none() {
             return;
         }
-        if let Some(m) = opaque {
+        for m in [opaque, cutout].into_iter().flatten() {
             self.total_quads += m.quads as u64;
         }
         if let Some(m) = water {
@@ -245,6 +249,7 @@ impl Renderer {
         let dir = mesh.center.normalize_or(Vec3::Y);
         let chunk = GpuChunk {
             opaque,
+            cutout,
             water,
             water_cpu: mesh.water.into_boxed_slice().into_vec(),
             has_pane,
@@ -270,12 +275,14 @@ impl Renderer {
     pub fn upload_chunk_bulk(&mut self, key: ChunkKey, mesh: MeshData) {
         let id = key.id();
         let opaque = self.opaque_arena.alloc_bulk(&self.device, &self.queue, &mesh.opaque);
+        let cutout = self.cutout_arena.alloc_bulk(&self.device, &self.queue, &mesh.cutout);
         let water = self.water_arena.alloc_bulk(&self.device, &self.queue, &mesh.water);
-        self.store_chunk_meta(id, opaque, water, mesh);
+        self.store_chunk_meta(id, [opaque, cutout, water], mesh);
     }
 
     pub fn finish_bulk_upload(&mut self) {
         self.opaque_arena.finish_bulk(&self.device, &self.queue);
+        self.cutout_arena.finish_bulk(&self.device, &self.queue);
         self.water_arena.finish_bulk(&self.device, &self.queue);
     }
 
@@ -288,8 +295,9 @@ impl Renderer {
         self.unload_chunk(key);
         let id = key.id();
         let opaque = self.opaque_arena.alloc_and_write(&self.device, &self.queue, &mesh.opaque);
+        let cutout = self.cutout_arena.alloc_and_write(&self.device, &self.queue, &mesh.cutout);
         let water = self.water_arena.alloc_and_write(&self.device, &self.queue, &mesh.water);
-        self.store_chunk_meta(id, opaque, water, mesh);
+        self.store_chunk_meta(id, [opaque, cutout, water], mesh);
     }
 
     pub fn slab_counts(&self) -> (usize, usize) {
@@ -305,7 +313,7 @@ impl Renderer {
         for (id, c) in &self.chunks {
             let cy = *id as usize % crate::mesh::MAX_CHUNKS_Y;
             out[cy].0 += 1;
-            if let Some(m) = &c.opaque {
+            for m in [&c.opaque, &c.cutout].into_iter().flatten() {
                 out[cy].1 += m.quads as u64;
             }
             if let Some(m) = &c.water {

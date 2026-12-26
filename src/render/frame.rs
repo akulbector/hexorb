@@ -18,6 +18,26 @@ struct DynamicCounts {
     draw_clouds: bool,
 }
 
+/// The left, right, bottom, top and near planes of a camera, normalised,
+/// facing inward. The projection has no far plane.
+fn view_planes(m: glam::Mat4) -> [Vec4; 5] {
+    let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
+    [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length())
+}
+
+/// Draw runs of quads `(slab, first quad, quads)` from one vertex arena.
+fn draw_runs(rp: &mut wgpu::RenderPass<'_>, index: &wgpu::Buffer, arena: &VertexArena, runs: &[(u16, u32, u32)]) {
+    rp.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
+    let mut bound_slab: Option<u16> = None;
+    for &(slab, first_quad, quads) in runs {
+        if bound_slab != Some(slab) {
+            rp.set_vertex_buffer(0, arena.slabs[slab as usize].buf.slice(..));
+            bound_slab = Some(slab);
+        }
+        rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
+    }
+}
+
 fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
     if runs.len() <= 1 {
         return;
@@ -162,9 +182,7 @@ impl Renderer {
     }
 
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
-        let m = frame.view_proj;
-        let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
-        let planes: [Vec4; 5] = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length());
+        let planes = view_planes(frame.view_proj);
         // Horizon culling: use deeper occluder when underwater/underground, tighter above sea level.
         let rc = frame.cam.length();
         let cam_dir = frame.cam / rc.max(1e-3);
@@ -178,6 +196,7 @@ impl Renderer {
             (0.0, 1.0, 0.0)
         };
         self.opaque_runs.clear();
+        self.cutout_runs.clear();
         self.water_runs.clear();
         self.far_water_chunks.clear();
         self.near_water_chunks.clear();
@@ -205,6 +224,10 @@ impl Renderer {
                 drawn_chunks += 1;
                 drawn_quads += a.quads as u64;
             }
+            if let Some(a) = c.cutout {
+                self.cutout_runs.push((a.slab, a.first_quad, a.quads));
+                drawn_quads += a.quads as u64;
+            }
             if let Some(a) = c.water {
                 let d2 = ctr.distance_squared(frame.cam);
                 let limit = if c.has_pane { trans::PANE_SORT_RADIUS + rad } else { sort_r + rad };
@@ -217,6 +240,7 @@ impl Renderer {
             }
         }
         coalesce_runs(&mut self.opaque_runs);
+        coalesce_runs(&mut self.cutout_runs);
         self.far_water_chunks.sort_unstable_by_key(|k| k.0);
         for &(_, s, q, n) in &self.far_water_chunks {
             if let Some(last) = self.water_runs.last_mut()
@@ -253,15 +277,17 @@ impl Renderer {
 
     fn draw_opaque_slice(&self, rp: &mut wgpu::RenderPass<'_>, slice: &[(u16, u32, u32)]) {
         rp.set_pipeline(&self.block_pipeline);
-        rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-        let mut bound_slab: Option<u16> = None;
-        for &(slab, first_quad, quads) in slice {
-            if bound_slab != Some(slab) {
-                rp.set_vertex_buffer(0, self.opaque_arena.slabs[slab as usize].buf.slice(..));
-                bound_slab = Some(slab);
-            }
-            rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
+        draw_runs(rp, &self.index_buf, &self.opaque_arena, slice);
+    }
+
+    /// Plant cards, after the solid blocks so hidden ones fail the depth test early.
+    fn draw_cutouts(&self, rp: &mut wgpu::RenderPass<'_>) -> u64 {
+        if self.cutout_runs.is_empty() {
+            return 0;
         }
+        rp.set_pipeline(&self.cutout_pipeline);
+        draw_runs(rp, &self.index_buf, &self.cutout_arena, &self.cutout_runs);
+        self.cutout_runs.len() as u64
     }
 
     fn draw_coarse(&self, rp: &mut wgpu::RenderPass<'_>, coarse: &[CoarseDraw]) -> (usize, u64) {
@@ -296,15 +322,16 @@ impl Renderer {
         drawn_chunks: &mut usize,
         drawn_quads: &mut u64,
     ) -> (usize, usize, u64) {
-        let mut mob_draw = 0usize;
+        let mut mob_draw = self.draw_cutouts(rp) as usize;
         if dc.mob_quads > 0 {
             let n = dc.mob_quads.min(MAX_QUADS);
-            rp.set_pipeline(&self.block_pipeline);
+            // figures and held items can show plants
+            rp.set_pipeline(&self.cutout_pipeline);
             rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
             rp.set_vertex_buffer(0, self.mob_buf.slice(..));
             rp.draw_indexed(0..n * 6, 0, 0..1);
             *drawn_chunks += 1;
-            mob_draw = 1;
+            mob_draw += 1;
             *drawn_quads += n as u64;
         }
         let (coarse_calls, coarse_tris) = self.draw_coarse(rp, coarse);
@@ -421,9 +448,12 @@ impl Renderer {
             return 0;
         }
         let mut calls = 0usize;
+        let view = view_planes(frame.view_proj);
+        let light = Vec3::from_slice(&fit.uniforms.light_dir[..3]);
         for c in 0..shadows::SHADOW_CASCADES {
             let planes = shadows::cascade_planes(fit.matrices[c]);
-            let max_d = fit.radii[c] + 140.0;
+            let max_d = fit.radii[c] + shadows::CASTER_REACH;
+            let slice = shadows::cascade_slice_planes(&view, frame.shadow.eye, frame.shadow.forward, c);
             self.shadow_runs.clear();
             for (_, ch) in &self.chunks {
                 let Some(a) = ch.opaque else { continue };
@@ -431,7 +461,7 @@ impl Renderer {
                 if ctr.distance_squared(fit.centers[c]) > (max_d + rad) * (max_d + rad) {
                     continue;
                 }
-                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) {
+                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) || !shadows::caster_can_shade_view(&slice, light, ctr, rad) {
                     continue;
                 }
                 self.shadow_runs.push((a.slab, a.first_quad, a.quads));
@@ -527,6 +557,7 @@ impl Renderer {
             self.cull_and_coalesce(frame)
         } else {
             self.opaque_runs.clear();
+            self.cutout_runs.clear();
             self.water_runs.clear();
             self.sorted_water_verts.clear();
             (0, 0)
@@ -614,7 +645,7 @@ impl Renderer {
             });
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
-            rp.set_pipeline(&self.block_pipeline);
+            rp.set_pipeline(&self.cutout_pipeline);
             rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
             rp.set_vertex_buffer(0, self.hand_buf.slice(..));
             rp.draw_indexed(0..dc.hand_quads * 6, 0, 0..1);

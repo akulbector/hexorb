@@ -251,7 +251,7 @@ fn emit_prism(c: &CellMeshCtx<'_>, col: &[crate::world::Voxel], fluid_top: Optio
 }
 
 pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData {
-    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
+    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), cutout: Vec::new(), center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
     if mode == MeshMode::Surface && chunk_is_sealed_deep(world, key) {
         return out;
     }
@@ -294,7 +294,13 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 Some(h) if h != 1.0 => spec.radius(k as f32 + h),
                 _ => spec.layer_radius(k + 1),
             };
-            let target = if b.def().translucent { &mut out.water } else { &mut out.opaque };
+            let target = if b.def().translucent {
+                &mut out.water
+            } else if b.is_plant() {
+                &mut out.cutout
+            } else {
+                &mut out.opaque
+            };
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
@@ -309,8 +315,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             }
         }
     }
-    if !out.opaque.is_empty() || !out.water.is_empty() {
-        let (c, r, max_r, ang_r) = tight_bounds(&out.opaque, &out.water);
+    if !out.opaque.is_empty() || !out.water.is_empty() || !out.cutout.is_empty() {
+        let (c, r, max_r, ang_r) = tight_bounds([&out.opaque, &out.water, &out.cutout]);
         (out.center, out.radius, out.max_r, out.ang_r) = (c, r, max_r, ang_r);
     }
     out

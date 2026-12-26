@@ -48,6 +48,7 @@ pub struct HudVertex {
 
 struct GpuChunk {
     opaque: Option<SlabAlloc>,
+    cutout: Option<SlabAlloc>,
     water: Option<SlabAlloc>,
     /// CPU copy of translucent quads for exact near/pane back-to-front sorting.
     water_cpu: Vec<Vertex>,
@@ -86,6 +87,8 @@ pub struct Renderer {
     shadow_c0_pipeline: wgpu::RenderPipeline,
     shadow_c1_pipeline: wgpu::RenderPipeline,
     block_pipeline: wgpu::RenderPipeline,
+    /// like `block_pipeline`, with gaps cut out of plant cards
+    cutout_pipeline: wgpu::RenderPipeline,
     coarse_pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
@@ -116,8 +119,10 @@ pub struct Renderer {
     /// the sea, a little below it and deep below it
     horizon_radii: [f32; 3],
     opaque_arena: VertexArena,
+    cutout_arena: VertexArena,
     water_arena: VertexArena,
     opaque_runs: Vec<(u16, u32, u32)>,
+    cutout_runs: Vec<(u16, u32, u32)>,
     water_runs: Vec<(u16, u32, u32)>,
     far_water_chunks: Vec<(u32, u16, u32, u32)>,
     near_water_chunks: Vec<usize>,

@@ -180,22 +180,10 @@ fn vs_shadow_c1(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2
     return shadow_u.vp[1] * vec4<f32>(pos, 1.0);
 }
 
-@fragment
-fn fs_block(i: VOut) -> @location(0) vec4<f32> {
+// Lights a block fragment of colour `base` with surface normal `n`.
+fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     let m = i.data & 255u;
-    let kind = (i.data >> 8u) & 3u;
     let wpos = i.wpos_ao.xyz;
-    var base: vec3<f32>;
-    var n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    if looks[m].info.x == 7u {
-        let p = plant_pixel(looks[m], i.uv, m);
-        if p.a < 0.5 { discard; }
-        base = p.rgb;
-        // Blend card normal toward local up so crossed blades shade evenly from every angle.
-        n = normalize(mix(n, normalize(wpos), 0.75));
-    } else {
-        base = block_base(m, kind, i.uv, wpos);
-    }
     let dist = length(wpos - u.cam.xyz);
     let to_cam = (u.cam.xyz - wpos) / max(dist, 1e-6);
     var sn = n;
@@ -203,6 +191,35 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     let sh = sample_shadow(wpos, sn, dist, i.clip.xy);
     let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light, sh);
     return vec4<f32>(tone_map(col), 1.0);
+}
+
+// Solid blocks. This shader must never discard: a shader that can discard
+// stops the GPU from skipping fragments hidden behind nearer ones.
+@fragment
+fn fs_block(i: VOut) -> @location(0) vec4<f32> {
+    let m = i.data & 255u;
+    let kind = (i.data >> 8u) & 3u;
+    let wpos = i.wpos_ao.xyz;
+    let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
+    return lit_block(i, block_base(m, kind, i.uv, wpos), n);
+}
+
+// Plant cards (and figures and held items, which can show plants), with
+// the gaps between leaves and blades cut out.
+@fragment
+fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
+    let m = i.data & 255u;
+    let kind = (i.data >> 8u) & 3u;
+    let wpos = i.wpos_ao.xyz;
+    var n = normalize(cross(dpdx(wpos), dpdy(wpos)));
+    if looks[m].info.x == 7u {
+        let p = plant_pixel(looks[m], i.uv, m);
+        if p.a < 0.5 { discard; }
+        // Blend card normal toward local up so crossed blades shade evenly from every angle.
+        n = normalize(mix(n, normalize(wpos), 0.75));
+        return lit_block(i, p.rgb, n);
+    }
+    return lit_block(i, block_base(m, kind, i.uv, wpos), n);
 }
 
 // ---------------------------------------------------------------- dig damage

@@ -104,6 +104,10 @@ pub fn region_chunk_keys(world: &World, r: usize) -> impl Iterator<Item = ChunkK
 pub struct MeshData {
     pub opaque: Vec<Vertex>,
     pub water: Vec<Vertex>,
+    /// plant cards, drawn with a shader that cuts out their gaps; kept
+    /// apart so the shader for every other block has no `discard`, which
+    /// lets the GPU skip hidden fragments
+    pub cutout: Vec<Vertex>,
     pub center: Vec3,
     pub radius: f32,
     pub max_r: f32,
@@ -117,11 +121,11 @@ fn face_visible(b: Block, nb: Block) -> bool {
 }
 
 #[inline]
-fn tight_bounds(opaque: &[Vertex], water: &[Vertex]) -> (Vec3, f32, f32, f32) {
+fn tight_bounds(parts: [&[Vertex]; 3]) -> (Vec3, f32, f32, f32) {
     let mut mn = Vec3::splat(f32::MAX);
     let mut mx = Vec3::splat(f32::MIN);
     let mut max_r2 = 0.0f32;
-    for v in opaque.iter().chain(water.iter()) {
+    for v in parts.iter().flat_map(|p| p.iter()) {
         let p = Vec3::from(v.pos);
         mn = mn.min(p);
         mx = mx.max(p);
@@ -131,7 +135,7 @@ fn tight_bounds(opaque: &[Vertex], water: &[Vertex]) -> (Vec3, f32, f32, f32) {
     let dir = center.normalize_or(Vec3::Y);
     let mut r2 = 0.0f32;
     let mut min_dot = 1.0f32;
-    for v in opaque.iter().chain(water.iter()) {
+    for v in parts.iter().flat_map(|p| p.iter()) {
         let p = Vec3::from(v.pos);
         let d = p - center;
         r2 = r2.max(d.length_squared());
@@ -379,13 +383,15 @@ mod tests {
     }
 
     #[test]
-    fn a_plant_is_two_crossed_double_sided_cards() {
+    fn a_plant_is_two_crossed_double_sided_cards_kept_apart_from_solid_blocks() {
         let mut pw = World::flat(Grid::new(PlanetSpec::new(40)), 50);
         let t = pw.grid.locate(Vec3::new(0.2, 0.7, 0.6).normalize());
         pw.set_edit(t, 51, crate::world::TALL_GRASS);
         let pm = mesh_chunk_mode(&pw, ChunkKey::of_cell(&pw, t, 51).unwrap(), MeshMode::Full);
-        let plant_verts: Vec<_> = pm.opaque.iter().filter(|v| (v.data & 255) as u16 == crate::world::TALL_GRASS.0).collect();
+        let grass = |l: &[Vertex]| l.iter().filter(|v| (v.data & 255) as u16 == crate::world::TALL_GRASS.0).copied().collect::<Vec<_>>();
+        let plant_verts = grass(&pm.cutout);
         assert_eq!(plant_verts.len(), 16);
+        assert!(grass(&pm.opaque).is_empty());
         assert!(plant_verts.iter().all(|v| ((v.data >> 8) & 3) == 3));
     }
 
