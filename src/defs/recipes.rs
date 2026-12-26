@@ -62,6 +62,7 @@ pub const RECIPES: &[Recipe] = &[
     shovel(GLIMMER, GLIMMER_SHOVEL),
     axe(GLIMMER, GLIMMER_AXE),
     sword(GLIMMER, GLIMMER_SWORD),
+    kiln(RAW_IRON, PEAT, IRON_BAR),
 ];
 
 impl Recipe {
@@ -121,6 +122,14 @@ mod tests {
                 if r.station.is_none() {
                     cells[1..].rotate_right(1);
                 }
+            }
+        }
+    }
+    #[test]
+    fn every_hostile_drop_has_a_use() {
+        for &kind in crate::mobs::Kind::ALL.iter().filter(|k| k.hostile()) {
+            for &(item, _, _) in kind.def().drops {
+                assert!(RECIPES.iter().any(|r| r.inputs().any(|(i, _)| i == item)), "{} from {kind:?} is used in no recipe", item.name());
             }
         }
     }

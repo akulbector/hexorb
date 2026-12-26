@@ -25,6 +25,7 @@ pub struct Spawning<'a> {
     pub homes: &'a [Vec3],
 }
 
+#[cfg(test)]
 impl Spawning<'static> {
     pub const OFF: Spawning<'static> = Spawning { on: false, hostile: false, homes: &[] };
     pub const ALL: Spawning<'static> = Spawning { on: true, hostile: true, homes: &[] };

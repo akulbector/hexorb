@@ -1,6 +1,6 @@
 use super::*;
 
-fn turn(m: &mut Mob, r: [f32; 3]) {
+pub(super) fn turn(m: &mut Mob, r: [f32; 3]) {
     m.state.think = 2. + r[0] * 4.;
     m.state.heading = Quat::from_axis_angle(m.body.dir, (r[2] - 0.5) * 3.) * m.state.heading;
 }

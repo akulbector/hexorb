@@ -19,6 +19,10 @@ pub enum Sfx {
     MobHurt,
     MossbackCall(f32),
     StalkerGrowl(f32),
+    /// Mirehulk: a low wet drone with bubbles
+    MireDrone(f32),
+    /// Mirehulk wind-up: a rising groan
+    MireHeave(f32),
     Moo(f32),
     Bleat(f32),
     Grunt(f32),
@@ -276,6 +280,26 @@ impl Synth {
                 n.attack = 0.1;
                 v.push(n);
             }
+            Sfx::MireDrone(g) => {
+                let mut a = Self::voice(Wave::Sine, 62.0, 48.0, 0.9, 0.34 * g);
+                a.vibrato = 4.5;
+                a.attack = 0.25;
+                v.push(a);
+                for (delay, pitch) in [(0.15, 118.0), (0.42, 96.0), (0.7, 131.0)] {
+                    let mut bubble = Self::voice(Wave::Sine, pitch, pitch * 1.6, 0.07, 0.12 * g);
+                    bubble.delay = delay;
+                    v.push(bubble);
+                }
+            }
+            Sfx::MireHeave(g) => {
+                let mut a = Self::voice(Wave::Saw, 52.0, 96.0, 0.6, 0.12 * g);
+                a.attack = 0.2;
+                v.push(a);
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.55, 0.14 * g);
+                n.lp = 0.03;
+                n.attack = 0.2;
+                v.push(n);
+            }
             Sfx::Moo(g) => {
                 let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
                 low.attack = 0.17;
@@ -420,6 +444,8 @@ mod tests {
             Sfx::Cluck(1.),
             Sfx::MossbackCall(1.0),
             Sfx::StalkerGrowl(1.0),
+            Sfx::MireDrone(1.0),
+            Sfx::MireHeave(1.0),
             Sfx::Craft,
             Sfx::Splash,
             Sfx::ToolBreak,

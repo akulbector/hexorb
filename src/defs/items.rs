@@ -155,6 +155,7 @@ items! {
     34 LEATHER ItemDef { name: "Leather", icon: Icon::Chunk([0.57,0.3,0.13]), ..PLAIN };
     35 WOOL ItemDef { name: "Wool", icon: Icon::Chunk([0.94,0.88,0.76]), ..PLAIN };
     36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
+    37 PEAT ItemDef { name: "Peat", icon: Icon::Chunk([0.24,0.17,0.1]), ..PLAIN };
 }
 
 impl Item {

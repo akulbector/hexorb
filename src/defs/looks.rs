@@ -80,6 +80,11 @@ impl Look {
     }
 }
 
+pub const PEAT_HIDE: Material = 160;
+pub const MIRE_MOSS: Material = 161;
+pub const LICHEN: Material = 162;
+pub const MIRE_EYE: Material = 163;
+pub const MIRE_FACE: Material = 164;
 pub const SHELL: Material = 200;
 pub const MOSS: Material = 201;
 pub const BEAK: Material = 202;
@@ -106,6 +111,11 @@ pub const CREAM: Material = 224;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
+    (PEAT_HIDE, Look::speckle([0.34, 0.25, 0.16], 0.72, 0.42)), // Mirehulk body and limbs
+    (MIRE_FACE, Look::speckle([0.40, 0.39, 0.27], 0.8, 0.3)),   // Mirehulk head
+    (MIRE_MOSS, Look::speckle([0.25, 0.33, 0.13], 0.6, 0.55)), // Mirehulk back
+    (LICHEN, Look::flat([0.62, 0.95, 0.72]).glowing()),       // Mirehulk lichen spots
+    (MIRE_EYE, Look::flat([0.95, 0.62, 0.18]).glowing()),     // Mirehulk eyes
     (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head

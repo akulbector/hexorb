@@ -11,7 +11,8 @@ use crate::player::Body;
 use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
-pub use spawn::{Spawning, DESPAWN_DIST, MAX_HOSTILE, MAX_MOBS};
+pub use spawn::Spawning;
+use spawn::DESPAWN_DIST;
 /// Seconds of respawn safety: no stalker spawns near the player.
 pub const SAFE_TIME: f32 = 15.0;
 /// For the first part of it, stalkers ignore the player and cannot hurt them.
@@ -90,6 +91,30 @@ pub struct Mobs {
     rng: u64,
     next_id: u32,
     spawn_turn: usize,
+}
+
+/// What a creature knows about its surroundings during one step.
+struct Senses<'a> {
+    players: &'a [&'a Body],
+    /// the nearest player it may attack, by index, and how far away
+    prey: Option<(usize, f32)>,
+    /// standing in daylight
+    sunlit: bool,
+    /// the middle of the others of its kind close by, if there are any
+    kin: Option<Vec3>,
+    r: [f32; 3],
+    dt: f32,
+}
+
+/// Others of the same kind as creature `i` count as close within this
+/// many blocks.
+const KIN_RANGE: f32 = 10.0;
+
+fn kin_near(places: &[(Kind, Vec3)], i: usize) -> Option<Vec3> {
+    let (kind, dir) = places[i];
+    let near = places.iter().enumerate().filter(|&(j, p)| j != i && p.0 == kind && tangent_dist(p.1, dir) < KIN_RANGE);
+    let (sum, n) = near.fold((Vec3::ZERO, 0), |(s, n), (_, p)| (s + p.1, n + 1));
+    (n > 0).then(|| sum.normalize())
 }
 
 /// Sideways distance between two directions, in blocks.
@@ -220,6 +245,7 @@ impl Mobs {
         self.list.iter().position(|m| m.id == id)
     }
 
+    #[cfg(test)]
     pub fn hostile_count(&self) -> usize {
         self.list.iter().filter(|m| m.state.kind.hostile()).count()
     }
@@ -255,6 +281,7 @@ impl Mobs {
             self.spawn_turn = self.spawn_turn.wrapping_add(1);
             self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0.);
         }
+        let places: Vec<(Kind, Vec3)> = self.list.iter().map(|m| (m.state.kind, m.body.dir)).collect();
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             let m = &mut self.list[i];
@@ -274,20 +301,22 @@ impl Mobs {
                 m.state.alive = false;
                 continue;
             }
-            let speed = match m.state.kind.def().behaviour {
+            let def = m.state.kind.def();
+            let sunlit = m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32;
+            if sunlit {
+                m.state.health -= dt * def.sun_damage;
+            }
+            let prey = players
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| !hidden(*j))
+                .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let s = Senses { players, prey, sunlit, kin: kin_near(&places, i), r, dt };
+            let speed = match def.behaviour {
                 Behaviour::Wander => ai::wander(m, world, player, r),
-                Behaviour::Chase => {
-                    let prey = players
-                        .iter()
-                        .enumerate()
-                        .filter(|(j, _)| !hidden(*j))
-                        .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
-                        .min_by(|a, b| a.1.total_cmp(&b.1));
-                    if m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32 {
-                        m.state.health -= dt * 1.5;
-                    }
-                    ai::chase(m, players, prey, r, dt, &mut events)
-                }
+                Behaviour::Chase => ai::chase(m, players, prey, r, dt, &mut events),
+                Behaviour::Plod => plod::step(m, &s, &mut events),
             };
             if m.state.call_timer <= 0. {
                 m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -354,10 +383,12 @@ impl Mobs {
 }
 mod ai;
 mod figure;
+mod plod;
 mod spawn;
 pub use figure::{mesh_player_into, ray_hits_figure, stance};
 #[cfg(test)]
 mod tests {
+    use super::spawn::{MAX_HOSTILE, MAX_MOBS};
     use super::*;
     use crate::planet::Grid;
 

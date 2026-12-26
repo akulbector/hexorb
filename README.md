@@ -59,10 +59,10 @@ The strip above the grid shows available and previously made results. Click an i
 - **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves, iron ore and deep glimmer ore.
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, iron, glimmer). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory. Items sink in water, burn in lava and expire after five minutes.
-- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 24 recipes, and a Furnace block for smelting iron ore into iron bars.
+- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 25 recipes, and a Furnace block for smelting iron ore into iron bars (planks or peat as fuel).
 - **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table. A swing made while falling onto a target does half as much again. After a hit, players and creatures cannot be hurt again for a moment. Creatures raise their arms or swell before they strike, so you can step back. Health comes back slowly after a few seconds without fighting.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
-- **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack. Hostile creatures do not appear during the first day of a new world, within 8 blocks of a lamp or within 24 blocks of a spawn point, and each player has their own limit on how many are around them. Creatures far from every player are removed.
+- **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack. Mirehulks are slow and tough, walk in groups of two or three and hit hard after a long swing; in daylight they root where they stand and dry out. They drop peat. Hostile creatures do not appear during the first day of a new world, within 8 blocks of a lamp or within 24 blocks of a spawn point, and each player has their own limit on how many are around them. Creatures far from every player are removed.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
 - **Saving.** The world, creatures, ground items and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Versions 1–3 load. Older v3 readers skip the optional entities section.
 
@@ -89,7 +89,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 88 tests
+cargo test                        # 90 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
