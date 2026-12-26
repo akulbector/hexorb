@@ -127,6 +127,18 @@ fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
     let (x, z) = planet::tangent_frame(up);
     let s = c.rt - c.rb;
     let center = up * (c.rb + s * 0.8);
+    if c.b == crate::world::SHUTTER {
+        let face = c.nb[..c.n].iter().find(|&&n| !c.world.get(n,c.k).is_solid())
+            .map_or(x,|&n| (c.world.grid.center(n)-up).normalize());
+        let side = face.cross(up).normalize();
+        let mid=up*(c.rb+s);
+        for sign in [-1.,1.] {
+            let (offset,span)=if closed {(0.22,0.22)}else{(0.43,0.045)};
+            push_cube(out,mid+side*sign*s*offset,[side*s*span,up*s,face*s*0.07],c.m);
+        }
+        for v in &mut out[first..] {v.light=c.own_light();}
+        return;
+    }
     if closed {
         push_cube(out, center, [x * s * 0.12, up * s * 0.8, z * s * 0.12], c.m);
     }

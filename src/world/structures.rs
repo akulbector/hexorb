@@ -31,6 +31,20 @@ pub struct Site {
 }
 
 impl Site {
+    pub fn spoke(self, lat: &Lattice, arm: u8, q: i32, r: i32) -> u32 {
+        self.tile(lat, rotate((self.span() + q, r), arm))
+    }
+    fn span(self) -> i32 {
+        6 + (self.origin.f % 3) as i32
+    }
+    fn grade(self, lat: &Lattice, clim: &climate::ClimateGen, arm: u8) -> i32 {
+        let t = self.spoke(lat, arm, 0, 0);
+        let g = planet::tile_geometry(lat, t);
+        clim.sample(g.legacy, g.center)
+            .height
+            .clamp(self.floor - 1, self.floor + 1)
+    }
+
     pub fn tile(self, lat: &Lattice, offset: Hex) -> u32 {
         let (q, r) = rotate(offset, self.turn);
         lat.tile_id(Pt {
@@ -109,6 +123,22 @@ const POST: Piece = Piece(&[
     ((0, 0), 3, Paint::Fixed(LAMP)),
 ]);
 
+const WALL: Piece = Piece(&[
+    ((0, 0), 1, Paint::Local),
+    ((0, 0), 2, Paint::Local),
+    ((0, 0), 3, Paint::Local),
+]);
+const ENTRY: Piece = Piece(&[
+    ((0, 0), 1, Paint::Fixed(SHUTTER)),
+    ((0, 0), 2, Paint::Fixed(AIR)),
+    ((0, 0), 3, Paint::Fixed(LAMP)),
+]);
+const ROOM: Piece = Piece(&[
+    ((1, 0), 1, Paint::Fixed(BED)),
+    ((0, 0), 4, Paint::Fixed(LAMP)),
+]);
+const STATIONS: [Block; 6] = [LOOM, PRESS, LENS, RACK, DYE, FURNACE];
+
 struct Builder<'a> {
     site: Site,
     ctx: &'a GenCtx,
@@ -169,6 +199,94 @@ impl Builder<'_> {
         }
     }
 
+    fn village(&mut self) {
+        self.square();
+        let k = self.site.floor;
+        for arm in 0..6 {
+            let h = self.site.grade(&self.ctx.lat, &self.ctx.terrain.clim, arm);
+            for d in 3..self.site.span() - 2 {
+                let p = rotate((d, 0), arm);
+                self.level(p, k + (h - k).clamp(2 - d, d - 2), SANDSTONE);
+            }
+            self.house(arm, h);
+            self.plot(arm);
+        }
+    }
+
+    fn house(&mut self, arm: u8, h: i32) {
+        let site = self.site;
+        let a = rotate((site.span(), 0), arm);
+        let roof = match site.biome {
+            biomes::BOREAL | biomes::MIRE_FEN => TIDE_TILE,
+            biomes::PRISM_REACH | biomes::HIGHLANDS => GLASS,
+            _ => SUN_TILE,
+        };
+        for (q, r) in disk(2) {
+            let p = rotate((site.span() + q, r), arm);
+            let d = q.abs().max(r.abs()).max((q + r).abs());
+            self.level(p, h, PLANKS);
+            if d == 2 {
+                self.place(&WALL, p, h, arm);
+                if (q, r) == (-2, 0) {
+                    self.place(&ENTRY, p, h, arm);
+                } else if q * r * (q + r) == 0 {
+                    self.put(p, h + 2, WINDOW);
+                }
+            }
+            self.put(p, h + if d == 2 { 4 } else { 5 }, roof);
+            if d == 1 {
+                self.put(p, h + 4, if q == 0 { WINDOW } else { roof });
+            }
+        }
+        self.place(&ROOM, a, h, arm);
+        if arm == 0 {
+            self.put(rotate((site.span(), -1), arm), h + 1, BED);
+        }
+
+        self.put(rotate((site.span(), 1), arm), h + 1, STATIONS[arm as usize]);
+        self.put(a, h + 6, if arm.is_multiple_of(2) { LANTERN } else { roof });
+    }
+    fn put(&mut self, p: Hex, k: i32, b: Block) {
+        if let Some(col) = self.column(p) {
+            col[k as usize] = b.into()
+        }
+    }
+
+    fn plot(&mut self, arm: u8) {
+        let k = self.site.floor;
+        let (a, b) = (4, 4);
+        for (q, r) in disk(2) {
+            let p = rotate((a + q, b + r), arm);
+            let edge = q.abs().max(r.abs()).max((q + r).abs()) == 2;
+            if arm == 0 {
+                self.level(p, k, GRASS);
+                if edge {
+                    self.put(p, k + 1, if (q, r) == (-1, -1) { GATE } else { FENCE })
+                }
+            } else if arm == 3 {
+                self.level(p, k, BRICK);
+                if edge && (q, r) != (-1, -1) {
+                    self.place(&WALL, p, k, arm)
+                }
+                if !edge && q == 1 {
+                    self.put(p, k + 1, CACHE)
+                }
+                self.put(p, k + 4, TIDE_TILE);
+            } else if edge {
+                self.level(p, k, SANDSTONE);
+            } else if (q, r) == (0, 0) {
+                self.level(p, k, WATER);
+            } else {
+                self.level(p, k, WET);
+                self.put(p, k + 1, [GRAIN, ROOT, POD, MELON][arm as usize % 4]);
+            }
+        }
+        for d in 1..=2 {
+            self.level(rotate((d, d), arm), k, BRICK);
+            self.level(rotate((d + 1, d), arm), k, BRICK);
+        }
+        self.place(&POST, rotate((1, 2), arm), k, arm);
+    }
     fn square(&mut self) {
         let k = self.site.floor;
         for p in disk(2) {
@@ -180,19 +298,40 @@ impl Builder<'_> {
 
 pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region) {
     sites(ctx, region, |site| {
+        out.sites.push(site);
         Builder {
             site,
             ctx,
             region,
             out,
         }
-        .square()
+        .village()
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn doors_are_supported_and_clear_across_region_edges() {
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let mut split = false;
+        for r in w.loaded_regions() {
+            for &s in &w.region(r).unwrap().sites {
+                for arm in 0..6 {
+                    let t = s.spoke(&w.grid.lat, arm, -2, 0);
+                    let k = (s.floor..=s.floor + 2)
+                        .find(|&k| w.get(t, k) == SHUTTER)
+                        .unwrap();
+                    assert_eq!(w.get(t, k + 1), AIR);
+                    assert_eq!(w.get(t, k - 1), PLANKS);
+                    assert!(w.get(t, k - 2).is_solid());
+                    split |= Grid::region_of(t) != Grid::region_of(s.tile(&w.grid.lat, (0, 0)));
+                }
+            }
+        }
+        assert!(split)
+    }
     #[test]
     fn sites_have_dry_separated_footprints() {
         for size in planet::SIZES {

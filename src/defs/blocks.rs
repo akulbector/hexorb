@@ -610,6 +610,15 @@ blocks! {
         sound: Sound::Wood,
         ..SOLID
     };
+    60 SHUTTER BlockDef {name:"Fold door",gate:true,rail:true,opaque:false,dim:1,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::PLANKS),look:Look::flat([0.88,0.45,0.18]),icon:[0.88,0.45,0.18],sound:Sound::Wood,..SOLID};
+    61 SUN_TILE BlockDef {name:"Sun tile",drop:Some(items::BRICK),look:Look::speckle([0.85,0.28,0.12],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.85,0.28,0.12],..SOLID};
+    62 TIDE_TILE BlockDef {name:"Tide tile",drop:Some(items::BRICK),look:Look::speckle([0.08,0.48,0.55],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.08,0.48,0.55],..SOLID};
+    63 CACHE BlockDef {name:"Food bin",drop:Some(items::WRAP),look:Look::speckle([0.70,0.53,0.18],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.70,0.53,0.18],..SOLID};
+    64 LOOM BlockDef {name:"Cord wheel",drop:Some(items::WOOL),look:Look::speckle([0.8,0.4,0.6],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.8,0.4,0.6],..SOLID};
+    65 PRESS BlockDef {name:"Oil press",drop:Some(items::PLANKS),look:Look::speckle([0.54,0.67,0.18],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.54,0.67,0.18],..SOLID};
+    66 LENS BlockDef {name:"Lens table",drop:Some(items::GLASS),look:Look::speckle([0.20,0.56,0.94],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.20,0.56,0.94],..SOLID};
+    67 RACK BlockDef {name:"Drying rack",drop:Some(items::PLANKS),look:Look::speckle([0.68,0.33,0.16],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.68,0.33,0.16],..SOLID};
+    68 DYE BlockDef {name:"Dye bath",drop:Some(items::BRICK),look:Look::speckle([0.52,0.2,0.77],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.52,0.2,0.77],..SOLID};
 }
 
 impl Block {

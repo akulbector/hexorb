@@ -92,7 +92,7 @@ pub(super) fn use_cell(
     (t, k): Cell,
 ) -> bool {
     if slot >= craft::HOTBAR_SLOTS
-        || t as usize >= w.spec().tile_count()
+        || !w.grid.is_tile(t) || !w.is_loaded(t)
         || !(0..w.spec().layers - 1).contains(&k)
     {
         return false;
@@ -172,6 +172,17 @@ impl drops::Drops {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fold_door_toggles_even_in_the_last_sparse_region() {
+        let mut w=World::flat(Grid::new(crate::planet::SIZES[0].spec()),50);
+        let t=w.tiles().max().unwrap();
+        let body=player::Body::new(&w,w.grid.center(t),51.,0.3,1.8);
+        w.set_edit(t,51,world::SHUTTER);
+        for closed in [false,true] {
+            assert!(use_cell(&mut w,&mut Inventory::new(),0,&body,(t,51)));
+            assert_eq!(w.voxel(t,51).closed_rail(),closed);
+        }
+    }
     #[test]
     fn compost_needs_wet_ground_for_pool_pods_and_stops_at_maturity() {
         let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);

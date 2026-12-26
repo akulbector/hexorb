@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        assert_eq!(world_hash(&w), 14806705770447164536);
+        assert_eq!(world_hash(&w), 15067496028070559200);
     }
 
     #[test]
