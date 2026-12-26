@@ -58,30 +58,41 @@ impl World {
     /// Let edits and fluid in loaded regions next to region `r` see it, and
     /// let its fluid flow into them.
     fn join_borders(&mut self, r: usize, tiles: &[u32]) {
+        if self.edits.is_empty() {
+            return;
+        }
         let lay = self.spec().layers;
+        let mut border_edits: Vec<(u32, i32, Voxel)> = Vec::new();
         for &t in tiles {
+            let mut has_loaded_nbr = false;
             for nb in self.grid.neighbors(t) {
                 if Grid::region_of(nb) == r || !self.is_loaded(nb) {
                     continue;
                 }
+                has_loaded_nbr = true;
                 let col = self.cell_index(nb, 0)..self.cell_index(nb, lay);
-                let edits: Vec<(Cell, Voxel)> = self.edits.range(col).map(|(&i, &v)| (i, v)).collect();
-                for (i, v) in edits {
+                border_edits.clear();
+                for (&i, &v) in self.edits.range(col) {
                     let (et, ek) = self.cell_of(i);
-                    self.note_edit_visibility(et, ek, v.block());
+                    border_edits.push((et, ek, v));
                 }
-                // Fluid may flow across the border now, either way. Generated
-                // fluid next to generated air stays still, as it does inside a region.
-                for k in 0..lay {
-                    let (here, there) = (self.get(t, k), self.get(nb, k));
-                    let edited = self.edits.contains_key(&self.cell_index(t, k)) || self.edits.contains_key(&self.cell_index(nb, k));
-                    if !edited {
-                        continue;
+                for &(et, ek, v) in &border_edits {
+                    self.note_edit_visibility(et, ek, v.block());
+                    if is_fluid(v.block()) && self.get(t, ek) == AIR {
+                        self.wake(et, ek);
                     }
-                    if is_fluid(there) && here == AIR {
-                        self.wake(nb, k);
-                    } else if is_fluid(here) && there == AIR {
-                        self.wake(t, k);
+                }
+            }
+            if has_loaded_nbr {
+                let col = self.cell_index(t, 0)..self.cell_index(t, lay);
+                border_edits.clear();
+                for (&i, &v) in self.edits.range(col) {
+                    let (et, ek) = self.cell_of(i);
+                    border_edits.push((et, ek, v));
+                }
+                for &(et, ek, v) in &border_edits {
+                    if is_fluid(v.block()) && self.grid.neighbors(et).iter().any(|&nb| Grid::region_of(nb) != r && self.is_loaded(nb) && self.get(nb, ek) == AIR) {
+                        self.wake(et, ek);
                     }
                 }
             }

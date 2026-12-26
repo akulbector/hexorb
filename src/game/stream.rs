@@ -44,7 +44,16 @@ impl Game {
     }
 
     fn install_streamed(&mut self, r: usize, region: world::Region, geo: std::sync::Arc<planet::RegionGeo>) {
-        let edge: Vec<u32> = geo.tiles.iter().copied().filter(|&t| self.world.grid.tile(t).nbr[..self.world.grid.sides(t)].iter().any(|&n| Grid::region_of(n) != r)).collect();
+        let mut border_groups = BTreeSet::new();
+        for &t in &geo.tiles {
+            if let Some(tg) = geo.tile(t) {
+                for &n in &tg.nbr[..tg.sides as usize] {
+                    if Grid::region_of(n) != r && self.world.is_loaded(n) {
+                        border_groups.insert(Grid::group_of(n));
+                    }
+                }
+            }
+        }
         let gen_hash = region.gen_hash;
         self.world.install_region(r, region, geo);
         self.guest_region_loaded(r, gen_hash);
@@ -64,15 +73,7 @@ impl Game {
             self.loaded_dirty = true;
         }
         // chunks across the border hid their faces toward this region
-        let mut groups = BTreeSet::new();
-        for t in edge {
-            for n in self.world.grid.neighbors(t) {
-                if Grid::region_of(n) != r && self.world.is_loaded(n) {
-                    groups.insert(Grid::group_of(n));
-                }
-            }
-        }
-        for g in groups {
+        for g in border_groups {
             for cy in 0..self.world.chunks_y() as u8 {
                 let key = ChunkKey { group: g, cy };
                 if Self::desired_mesh_mode(&self.world, pdir, py, key).is_some() {
