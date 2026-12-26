@@ -200,11 +200,30 @@ fn under_vault() -> bool {
     return u.realm.x > 0.5;
 }
 
+const VAULT_LOW: vec3<f32> = vec3<f32>(0.07074, 0.011238, 0.003862);
+const VAULT_HIGH: vec3<f32> = vec3<f32>(0.017745, 0.002879, 0.002051);
+const VAULT_ROCK: vec3<f32> = vec3<f32>(0.011238, 0.003351, 0.002051);
+const VAULT_GLOW: vec3<f32> = vec3<f32>(1.0, 0.349351, 0.060778);
+const SKY_ZENITH: vec3<f32> = vec3<f32>(0.035754, 0.198944, 0.79311);
+const SKY_HORIZON: vec3<f32> = vec3<f32>(0.428075, 0.6637, 0.935186);
+const WARM_HOR_A: vec3<f32> = vec3<f32>(0.832402, 0.164284, 0.07074);
+const WARM_HOR_B: vec3<f32> = vec3<f32>(1.359989, 0.374624, 0.043298);
+const TWI_ZEN: vec3<f32> = vec3<f32>(0.043298, 0.028991, 0.181162);
+const NIGHT_ZEN: vec3<f32> = vec3<f32>(0.000145, 0.000514, 0.004077);
+const NIGHT_HOR: vec3<f32> = vec3<f32>(0.001762, 0.004763, 0.021611);
+const STORM_DAY_A: vec3<f32> = vec3<f32>(0.093165, 0.118994, 0.164284);
+const STORM_DAY_B: vec3<f32> = vec3<f32>(0.022993, 0.035754, 0.060778);
+const STORM_NIGHT: vec3<f32> = vec3<f32>(0.000145, 0.000273, 0.000936);
+const DARK_FOG: vec3<f32> = vec3<f32>(0.000183, 0.000299, 0.000627);
+const LAVA_FOG: vec3<f32> = vec3<f32>(0.485435, 0.035754, 0.000446);
+const UW_DAY: vec3<f32> = vec3<f32>(0.001373, 0.043298, 0.148302);
+const UW_NIGHT: vec3<f32> = vec3<f32>(0.000097, 0.002051, 0.013228);
+const UW_SHAFT: vec3<f32> = vec3<f32>(0.028991, 0.26841, 0.485435);
+const SNOW_DUST: vec3<f32> = vec3<f32>(0.79311, 0.872733, 0.956527);
+
 // Haze under a vault: dark rock warmed by the seams, tinted by the biome.
 fn vault_haze(elev: f32) -> vec3<f32> {
-    let low = lin(vec3<f32>(0.30, 0.13, 0.08));
-    let high = lin(vec3<f32>(0.16, 0.07, 0.06));
-    return mix(low, high, clamp(elev, 0.0, 1.0)) * lin(u.fog_tint.rgb) * (0.7 + 0.4 * u.realm.y);
+    return mix(VAULT_LOW, VAULT_HIGH, clamp(elev, 0.0, 1.0)) * lin(u.fog_tint.rgb) * (0.7 + 0.4 * u.realm.y);
 }
 
 // The vault overhead: rock crossed by glowing seams that slowly pulse.
@@ -213,8 +232,8 @@ fn vault_color(dir: vec3<f32>, elev: f32) -> vec3<f32> {
     let n = noise3(p) * 0.65 + noise3(p * 2.7 + vec3<f32>(3.1, 1.7, 5.3)) * 0.35;
     let seam = 1.0 - smoothstep(0.0, 0.012, abs(n - 0.5));
     let halo = 1.0 - smoothstep(0.0, 0.06, abs(n - 0.5));
-    let rock = lin(vec3<f32>(0.13, 0.075, 0.06)) * (0.7 + 0.6 * noise3(p * 4.0));
-    let glow = lin(vec3<f32>(1.0, 0.62, 0.28)) * (seam * 1.1 + halo * 0.18) * u.realm.y;
+    let rock = VAULT_ROCK * (0.7 + 0.6 * noise3(p * 4.0));
+    let glow = VAULT_GLOW * (seam * 1.1 + halo * 0.18) * u.realm.y;
     let col = rock + glow * smoothstep(-0.1, 0.4, elev);
     return mix(vault_haze(elev), col, smoothstep(0.02, 0.45, elev));
 }
@@ -229,46 +248,37 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.18, 0.24, sun_up);
     let atm = 1.0 - u.params.x;
-    let zenith = lin(vec3<f32>(0.22, 0.48, 0.90));
-    let horizon = lin(vec3<f32>(0.68, 0.83, 0.97));
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(horizon, zenith, pow(t, 0.55)) * lin(u.fog_tint.rgb);
+    var day_col = mix(SKY_HORIZON, SKY_ZENITH, pow(t, 0.55)) * lin(u.fog_tint.rgb);
 
     // Rich dawn/dusk twilight: golden-amber horizon near sun, coral band, twilight violet zenith.
-    let twilight = exp(-pow((sun_up - 0.01) * 5.0, 2.0));
-    let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
-    let low_band = exp(-pow(max(elev, 0.0) * 3.8, 1.4));
-    let warm_hor = mix(lin(vec3<f32>(0.92, 0.44, 0.30)), lin(vec3<f32>(1.15, 0.64, 0.24)), sun_glow * sun_glow);
-    let twi_zen = lin(vec3<f32>(0.24, 0.20, 0.46));
-    let dusk_col = mix(twi_zen, warm_hor, low_band);
-    day_col = mix(day_col, dusk_col, clamp(twilight * (0.48 + 0.48 * sun_glow), 0.0, 0.92));
+    let twi_x = (sun_up - 0.01) * 5.0;
+    let twilight = exp(-twi_x * twi_x);
+    if twilight > 0.002 {
+        let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
+        let low_band = exp(-pow(max(elev, 0.0) * 3.8, 1.4));
+        let warm_hor = mix(WARM_HOR_A, WARM_HOR_B, sun_glow * sun_glow);
+        let dusk_col = mix(TWI_ZEN, warm_hor, low_band);
+        day_col = mix(day_col, dusk_col, clamp(twilight * (0.48 + 0.48 * sun_glow), 0.0, 0.92));
+    }
 
-    let night_zenith = lin(vec3<f32>(0.018, 0.032, 0.082));
-    let night_horizon = lin(vec3<f32>(0.056, 0.088, 0.175));
-    let night_col = mix(night_horizon, night_zenith, sqrt(t));
+    let night_col = mix(NIGHT_HOR, NIGHT_ZEN, sqrt(t));
     var col = mix(night_col, day_col, day);
 
     // Weather overcast darkens and cools the sky.
     let wet = u.sky_fx.y;
     if wet > 0.001 {
-        let storm_day = mix(lin(vec3<f32>(0.34, 0.38, 0.44)), lin(vec3<f32>(0.18, 0.22, 0.28)), sqrt(t));
-        let storm_night = lin(vec3<f32>(0.018, 0.024, 0.042));
-        let storm_col = mix(storm_night, storm_day, day);
+        let storm_day = mix(STORM_DAY_A, STORM_DAY_B, sqrt(t));
+        let storm_col = mix(STORM_NIGHT, storm_day, day);
         col = mix(col, storm_col, wet * 0.72);
     }
-    return mix(vec3<f32>(0.0), col, atm);
+    return col * atm;
 }
 
-fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32) -> vec3<f32> {
+fn apply_atmosphere_sky(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32, has_sky: bool, sky_in: vec3<f32>) -> vec3<f32> {
     var col = col_in;
     let density = u.params.w;
     if density > 0.0 || u.fog_tint.w > 0.0 || u.params.y > 0.5 {
-        let dir = diff / max(dist, 1e-6);
-        var sky_fog = sky_color_lin(dir);
-        if under_vault() {
-            sky_fog = vault_haze(dot(dir, normalize(u.cam.xyz)));
-        }
-        let fogc = mix(lin(vec3<f32>(0.02, 0.025, 0.035)), sky_fog, sky_open);
         var fog = 0.0;
         if density > 0.0 {
             fog = clamp(1.0 - exp(-dist * density), 0.0, 0.85);
@@ -277,25 +287,39 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
             let cutoff = smoothstep(u.fog_tint.w * 0.72, u.fog_tint.w * 0.98, dist);
             fog = max(fog, cutoff);
         }
+        let dir = diff / max(dist, 1e-6);
         if fog > 0.0 {
+            var sky_fog = sky_in;
+            if !has_sky {
+                if under_vault() {
+                    sky_fog = vault_haze(dot(dir, normalize(u.cam.xyz)));
+                } else {
+                    sky_fog = sky_color_lin(dir);
+                }
+            }
+            let fogc = mix(DARK_FOG, sky_fog, sky_open);
             col = mix(col, fogc, fog);
         }
         if u.params.y > 1.5 {
-            col = mix(col, lin(vec3<f32>(0.72, 0.22, 0.03)), clamp(dist * 0.52, 0.0, 0.96));
+            col = mix(col, LAVA_FOG, clamp(dist * 0.52, 0.0, 0.96));
         } else if u.params.y > 0.5 {
             let up = normalize(u.cam.xyz);
             let day = smoothstep(-0.14, 0.22, dot(up, u.sun.xyz));
-            let uw_day = lin(vec3<f32>(0.05, 0.24, 0.42));
-            let uw_night = lin(vec3<f32>(0.015, 0.06, 0.14));
-            let uw_fog = mix(uw_night, uw_day, day);
+            let uw_fog = mix(UW_NIGHT, UW_DAY, day);
             let f = clamp(1.0 - exp(-dist * 0.075), 0.0, 0.94);
             col = mix(col, uw_fog, f);
             // Soft upward sun-shaft glow when looking toward the sun from underwater.
-            let shaft = pow(max(dot(dir, u.sun.xyz), 0.0), 6.0) * max(dot(dir, up), 0.0);
-            col += lin(vec3<f32>(0.20, 0.55, 0.72)) * shaft * day * 0.45 * f;
+            let sd = max(dot(dir, u.sun.xyz), 0.0);
+            let sd2 = sd * sd;
+            let shaft = sd2 * sd2 * sd2 * max(dot(dir, up), 0.0);
+            col += UW_SHAFT * shaft * day * 0.45 * f;
         }
     }
     return col;
+}
+
+fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32) -> vec3<f32> {
+    return apply_atmosphere_sky(col_in, diff, dist, sky_open, false, vec3<f32>(0.0));
 }
 
 // Brightness of a light level given as 0..1 for 0..15: each level is 80%
@@ -323,7 +347,8 @@ fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.12, 0.20, sun_up);
     let hemi = 0.5 + 0.5 * dot(n, up);
-    let low_sun = exp(-pow((sun_up - 0.04) * 5.5, 2.0));
+    let ls_x = (sun_up - 0.04) * 5.5;
+    let low_sun = exp(-ls_x * ls_x);
 
     // Daylight: cool sky hemisphere ambient + warm direct sunlight.
     let day_amb = mix(vec3<f32>(0.15, 0.19, 0.28), vec3<f32>(0.24, 0.30, 0.40), hemi);
@@ -369,7 +394,12 @@ fn shade_surface(
     if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
     let ao_mul = 0.42 + 0.58 * (ao / 3.0);
-    let sky_lv = pow(level(lv.x), 1.75);
+    var sky_lv = 0.0;
+    if lv.x >= 0.999 {
+        sky_lv = 1.0;
+    } else if lv.x > 0.001 {
+        sky_lv = pow(level(lv.x), 1.75);
+    }
     let sp = open_sky_parts(n, up, 1.0);
     var csh = 1.0;
     if sky_lv > 0.001 && shadow > 0.001 && (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
@@ -379,7 +409,11 @@ fn shade_surface(
 
     // A held light (u.sun.w, 0..15) lights what is near the player, fading one level a block.
     let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
-    let blk_lv = pow(level(max(lv.y, held)), 1.55);
+    let blk_in = max(lv.y, held);
+    var blk_lv = 0.0;
+    if blk_in > 0.001 {
+        blk_lv = pow(level(blk_in), 1.55);
+    }
     let blk = vec3<f32>(1.65, 0.94, 0.38) * blk_lv;
 
     // Block light adds less in bright noon sun, but at full strength under moonlight.
@@ -396,7 +430,7 @@ fn shade_surface(
     if u.sky_fx.y > 0.05 && !emissive && lv.x > 0.82 {
         let top_mask = smoothstep(0.55, 0.90, dot(n, up)) * u.sky_fx.y;
         if u.sky_fx.z > 0.5 {
-            base_lin = mix(base_lin, lin(vec3<f32>(0.90, 0.94, 0.98)), top_mask * 0.42);
+            base_lin = mix(base_lin, SNOW_DUST, top_mask * 0.42);
         } else {
             base_lin *= mix(1.0, 0.76, top_mask);
             let h_wet = normalize(to_cam + up * 0.8 + u.sun.xyz * 0.2);

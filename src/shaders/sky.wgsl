@@ -1,5 +1,18 @@
 // ---------------------------------------------------------------- sky, moon, stars, and spherical clouds
 
+const ORBIT_HALO_DAY: vec3<f32> = vec3<f32>(0.093165, 0.387623, 1.0);
+const ORBIT_HALO_DUSK: vec3<f32> = vec3<f32>(1.0, 0.198944, 0.035754);
+const CLOUD_DAY_TOP_A: vec3<f32> = vec3<f32>(0.935186, 0.956527, 1.0);
+const CLOUD_DAY_TOP_B: vec3<f32> = vec3<f32>(1.0, 0.428075, 0.148302);
+const CLOUD_DAY_BOT_A: vec3<f32> = vec3<f32>(0.237251, 0.325037, 0.515596);
+const CLOUD_DAY_BOT_B: vec3<f32> = vec3<f32>(0.279263, 0.118994, 0.25779);
+const CLOUD_STORM_TOP: vec3<f32> = vec3<f32>(0.148302, 0.181162, 0.237251);
+const CLOUD_STORM_BOT: vec3<f32> = vec3<f32>(0.035754, 0.051635, 0.081532);
+const CLOUD_FWD: vec3<f32> = vec3<f32>(1.0, 0.717623, 0.400864);
+const CLOUD_NIGHT_A: vec3<f32> = vec3<f32>(0.000383, 0.000936, 0.004077);
+const CLOUD_NIGHT_B: vec3<f32> = vec3<f32>(0.009423, 0.017745, 0.051635);
+const CLOUD_TWI: vec3<f32> = vec3<f32>(0.035754, 0.013228, 0.028991);
+
 struct SkyOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) ndc: vec2<f32>,
@@ -114,7 +127,7 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
                 let lit = smoothstep(-0.22, 0.35, sun_l);
                 let dusk = exp(-pow(sun_l * 4.5, 2.0));
                 let glow = exp(-h * 4.2) * (1.0 - h);
-                let halo = lin(vec3<f32>(0.34, 0.65, 1.0)) * lit * 0.90 + lin(vec3<f32>(1.0, 0.48, 0.22)) * dusk * 0.65;
+                let halo = ORBIT_HALO_DAY * lit * 0.90 + ORBIT_HALO_DUSK * dusk * 0.65;
                 col += halo * glow * u.coarse.z;
             }
         }
@@ -187,24 +200,25 @@ fn eval_cloud_layer(cam: vec3<f32>, cam_r: f32, cam_up: vec3<f32>, dir: vec3<f32
 
     let sun_up = dot(sdir, u.sun.xyz);
     let day = smoothstep(-0.14, 0.22, sun_up);
-    let twilight = exp(-pow((sun_up - 0.02) * 5.0, 2.0));
-    let sun_fwd = pow(max(dot(dir, u.sun.xyz), 0.0), 6.0);
+    let ctw = (sun_up - 0.02) * 5.0;
+    let twilight = exp(-ctw * ctw);
+    let sf = max(dot(dir, u.sun.xyz), 0.0);
+    let sf2 = sf * sf;
+    let sun_fwd = sf2 * sf2 * sf2;
 
-    let day_top = mix(lin(vec3<f32>(0.97, 0.98, 1.0)), lin(vec3<f32>(1.0, 0.68, 0.42)), twilight * 0.85);
-    let day_bot = mix(lin(vec3<f32>(0.52, 0.60, 0.74)), lin(vec3<f32>(0.56, 0.38, 0.54)), twilight * 0.78);
-    let storm_top = lin(vec3<f32>(0.42, 0.46, 0.52));
-    let storm_bot = lin(vec3<f32>(0.22, 0.26, 0.32));
-    let top_c = mix(day_top, storm_top, wet * 0.70);
-    let bot_c = mix(day_bot, storm_bot, wet * 0.70);
+    let day_top = mix(CLOUD_DAY_TOP_A, CLOUD_DAY_TOP_B, twilight * 0.85);
+    let day_bot = mix(CLOUD_DAY_BOT_A, CLOUD_DAY_BOT_B, twilight * 0.78);
+    let top_c = mix(day_top, CLOUD_STORM_TOP, wet * 0.70);
+    let bot_c = mix(day_bot, CLOUD_STORM_BOT, wet * 0.70);
     let day_col = mix(bot_c, top_c, clamp(0.32 + 0.74 * trans, 0.0, 1.0))
-        + lin(vec3<f32>(1.0, 0.86, 0.66)) * sun_fwd * trans * 0.30 * (1.0 - wet * 0.7);
+        + CLOUD_FWD * sun_fwd * trans * 0.30 * (1.0 - wet * 0.7);
 
     let moon_lit = smoothstep(-0.10, 0.25, dot(sdir, u.moon.xyz));
-    let night_col = mix(lin(vec3<f32>(0.028, 0.042, 0.082)), lin(vec3<f32>(0.12, 0.16, 0.26)), clamp(0.25 + 0.65 * trans, 0.0, 1.0) * (0.4 + 0.6 * moon_lit));
+    let night_col = mix(CLOUD_NIGHT_A, CLOUD_NIGHT_B, clamp(0.25 + 0.65 * trans, 0.0, 1.0) * (0.4 + 0.6 * moon_lit));
     let orbit_night = mix(1.0, 0.08, u.coarse.z);
     var col = mix(night_col * orbit_night, day_col, day);
     // Keep dusk clouds softly glowing with twilight sky bounce rather than going dark.
-    col += lin(vec3<f32>(0.22, 0.14, 0.20)) * twilight * (1.0 - wet * 0.6) * (1.0 - u.coarse.z * 0.6);
+    col += CLOUD_TWI * twilight * (1.0 - wet * 0.6) * (1.0 - u.coarse.z * 0.6);
 
     // Distance and horizon fade on the ground; wrap cleanly from orbit.
     var alpha = dens * select(0.76, 0.44, layer > 0.5);

@@ -13,11 +13,15 @@ fn pane(i: VOut, m: u32, n: vec3<f32>) -> vec4<f32> {
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }
     // Subtle grazing Fresnel reflection + diagonal glass highlight.
-    let fres = pow(1.0 - max(dot(nn, v), 0.0), 3.0);
+    let f1 = 1.0 - max(dot(nn, v), 0.0);
+    let fres = f1 * f1 * f1;
     let sheen = 0.08 * step(0.85, fract((i.uv.x + i.uv.y) * 1.5));
     let base = mix(l.a.rgb + sheen, l.b.rgb, frame);
-    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
     let glow = l.info.y == 1u;
+    var sh = 1.0;
+    if !glow && i.light.x > 0.001 && dot(nn, shadow_u.light_dir.xyz) > 0.0 {
+        sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+    }
     var col = shade_shadowed(wpos, n, base, 3.0, glow, i.light, sh);
     if frame < 0.5 {
         let sky_refl = sky_color_lin(reflect(-v, nn)) * level(i.light.x);
@@ -52,8 +56,9 @@ fn water_waves(wpos: vec3<f32>, up: vec3<f32>, t: f32) -> vec4<f32> {
 fn shallow_caustic(seabed: vec3<f32>, t: f32) -> f32 {
     let a = sin(seabed.x * 3.1 + seabed.z * 2.2 + t * 1.9) * cos(seabed.y * 2.7 - seabed.z * 2.9 + t * 1.4);
     let b = sin(seabed.z * 3.6 - seabed.x * 2.4 - t * 1.6) * cos(seabed.x * 2.9 + seabed.y * 2.5 - t * 1.2);
-    let c = 1.0 - abs(a + b) * 0.55;
-    return pow(clamp(c, 0.0, 1.0), 4.0);
+    let c = clamp(1.0 - abs(a + b) * 0.55, 0.0, 1.0);
+    let c2 = c * c;
+    return c2 * c2;
 }
 
 // Everything in the blended pass: water, and see-through blocks by pattern.
@@ -72,10 +77,13 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     if dot(nn, v) < 0.0 { nn = -nn; }
     let up = normalize(wpos);
     let t = u.cam.w;
-    let sky_open = level(i.light.x);
+    let sky_open = select(level(i.light.x), 1.0, i.light.x >= 0.999);
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.12, 0.22, sun_up);
-    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+    var sh = 1.0;
+    if i.light.x > 0.001 && dot(nn, shadow_u.light_dir.xyz) > 0.0 {
+        sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+    }
 
     // Simple water path (fast preset): cheap surface ripple + specular glint.
     if u.fx.w < 0.5 {
@@ -132,16 +140,22 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let ndotv = max(dot(wn, v), 0.0);
     let fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
     let refl_dir = reflect(-v, wn);
-    let refl_sky = sky_color_lin(refl_dir) * pow(sky_open, 1.4);
+    let refl_scale = select(pow(sky_open, 1.4), 1.0, sky_open >= 0.999);
+    let refl_sky = sky_color_lin(refl_dir) * refl_scale;
     let refl_mix = select(fresnel * 0.80, fresnel * 0.35, u.params.y > 0.5);
     col = mix(col, refl_sky, refl_mix);
 
-    let h_sun = normalize(v + u.sun.xyz);
-    let spec_sun = pow(max(dot(wn, h_sun), 0.0), 220.0) * 1.85 * day * sky_open * sh;
+    if day > 0.001 {
+        let h_sun = normalize(v + u.sun.xyz);
+        let spec_sun = pow(max(dot(wn, h_sun), 0.0), 220.0) * 1.85 * day * sky_open * sh;
+        col += vec3<f32>(1.25, 1.12, 0.90) * spec_sun;
+    }
     let moon_vis = smoothstep(-0.08, 0.22, dot(up, u.moon.xyz)) * (1.0 - day);
-    let h_moon = normalize(v + u.moon.xyz);
-    let spec_moon = pow(max(dot(wn, h_moon), 0.0), 96.0) * 0.34 * moon_vis * sky_open * sh;
-    col += vec3<f32>(1.25, 1.12, 0.90) * spec_sun + vec3<f32>(0.55, 0.70, 0.95) * spec_moon;
+    if moon_vis > 0.001 {
+        let h_moon = normalize(v + u.moon.xyz);
+        let spec_moon = pow(max(dot(wn, h_moon), 0.0), 96.0) * 0.34 * moon_vis * sky_open * sh;
+        col += vec3<f32>(0.55, 0.70, 0.95) * spec_moon;
+    }
 
     // Animated shoreline foam where water meets land or blocks.
     var alpha = mix(0.30, 0.90, clamp(1.0 - exp(-water_thick * 0.42), 0.0, 1.0));
@@ -151,7 +165,8 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         let lap = smoothstep(0.18, 0.72, 0.52 + 0.48 * wv.w);
         let foam = shore_band * (0.45 + 0.55 * lap);
         let sp = open_sky_parts(up, up, 1.0);
-        let foam_lit = lin(vec3<f32>(0.88, 0.94, 0.96)) * (sp.ambient + sp.direct * sh) * pow(sky_open, 1.75);
+        let sky_foam = select(pow(sky_open, 1.75), 1.0, sky_open >= 0.999);
+        let foam_lit = vec3<f32>(0.754791, 0.872733, 0.914189) * (sp.ambient + sp.direct * sh) * sky_foam;
         col = mix(col, foam_lit, foam * 0.72);
         alpha = max(alpha, foam * 0.82);
     }

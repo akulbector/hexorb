@@ -618,13 +618,27 @@ impl Renderer {
                 acc += self.opaque_draws[idx].quads();
                 idx += 1;
             }
-            let is_last = idx == self.opaque_draws.len();
-            let ts = self.ts_writes(want_ts, first_pass, is_last && !split_water);
+            let is_last_opaque = idx == self.opaque_draws.len();
+            let tail_equiv = self.cutout_draws.iter().map(|d| d.quads()).sum::<u32>() + (self.coarse_batch_tris / 2) as u32;
+            let tail_in_this_pass = is_last_opaque && acc + tail_equiv <= max_pass_quads;
+            let ts = self.ts_writes(want_ts, first_pass, tail_in_this_pass && !split_water);
             let mut rp = begin_pass(encoder, "main_split", targets.0, targets.1, first_pass, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
             self.draw_opaque_slice(&mut rp, &self.opaque_draws[start_idx..idx]);
-            if is_last {
+            if tail_in_this_pass {
+                tail = self.draw_opaque_tail(&mut rp, dc, &mut stats.0, &mut stats.1);
+                if !split_water {
+                    self.draw_trans_and_ui(&mut rp, dc);
+                    self.draw_hand_and_ui(&mut rp, dc, targets.2);
+                }
+            }
+            drop(rp);
+            if is_last_opaque && !tail_in_this_pass {
+                let ts = self.ts_writes(want_ts, false, !split_water);
+                let mut rp = begin_pass(encoder, "main_split_tail", targets.0, targets.1, false, ts);
+                rp.set_bind_group(0, &self.bind_group, &[]);
+                rp.set_bind_group(1, &self.scene_bg, &[]);
                 tail = self.draw_opaque_tail(&mut rp, dc, &mut stats.0, &mut stats.1);
                 if !split_water {
                     self.draw_trans_and_ui(&mut rp, dc);
@@ -665,14 +679,16 @@ impl Renderer {
             self.ensure_scene_depth(size.0, size.1);
         }
 
-        // Split large opaque frames (> 280k quads, e.g. orbit view) across sub-passes
-        // so Metal's TBDR parameter buffer stays bounded without splitting ground frames.
-        const MAX_PASS_QUADS: u32 = 280_000;
+        // Split large opaque + coarse frames across sub-passes so Metal's TBDR
+        // parameter buffer stays bounded (keeping GPU footprint well under 500 MB)
+        // without splitting normal ground frames.
+        const MAX_PASS_QUADS: u32 = 220_000;
         let opaque_total_quads: u32 = self.opaque_draws.iter().map(|d| d.quads()).sum();
+        let tail_equiv_quads = self.cutout_draws.iter().map(|d| d.quads()).sum::<u32>() + (self.coarse_batch_tris / 2) as u32;
         let want_ts = record_ts && self.ts_slot < self.ts_cap && self.ts_query_set.is_some();
 
         let has_hand = dc.hand_quads > 0;
-        let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads <= MAX_PASS_QUADS {
+        let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads + tail_equiv_quads <= MAX_PASS_QUADS || self.opaque_draws.is_empty() {
             let ts = self.ts_writes(want_ts, true, !split_water);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);

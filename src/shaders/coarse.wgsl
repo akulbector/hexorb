@@ -47,6 +47,9 @@ fn vs_coarse(
     return o;
 }
 
+const COARSE_ATM_DAY: vec3<f32> = vec3<f32>(0.105649, 0.400864, 1.0);
+const COARSE_ATM_DUSK: vec3<f32> = vec3<f32>(1.0, 0.181162, 0.028991);
+
 @fragment
 fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     let wpos = i.wpos;
@@ -63,11 +66,15 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     let night_scale = mix(1.0, 0.18, u.coarse.z);
 
     // Warm golden tint along the planet's twilight terminator when viewed from high up / orbit.
-    let dusk_band = exp(-pow((sun_up - 0.03) * 5.5, 2.0)) * u.coarse.z;
+    let db_x = (sun_up - 0.03) * 5.5;
+    let dusk_band = exp(-db_x * db_x) * u.coarse.z;
     let terminator_tint = mix(vec3<f32>(1.0), vec3<f32>(1.28, 0.82, 0.62), dusk_band * 0.65);
 
     let sp = open_sky_parts(n, up, night_scale);
-    let csh = cloud_ground_shadow(wpos, up);
+    var csh = 1.0;
+    if (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
+        csh = cloud_ground_shadow(wpos, up);
+    }
     var light = (sp.ambient + sp.direct * csh) * terminator_tint * i.color.a;
     if i.flags.y > 0.5 {
         let glow_floor = mix(1.20, 0.24, u.coarse.z);
@@ -94,21 +101,28 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
 
     // Thin atmospheric Fresnel rim across the sphere's lit limb from high altitude / orbit.
     if u.coarse.z > 0.01 {
-        let rim = pow(1.0 - max(dot(up, to_cam), 0.0), 3.0);
+        let f_rim = 1.0 - max(dot(up, to_cam), 0.0);
+        let rim = f_rim * f_rim * f_rim;
         let lit_rim = smoothstep(-0.18, 0.35, sun_up);
-        let dusk_rim = exp(-pow(sun_up * 4.5, 2.0));
-        let atm_col = lin(vec3<f32>(0.36, 0.66, 1.0)) * lit_rim * 0.85 + lin(vec3<f32>(1.0, 0.46, 0.20)) * dusk_rim * 0.62;
+        let dr_x = sun_up * 4.5;
+        let dusk_rim = exp(-dr_x * dr_x);
+        let atm_col = COARSE_ATM_DAY * lit_rim * 0.85 + COARSE_ATM_DUSK * dusk_rim * 0.62;
         col += atm_col * rim * u.coarse.z;
     }
 
-    // Grazing-angle horizon haze at low-to-mid altitudes so the curved limb blends smoothly into sky.
+    // Grazing-angle horizon haze at low-to-mid altitudes; reuse the sky sample in atmosphere fog.
+    var has_sky = false;
+    var sky_fog = vec3<f32>(0.0);
     if u.params.w > 0.0 && u.params.x < 0.85 {
         let graze = pow(1.0 - max(dot(up, to_cam), 0.0), 3.2);
         let limb_fog = graze * (1.0 - u.params.x) * 0.72 * smoothstep(140.0, 620.0, dist);
-        let sky_fog = sky_color_lin(diff / max(dist, 1e-6));
-        col = mix(col, sky_fog, clamp(limb_fog, 0.0, 0.82));
+        if limb_fog > 0.001 {
+            sky_fog = sky_color_lin(diff / max(dist, 1e-6));
+            has_sky = true;
+            col = mix(col, sky_fog, clamp(limb_fog, 0.0, 0.82));
+        }
     }
 
-    col = apply_atmosphere(col, diff, dist, 1.0);
+    col = apply_atmosphere_sky(col, diff, dist, 1.0, has_sky, sky_fog);
     return vec4<f32>(tone_map(col), 1.0);
 }

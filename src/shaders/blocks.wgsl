@@ -164,8 +164,7 @@ fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
 
 @vertex
 fn vs_shadow_c0(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) _light: u32) -> @builtin(position) vec4<f32> {
-    let m = data & 255u;
-    if looks[m].info.x == 7u {
+    if (data & 0x300u) == 0x300u {
         return vec4<f32>(0.0, 0.0, 2.0, 1.0);
     }
     return shadow_u.vp[0] * vec4<f32>(pos, 1.0);
@@ -173,8 +172,7 @@ fn vs_shadow_c0(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2
 
 @vertex
 fn vs_shadow_c1(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) _light: u32) -> @builtin(position) vec4<f32> {
-    let m = data & 255u;
-    if looks[m].info.x == 7u {
+    if (data & 0x300u) == 0x300u {
         return vec4<f32>(0.0, 0.0, 2.0, 1.0);
     }
     return shadow_u.vp[1] * vec4<f32>(pos, 1.0);
@@ -183,13 +181,18 @@ fn vs_shadow_c1(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2
 // Lights a block fragment of colour `base` with surface normal `n`.
 fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     let m = i.data & 255u;
+    let emissive = looks[m].info.y == 1u;
     let wpos = i.wpos_ao.xyz;
     let dist = length(wpos - u.cam.xyz);
     let to_cam = (u.cam.xyz - wpos) / max(dist, 1e-6);
     var sn = n;
     if dot(sn, to_cam) < 0.0 { sn = -sn; }
-    let sh = sample_shadow(wpos, sn, dist, i.clip.xy);
-    let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light, sh);
+    // Skip shadow PCF on dark-cave, emissive, or light-facing-away surfaces where direct light is zero.
+    var sh = 1.0;
+    if !emissive && i.light.x > 0.001 && dot(sn, shadow_u.light_dir.xyz) > 0.0 {
+        sh = sample_shadow(wpos, sn, dist, i.clip.xy);
+    }
+    let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, emissive, i.light, sh);
     return vec4<f32>(tone_map(col), 1.0);
 }
 
