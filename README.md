@@ -34,9 +34,10 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 | Ctrl | Sprint |
 | Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
-| Right mouse | Place the selected block |
+| Right mouse | Place the selected block, or open a Furnace |
 | 1–9 or wheel | Select a hotbar slot |
-| C | Crafting (Up/Down or mouse to choose, Enter or click to make) |
+| E | Inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
+| C | Inventory and crafting (focus on recipes; Up/Down or mouse to choose, Enter or click to make) |
 | F | Fly mode |
 | O | Orbit view of the whole planet |
 | M | Mute |
@@ -46,9 +47,10 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 ## What is in the game
 
 - **A round world.** 256,002 columns, 128 layers deep, about 835 blocks around. Walking straight brings you back to where you started in about three minutes.
-- **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves and ore.
-- **Digging and building.** Blocks take time to dig, and tools make it faster. Broken blocks go into your inventory, and placing uses them up.
-- **Crafting.** 10 recipes, including planks, sticks, three picks, a shovel, brick and lamps.
+- **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves, iron ore and deep glimmer ore.
+- **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, iron, glimmer). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
+- **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 24 recipes, and a Furnace block for smelting iron ore into iron bars.
+- **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
 - **Creatures.** Mossbacks graze by day and run when hit. Gloomstalkers come out at night and in caves and attack.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
@@ -77,7 +79,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 50 tests
+cargo test                        # 64 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
@@ -89,7 +91,7 @@ Setting `HEXORB_MUTE=1` starts the game muted.
 - Developed and played on macOS (Apple Silicon).
 - Builds and passes its tests on x86-64 Linux, but has not yet been played in a window on a Linux desktop.
 - LAN play has been tested with two copies on one machine, not yet between two computers.
-- Known gaps: creatures are not saved, lava does not light nearby blocks, tools never wear out, and the host trusts each guest's position and inventory.
+- Known gaps: creatures are not saved, lava does not light nearby blocks, and the host trusts each guest's position.
 
 ## How it was made
 

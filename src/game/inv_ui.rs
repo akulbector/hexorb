@@ -83,7 +83,8 @@ pub(super) fn inv_layout(w: f32, h: f32) -> InvLayout {
     let px0 = w * 0.04;
     let px1 = w * 0.96;
     let panel_w = px1 - px0;
-    let py0 = h * 0.05;
+    // sit cleanly below the top-left health bar (which ends at 45 * s)
+    let py0 = (h * 0.05).max(52.0 * s);
     let msg_h = 20.0 * s;
     let bottom = (h * 0.80).min(h - 84.0 * s - msg_h - 12.0 * s);
     let msg_y = bottom + 6.0 * s;
@@ -389,7 +390,7 @@ impl Game {
         let white = [1.0, 1.0, 1.0, 1.0];
 
         hud.rect(lay.px0, lay.py0, lay.px1, lay.bottom, [0.05, 0.05, 0.08, 0.90]);
-        hud.text(lay.px0 + lay.pad, lay.py0 + lay.pad * 0.7, "Inventory & Crafting", lay.title_px, gold);
+        hud.text(lay.px0 + lay.pad, lay.py0 + lay.pad * 0.7, "Inventory / Crafting", lay.title_px, gold);
         hud.text(lay.px0 + lay.pad, lay.hint_y, HINT, lay.hint_px, [0.78, 0.78, 0.82, 1.0]);
 
         self.draw_craft_column(hud, &lay, s, gold);
@@ -519,14 +520,15 @@ impl Game {
             }
         }
 
-        // selected slot detail lines below the 4x9 grid
+        // selected slot detail lines below the 4x9 grid, aligned with the grid
         let (line1, line2) = self.slot_detail_lines();
+        let detail_w = lay.inv_x + lay.inv_w - lay.grid_x;
         let dpx = (1.5 * s).min((lay.body_y1 - lay.detail_y) / 18.0).max(1.0);
-        hud.text(lay.inv_x, lay.detail_y, &line1, Hud::fit_px(&line1, dpx, lay.inv_w), white);
+        hud.text(lay.grid_x, lay.detail_y, &line1, Hud::fit_px(&line1, dpx, detail_w), white);
         if !line2.is_empty() {
             let y2 = lay.detail_y + 10.0 * dpx;
             if y2 + 7.0 * dpx <= lay.body_y1 + 1.0 {
-                hud.text(lay.inv_x, y2, &line2, Hud::fit_px(&line2, dpx * 0.9, lay.inv_w), [0.85, 0.88, 0.95, 1.0]);
+                hud.text(lay.grid_x, y2, &line2, Hud::fit_px(&line2, dpx * 0.9, detail_w), [0.85, 0.88, 0.95, 1.0]);
             }
         }
     }
@@ -579,7 +581,8 @@ mod tests {
                 let (w, h) = (w as f32, h as f32);
                 let s = text::ui_scale(w, h);
                 let lay = inv_layout(w, h);
-                // panel and message line sit above the hotbar selected-item label
+                // panel sits below the health bar and above the hotbar selected-item label
+                assert!(lay.py0 >= 46.0 * s, "{w}x{h}: panel overlaps health bar");
                 let label_top = h - 44.0 * s - 14.0 * s - 26.0 * s;
                 assert!(lay.msg_y >= lay.bottom, "{w}x{h}: message overlaps panel");
                 assert!(lay.msg_y + 7.0 * 2.0 * s <= label_top, "{w}x{h}: message overlaps hotbar label");

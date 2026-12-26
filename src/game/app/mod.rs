@@ -417,6 +417,7 @@ impl App {
                 440 => Some("smoke_fluids.png"),
                 570 => Some("smoke_horizon.png"),
                 585 => Some("smoke_orbit.png"),
+                598 => Some("smoke_inventory.png"),
                 _ => game.smoke_shot.take(),
             }
         } else {
@@ -424,13 +425,14 @@ impl App {
         };
         if let (true, Some(name)) = (game.smoke, shot) {
             // the ground and crafting shots are also taken at 706 x 881, the
-            // narrow window size from the playtest
-            let narrow = match name {
-                "smoke_ground.png" => Some("smoke_ground_706.png"),
-                "smoke_craft.png" => Some("smoke_craft_706.png"),
+            // narrow window size from the playtest; inventory is also checked at 800 x 600
+            let extra: Option<(&str, u32, u32)> = match name {
+                "smoke_ground.png" => Some(("smoke_ground_706.png", 706, 881)),
+                "smoke_craft.png" => Some(("smoke_craft_706.png", 706, 881)),
+                "smoke_inventory.png" => Some(("smoke_inventory_800.png", 800, 600)),
                 _ => None,
             };
-            for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(narrow.map(|n| (n, 706, 881))) {
+            for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(extra) {
                 let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
                 game.hud(sw as f32, sh as f32);
                 let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };

@@ -271,6 +271,43 @@ impl Game {
                 self.time = noon_at(self.player.up()) - DAY_LENGTH * 0.06;
             }
             575 => self.orbit = true,
+            592 => {
+                self.orbit = false;
+                self.inv = Inventory::new();
+                let damaged_pick = craft::Stack::with_durability(craft::IRON_PICK, 1, 95).unwrap();
+                let damaged_sword = craft::Stack::with_durability(craft::IRON_SWORD, 1, 195).unwrap();
+                let worn_shovel = craft::Stack::with_durability(craft::STONE_SHOVEL, 1, 28).unwrap();
+                let damaged_axe = craft::Stack::with_durability(craft::GLIMMER_AXE, 1, 290).unwrap();
+                self.inv.add_stack(damaged_pick);
+                self.inv.add_stack(damaged_sword);
+                self.inv.add_stack(damaged_axe);
+                self.inv.add_stack(worn_shovel);
+                for (item, count) in [
+                    (craft::STONE, 64),
+                    (craft::PLANKS, 42),
+                    (craft::STICK, 18),
+                    (craft::IRON_BAR, 11),
+                    (craft::GLIMMER, 7),
+                    (craft::RAW_IRON, 14),
+                    (craft::FURNACE, 1),
+                    (craft::DIRT, 35),
+                ] {
+                    self.inv.add(item, count);
+                }
+                let split_ok = self.inv_split(4, 15);
+                let swap_ok = self.inv_swap(5, 18);
+                self.hotbar = 0;
+                self.open_inventory(inv_ui::InvFocus::Slots);
+                self.inv_ui.slot_cursor = 0;
+                self.say("Iron pick worn to 95/250");
+                self.smoke_log.push(format!(
+                    "inventory check: split={split_ok} swap={swap_ok} slot0={:?} slot4={:?} slot15={:?}",
+                    self.inv.slot(0),
+                    self.inv.slot(4),
+                    self.inv.slot(15)
+                ));
+            }
+            602 => self.craft_open = false,
             _ => {}
         }
     }

@@ -32,7 +32,7 @@ const SEED: u64 = 20261225;
 const THREADS: usize = 4;
 const SAVE_PATH: &str = "planet_save.bin";
 const DAY_LENGTH: f32 = 480.0;
-const SMOKE_FRAMES: u32 = 590;
+const SMOKE_FRAMES: u32 = 610;
 /// One simulation step. The game always simulates at 60 steps per second,
 /// whatever the frame rate.
 pub const STEP: f32 = 1.0 / 60.0;
