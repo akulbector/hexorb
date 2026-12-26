@@ -35,6 +35,8 @@ mod wells_net;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
+mod life_tests;
+#[cfg(test)]
 mod realm_tests;
 #[cfg(test)]
 mod tests;

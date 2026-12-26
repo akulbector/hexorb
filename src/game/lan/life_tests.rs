@@ -1,0 +1,166 @@
+//! Beds, farming, eating, light and barter between a host and its guests.
+
+use super::tests::*;
+use super::*;
+
+#[test]
+fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Erin", flat_world());
+    let ring = h.realm.world.grid.ring(h.player.body.tile, 3);
+    let (hb, gb) = ((ring[8], 101), (ring[12], 101));
+    h.change_block(hb.0, hb.1, world::BED);
+    h.change_block(gb.0, gb.1, world::BED);
+    h.time = crate::game::noon_at(h.spawn.0) + crate::game::DAY_LENGTH * 0.5;
+    step_all(&mut [&mut h, &mut g], 30);
+    assert!(h.is_night() && g.is_night());
+    // the host alone in bed: the night goes on
+    h.use_bed(hb);
+    assert!(h.sleeping);
+    step_all(&mut [&mut h, &mut g], 150);
+    assert!(h.sleeping && h.is_night(), "one of two asleep");
+    // both asleep: morning comes for both and they wake
+    g.use_bed(gb);
+    let t = Instant::now();
+    while (h.is_night() || g.is_night()) && t.elapsed() < Duration::from_secs(5) {
+        step_all(&mut [&mut h, &mut g], 1);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    step_all(&mut [&mut h, &mut g], 2);
+    assert!(!h.is_night() && !g.is_night(), "morning for everyone");
+    assert!(!h.sleeping && !g.sleeping);
+    // each comes back at their own bed
+    let top = |w: &World, (t, k): (u32, i32)| (w.grid.center(t), k as f32 + 1.01);
+    assert_eq!(h.spawn, top(&h.realm.world, hb));
+    assert_eq!(g.spawn, top(&g.realm.world, gb));
+    h.respawn();
+    assert!(h.realm.world.spec().blocks_between(h.player.body.dir, top(&h.realm.world, hb).0) < 0.01);
+    // the host keeps the guest's bed for when they come back
+    g.guest_leave();
+    drop(g);
+    step_all(&mut [&mut h], 5);
+    let g = join(&mut h, &addr, "erin", flat_world());
+    assert_eq!(g.spawn, top(&g.realm.world, gb));
+    assert!(h.all_player_saves().iter().any(|(n, s)| n == "Erin" && s.spawn.is_some()));
+}
+
+#[test]
+fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
+    let _lock = NET_LOCK.lock().unwrap();
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Grower",flat_world());
+    step_all(&mut [&mut h,&mut g],5);
+    let t=g.player.body.tile;
+    let cell=g.realm.world.cell_index(t,100);
+    let use_at=|g:&mut Game,slot|g.send_inv_action(net::InvAction::Use{slot,cell});
+    use_at(&mut g,0);
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(h.realm.world.get(t,100),world::GRASS);
+    h.give_guest_item(1,craft::WOOD_HOE,1);
+    h.give_guest_item(1,craft::SEEDS,1);
+    settle(&mut [&mut h,&mut g]);
+    use_at(&mut g,0);
+    use_at(&mut g,1);
+    assert_eq!(g.realm.world.get(t,100),world::GRASS);
+    settle(&mut [&mut h,&mut g]);
+    for game in [&h,&g] {
+        assert_eq!(game.realm.world.get(t,100),world::TILLED);
+        assert_eq!(game.realm.world.get(t,101),world::GRAIN);
+    }
+    assert_eq!(g.inv.count(craft::SEEDS),0);
+    h.realm.world.set_edit(t,101,world::Voxel::new(world::GRAIN,3));
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(g.realm.world.voxel(t,101).state(),3);
+    g.change_block(t,101,world::AIR);
+    settle(&mut [&mut h,&mut g]);
+    assert!(h.realm.drops.list.iter().any(|d|d.state.stack.item==craft::GRAIN));
+    assert!(h.realm.drops.list.iter().any(|d|d.state.stack.item==craft::SEEDS));
+}
+
+#[test]
+fn the_host_times_eating_and_ignores_claimed_food() {
+    let _lock=NET_LOCK.lock().unwrap();
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Hungry",flat_world());
+    h.give_guest_item(1,craft::LOAF,2);
+    if let Role::Host(host)=&mut h.role {host.clients[0].needs.vitals.food=36.;}
+    g.needs.vitals.food=98.;
+    g.mouse_right=true;
+    step_all(&mut [&mut h,&mut g],30);
+    assert_eq!(g.inv.count(craft::LOAF),2);
+    assert!(g.needs.vitals.food<37.);
+    step_all(&mut [&mut h,&mut g],40);
+    assert_eq!(g.inv.count(craft::LOAF),1);
+    assert!((56. ..58.).contains(&g.needs.vitals.food));
+}
+
+#[test]
+fn a_guest_works_out_the_same_light_as_the_host() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let lit = || {
+        let mut w = flat_world();
+        w.relight();
+        w
+    };
+    let (mut h, addr) = host_of(lit());
+    let t0 = h.player.body.tile;
+    let ring = h.realm.world.grid.ring(t0, 9);
+    // a roofed hall with a lamp in it, built before the guest joins
+    for &t in &ring[30..] {
+        h.realm.world.set_edit(t, 104, world::STONE);
+    }
+    h.realm.world.set_edit(ring[40], 101, world::LAMP);
+    let mut g = join(&mut h, &addr, "Alice", lit());
+    step_all(&mut [&mut h, &mut g], 20);
+    // then a torch the guest puts on the floor and a hole the host opens in the roof
+    let id = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(id, craft::PITCH_TORCH, 1);
+    step_all(&mut [&mut h, &mut g], 10);
+    g.hotbar = 0;
+    g.inv.take_from_slot(0, 1);
+    g.change_block(ring[70], 101, world::Voxel::new(world::PITCH_TORCH, 0));
+    h.change_block(ring[100], 104, world::AIR);
+    step_all(&mut [&mut h, &mut g], 30);
+    settle(&mut [&mut h, &mut g]);
+    step_all(&mut [&mut h, &mut g], 5);
+    assert_eq!(g.realm.world.get(ring[70], 101), world::PITCH_TORCH);
+    assert_eq!(g.realm.world.block_light(ring[70], 101), 13);
+    assert_eq!((h.realm.world.light_pending(), g.realm.world.light_pending()), (0, 0));
+    assert!(ring[30..].iter().any(|&t| h.realm.world.sky_light(t, 101) < 14), "the roof shades the hall");
+    for t in h.realm.world.grid.ring(t0, 14) {
+        for k in 96..110 {
+            assert_eq!(h.realm.world.light(t, k), g.realm.world.light(t, k), "cell ({t}, {k})");
+        }
+    }
+}
+
+#[test]
+fn host_requotes_each_guest_offer_before_moving_goods(){
+    let _lock=NET_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Tess",flat_world());
+    let Role::Host(host)=&h.role else{unreachable!()};
+    let player=host.clients[0].id;
+    let p=&g.player.body;
+    let i=h.realm.mobs.spawn(&h.realm.world,Kind::CordSpinner,p.dir,p.y);
+    let id=h.realm.mobs.list[i].id;
+    let t=p.tile;
+    h.realm.courts.records.insert(t,crate::game::court::Court{
+        people:[id,100,101,102,103,104,0],food:3,lenses:0,stock:[4;6],restock:0.,growth:0.,
+        standing:Default::default(),biome:world::biomes::MEADOW
+    });
+    h.give_guest_item(player,craft::WOOL,8);
+    settle(&mut [&mut h,&mut g]);
+    for (id,give) in [(999,4),(id,1),(id,4),(id,4)]{
+        g.send_inv_action(net::InvAction::Barter{id,row:0,give});
+    }
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(g.inv.count(craft::LOOP_LINE),1);
+    assert_eq!(g.inv.count(craft::WOOL),4);
+    assert_eq!(g.realm.courts.records[&t].stock[0],3);
+    assert_eq!(h.realm.courts.records[&t].score("tess"),1);
+}
