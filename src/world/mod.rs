@@ -2,7 +2,7 @@
 
 use crate::planet::{self, Grid, PlanetSpec, GROUPS_PER_REGION};
 use glam::Vec3;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub mod caves;
 pub mod climate;
@@ -18,6 +18,9 @@ mod save_legacy;
 pub mod terrain;
 mod region;
 pub use region::Region;
+pub mod regiongen;
+mod residency;
+pub mod stream;
 use region::slot;
 
 pub use fluids::*;
@@ -92,8 +95,11 @@ pub struct World {
     pub grid: Grid,
     /// loaded regions, by region number
     regions: Vec<Option<Box<Region>>>,
-    /// every cell changed since generation, with what it holds now
-    pub edits: HashMap<Cell, Voxel>,
+    /// every cell changed since generation, with what it holds now, in
+    /// loaded and unloaded regions; ordered so one region's are a range
+    pub edits: BTreeMap<Cell, Voxel>,
+    /// what unloaded regions were doing
+    parked: HashMap<usize, residency::Parked>,
     pub seed: u64,
     /// cells whose look changed and need remeshing
     pub changed: Vec<(u32, i32)>,
@@ -123,7 +129,8 @@ impl World {
             ticks: ticks::Queue::default(),
             grid,
             regions,
-            edits: HashMap::new(),
+            edits: BTreeMap::new(),
+            parked: HashMap::new(),
             seed,
             changed: Vec::new(),
             water_active: HashSet::new(),
@@ -138,6 +145,7 @@ impl World {
     }
 
     /// World with every region loaded and all air. Used by tests.
+    #[cfg(test)]
     pub fn empty(grid: Grid, seed: u64) -> World {
         let mut w = World::unloaded(grid, seed);
         w.grid.build_all_geometry(4);
@@ -184,6 +192,7 @@ impl World {
     }
 
     /// Every tile of every loaded region.
+    #[cfg(test)]
     pub fn tiles(&self) -> impl Iterator<Item = u32> + Clone + '_ {
         self.loaded_regions().flat_map(|r| self.grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]).iter().copied())
     }
@@ -222,6 +231,7 @@ impl World {
         self.region(Grid::region_of(t)).map_or(0, |r| r.heights[slot(t)])
     }
 
+    #[cfg(test)]
     pub fn set_height(&mut self, t: u32, h: u8) {
         if let Some(r) = self.region_mut(Grid::region_of(t)) {
             r.heights[slot(t)] = h;
@@ -256,6 +266,7 @@ impl World {
     }
 
     /// Work out the lowest-surface tables of region `r` from its heights.
+    #[cfg(test)]
     pub fn compute_surface_floors(&mut self, r: usize) {
         let Some(geo) = self.grid.region_geo(r).cloned() else {
             return;
@@ -280,6 +291,7 @@ impl World {
     }
 
     /// Height of a tile, or `none` when its region is not loaded.
+    #[cfg(test)]
     fn height_or(&self, t: u32, none: u8) -> u8 {
         self.region(Grid::region_of(t)).map_or(none, |r| r.heights[slot(t)])
     }

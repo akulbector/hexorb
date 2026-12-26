@@ -10,6 +10,25 @@ pub(super) struct Queue {
     pending: HashMap<Cell, u64>,
 }
 
+impl Queue {
+    /// Take out the scheduled ticks of cells in `cells`, with their due ticks.
+    pub(super) fn take_range(&mut self, cells: std::ops::Range<Cell>) -> Vec<(Cell, u64)> {
+        let out: Vec<(Cell, u64)> = self.pending.iter().filter(|(c, _)| cells.contains(c)).map(|(&c, &d)| (c, d)).collect();
+        for (c, _) in &out {
+            self.pending.remove(c);
+        }
+        out
+    }
+
+    /// Put back ticks taken out by `take_range`.
+    pub(super) fn restore(&mut self, ticks: Vec<(Cell, u64)>) {
+        for (c, due) in ticks {
+            self.pending.insert(c, due);
+            self.due.push(Reverse((due, c)));
+        }
+    }
+}
+
 impl World {
     // Edits wake only the affected cells. A deadline also identifies a stale
     // entry after a block is dug and replaced before its first tick.
@@ -30,6 +49,12 @@ impl World {
         if self.ticks.pending.insert(i, due) != Some(due) {
             self.ticks.due.push(Reverse((due, i)));
         }
+    }
+
+    /// When cell `i`'s scheduled tick is due, if it has one.
+    #[cfg(test)]
+    pub fn tick_due(&self, i: Cell) -> Option<u64> {
+        self.ticks.pending.get(&i).copied()
     }
 
     pub fn tick_blocks(&mut self, players: &[Vec3]) -> usize {

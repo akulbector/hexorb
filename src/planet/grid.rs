@@ -35,6 +35,12 @@ impl std::ops::Deref for Nbrs {
     }
 }
 
+impl Nbrs {
+    pub fn of(g: &TileGeo) -> Nbrs {
+        Nbrs { ids: g.nbr, n: g.sides }
+    }
+}
+
 impl IntoIterator for Nbrs {
     type Item = u32;
     type IntoIter = std::iter::Take<std::array::IntoIter<u32, 6>>;
@@ -45,6 +51,7 @@ impl IntoIterator for Nbrs {
 
 /// Geometry of every tile in one region, by slot.
 pub struct RegionGeo {
+    pub region: usize,
     pub tiles: Vec<u32>,
     geo: Vec<TileGeo>,
     groups: [Vec<u32>; GROUPS_PER_REGION],
@@ -102,7 +109,20 @@ pub fn tile_geo(lat: &Lattice, p: Pt) -> TileGeo {
     TileGeo { center, corners: cs, nbr, sides: k as u8, legacy: lat.legacy(p) }
 }
 
+/// Geometry of tile id `t`, worked out from scratch (all zero for an unused id).
+pub fn tile_geometry(lat: &Lattice, t: u32) -> TileGeo {
+    lat.point_of_tile(t).map(|p| tile_geo(lat, p)).unwrap_or(UNUSED)
+}
+
 impl RegionGeo {
+    /// Geometry of tile `t` if it is one of this region's.
+    pub fn tile(&self, t: u32) -> Option<&TileGeo> {
+        if t as usize / SLOTS != self.region {
+            return None;
+        }
+        Some(&self.geo[t as usize % SLOTS]).filter(|g| g.sides != 0)
+    }
+
     pub fn build(lat: &Lattice, region: usize) -> RegionGeo {
         let first = (region * SLOTS) as u32;
         let mut geo = vec![UNUSED; SLOTS];
@@ -119,7 +139,7 @@ impl RegionGeo {
         let group_dirs = std::array::from_fn(|q| {
             groups[q].iter().fold(Vec3::ZERO, |acc, &t| acc + geo[t as usize - first as usize].center).normalize_or(Vec3::Y)
         });
-        RegionGeo { tiles, geo, groups, group_dirs }
+        RegionGeo { region, tiles, geo, groups, group_dirs }
     }
 }
 
@@ -174,6 +194,14 @@ impl Grid {
         });
     }
 
+    pub fn set_geometry(&mut self, region: usize, geo: Arc<RegionGeo>) {
+        self.regions[region] = Some(geo);
+    }
+
+    pub fn forget_geometry(&mut self, region: usize) {
+        self.regions[region] = None;
+    }
+
     pub fn region_geo(&self, region: usize) -> Option<&Arc<RegionGeo>> {
         self.regions.get(region)?.as_ref()
     }
@@ -189,7 +217,7 @@ impl Grid {
     pub fn tile(&self, t: u32) -> TileGeo {
         match self.cached(t) {
             Some(g) => *g,
-            None => self.lat.point_of_tile(t).map(|p| tile_geo(&self.lat, p)).unwrap_or(UNUSED),
+            None => tile_geometry(&self.lat, t),
         }
     }
 

@@ -2,32 +2,49 @@
 //!
 //! Veins replace host rock (`STONE` or `BASALT`) within each ore's depth range
 //! and are seeded at higher frequency directly on cave walls.
+//!
+//! A vein's path depends only on the seed and the generated terrain, and
+//! stays within `VEIN_REACH` blocks of where it starts, so a region can
+//! work out every vein that reaches it from the tiles around it. Where two
+//! veins cross, the one that starts first in the original sweep order wins.
 
+use super::regiongen::Scratch;
+use super::Region;
 use crate::defs::ores::{OreDef, ORES};
 use crate::noise::hash01;
-use crate::world::{Block, World, BASALT, STONE};
+use crate::world::{Block, BASALT, STONE};
+#[cfg(test)]
+use crate::world::World;
+
+/// How far a vein may wander from its first block, in blocks.
+const VEIN_REACH: f32 = 3.0;
+/// Rings of tiles around a region where veins that reach it can start: a
+/// cave-wall vein starts one tile from its column and reaches VEIN_REACH
+/// further.
+pub const ORIGIN_RINGS: usize = 5;
 
 #[inline]
 fn is_host_rock(b: Block) -> bool {
     b == STONE || b == BASALT
 }
 
-/// Grow a compact connected cluster of `target` ore blocks starting at `(t0, k0)`,
-/// staying strictly inside `ore.min_k..=ore.max_k` and replacing only host rock.
-fn grow_vein(world: &mut World, t0: u32, k0: i32, target: usize, ore: &OreDef, seed: u64) {
-    if !is_host_rock(world.get(t0, k0)) {
-        return;
+/// Cells of a compact connected vein of up to `target` cells starting at
+/// `(t0, k0)`, inside `ore.min_k..=ore.max_k`. Every cell the walk visits
+/// counts, so the path does not depend on other veins; only host rock
+/// among them becomes ore.
+fn vein_path(s: &mut Scratch<'_>, t0: u32, k0: i32, target: usize, ore: &OreDef, seed: u64) -> Vec<(u32, i32)> {
+    if !is_host_rock(s.base(t0, k0)) {
+        return Vec::new();
     }
-    let mut cur_t = t0;
-    let mut cur_k = k0;
-    world.set_raw(cur_t, cur_k, ore.block);
-    let mut placed = 1usize;
+    let start = s.center(t0);
+    let mut cells = vec![(t0, k0)];
+    let (mut cur_t, mut cur_k) = (t0, k0);
     for step in 1..(target * 3) {
-        if placed >= target {
+        if cells.len() >= target {
             break;
         }
-        let h_dir = hash01(world.grid.legacy(cur_t) as i64, cur_k as i64, step as i64 * 17 + ore.block.0 as i64, seed);
-        let nbs = world.grid.neighbors(cur_t);
+        let h_dir = hash01(s.legacy(cur_t) as i64, cur_k as i64, step as i64 * 17 + ore.block.0 as i64, seed);
+        let nbs = s.neighbors(cur_t);
         let choice = (h_dir * (nbs.len() + 2) as f32) as usize;
         let (nt, nk) = if choice < nbs.len() {
             (nbs[choice], cur_k)
@@ -36,73 +53,92 @@ fn grow_vein(world: &mut World, t0: u32, k0: i32, target: usize, ore: &OreDef, s
         } else {
             (cur_t, (cur_k - 1).max(ore.min_k))
         };
-        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.height(nt) as i32) - 3 {
-            cur_t = nt;
-            cur_k = nk;
-            if is_host_rock(world.get(cur_t, cur_k)) {
-                world.set_raw(cur_t, cur_k, ore.block);
-                placed += 1;
+        let near = s.ctx.spec.blocks_between(start, s.center(nt)) <= VEIN_REACH;
+        if near && nk >= ore.min_k && nk <= ore.max_k && nk < s.climate_height(nt) - 3 {
+            (cur_t, cur_k) = (nt, nk);
+            if !cells.contains(&(nt, nk)) {
+                cells.push((nt, nk));
             }
         }
     }
+    cells
 }
 
-/// Find a solid host-rock cell adjacent to cave air at `(t, ck)` inside `ore.min_k..=ore.max_k`.
-fn find_cave_wall(world: &World, t: u32, ck: i32, ore: &OreDef) -> Option<(u32, i32)> {
-    for nb in world.grid.neighbors(t) {
-        if ck < (world.height(nb) as i32) - 3 && is_host_rock(world.get(nb, ck)) {
+/// A host-rock cell next to the cave air at `(t, ck)`, inside `ore.min_k..=ore.max_k`.
+fn find_cave_wall(s: &mut Scratch<'_>, t: u32, ck: i32, ore: &OreDef) -> Option<(u32, i32)> {
+    for nb in s.neighbors(t) {
+        if ck < s.climate_height(nb) - 3 && is_host_rock(s.base(nb, ck)) {
             return Some((nb, ck));
         }
     }
     for dk in [-1, 1] {
         let nk = ck + dk;
-        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.height(t) as i32) - 3 && is_host_rock(world.get(t, nk)) {
+        if nk >= ore.min_k && nk <= ore.max_k && nk < s.climate_height(t) - 3 && is_host_rock(s.base(t, nk)) {
             return Some((t, nk));
         }
     }
     None
 }
 
-/// Place ore veins deterministically across the planet in fixed tile order.
-pub fn place_ore_veins(world: &mut World, cave_samples: &[u8]) {
-    let seed = world.seed ^ 0x0A57_AA11;
-    let layers = world.spec().layers;
-    let order: Vec<u32> = world.sweep_order().collect();
-    for t in order {
-        let l = world.grid.legacy(t) as i64;
-        let h = world.height(t) as i32;
-        let max_rock = (h - 4).min(layers - 2);
-        if max_rock < 3 {
+/// The veins starting in column `t`, in order, with their ore.
+fn veins_from(s: &mut Scratch<'_>, t: u32) -> Vec<(Block, Vec<(u32, i32)>)> {
+    let seed = s.ctx.seed ^ 0x0A57_AA11;
+    let layers = s.ctx.spec.layers;
+    let mut out = Vec::new();
+    let h = s.climate_height(t);
+    let max_rock = (h - 4).min(layers - 2);
+    if max_rock < 3 {
+        return out;
+    }
+    let l = s.legacy(t) as i64;
+    let cave_k = s.cave_k(t);
+    for (oi, ore) in ORES.iter().enumerate() {
+        let hi = ore.max_k.min(max_rock);
+        if hi < ore.min_k {
             continue;
         }
-        let cave_k = cave_samples[t as usize] as i32;
-        for (oi, ore) in ORES.iter().enumerate() {
-            let hi = ore.max_k.min(max_rock);
-            if hi < ore.min_k {
-                continue;
-            }
-            let span = (ore.max_vein - ore.min_vein + 1) as f32;
-            // Bulk underground vein.
-            if hash01(l, oi as i64, 101, seed) < ore.chance {
-                let k_span = (hi - ore.min_k + 1) as f32;
-                let k0 = ore.min_k + (hash01(l, oi as i64, 107, seed) * k_span) as i32;
-                let size = ore.min_vein + (hash01(l, oi as i64, 113, seed) * span) as usize;
-                grow_vein(world, t, k0.min(hi), size, ore, seed ^ (oi as u64 * 31337));
-            }
-            // Extra cave-wall vein exposed to underground tunnels/chambers.
-            if cave_k >= ore.min_k
-                && cave_k <= hi
-                && hash01(l, oi as i64, 211, seed) < ore.cave_chance
-                && let Some((wt, wk)) = find_cave_wall(world, t, cave_k, ore)
-            {
-                let size = ore.min_vein + (hash01(l, oi as i64, 223, seed) * span) as usize;
-                grow_vein(world, wt, wk, size, ore, seed ^ (oi as u64 * 9187 + 17));
+        let span = (ore.max_vein - ore.min_vein + 1) as f32;
+        // Bulk underground vein.
+        if hash01(l, oi as i64, 101, seed) < ore.chance {
+            let k_span = (hi - ore.min_k + 1) as f32;
+            let k0 = ore.min_k + (hash01(l, oi as i64, 107, seed) * k_span) as i32;
+            let size = ore.min_vein + (hash01(l, oi as i64, 113, seed) * span) as usize;
+            out.push((ore.block, vein_path(s, t, k0.min(hi), size, ore, seed ^ (oi as u64 * 31337))));
+        }
+        // Extra cave-wall vein exposed to underground tunnels and chambers.
+        if cave_k >= ore.min_k
+            && cave_k <= hi
+            && hash01(l, oi as i64, 211, seed) < ore.cave_chance
+            && let Some((wt, wk)) = find_cave_wall(s, t, cave_k, ore)
+        {
+            let size = ore.min_vein + (hash01(l, oi as i64, 223, seed) * span) as usize;
+            out.push((ore.block, vein_path(s, wt, wk, size, ore, seed ^ (oi as u64 * 9187 + 17))));
+        }
+    }
+    out
+}
+
+/// Put every vein that reaches the region into its cells. `rings` are the
+/// region's tiles and the rings of tiles around it.
+pub fn place_region_veins(s: &mut Scratch<'_>, region: &mut Region, rings: &[Vec<u32>]) {
+    let lay = s.ctx.spec.layers as usize;
+    let mut origins: Vec<(u32, u32)> = rings.iter().take(ORIGIN_RINGS + 1).flatten().map(|&t| (s.legacy(t), t)).collect();
+    origins.sort_unstable();
+    for (_, t) in origins {
+        for (block, cells) in veins_from(s, t) {
+            for (ct, ck) in cells {
+                if !s.in_region(ct) {
+                    continue;
+                }
+                let cell = &mut region.cells[super::region::slot(ct) * lay + ck as usize];
+                if is_host_rock(cell.block()) {
+                    *cell = block.into();
+                }
             }
         }
     }
 }
 
-/// True if `(t, k)` touches a cave air cell (adjacent horizontally or vertically).
 #[cfg(test)]
 fn exposed_to_cave(world: &World, t: u32, k: i32) -> bool {
     use crate::world::AIR;

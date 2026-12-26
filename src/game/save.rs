@@ -9,8 +9,8 @@ impl Game {
             return;
         }
         self.world.kept_sections = f.kept;
-        if f.gen_version < world::GENERATOR_VERSION {
-            println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::GENERATOR_VERSION, f.edits.len());
+        if f.gen_version < world::OLDEST_KEPT_GENERATOR {
+            println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::OLDEST_KEPT_GENERATOR, f.edits.len());
             for (n, mut st) in f.players {
                 st.player[0..3].copy_from_slice(&[0.0; 3]);
                 st.spawn = None;
@@ -192,5 +192,21 @@ mod tests {
         assert!((g.player.body.y - safe_spawn.1).abs() < 0.01, "player must move to safe spawn");
         assert_eq!(g.message.0, "World rebuilt");
         assert!(g.message.1 > 0.0 && g.message.1 <= 2.0);
+    }
+
+    #[test]
+    fn generator_two_save_keeps_its_edits() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true, load_save: false });
+        let save = world::SaveFile {
+            seed: g.world.seed,
+            gen_version: 2,
+            entities: Vec::new(),
+            state: g.save_state(),
+            edits: vec![(g.world.legacy_cell(g.world.cell_index(5, 41)).unwrap(), world::BRICK.into())],
+            players: Vec::new(),
+            kept: Vec::new(),
+        };
+        g.load_save_file(save);
+        assert_eq!(g.world.get(5, 41), world::BRICK);
     }
 }

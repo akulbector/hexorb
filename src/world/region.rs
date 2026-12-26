@@ -4,6 +4,7 @@ use super::*;
 use crate::planet::{GROUPS_PER_REGION, SLOTS};
 
 /// The cells and column data of one loaded region, by tile slot.
+#[derive(Clone)]
 pub struct Region {
     /// `SLOTS * layers` cells, column by column
     pub cells: Vec<Voxel>,

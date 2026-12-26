@@ -1,73 +1,196 @@
 //! Parameterized biome trees and ground plants.
 //!
 //! All tree shapes and ground plant rules are driven by `BIOMES` in
-//! `defs/biomes.rs`. Placement runs in deterministic tile order using
-//! coordinate hashes so identical seeds always produce identical worlds.
+//! `defs/biomes.rs`. Placement uses coordinate hashes so identical seeds
+//! always produce identical worlds.
+//!
+//! A tree grows where its column can root one and no column within two
+//! steps could root a tree with a higher priority roll. That depends only
+//! on the terrain within four steps, so a region can work out every tree
+//! whose leaves reach it.
 
+use super::regiongen::{RegionCells, Scratch};
+use super::Region;
 use crate::defs::biomes::{CrownShape, PlantSpec, PlantSupport, TreeSpec};
 use crate::noise::hash01;
 use crate::world::{Block, World, AIR, BASALT, DIRT, FROST_GRASS, SNOW, STONE, WATER};
+use std::collections::HashMap;
 
-/// True if `surface` is valid ground for a plant with `support`.
-#[inline]
-pub fn valid_plant_support(world: &World, t: u32, h: i32, support: PlantSupport) -> bool {
-    let surface = world.get(t, h);
-    let sea_level = world.spec().sea_level;
+/// Where a tree can be built: the live world (a sapling growing) or one
+/// region being generated.
+pub trait TreeSite {
+    fn layers(&self) -> i32;
+    fn get(&mut self, t: u32, k: i32) -> Block;
+    fn put(&mut self, t: u32, k: i32, b: Block);
+    fn ring(&mut self, t: u32, rings: usize) -> Vec<u32>;
+    fn legacy(&mut self, t: u32) -> u32;
+}
+
+/// A sapling grows into the live world as lasting edits.
+impl TreeSite for World {
+    fn layers(&self) -> i32 {
+        self.spec().layers
+    }
+    fn get(&mut self, t: u32, k: i32) -> Block {
+        World::get(self, t, k)
+    }
+    fn put(&mut self, t: u32, k: i32, b: Block) {
+        self.set_edit(t, k, b);
+    }
+    fn ring(&mut self, t: u32, rings: usize) -> Vec<u32> {
+        self.grid.ring(t, rings)
+    }
+    fn legacy(&mut self, t: u32) -> u32 {
+        self.grid.legacy(t)
+    }
+}
+
+impl TreeSite for RegionCells<'_, '_, '_> {
+    fn layers(&self) -> i32 {
+        self.s.ctx.spec.layers
+    }
+    fn get(&mut self, t: u32, k: i32) -> Block {
+        RegionCells::get(self, t, k)
+    }
+    fn put(&mut self, t: u32, k: i32, b: Block) {
+        self.set(t, k, b);
+    }
+    fn ring(&mut self, t: u32, rings: usize) -> Vec<u32> {
+        self.s.ring(t, rings)
+    }
+    fn legacy(&mut self, t: u32) -> u32 {
+        self.s.legacy(t)
+    }
+}
+
+/// True if `surface` (the block at `(t, h)`) is valid ground for a plant with `support`.
+fn valid_plant_support(s: &mut Scratch<'_>, surface: Block, t: u32, h: i32, support: PlantSupport) -> bool {
+    let sea_level = s.ctx.spec.sea_level;
     match support {
         PlantSupport::Soil => surface.def().soil,
         PlantSupport::Shore => {
             (surface.def().soil || surface == crate::world::SAND)
                 && h <= sea_level + 1
-                && world.grid.neighbors(t).iter().any(|&nb| world.get(nb, sea_level) == WATER)
+                && s.neighbors(t).into_iter().any(|nb| s.base(nb, sea_level) == WATER)
         }
         PlantSupport::Dry => surface == crate::world::RED_SAND || surface == crate::world::SAND || surface == crate::world::DRY_GRASS,
         PlantSupport::Cold => surface == SNOW || surface == FROST_GRASS || surface == STONE,
     }
 }
 
-/// True if tile `t` can safely root a tree trunk of height `tall` without floating.
-fn can_root_tree(world: &World, t: u32, h: i32, tall: i32, has_trunk: &[bool]) -> bool {
-    if h <= world.spec().sea_level + 1 || h + tall + 3 >= world.spec().layers {
-        return false;
-    }
-    if !world.get(t, h).def().soil || world.get(t, h + 1) != AIR {
-        return false;
-    }
-    // Keep trunks off steep cliffs and spaced apart from neighboring trunks.
-    for nb in world.grid.neighbors(t) {
-        if (world.height(nb) as i32) < h - 2 {
-            return false;
-        }
-    }
-    for nb in world.grid.ring(t, 2) {
-        if has_trunk[nb as usize] {
-            return false;
-        }
-    }
-    true
+/// A tree column `t` could root: its shape, trunk height, surface layer and priority roll.
+#[derive(Clone, Copy)]
+struct Candidate {
+    spec: &'static TreeSpec,
+    tall: i32,
+    h: i32,
+    priority: (u32, u32),
 }
 
-fn fill_air<const EDIT: bool>(world: &mut World, t: u32, k: i32, b: Block) {
-    if k > 0 && k < world.spec().layers && world.get(t, k) == AIR {
-        if EDIT { world.set_edit(t,k,b); } else { world.set_raw(t,k,b); }
+/// The tree column `t` could root on its own, ignoring other trees.
+fn candidate(s: &mut Scratch<'_>, t: u32) -> Option<Candidate> {
+    let seed = s.ctx.seed;
+    let bdef = s.biome(t).def();
+    let l = s.legacy(t);
+    let spec = pick_tree(bdef.trees, hash01(l as i64, 3, 5, seed ^ 77))?;
+    let h = s.height(t);
+    let span = (spec.max_height - spec.min_height + 1).max(1) as f32;
+    let tall = spec.min_height + (hash01(l as i64, 9, 1, seed ^ 99) * span) as i32;
+    let spec_ = &s.ctx.spec;
+    if h <= spec_.sea_level + 1 || h + tall + 3 >= spec_.layers {
+        return None;
+    }
+    if !s.base(t, h).def().soil || s.base(t, h + 1) != AIR {
+        return None;
+    }
+    // Keep trunks off steep cliffs.
+    if s.neighbors(t).into_iter().any(|nb| s.height(nb) < h - 2) {
+        return None;
+    }
+    let roll = (hash01(l as i64, 41, 7, seed ^ 0x7EE5) * u32::MAX as f32) as u32;
+    Some(Candidate { spec, tall, h, priority: (roll, l) })
+}
+
+/// Whether column `t` grows a tree: it can root one and no column within
+/// two steps can root one with a higher priority.
+fn trunk(s: &mut Scratch<'_>, memo: &mut HashMap<u32, Option<Candidate>>, t: u32) -> Option<Candidate> {
+    let mut cand = |s: &mut Scratch<'_>, u: u32| *memo.entry(u).or_insert_with(|| candidate(s, u));
+    let me = cand(s, t)?;
+    for u in s.ring(t, 2).into_iter().skip(1) {
+        if cand(s, u).is_some_and(|c| c.priority > me.priority) {
+            return None;
+        }
+    }
+    Some(me)
+}
+
+/// Grow every tree whose blocks reach the region, then the ground plants.
+/// `rings` are the region's tiles and the rings of tiles around it.
+pub fn plant_region(s: &mut Scratch<'_>, region: &mut Region, rings: &[Vec<u32>]) {
+    let seed = s.ctx.seed;
+    let mut memo = HashMap::new();
+    let mut trees: Vec<(u32, u32, Candidate)> = Vec::new();
+    for &t in rings.iter().take(3).flatten() {
+        if let Some(c) = trunk(s, &mut memo, t) {
+            trees.push((s.legacy(t), t, c));
+        }
+    }
+    // in sweep order, so where crowns overlap the same tree's leaves win in every region
+    trees.sort_unstable_by_key(|e| e.0);
+    let mut site = RegionCells { s, region };
+    for &(_, t, c) in &trees {
+        place_tree(&mut site, t, c.h, c.tall, c.spec, seed);
+    }
+    let RegionCells { s, region } = site;
+    plant_ground(s, region, &trees);
+}
+
+/// Ground plants on open eligible surface tiles of the region.
+fn plant_ground(s: &mut Scratch<'_>, region: &mut Region, trees: &[(u32, u32, Candidate)]) {
+    let (seed, sea_level, layers) = (s.ctx.seed, s.ctx.spec.sea_level, s.ctx.spec.layers);
+    let geo = s.geo.clone();
+    for &t in &geo.tiles {
+        if trees.iter().any(|e| e.1 == t) {
+            continue;
+        }
+        let h = s.height(t);
+        let at = |k: i32| super::region::slot(t) * layers as usize + k as usize;
+        if h < sea_level || h + 1 >= layers || region.cells[at(h + 1)].block() != AIR {
+            continue;
+        }
+        let bdef = s.biome(t).def();
+        if bdef.plants.is_empty() {
+            continue;
+        }
+        let roll = hash01(s.legacy(t) as i64, 17, 29, seed ^ 1337);
+        let surface = region.cells[at(h)].block();
+        if let Some(plant) = pick_plant(s, surface, t, h, bdef.plants, roll) {
+            region.cells[at(h + 1)] = plant.into();
+        }
+    }
+}
+
+fn fill_air(site: &mut impl TreeSite, t: u32, k: i32, b: Block) {
+    if k > 0 && k < site.layers() && site.get(t, k) == AIR {
+        site.put(t, k, b);
     }
 }
 
 /// Build one tree from a `TreeSpec` row on column `t` at ground layer `h`.
-pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, seed: u64) {
-    let r1 = world.grid.ring(t, 1);
-    let r2 = world.grid.ring(t, 2);
-    let lt = world.grid.legacy(t) as i64;
+pub(super) fn place_tree(site: &mut impl TreeSite, t: u32, h: i32, tall: i32, spec: &TreeSpec, seed: u64) {
+    let r1 = site.ring(t, 1);
+    let r2 = site.ring(t, 2);
+    let lt = site.legacy(t) as i64;
     let top = h + tall;
     match spec.shape {
         CrownShape::Broad => {
             for dy in -2..=1i32 {
                 let tiles = if dy <= -1 { &r2 } else { &r1 };
                 for &n in tiles {
-                    fill_air::<EDIT>(world, n, top + dy, spec.leaves);
+                    fill_air(site, n, top + dy, spec.leaves);
                 }
             }
-            fill_air::<EDIT>(world, t, top + 2, spec.leaves);
+            fill_air(site, t, top + 2, spec.leaves);
         }
         CrownShape::Spire => {
             // Tapered conifer cone from wide lower boughs up to a needle tip.
@@ -75,61 +198,61 @@ pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, ta
                 let k = top + dy;
                 if dy <= -2 {
                     for &n in &r2 {
-                        fill_air::<EDIT>(world, n, k, spec.leaves);
+                        fill_air(site, n, k, spec.leaves);
                     }
                 } else if dy <= 0 {
                     for &n in &r1 {
-                        fill_air::<EDIT>(world, n, k, spec.leaves);
+                        fill_air(site, n, k, spec.leaves);
                     }
                 } else {
-                    fill_air::<EDIT>(world, t, k, spec.leaves);
+                    fill_air(site, t, k, spec.leaves);
                 }
             }
         }
         CrownShape::Umbrella => {
             // Flat wide savanna canopy perched on top of the trunk with open space below.
             for &n in &r2 {
-                fill_air::<EDIT>(world, n, top, spec.leaves);
+                fill_air(site, n, top, spec.leaves);
             }
             for &n in &r1 {
-                fill_air::<EDIT>(world, n, top + 1, spec.leaves);
+                fill_air(site, n, top + 1, spec.leaves);
             }
         }
         CrownShape::Droop => {
             // Wide wetland canopy with hanging outer leaf curtains.
             for &n in &r2 {
-                fill_air::<EDIT>(world, n, top, spec.leaves);
-                if !r1.contains(&n) && hash01(world.grid.legacy(n) as i64, lt, 53, seed) < 0.65 {
-                    fill_air::<EDIT>(world, n, top - 1, spec.leaves);
-                    if hash01(world.grid.legacy(n) as i64, lt, 59, seed) < 0.45 {
-                        fill_air::<EDIT>(world, n, top - 2, spec.leaves);
+                fill_air(site, n, top, spec.leaves);
+                if !r1.contains(&n) && hash01(site.legacy(n) as i64, lt, 53, seed) < 0.65 {
+                    fill_air(site, n, top - 1, spec.leaves);
+                    if hash01(site.legacy(n) as i64, lt, 59, seed) < 0.45 {
+                        fill_air(site, n, top - 2, spec.leaves);
                     }
                 }
             }
             for &n in &r1 {
-                fill_air::<EDIT>(world, n, top + 1, spec.leaves);
+                fill_air(site, n, top + 1, spec.leaves);
             }
         }
         CrownShape::Prism => {
             // Faceted crystal spire: diamond ring around upper trunk and glowing peak.
             for &n in &r1 {
-                fill_air::<EDIT>(world, n, top - 1, spec.leaves);
-                fill_air::<EDIT>(world, n, top, spec.leaves);
+                fill_air(site, n, top - 1, spec.leaves);
+                fill_air(site, n, top, spec.leaves);
             }
             for &n in &r2 {
-                if !r1.contains(&n) && hash01(world.grid.legacy(n) as i64, lt, 61, seed) < 0.45 {
-                    fill_air::<EDIT>(world, n, top - 1, spec.leaves);
+                if !r1.contains(&n) && hash01(site.legacy(n) as i64, lt, 61, seed) < 0.45 {
+                    fill_air(site, n, top - 1, spec.leaves);
                 }
             }
-            fill_air::<EDIT>(world, t, top + 1, spec.leaves);
-            fill_air::<EDIT>(world, t, top + 2, spec.leaves);
+            fill_air(site, t, top + 1, spec.leaves);
+            fill_air(site, t, top + 2, spec.leaves);
         }
     }
     for d in 1..=tall {
-        if EDIT { world.set_edit(t,h+d,spec.trunk); } else { world.set_raw(t, h + d, spec.trunk); }
+        site.put(t, h + d, spec.trunk);
     }
     let root = if spec.trunk == BASALT { BASALT } else { DIRT };
-    if EDIT { world.set_edit(t,h,root); } else { world.set_raw(t, h, root); }
+    site.put(t, h, root);
 }
 
 fn pick_tree(trees: &[TreeSpec], roll: f32) -> Option<&TreeSpec> {
@@ -143,10 +266,10 @@ fn pick_tree(trees: &[TreeSpec], roll: f32) -> Option<&TreeSpec> {
     None
 }
 
-fn pick_plant(world: &World, t: u32, h: i32, plants: &[PlantSpec], roll: f32) -> Option<Block> {
+fn pick_plant(s: &mut Scratch<'_>, surface: Block, t: u32, h: i32, plants: &[PlantSpec], roll: f32) -> Option<Block> {
     let mut acc = 0.0f32;
     for spec in plants {
-        if !valid_plant_support(world, t, h, spec.support) {
+        if !valid_plant_support(s, surface, t, h, spec.support) {
             continue;
         }
         acc += spec.density;
@@ -155,54 +278,6 @@ fn pick_plant(world: &World, t: u32, h: i32, plants: &[PlantSpec], roll: f32) ->
         }
     }
     None
-}
-
-/// Populate biome trees and ground plants deterministically across the world.
-pub fn plant_flora(world: &mut World) {
-    let seed = world.seed;
-    let (sea_level, layers) = (world.spec().sea_level, world.spec().layers);
-    let mut has_trunk = vec![false; world.grid.id_space()];
-    let order: Vec<u32> = world.sweep_order().collect();
-
-    // Pass 1: trees (in fixed tile order so canopies and spacing are deterministic).
-    for &t in &order {
-        let l = world.grid.legacy(t) as i64;
-        let bdef = world.biome(t).def();
-        if bdef.trees.is_empty() {
-            continue;
-        }
-        let roll = hash01(l, 3, 5, seed ^ 77);
-        let Some(spec) = pick_tree(bdef.trees, roll) else {
-            continue;
-        };
-        let h = world.height(t) as i32;
-        let span = (spec.max_height - spec.min_height + 1).max(1) as f32;
-        let tall = spec.min_height + (hash01(l, 9, 1, seed ^ 99) * span) as i32;
-        if !can_root_tree(world, t, h, tall, &has_trunk) {
-            continue;
-        }
-        has_trunk[t as usize] = true;
-        place_tree::<false>(world, t, h, tall, spec, seed);
-    }
-
-    // Pass 2: ground plants on open eligible surface tiles.
-    for &t in &order {
-        if has_trunk[t as usize] {
-            continue;
-        }
-        let h = world.height(t) as i32;
-        if h < sea_level || h + 1 >= layers || world.get(t, h + 1) != AIR {
-            continue;
-        }
-        let bdef = world.biome(t).def();
-        if bdef.plants.is_empty() {
-            continue;
-        }
-        let roll = hash01(world.grid.legacy(t) as i64, 17, 29, seed ^ 1337);
-        if let Some(plant) = pick_plant(world, t, h, bdef.plants, roll) {
-            world.set_raw(t, h + 1, plant);
-        }
-    }
 }
 
 #[cfg(test)]

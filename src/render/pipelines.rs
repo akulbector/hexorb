@@ -337,7 +337,7 @@ fn create_timestamps(device: &wgpu::Device, enabled: bool, cap: u32) -> (Option<
 impl Renderer {
     /// `window` None renders headless into an offscreen target of
     /// `headless_size`; nothing appears on screen.
-    pub fn new(window: Option<Arc<Window>>, headless_size: (u32, u32), chunk_count: usize, smoke: bool, uncapped: bool) -> Renderer {
+    pub fn new(window: Option<Arc<Window>>, headless_size: (u32, u32), smoke: bool, uncapped: bool) -> Renderer {
         let GpuContext { surface, device, queue, config, gpu_timestamps } = init_device(window, headless_size, smoke);
         let uncapped = uncapped || surface.is_none();
         let depth_view = depth_texture(&device, config.width, config.height);
@@ -357,8 +357,6 @@ impl Renderer {
         });
         let pipes = create_pipelines(&device, config.format);
         let bufs = create_buffers(&device);
-        let mut chunks = Vec::with_capacity(chunk_count);
-        chunks.resize_with(chunk_count, || None);
         let ts_cap = 600u32;
         let (ts_query_set, ts_resolve_buf) = create_timestamps(&device, gpu_timestamps, ts_cap);
         let ts_period_ns = queue.get_timestamp_period();
@@ -384,9 +382,8 @@ impl Renderer {
             mob_buf: bufs.mob_buf,
             crack_buf: bufs.crack_buf,
             mob_cap: 16384,
-            chunks,
-            loaded_ids: Vec::with_capacity(2048),
-            loaded_pos: vec![u32::MAX; chunk_count],
+            chunks: Vec::with_capacity(2048),
+            chunk_pos: std::collections::HashMap::new(),
             horizon_radii: [0.0; 3],
             opaque_arena: VertexArena::new("opaque_slab"),
             water_arena: VertexArena::new("water_slab"),

@@ -2,8 +2,8 @@
 //! and deep water and lava pools, with strict ocean-floor protection.
 
 use crate::noise::Perlin;
-use crate::planet::{self, PlanetSpec};
-use crate::world::{Voxel, World, AIR, LAVA, WATER};
+use crate::planet::PlanetSpec;
+use crate::world::{Voxel, AIR, LAVA, WATER};
 use glam::{Vec3, Vec4};
 
 pub const LAVA_POOL_TOP: i32 = 18;
@@ -38,49 +38,26 @@ impl CaveGen {
         }
     }
 
-    /// Compute the highest layer `k` (inclusive) that caves may carve in each column,
-    /// guaranteeing no cave cell ever touches ocean water vertically or horizontally.
-    pub fn cave_ceilings(grid: &planet::Grid, heights: &[u8], tiles: impl Iterator<Item = u32> + Clone) -> Vec<u8> {
-        let (sea_level, layers) = (grid.spec.sea_level, grid.spec.layers);
-        let ids = heights.len();
-        let mut r1_min = vec![0u8; ids];
-        let mut r1_max = vec![0u8; ids];
-        for t in tiles.clone() {
-            let t = t as usize;
-            let mut mn = heights[t];
-            let mut mx = heights[t];
-            for nb in grid.neighbors(t as u32) {
-                let nh = heights[nb as usize];
-                mn = mn.min(nh);
-                mx = mx.max(nh);
-            }
-            r1_min[t] = mn;
-            r1_max[t] = mx;
-        }
-        let mut ceil = vec![0u8; ids];
-        for t in tiles {
-            let t = t as usize;
-            let mut r2_min = r1_min[t];
-            for nb in grid.neighbors(t as u32) {
-                r2_min = r2_min.min(r1_min[nb as usize]);
-            }
-            let h = heights[t] as i32;
-            let slope = r1_max[t].saturating_sub(r1_min[t]);
-            let max_k = if (r2_min as i32) < sea_level {
-                // Ocean or within 2 columns of ocean: keep a thick solid stone cap below seabed.
-                (r2_min as i32 - 5).max(3)
-            } else if h <= sea_level + 4 {
-                // Low coastal flats stay intact.
-                (h - 4).max(3)
-            } else if slope >= 2 || h >= sea_level + 7 {
-                // Inland hillsides allow tunnels to break through into natural cave mouths.
-                h
-            } else {
-                (h - 2).max(3)
-            };
-            ceil[t] = max_k.clamp(3, layers - 2) as u8;
-        }
-        ceil
+    /// The highest layer `k` (inclusive) that caves may carve in a column of
+    /// surface layer `h`, given the lowest and highest surface among it and
+    /// its neighbours (`r1`) and the lowest within two steps (`r2_min`), so
+    /// that no cave cell ever touches ocean water.
+    pub fn ceiling(spec: &PlanetSpec, h: i32, r1: (u8, u8), r2_min: u8) -> u8 {
+        let (sea_level, layers) = (spec.sea_level, spec.layers);
+        let slope = r1.1.saturating_sub(r1.0);
+        let max_k = if (r2_min as i32) < sea_level {
+            // Ocean or within 2 columns of ocean: keep a thick solid stone cap below seabed.
+            (r2_min as i32 - 5).max(3)
+        } else if h <= sea_level + 4 {
+            // Low coastal flats stay intact.
+            (h - 4).max(3)
+        } else if slope >= 2 || h >= sea_level + 7 {
+            // Inland hillsides allow tunnels to break through into natural cave mouths.
+            h
+        } else {
+            (h - 2).max(3)
+        };
+        max_k.clamp(3, layers - 2) as u8
     }
 
     /// Carve tunnels, occasional large chambers, hillside openings and underground
@@ -168,22 +145,19 @@ impl CaveGen {
     }
 }
 
-/// Remove isolated one-cell floating ceiling slivers and verify no water leaks.
-pub fn open_cave_mouth_lips(world: &mut World) {
-    // When a hillside tunnel breaks through `heights[t]`, pull `heights[t]` down by up
-    // to 3 layers to expose the cave arch in surface-mode chunks without unsealing deep layers.
-    let sea_level = world.spec().sea_level;
-    let tiles: Vec<u32> = world.tiles().collect();
-    for t in tiles {
-        let h = world.height(t) as i32;
-        if h > sea_level + 4 && world.get(t, h) == AIR {
-            let mut nh = h;
-            while nh > h - 3 && nh > sea_level + 1 && world.get(t, nh) == AIR {
-                nh -= 1;
-            }
-            world.set_height(t, nh as u8);
-        }
+/// Surface layer of a column after a hillside tunnel breaks through it:
+/// pulled down by up to 3 layers to expose the cave arch in surface-mode
+/// chunks without unsealing deep layers.
+pub fn lip_height(sea_level: i32, h: i32, col: &[Voxel]) -> i32 {
+    let air = |k: i32| col.get(k as usize).is_some_and(|v| v.block() == AIR);
+    if h <= sea_level + 4 || !air(h) {
+        return h;
     }
+    let mut nh = h;
+    while nh > h - 3 && nh > sea_level + 1 && air(nh) {
+        nh -= 1;
+    }
+    nh
 }
 
 #[cfg(test)]
@@ -191,6 +165,7 @@ mod tests {
     use super::*;
     use crate::mesh::{chunk_is_sealed_deep, ChunkKey};
     use crate::planet::Grid;
+    use crate::world::World;
     use std::collections::{HashSet, VecDeque};
 
     #[test]

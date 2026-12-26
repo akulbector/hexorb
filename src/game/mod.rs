@@ -19,8 +19,10 @@ mod smoke;
 mod smoke_field;
 mod smoke_biomes;
 mod smoke_combat;
+mod smoke_size;
 mod update;
 mod survival;
+mod stream;
 
 pub(crate) use app::run;
 use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};
@@ -51,6 +53,8 @@ const SMOKE_FRAMES: u32 = 720;
 pub const STEP: f32 = 1.0 / 60.0;
 const REMESH_PER_FRAME: usize = 8;
 const LAZY_REMESH_PER_FRAME: usize = 2;
+/// Chunks of newly loaded regions meshed per frame.
+const NEW_REMESH_PER_FRAME: usize = 12;
 const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);
@@ -106,6 +110,8 @@ struct Game {
     ambience_timer: f32,
     remesh: BTreeSet<ChunkKey>,
     remesh_lazy: BTreeSet<ChunkKey>,
+    /// chunks of regions that just loaded, and of the chunks next to them
+    remesh_new: VecDeque<ChunkKey>,
     chunk_mode: Vec<u8>,
     last_detail_dir: Vec3,
     last_detail_y: f32,
@@ -152,6 +158,10 @@ struct Game {
     smoke_net: Option<lan::SmokeNet>,
     /// never write the save file (tests)
     no_disk: bool,
+    /// region generation near the players, on planets too big to hold whole
+    stream: Option<world::stream::Streamer>,
+    /// creatures and items of unloaded regions, by region
+    parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
 }
 
 /// How a game starts.
@@ -192,9 +202,14 @@ fn is_dry_land(world: &World, t: u32) -> bool {
     h > world.spec().sea_level && top.def().spawn_on
 }
 
+/// Where a new world puts its first player, before looking for dry land.
+pub fn first_spawn_dir() -> Vec3 {
+    Vec3::new(0.2, 0.3, 1.0).normalize()
+}
+
 fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
     let start = world.grid.locate(dir);
-    match bfs(world, start, 200_000, |t| is_dry_land(world, t)) {
+    match bfs(world, start, 200_000, |t| world.is_loaded(t) && is_dry_land(world, t)) {
         Some(t) => (world.grid.center(t), world.surface_height(t) as f32 + 1.01),
         None => (world.grid.center(start), world.spec().layers as f32),
     }
@@ -208,7 +223,7 @@ fn noon_at(up: Vec3) -> f32 {
 impl Game {
     fn new(world: World, opts: GameOpts) -> Game {
         let smoke = opts.smoke;
-        let spawn = find_spawn(&world, Vec3::new(0.2, 0.3, 1.0).normalize());
+        let spawn = find_spawn(&world, first_spawn_dir());
         let player = Player::new(&world, spawn.0, spawn.1);
         let time = if smoke { noon_at(spawn.0) - DAY_LENGTH * 0.04 } else { noon_at(spawn.0) - DAY_LENGTH * 0.12 };
         // the single save file holds a Standard planet only
@@ -254,6 +269,7 @@ impl Game {
             ambience_timer: 0.0,
             remesh: BTreeSet::new(),
             remesh_lazy: BTreeSet::new(),
+            remesh_new: VecDeque::new(),
             chunk_mode: vec![0; chunk_count],
             last_detail_dir: Vec3::ZERO,
             last_detail_y: -1000.0,
@@ -287,7 +303,10 @@ impl Game {
             grid_hash: 0,
             smoke_net: None,
             no_disk,
+            stream: None,
+            parked_entities: HashMap::new(),
         };
+        g.start_streaming();
         if let Some(f) = save_file {
             g.load_save_file(f);
         }

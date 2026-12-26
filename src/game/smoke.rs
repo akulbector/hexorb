@@ -16,6 +16,8 @@ pub(super) struct SmokeState {
     pub drawn_quads_hist: Vec<f32>,
     pub fluid_times: Vec<f32>,
     pub remesh_times: Vec<f32>,
+    /// the short run for sizes other than Standard
+    pub size: super::smoke_size::SizeRun,
 }
 
 #[cfg(target_os = "macos")]
@@ -76,6 +78,9 @@ impl Game {
     }
 
     pub(super) fn smoke_script(&mut self) {
+        if self.smoke_state.size.on {
+            return self.size_script();
+        }
         let n = self.frame_no;
         if let Some((_, p)) = self.dig
             && p >= 0.5

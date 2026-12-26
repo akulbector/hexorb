@@ -157,40 +157,31 @@ impl VertexArena {
 }
 
 impl Renderer {
-    /// Get ready to draw a planet of `spec` with ids below `chunk_count`.
-    pub fn set_planet(&mut self, spec: &crate::planet::PlanetSpec, chunk_count: usize) {
-        self.chunks.resize_with(chunk_count, || None);
-        self.loaded_pos.resize(chunk_count, u32::MAX);
+    /// Get ready to draw a planet of `spec`.
+    pub fn set_planet(&mut self, spec: &crate::planet::PlanetSpec) {
         let sea = spec.sea_level;
         self.horizon_radii = [spec.layer_radius(sea + 1), spec.layer_radius(sea - 4), spec.layer_radius(sea - 28)];
     }
 
     pub fn unload_all(&mut self) {
-        for id in 0..self.chunks.len() {
-            self.unload_chunk(ChunkKey::from_id(id));
+        while let Some(&(id, _)) = self.chunks.last() {
+            self.unload_chunk(ChunkKey::from_id(id as usize));
         }
     }
 
     pub fn unload_chunk(&mut self, key: ChunkKey) {
-        let id = key.id();
-        if let Some(old) = self.chunks[id].take() {
-            if let Some(m) = old.opaque {
-                self.total_quads -= m.quads as u64;
-                self.opaque_arena.free(m);
-            }
-            if let Some(m) = old.water {
-                self.total_quads -= m.quads as u64;
-                self.water_arena.free(m);
-            }
-            let pos = self.loaded_pos[id] as usize;
-            if pos < self.loaded_ids.len() {
-                let last_id = self.loaded_ids.pop().unwrap();
-                if pos < self.loaded_ids.len() {
-                    self.loaded_ids[pos] = last_id;
-                    self.loaded_pos[last_id as usize] = pos as u32;
-                }
-                self.loaded_pos[id] = u32::MAX;
-            }
+        let Some(pos) = self.chunk_pos.remove(&(key.id() as u32)) else { return };
+        let (_, old) = self.chunks.swap_remove(pos as usize);
+        if let Some(&(moved, _)) = self.chunks.get(pos as usize) {
+            self.chunk_pos.insert(moved, pos);
+        }
+        if let Some(m) = old.opaque {
+            self.total_quads -= m.quads as u64;
+            self.opaque_arena.free(m);
+        }
+        if let Some(m) = old.water {
+            self.total_quads -= m.quads as u64;
+            self.water_arena.free(m);
         }
     }
 
@@ -215,7 +206,7 @@ impl Renderer {
         let (sin_h_hi, cos_h_hi) = horizon_ang_hi.sin_cos();
 
         let dir = mesh.center.normalize_or(Vec3::Y);
-        self.chunks[id] = Some(GpuChunk {
+        let chunk = GpuChunk {
             opaque,
             water,
             center: mesh.center,
@@ -227,10 +218,13 @@ impl Renderer {
             horizon_ang_hi,
             cos_h_hi,
             sin_h_hi,
-        });
-        if self.loaded_pos[id] == u32::MAX {
-            self.loaded_pos[id] = self.loaded_ids.len() as u32;
-            self.loaded_ids.push(id as u32);
+        };
+        match self.chunk_pos.get(&(id as u32)) {
+            Some(&pos) => self.chunks[pos as usize].1 = chunk,
+            None => {
+                self.chunk_pos.insert(id as u32, self.chunks.len() as u32);
+                self.chunks.push((id as u32, chunk));
+            }
         }
     }
 
@@ -259,21 +253,19 @@ impl Renderer {
     }
 
     pub fn loaded_chunks(&self) -> usize {
-        self.loaded_ids.len()
+        self.chunks.len()
     }
 
     pub fn layer_stats(&self) -> [(usize, u64, u64); crate::mesh::MAX_CHUNKS_Y] {
         let mut out = [(0usize, 0u64, 0u64); crate::mesh::MAX_CHUNKS_Y];
-        for (id, ch) in self.chunks.iter().enumerate() {
-            if let Some(c) = ch {
-                let cy = id % crate::mesh::MAX_CHUNKS_Y;
-                out[cy].0 += 1;
-                if let Some(m) = &c.opaque {
-                    out[cy].1 += m.quads as u64;
-                }
-                if let Some(m) = &c.water {
-                    out[cy].2 += m.quads as u64;
-                }
+        for (id, c) in &self.chunks {
+            let cy = *id as usize % crate::mesh::MAX_CHUNKS_Y;
+            out[cy].0 += 1;
+            if let Some(m) = &c.opaque {
+                out[cy].1 += m.quads as u64;
+            }
+            if let Some(m) = &c.water {
+                out[cy].2 += m.quads as u64;
             }
         }
         out

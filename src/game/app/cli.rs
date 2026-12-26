@@ -59,6 +59,9 @@ impl Cli {
             }
             i += 1;
         }
+        if (c.host || c.net_smoke.is_some()) && !c.size.spec().fits_whole() {
+            return Err(format!("LAN games on {} planets are not ready yet", c.size.name));
+        }
         Ok(c)
     }
 
@@ -76,11 +79,7 @@ fn size_names() -> String {
 }
 
 fn parse_size(name: &str) -> Result<PlanetSize, String> {
-    let size = PlanetSize::by_name(name).ok_or_else(|| format!("unknown size {name} (sizes: {})", size_names()))?;
-    if !size.spec().fits_whole() {
-        return Err(format!("{} worlds do not fit in memory yet", size.name));
-    }
-    Ok(size)
+    PlanetSize::by_name(name).ok_or_else(|| format!("unknown size {name} (sizes: {})", size_names()))
 }
 
 #[cfg(test)]
@@ -90,7 +89,7 @@ mod tests {
     #[test]
     fn sizes_parse_by_name_in_any_case() {
         assert_eq!(parse_size("small").map(|s| s.freq), Ok(40));
-        assert!(parse_size("huge").is_err());
+        assert_eq!(parse_size("huge").map(|s| s.freq), Ok(2560));
         assert_eq!(parse_size("Small").map(|s| s.name), Ok("Small"));
         assert!(parse_size("tiny").unwrap_err().contains("Standard"));
     }

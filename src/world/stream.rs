@@ -1,0 +1,227 @@
+//! Generating the regions near players while the game runs, for planets
+//! too big to hold in memory whole.
+//!
+//! Worker threads generate regions nearest the players first. The game
+//! takes finished regions each frame, installs them and drops regions that
+//! every player has left far behind.
+
+use super::regiongen::{generate_region, GenCtx};
+use super::*;
+use crate::planet::RegionGeo;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+
+/// Regions reaching within this many blocks of a player are loaded.
+pub const LOAD_BLOCKS: f32 = 192.0;
+/// Regions with no tile within this many blocks of any player are dropped.
+pub const UNLOAD_BLOCKS: f32 = 256.0;
+/// Most regions loaded at once (430 KB of cells each, plus their meshes).
+pub const MAX_LOADED: usize = 220;
+/// Worker threads; meshing uses the other two of the game's four.
+pub const WORKERS: usize = 2;
+/// Regions asked for and not yet installed. Few enough that a request made
+/// before the player turned does not hold up nearer regions for long.
+const MAX_PENDING: usize = 3 * WORKERS;
+
+type Made = (usize, Region, Arc<RegionGeo>);
+
+/// Middle direction and angular reach of every region of a planet.
+pub struct RegionMap {
+    mids: Vec<Vec3>,
+    /// angle from the middle to the farthest tile
+    reach: Vec<f32>,
+}
+
+impl RegionMap {
+    pub fn new(grid: &Grid) -> RegionMap {
+        let (mids, reach) = (0..grid.region_count())
+            .map(|r| {
+                let (mid, far) = grid.lat.region_extent(r);
+                (mid.as_vec3(), far as f32)
+            })
+            .unzip();
+        RegionMap { mids, reach }
+    }
+
+    /// Blocks from the nearest of `dirs` to the nearest tile of region `r`
+    /// (at most), less than 0 when inside it: the more, the deeper inside.
+    pub fn nearest(&self, spec: &PlanetSpec, r: usize, dirs: &[Vec3]) -> f32 {
+        let ang = dirs.iter().map(|d| self.mids[r].angle_between(*d)).fold(f32::MAX, f32::min);
+        (ang - self.reach[r]) * spec.r_sea
+    }
+
+    /// Regions within `blocks` of any of `dirs`, nearest first.
+    pub fn within(&self, spec: &PlanetSpec, dirs: &[Vec3], blocks: f32) -> Vec<usize> {
+        let cos = (spec.angle(blocks) + self.reach.iter().fold(0.0, |a: f32, &b| a.max(b))).min(std::f32::consts::PI).cos();
+        let mut near: Vec<(f32, usize)> = (0..self.mids.len())
+            .filter(|&r| dirs.iter().any(|d| self.mids[r].dot(*d) >= cos))
+            .map(|r| (self.nearest(spec, r, dirs), r))
+            .filter(|&(d, _)| d <= blocks)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        near.into_iter().map(|(_, r)| r).collect()
+    }
+}
+
+/// Worker threads generating regions on request.
+pub struct Streamer {
+    pub map: RegionMap,
+    jobs: Option<Sender<usize>>,
+    done: Receiver<Made>,
+    workers: Vec<std::thread::JoinHandle<()>>,
+    pending: HashSet<usize>,
+    /// regions generated since the game started
+    pub made: u64,
+}
+
+impl Streamer {
+    pub fn new(world: &World) -> Streamer {
+        let ctx = Arc::new(GenCtx::new(&world.grid, world.seed));
+        let (jobs, inbox) = channel::<usize>();
+        let inbox = Arc::new(Mutex::new(inbox));
+        let (outbox, done) = channel::<Made>();
+        let workers = (0..WORKERS)
+            .map(|_| {
+                let (ctx, inbox, outbox) = (ctx.clone(), inbox.clone(), outbox.clone());
+                std::thread::spawn(move || loop {
+                    let job = inbox.lock().ok().and_then(|rx| rx.recv().ok());
+                    let Some(r) = job else { return };
+                    let (region, geo) = generate_region(&ctx, r);
+                    if outbox.send((r, region, geo)).is_err() {
+                        return;
+                    }
+                })
+            })
+            .collect();
+        Streamer { map: RegionMap::new(&world.grid), jobs: Some(jobs), done, workers, pending: HashSet::new(), made: 0 }
+    }
+
+    /// Ask for the nearest missing regions around `dirs`.
+    pub fn request(&mut self, world: &World, dirs: &[Vec3]) {
+        if self.pending.len() >= MAX_PENDING {
+            return;
+        }
+        let room = MAX_LOADED.saturating_sub(world.loaded_count() + self.pending.len());
+        let want = self.map.within(world.spec(), dirs, LOAD_BLOCKS);
+        let take = room.min(MAX_PENDING - self.pending.len());
+        let missing: Vec<usize> = want.into_iter().filter(|&r| world.region(r).is_none() && !self.pending.contains(&r)).take(take).collect();
+        for r in missing {
+            if let Some(jobs) = &self.jobs
+                && jobs.send(r).is_ok()
+            {
+                self.pending.insert(r);
+            }
+        }
+    }
+
+    /// Whether no region is being generated.
+    pub fn idle(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Regions finished since the last call, at most `max`.
+    pub fn take_done(&mut self, max: usize) -> Vec<Made> {
+        let out: Vec<Made> = self.done.try_iter().take(max).collect();
+        for (r, ..) in &out {
+            self.pending.remove(r);
+        }
+        self.made += out.len() as u64;
+        out
+    }
+
+    /// Loaded regions no player is near, farthest first; when more than
+    /// `MAX_LOADED` are loaded, also the farthest of the rest.
+    pub fn far_regions(&self, world: &World, dirs: &[Vec3]) -> Vec<usize> {
+        let spec = world.spec();
+        let mut loaded: Vec<(f32, usize)> = world.loaded_regions().map(|r| (self.map.nearest(spec, r, dirs), r)).collect();
+        loaded.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let over = loaded.len().saturating_sub(MAX_LOADED);
+        loaded.iter().enumerate().filter(|&(i, &(d, _))| i < over || d > UNLOAD_BLOCKS).map(|(_, &(_, r))| r).collect()
+    }
+}
+
+impl Drop for Streamer {
+    fn drop(&mut self) {
+        self.jobs = None;
+        for w in self.workers.drain(..) {
+            let _ = w.join();
+        }
+    }
+}
+
+impl World {
+    /// Generate and install the regions within `blocks` of `dirs` now, on
+    /// `threads` threads. Used before play starts.
+    pub fn load_near(&mut self, map: &RegionMap, dirs: &[Vec3], blocks: f32, threads: usize) {
+        let want: Vec<usize> = map.within(self.spec(), dirs, blocks).into_iter().filter(|&r| self.region(r).is_none()).collect();
+        let ctx = GenCtx::new(&self.grid, self.seed);
+        let per = want.len().div_ceil(threads.max(1)).max(1);
+        let made: Vec<Made> = std::thread::scope(|s| {
+            let ctx = &ctx;
+            let parts: Vec<_> = want
+                .chunks(per)
+                .map(|part| s.spawn(move || part.iter().map(|&r| (r, generate_region(ctx, r))).map(|(r, (g, geo))| (r, g, geo)).collect::<Vec<_>>()))
+                .collect();
+            parts.into_iter().flat_map(|p| p.join().unwrap_or_default()).collect()
+        });
+        for (r, region, geo) in made {
+            self.install_region(r, region, geo);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::planet::PlanetSize;
+
+    fn huge() -> World {
+        World::unloaded(Grid::new(PlanetSize::by_name("Huge").unwrap().spec()), 3)
+    }
+
+    #[test]
+    fn regions_near_a_point_cover_it_and_nearest_comes_first() {
+        let w = huge();
+        let map = RegionMap::new(&w.grid);
+        let dir = Vec3::new(0.3, 0.8, -0.2).normalize();
+        let near = map.within(w.spec(), &[dir], LOAD_BLOCKS);
+        let here = Grid::region_of(w.grid.locate(dir));
+        assert_eq!(near.first(), Some(&here));
+        // a disc of 192 blocks holds about 72 regions of 1600 tiles
+        assert!((40..160).contains(&near.len()), "{} regions", near.len());
+        for t in w.grid.ring(w.grid.locate(dir), 60) {
+            assert!(near.contains(&Grid::region_of(t)), "tile {t} 60 steps out is not covered");
+        }
+    }
+
+    #[test]
+    fn streaming_loads_near_regions_and_keeps_the_count_capped() {
+        let mut w = huge();
+        let mut s = Streamer::new(&w);
+        let mut dir = Vec3::new(0.0, 0.0, 1.0);
+        let step = glam::Quat::from_rotation_y(w.spec().angle(150.0));
+        for _ in 0..12 {
+            let dirs = [dir];
+            for r in s.far_regions(&w, &dirs) {
+                w.unload_region(r);
+            }
+            s.request(&w, &dirs);
+            for _ in 0..400 {
+                for (r, region, geo) in s.take_done(64) {
+                    w.install_region(r, region, geo);
+                }
+                if s.pending.is_empty() {
+                    s.request(&w, &dirs);
+                    if s.pending.is_empty() {
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(w.loaded_count() <= MAX_LOADED);
+            assert!(w.is_loaded(w.grid.locate(dir)));
+            dir = step * dir;
+        }
+        assert!(s.made > 100);
+    }
+}

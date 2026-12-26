@@ -1,14 +1,13 @@
 use super::*;
-use crate::planet::SLOTS;
 
 #[derive(Clone, Copy)]
-struct ColumnMeta {
-    surface_biome: Biome,
-    temp: f32,
+pub(super) struct ColumnMeta {
+    pub(super) surface_biome: Biome,
+    pub(super) temp: f32,
 }
 
 pub struct Terrain {
-    clim: climate::ClimateGen,
+    pub(super) clim: climate::ClimateGen,
     caves: caves::CaveGen,
     sea_level: i32,
 }
@@ -18,7 +17,7 @@ impl Terrain {
         Terrain { clim: climate::ClimateGen::new(seed, spec), caves: caves::CaveGen::new(seed, spec), sea_level: spec.sea_level }
     }
 
-    fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
+    pub(super) fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
         let sb = meta.surface_biome;
         let bdef = sb.def();
         let sea_level = self.sea_level;
@@ -59,83 +58,16 @@ impl Terrain {
     }
 }
 
-/// Run `f` on every loaded region, split over `threads` threads, with the
-/// region's number and its entry of `extra`.
-fn each_region<E, F>(regions: &mut [Option<Box<Region>>], extra: &mut [E], threads: usize, f: F)
-where
-    E: Send,
-    F: Fn(usize, &mut Region, &mut E) + Sync,
-{
-    let per = regions.len().div_ceil(threads.max(1));
-    let f = &f;
-    std::thread::scope(|s| {
-        for (ci, (part, ex)) in regions.chunks_mut(per).zip(extra.chunks_mut(per)).enumerate() {
-            s.spawn(move || {
-                for (j, (r, e)) in part.iter_mut().zip(ex.iter_mut()).enumerate() {
-                    if let Some(r) = r {
-                        f(ci * per + j, r, e);
-                    }
-                }
-            });
-        }
-    });
-}
-
 impl World {
+    /// Generate every region of a planet that fits in memory whole.
     pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
-        let mut w = World::empty(grid, seed);
-        let terrain = Terrain::new(seed, w.spec());
-        let ids = w.grid.id_space();
-        let lay = w.spec().layers as usize;
-
-        // Pass 1: sample climate, biome and height for every column. Per-tile
-        // tables are indexed by tile id, so each region's part is one run of SLOTS.
-        let mut metas = vec![ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 }; ids];
-        {
-            let grid = &w.grid;
-            let clim = &terrain.clim;
-            let mut parts: Vec<&mut [ColumnMeta]> = metas.chunks_mut(SLOTS).collect();
-            each_region(&mut w.regions, &mut parts, threads, |r, reg, m| {
-                for &t in grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]) {
-                    let sample = clim.sample(grid.legacy(t), grid.center(t));
-                    reg.heights[slot(t)] = sample.height as u8;
-                    reg.biomes[slot(t)] = sample.biome.0;
-                    m[slot(t)] = ColumnMeta { surface_biome: sample.surface_biome, temp: sample.climate.temp };
-                }
-            });
-        }
-
-        // Ocean-safe cave ceilings from the ring-2 lowest terrain.
-        let heights: Vec<u8> = (0..ids as u32).map(|t| w.height(t)).collect();
-        let cave_ceil = caves::CaveGen::cave_ceilings(&w.grid, &heights, w.tiles());
-
-        // Pass 2: fill rock, soil and water and carve caves.
-        let mut cave_samples = vec![0u8; ids];
-        {
-            let grid = &w.grid;
-            let (terrain, ceil, metas) = (&terrain, &cave_ceil, &metas);
-            let mut parts: Vec<&mut [u8]> = cave_samples.chunks_mut(SLOTS).collect();
-            each_region(&mut w.regions, &mut parts, threads, |r, reg, samples| {
-                for &t in grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]) {
-                    let s = slot(t);
-                    let col = &mut reg.cells[s * lay..(s + 1) * lay];
-                    samples[s] = terrain.fill_column(grid.center(t), reg.heights[s] as i32, ceil[t as usize] as i32, &metas[t as usize], col);
-                }
-            });
-        }
-
-        ores::place_ore_veins(&mut w, &cave_samples);
-        caves::open_cave_mouth_lips(&mut w);
-        flora::plant_flora(&mut w);
-        let loaded: Vec<usize> = w.loaded_regions().collect();
-        for r in loaded {
-            w.compute_surface_floors(r);
-        }
+        let mut w = World::unloaded(grid, seed);
+        regiongen::generate_all(&mut w, threads);
         w
     }
 
-    /// Tiles in the order of the original whole-planet sweep, which the
-    /// generation passes that depend on order follow.
+    /// Tiles in the order of the original whole-planet sweep.
+    #[cfg(test)]
     pub fn sweep_order(&self) -> impl Iterator<Item = u32> + '_ {
         (0..self.spec().tile_count() as u32).filter_map(|l| self.grid.tile_of_legacy(l))
     }
@@ -165,12 +97,12 @@ mod tests {
         w.tiles().map(|t| w.column(t).unwrap().iter().filter(|v| v.block() == b).count()).sum()
     }
 
-    /// The default world must not change when the block storage changes:
-    /// saved edits are stored against it, and LAN guests check it.
+    /// The default world must not change by accident: saved edits are
+    /// stored against it, and LAN guests check it. Pinned for generator 3.
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        assert_eq!(world_hash(&w), 0xb3d1_4168_99d3_3724);
+        assert_eq!(world_hash(&w), 6485204878102835334);
     }
 
     #[test]

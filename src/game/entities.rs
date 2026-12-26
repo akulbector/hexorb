@@ -72,7 +72,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     ))
 }
 
-fn drop_entity(spec: &PlanetSpec, d: &Drop) -> NetEntity {
+pub(super) fn drop_entity(spec: &PlanetSpec, d: &Drop) -> NetEntity {
     let mut w = W::default();
     let stack = d.state.stack;
     w.u16(stack.item.0);

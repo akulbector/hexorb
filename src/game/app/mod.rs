@@ -22,10 +22,19 @@ fn spawn_worldgen(seed: u64, size: crate::planet::PlanetSize) -> WorldJob {
     std::thread::spawn(move || {
         let t = Instant::now();
         let mut grid = Grid::new(size.spec());
-        grid.build_all_geometry(THREADS);
+        if grid.spec.fits_whole() {
+            grid.build_all_geometry(THREADS);
+        }
         let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
-        let world = World::generate(grid, seed, THREADS);
+        let world = if grid.spec.fits_whole() {
+            World::generate(grid, seed, THREADS)
+        } else {
+            let mut world = World::unloaded(grid, seed);
+            let map = world::stream::RegionMap::new(&world.grid);
+            world.load_near(&map, &[first_spawn_dir()], world::stream::LOAD_BLOCKS, THREADS);
+            world
+        };
         let gen_ms = t.elapsed().as_secs_f64() * 1000.0;
         (world, grid_ms, gen_ms)
     })
@@ -85,7 +94,7 @@ impl App {
     fn begin(&mut self, window: Option<Arc<Window>>) {
         // grid + world generation overlaps GPU init, on THREADS workers
         self.world_job = Some(spawn_worldgen(SEED, self.cli.size));
-        let renderer = Renderer::new(window.clone(), (1280, 720), 0, self.cli.any_smoke(), self.cli.uncapped);
+        let renderer = Renderer::new(window.clone(), (1280, 720), self.cli.any_smoke(), self.cli.uncapped);
         self.window = window;
         self.renderer = Some(renderer);
         self.started = true;
@@ -125,7 +134,7 @@ impl App {
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
         let Some(renderer) = &mut self.renderer else { return };
-        renderer.set_planet(game.world.spec(), mesh::chunk_count(&game.world));
+        renderer.set_planet(game.world.spec());
         let t = Instant::now();
         let pdir = game.player.up();
         let py = game.player.body.y;
@@ -188,6 +197,7 @@ impl App {
     fn start_single(&mut self, opts: GameOpts) {
         let w = self.take_world();
         let mut g = Game::new(w, opts);
+        g.smoke_state.size.on = self.cli.smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
         g.name = self.menu.name.clone();
         self.start_game(g);
     }
@@ -435,6 +445,9 @@ impl App {
 
     fn smoke_after_frame(&mut self, fixed: bool, frame_before: u32) -> bool {
         let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return false };
+        if game.smoke_state.size.on {
+            return Self::size_smoke_after_frame(game, renderer, self.startup_ms);
+        }
         let shot = if fixed {
             match frame_before {
                 225 => Some("smoke_ground.png"),
@@ -491,6 +504,24 @@ impl App {
                 }
                 return true;
             }
+        }
+        false
+    }
+
+    /// After a frame of the size run: take its pictures and, at the end, print what it measured.
+    fn size_smoke_after_frame(game: &mut Game, renderer: &mut Renderer, startup_ms: f64) -> bool {
+        if let Some(name) = game.smoke_state.size.shot.take() {
+            Self::take_smoke_shot(game, renderer, &name);
+            if !game.smoke_state.size.done {
+                return false;
+            }
+            println!("--- size run results ---");
+            println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.world.spec().tile_count(), game.world.grid.region_count());
+            for l in &game.smoke_state.log {
+                println!("{l}");
+            }
+            println!("draw calls {}, drawn quads {}, loaded chunks {}", renderer.draw_calls, renderer.drawn_quads, renderer.loaded_chunks());
+            return true;
         }
         false
     }

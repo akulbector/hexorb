@@ -173,6 +173,23 @@ impl Lattice {
         20 * self.per_face
     }
 
+    /// Middle direction of a region and the angle from it to the region's
+    /// farthest tile, worked out from a coarse sample of its tiles.
+    pub fn region_extent(&self, region: usize) -> (DVec3, f64) {
+        const STEP: usize = REGION_STEPS / 4;
+        let base = region * SLOTS;
+        let points: Vec<DVec3> = (0..=4)
+            .flat_map(|a| (0..=4).map(move |b| base + a * STEP * (REGION_STEPS + 1) + b * STEP))
+            .filter_map(|id| self.point_of_tile(id as u32))
+            .map(|p| self.position(p))
+            .collect();
+        let mid = points.iter().sum::<DVec3>().normalize_or(DVec3::Y);
+        // a sample point is at most a step's diagonal from a tile it skipped
+        let step = std::f64::consts::PI / (2.0 * self.n as f64) * STEP as f64 * 1.5;
+        let far = points.iter().map(|p| p.angle_between(mid)).fold(0.0, f64::max);
+        (mid, far + step)
+    }
+
     /// The same point in the coordinates of the face that owns it.
     pub fn canonical(&self, p: Pt) -> Pt {
         let n = self.n as u32;

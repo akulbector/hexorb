@@ -160,8 +160,7 @@ impl Renderer {
         self.water_runs.clear();
         let mut drawn_chunks = 0usize;
         let mut drawn_quads = 0u64;
-        for &id in &self.loaded_ids {
-            let Some(c) = &self.chunks[id as usize] else { continue };
+        for (_, c) in &self.chunks {
             let (ctr, rad) = (c.center, c.radius);
             if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) {
                 continue;

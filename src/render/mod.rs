@@ -73,9 +73,10 @@ pub struct Renderer {
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
     mob_cap: usize,
-    chunks: Vec<Option<GpuChunk>>,
-    loaded_ids: Vec<u32>,
-    loaded_pos: Vec<u32>,
+    /// meshes on the GPU, packed so drawing walks one list, with their chunk ids
+    chunks: Vec<(u32, GpuChunk)>,
+    /// place of each chunk id in `chunks`
+    chunk_pos: std::collections::HashMap<u32, u32>,
     /// radii of the layers that hide what is behind the horizon: just above
     /// the sea, a little below it and deep below it
     horizon_radii: [f32; 3],

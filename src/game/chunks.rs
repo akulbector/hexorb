@@ -20,6 +20,7 @@ impl Game {
 
     pub(super) fn desired_mesh_mode(world: &World, player_dir: Vec3, player_y: f32, key: ChunkKey) -> Option<MeshMode> {
         let gi = key.group as usize;
+        world.region(gi / planet::GROUPS_PER_REGION)?;
         if world.group_edited(gi as u32) {
             return Some(MeshMode::Full);
         }
@@ -49,7 +50,8 @@ impl Game {
         self.last_detail_y = py;
         let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
         let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
-        for gi in 0..self.world.grid.group_count() {
+        let groups: Vec<usize> = self.world.loaded_regions().flat_map(|r| (0..planet::GROUPS_PER_REGION).map(move |q| r * planet::GROUPS_PER_REGION + q)).collect();
+        for gi in groups {
             let d = self.world.grid.group_dir(gi as u32).dot(pdir);
             let edited = self.world.group_edited(gi as u32);
             if d >= near_cos {
@@ -76,8 +78,30 @@ impl Game {
         }
     }
 
+    /// Meshing threads: all of the game's threads, less those generating regions.
+    fn mesh_threads(&self) -> usize {
+        if self.stream.is_some() { THREADS - world::stream::WORKERS } else { THREADS }
+    }
+
+    /// Mesh jobs for chunks of newly loaded regions, at most `limit`.
+    fn new_region_jobs(&mut self, renderer: &mut Renderer, limit: usize) -> Vec<(ChunkKey, MeshMode)> {
+        let (pdir, py) = (self.player.up(), self.player.body.y);
+        let mut jobs = Vec::new();
+        while jobs.len() < limit {
+            let Some(key) = self.remesh_new.pop_front() else { break };
+            match Self::desired_mesh_mode(&self.world, pdir, py, key) {
+                Some(mode) => jobs.push((key, mode)),
+                None => {
+                    renderer.unload_chunk(key);
+                    self.chunk_mode[key.id()] = 0;
+                }
+            }
+        }
+        jobs
+    }
+
     fn remesh_some(&mut self, renderer: &mut Renderer, limit: usize) {
-        if self.remesh.is_empty() && self.remesh_lazy.is_empty() {
+        if self.remesh.is_empty() && self.remesh_lazy.is_empty() && self.remesh_new.is_empty() {
             return;
         }
         let pdir = self.player.up();
@@ -95,6 +119,9 @@ impl Game {
                 }
             }
         }
+        if jobs.is_empty() {
+            jobs = self.new_region_jobs(renderer, NEW_REMESH_PER_FRAME);
+        }
         if jobs.is_empty() && !self.remesh_lazy.is_empty() {
             let lazy_keys: Vec<ChunkKey> = self.remesh_lazy.iter().take(LAZY_REMESH_PER_FRAME).copied().collect();
             for key in lazy_keys {
@@ -108,7 +135,7 @@ impl Game {
             }
         }
         if jobs.len() >= 3 {
-            let meshes = mesh::mesh_many_modes(&self.world, &jobs, THREADS.min(jobs.len()));
+            let meshes = mesh::mesh_many_modes(&self.world, &jobs, self.mesh_threads().min(jobs.len()));
             for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
@@ -125,6 +152,7 @@ impl Game {
     /// Once per frame after the simulation steps: rebuild changed meshes.
     pub(super) fn after_steps(&mut self, renderer: &mut Renderer) {
         let tr = self.smoke.then(Instant::now);
+        self.stream_regions(renderer);
         self.update_chunk_detail(renderer);
         self.collect_changes();
         self.remesh_some(renderer, REMESH_PER_FRAME);

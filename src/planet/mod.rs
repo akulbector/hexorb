@@ -15,8 +15,8 @@ use glam::Vec3;
 mod grid;
 mod lattice;
 
-pub use grid::{Grid, GROUPS_PER_REGION};
-pub use lattice::SLOTS;
+pub use grid::{tile_geometry, Grid, Nbrs, RegionGeo, TileGeo, GROUPS_PER_REGION};
+pub use lattice::{Lattice, SLOTS};
 
 /// Sea-level radius of the planet with 160 subdivisions, chosen so that
 /// neighbouring tile centres are about 1 unit apart there:

@@ -75,7 +75,8 @@ impl World {
         };
         let height = spec.min_height;
         if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
-            flora::place_tree::<true>(self, t, k - 1, height, spec, self.seed);
+            let seed = self.seed;
+            flora::place_tree(self, t, k - 1, height, spec, seed);
         } else {
             self.schedule(self.cell_index(t, k), v);
         }
