@@ -26,22 +26,38 @@ const MAX_PENDING: usize = 3 * WORKERS;
 
 type Made = (usize, Region, Arc<RegionGeo>);
 
-/// Middle direction and angular reach of every region of a planet.
+/// Middle direction and angular reach of every region of a planet, indexed
+/// with 20 face bounding cones so `within` skips far faces.
 pub struct RegionMap {
     mids: Vec<Vec3>,
     /// angle from the middle to the farthest tile
     reach: Vec<f32>,
+    per_face: usize,
+    face_mids: [Vec3; 20],
+    face_reach: [f32; 20],
+    max_reach: f32,
 }
 
 impl RegionMap {
     pub fn new(grid: &Grid) -> RegionMap {
-        let (mids, reach) = (0..grid.region_count())
+        let per_face = grid.lat.per_face;
+        let (mids, reach): (Vec<Vec3>, Vec<f32>) = (0..grid.region_count())
             .map(|r| {
                 let (mid, far) = grid.lat.region_extent(r);
                 (mid.as_vec3(), far as f32)
             })
             .unzip();
-        RegionMap { mids, reach }
+        let max_reach = reach.iter().copied().fold(0.0f32, f32::max);
+        let mut face_mids = [Vec3::Y; 20];
+        let mut face_reach = [0.0f32; 20];
+        for f in 0..20 {
+            let fc = grid.lat.face_corners(f);
+            let mid = (fc[0] + fc[1] + fc[2]).normalize();
+            let far = fc.iter().map(|c| mid.angle_between(*c)).fold(0.0f64, f64::max) as f32;
+            face_mids[f] = mid.as_vec3();
+            face_reach[f] = far + max_reach + 0.01;
+        }
+        RegionMap { mids, reach, per_face, face_mids, face_reach, max_reach }
     }
 
     /// Blocks from the nearest of `dirs` to the nearest tile of region `r`
@@ -53,12 +69,25 @@ impl RegionMap {
 
     /// Regions within `blocks` of any of `dirs`, nearest first.
     pub fn within(&self, spec: &PlanetSpec, dirs: &[Vec3], blocks: f32) -> Vec<usize> {
-        let cos = (spec.angle(blocks) + self.reach.iter().fold(0.0, |a: f32, &b| a.max(b))).min(std::f32::consts::PI).cos();
-        let mut near: Vec<(f32, usize)> = (0..self.mids.len())
-            .filter(|&r| dirs.iter().any(|d| self.mids[r].dot(*d) >= cos))
-            .map(|r| (self.nearest(spec, r, dirs), r))
-            .filter(|&(d, _)| d <= blocks)
-            .collect();
+        let req_ang = spec.angle(blocks);
+        let cos = (req_ang + self.max_reach).min(std::f32::consts::PI).cos();
+        let mut near: Vec<(f32, usize)> = Vec::new();
+        for f in 0..20 {
+            let f_cos = (req_ang + self.face_reach[f]).min(std::f32::consts::PI).cos();
+            if !dirs.iter().any(|d| self.face_mids[f].dot(*d) >= f_cos) {
+                continue;
+            }
+            let r0 = f * self.per_face;
+            let r1 = (r0 + self.per_face).min(self.mids.len());
+            for r in r0..r1 {
+                if dirs.iter().any(|d| self.mids[r].dot(*d) >= cos) {
+                    let dist = self.nearest(spec, r, dirs);
+                    if dist <= blocks {
+                        near.push((dist, r));
+                    }
+                }
+            }
+        }
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         near.into_iter().map(|(_, r)| r).collect()
     }
