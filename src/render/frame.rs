@@ -450,10 +450,11 @@ impl Renderer {
         let mut calls = 0usize;
         let view = view_planes(frame.view_proj);
         let light = Vec3::from_slice(&fit.uniforms.light_dir[..3]);
+        let reach = shadows::caster_reach(frame.shadow.eye.normalize_or(Vec3::Y), light);
         for c in 0..shadows::SHADOW_CASCADES {
             let planes = shadows::cascade_planes(fit.matrices[c]);
-            let max_d = fit.radii[c] + shadows::CASTER_REACH;
-            let slice = shadows::cascade_slice_planes(&view, frame.shadow.eye, frame.shadow.forward, c);
+            let max_d = fit.radii[c] + reach;
+            let slice = shadows::cascade_slice_planes(&view, frame.shadow.eye, frame.shadow.forward, frame.shadow.fov_y, frame.shadow.aspect, c);
             self.shadow_runs.clear();
             for (_, ch) in &self.chunks {
                 let Some(a) = ch.opaque else { continue };
@@ -461,7 +462,7 @@ impl Renderer {
                 if ctr.distance_squared(fit.centers[c]) > (max_d + rad) * (max_d + rad) {
                     continue;
                 }
-                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) || !shadows::caster_can_shade_view(&slice, light, ctr, rad) {
+                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) || !shadows::caster_can_shade_view(&slice, light, reach, ctr, rad) {
                     continue;
                 }
                 self.shadow_runs.push((a.slab, a.first_quad, a.quads));

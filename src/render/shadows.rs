@@ -213,31 +213,38 @@ pub fn cascade_planes(vp: Mat4) -> [Vec4; 5] {
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length().max(1e-6))
 }
 
-/// Highest a caster can stand above the ground it shades and still matter,
-/// in blocks. Terrain never rises this far above a nearby valley floor
-/// within one cascade.
-pub const CASTER_REACH: f32 = 48.0;
+/// Maximum distance along `-light` that a shadow caster above nearby ground can
+/// shade something in view, in blocks. A 32-block hill or tree casts a short
+/// shadow near noon and a long shadow when the sun sits near the horizon.
+pub fn caster_reach(cam_up: Vec3, light: Vec3) -> f32 {
+    let sin_elev = cam_up.dot(light).clamp(0.28, 1.0);
+    (32.0 / sin_elev).clamp(36.0, 115.0)
+}
 
 /// The planes, facing inward, of the part of the camera's view that
 /// cascade `c` shades: the camera's lateral planes from `view` and the
-/// cascade's near and far distances along `forward`.
-pub fn cascade_slice_planes(view: &[Vec4; 5], eye: Vec3, forward: Vec3, c: usize) -> [Vec4; 6] {
+/// cascade's near and far distances along `forward`. The near plane is pulled
+/// back by `cos(corner_angle)` because the shader switches cascades on
+/// Euclidean distance from the eye, which is larger than planar depth at the
+/// screen corners.
+pub fn cascade_slice_planes(view: &[Vec4; 5], eye: Vec3, forward: Vec3, fov_y: f32, aspect: f32, c: usize) -> [Vec4; 6] {
     let f = forward.normalize_or(Vec3::Z);
     let d = f.dot(eye);
-    let near = f.extend(-(d + CASCADE_NEAR[c]));
+    let tan_y = (fov_y * 0.5).tan();
+    let cos_corner = (1.0 + tan_y * tan_y * (1.0 + aspect * aspect)).sqrt().recip();
+    let near_z = CASCADE_NEAR[c] * cos_corner;
+    let near = f.extend(-(d + near_z));
     let far = (-f).extend(d + CASCADE_SPLITS[c]);
     [view[0], view[1], view[2], view[3], near, far]
 }
 
 /// Whether a chunk bounded by sphere `(ctr, rad)` can shade anything in
 /// the slice of the view bounded by `slice`: some point of it, moved up to
-/// `CASTER_REACH` away from the light along `-light`, lies inside every
-/// plane. This is much smaller than a cascade's bounding sphere, which
-/// also covers ground beside and behind the view.
-pub fn caster_can_shade_view(slice: &[Vec4; 6], light: Vec3, ctr: Vec3, rad: f32) -> bool {
+/// `reach` away from the light along `-light`, lies inside every plane.
+pub fn caster_can_shade_view(slice: &[Vec4; 6], light: Vec3, reach: f32, ctr: Vec3, rad: f32) -> bool {
     slice.iter().all(|p| {
         let n = p.truncate();
-        n.dot(ctr) + p.w + CASTER_REACH * (-n.dot(light)).max(0.0) > -rad
+        n.dot(ctr) + p.w + reach * (-n.dot(light)).max(0.0) > -rad
     })
 }
 
@@ -362,26 +369,39 @@ mod tests {
     #[test]
     fn casters_count_only_if_their_shadow_can_reach_the_view() {
         let eye = Vec3::new(0.0, 100.0, 0.0);
+        let fov = 70f32.to_radians();
+        let aspect = 16.0 / 9.0;
         let view = glam::camera::rh::view::look_to_mat4(eye, Vec3::Z, Vec3::Y);
-        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), 16.0 / 9.0, 0.05);
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
         let m = proj * view;
         let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
         let view: [Vec4; 5] = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length());
-        let planes = cascade_slice_planes(&view, eye, Vec3::Z, 1);
+        let planes = cascade_slice_planes(&view, eye, Vec3::Z, fov, aspect, 1);
         let sun = Vec3::new(1.0, 0.3, 0.0).normalize();
+        let reach = caster_reach(Vec3::Y, sun);
         // in front of the camera: drawn
-        assert!(caster_can_shade_view(&planes, sun, eye + Vec3::Z * 40.0, 4.0));
+        assert!(caster_can_shade_view(&planes, sun, reach, eye + Vec3::Z * 40.0, 4.0));
         // behind the camera: never shades what it sees
-        assert!(!caster_can_shade_view(&planes, sun, eye - Vec3::Z * 40.0, 4.0));
+        assert!(!caster_can_shade_view(&planes, sun, reach, eye - Vec3::Z * 40.0, 4.0));
         // off to the sun side, outside the view, its shadow falls back into it
         let beside = eye + Vec3::Z * 40.0 + Vec3::X * 70.0;
-        assert!(caster_can_shade_view(&planes, sun, beside, 4.0));
+        assert!(caster_can_shade_view(&planes, sun, reach, beside, 4.0));
         // the same distance on the side away from the sun shades nothing in view
-        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 40.0 - Vec3::X * 70.0, 4.0));
+        assert!(!caster_can_shade_view(&planes, sun, reach, eye + Vec3::Z * 40.0 - Vec3::X * 70.0, 4.0));
         // nearer or farther than the cascade's slice: left to the other cascade or unshaded
-        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 8.0, 4.0));
-        assert!(!caster_can_shade_view(&planes, sun, eye + Vec3::Z * 160.0, 4.0));
-        assert!(caster_can_shade_view(&cascade_slice_planes(&view, eye, Vec3::Z, 0), sun, eye + Vec3::Z * 8.0, 4.0));
+        assert!(!caster_can_shade_view(&planes, sun, reach, eye + Vec3::Z * 8.0, 4.0));
+        assert!(!caster_can_shade_view(&planes, sun, reach, eye + Vec3::Z * 160.0, 4.0));
+        let c0_planes = cascade_slice_planes(&view, eye, Vec3::Z, fov, aspect, 0);
+        assert!(caster_can_shade_view(&c0_planes, sun, reach, eye + Vec3::Z * 8.0, 4.0));
+        // screen-edge chunk at Euclidean distance ~28 (z = 18) shaded by cascade 1 under overhead sun
+        let noon = Vec3::Y;
+        let noon_reach = caster_reach(Vec3::Y, noon);
+        assert!(caster_can_shade_view(&planes, noon, noon_reach, eye + Vec3::new(22.0, 0.0, 18.0), 4.0));
+        // off-screen hill at low sun whose long shadow still reaches the view
+        let low_sun = Vec3::new(0.98, 0.18, 0.0).normalize();
+        let low_reach = caster_reach(Vec3::Y, low_sun);
+        assert!(low_reach > 100.0);
+        assert!(caster_can_shade_view(&planes, low_sun, low_reach, eye + Vec3::Z * 40.0 + Vec3::X * 120.0, 4.0));
     }
 
     #[test]
