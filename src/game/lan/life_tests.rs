@@ -158,7 +158,11 @@ fn host_requotes_each_guest_offer_before_moving_goods(){
     for (id,give) in [(999,4),(id,1),(id,4),(id,4)]{
         g.send_inv_action(net::InvAction::Barter{id,row:0,give});
     }
+    // the guest watches for the goods, which arrive with the host's answer
+    g.inv_ui.deal_watch=Some((craft::LOOP_LINE,0,3.0));
     settle(&mut [&mut h,&mut g]);
+    g.step_deal(crate::game::STEP);
+    assert!(g.inv_ui.deal_flash>0.,"the guest sees the trade go through");
     assert_eq!(g.inv.count(craft::LOOP_LINE),1);
     assert_eq!(g.inv.count(craft::WOOL),4);
     assert_eq!(g.realm.courts.records[&t].stock[0],3);

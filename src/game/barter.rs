@@ -5,6 +5,37 @@ use crate::defs::creatures::JOBS;
 use court::{Court, Courts};
 use craft::*;
 
+/// Seconds the resident looks pleased and the goods glow after a trade.
+pub(super) const DEAL_FLASH: f32 = 1.2;
+/// Seconds a guest waits for the host to hand over the goods of a trade.
+const DEAL_WAIT: f32 = 3.0;
+
+/// How the resident looks at the offer on the table.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Mood {
+    /// the offer is enough, or a trade just went through
+    Pleased,
+    /// the offer is below the price
+    Waiting,
+    /// no trade can happen: nothing left to sell, or the player does not
+    /// hold what they offer
+    Refusing,
+}
+
+/// The resident's mood at an offer of `give` when the player holds `have`
+/// of what is asked for and `flash` seconds of a past trade remain.
+pub(super) fn mood(q: &Quote, give: u8, have: u32, flash: f32) -> Mood {
+    if flash > 0.0 {
+        Mood::Pleased
+    } else if q.left == 0 || have < u32::from(give) {
+        Mood::Refusing
+    } else if q.fair(give) {
+        Mood::Pleased
+    } else {
+        Mood::Waiting
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Deal {
     pub id: u32,
@@ -192,6 +223,38 @@ impl Game {
         true
     }
 
+    /// The quote of deal `d` at its court, or at a practice stall in creative.
+    pub(super) fn deal_quote(&self, d: Deal) -> Option<Quote> {
+        let courts = &self.realm.courts;
+        match courts.merchant(d.id).and_then(|t| courts.records.get(&t)) {
+            Some(c) => c.quote(d, ""),
+            None if self.creative => self.realm.practice_stall(d.id)?.quote(d, ""),
+            None => None,
+        }
+    }
+
+    /// Watch for the goods of deal `d` to arrive in the inventory.
+    fn watch_deal(&mut self, d: Deal) {
+        if let Some(q) = self.deal_quote(d) {
+            self.inv_ui.deal_watch = Some((q.offer, self.inv.count(q.offer), DEAL_WAIT));
+        }
+    }
+
+    /// Each step: when the goods of a trade arrive (at once in single
+    /// player, or when the host's inventory reaches a guest), the trade
+    /// looks done for a moment.
+    pub(super) fn step_deal(&mut self, dt: f32) {
+        let ui = &mut self.inv_ui;
+        ui.deal_flash = (ui.deal_flash - dt).max(0.0);
+        let Some((item, before, left)) = ui.deal_watch else { return };
+        if self.inv.count(item) > before {
+            ui.deal_watch = None;
+            ui.deal_flash = DEAL_FLASH;
+        } else {
+            ui.deal_watch = (left > dt).then_some((item, before, left - dt));
+        }
+    }
+
     pub(super) fn barter_click(&mut self, x: f32, y: f32, right: bool) {
         let Some(mut d) = self.inv_ui.deal else {
             return;
@@ -201,6 +264,7 @@ impl Game {
         if (y + 100.).abs() < 38. && x.abs() < 200. {
             d.row = ((x + 200.) / 100.) as u8;
             d.give = 1;
+            self.inv_ui.deal_flash = 0.0;
         } else if (y - 30.).abs() < 55. {
             if (x + 130.).abs() < 55. {
                 d.give = if right {
@@ -208,25 +272,15 @@ impl Game {
                 } else {
                     (d.give + 1).min(32)
                 };
-            } else if (x - 130.).abs() < 55. && !right && self.role.is_guest() {
-                self.send_inv_action(crate::net::InvAction::Barter {
-                    id: d.id,
-                    row: d.row,
-                    give: d.give,
-                });
-                d.give = 1;
-            } else if (x - 130.).abs() < 55.
-                && !right
-                && self.realm.trade(
-                    self.creative,
-                    &self.player.body,
-                    &mut self.inv,
-                    d,
-                    "",
-                )
-            {
-                d.give = 1;
-                self.audio.play(Sfx::Place);
+            } else if (x - 130.).abs() < 55. && !right {
+                self.watch_deal(d);
+                if self.role.is_guest() {
+                    self.send_inv_action(crate::net::InvAction::Barter { id: d.id, row: d.row, give: d.give });
+                    d.give = 1;
+                } else if self.realm.trade(self.creative, &self.player.body, &mut self.inv, d, "") {
+                    d.give = 1;
+                    self.audio.play(Sfx::Place);
+                }
             }
         }
         self.inv_ui.deal = Some(d);
@@ -335,8 +389,9 @@ pub(super) fn raise_lens(w: &mut World, t: u32) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn barter_needs_an_awake_resident_in_plain_sight() {
+    /// A game with a cord spinner of a court two tiles from the player,
+    /// and the spinner's index.
+    fn court_game() -> (Game, usize) {
         let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut g = Game::new(world, GameOpts { smoke: true });
         g.player = Player::new(&g.realm.world, g.player.body.dir, 51.0);
@@ -358,6 +413,15 @@ mod tests {
             standing: Default::default(),
             biome: world::biomes::MEADOW,
         });
+        (g, i)
+    }
+
+    #[test]
+    fn barter_needs_an_awake_resident_in_plain_sight() {
+        let (mut g, i) = court_game();
+        let p = g.player.body.tile;
+        let w = &g.realm.world;
+        let between = w.grid.neighbors(p)[0];
         let chest = g.realm.mobs.list[i].body.world_at(g.realm.world.spec(), 0.9);
         g.look_at(chest);
         let try_deal = |g: &mut Game| {
@@ -436,5 +500,35 @@ mod tests {
             c.food = 9;
             assert!(c.quote(d, "").unwrap().need > hungry.need);
         }
+    }
+
+    #[test]
+    fn a_trade_that_went_through_looks_done_then_waits_without_a_frown() {
+        let (mut g, i) = court_game();
+        let chest = g.realm.mobs.list[i].body.world_at(g.realm.world.spec(), 0.9);
+        g.look_at(chest);
+        g.update_targets();
+        assert!(g.open_deal());
+        let mut d = g.inv_ui.deal.unwrap();
+        let q = g.deal_quote(d).unwrap();
+        g.inv.add(q.want, 20);
+        d.give = q.need;
+        g.inv_ui.deal = Some(d);
+        let (cx, cy) = (g.screen.0 / 2., g.screen.1 / 2.);
+        g.barter_click(cx + 130., cy + 30., false);
+        assert_eq!(g.inv.count(q.offer), 1, "the trade went through");
+        let d = g.inv_ui.deal.unwrap();
+        assert_eq!(d.give, 1, "the offer pile starts again at one");
+        g.step_deal(crate::game::STEP);
+        let look = |g: &Game| mood(&g.deal_quote(d).unwrap(), d.give, g.inv.count(q.want), g.inv_ui.deal_flash);
+        assert_eq!(look(&g), Mood::Pleased, "right after the trade the resident is pleased");
+        for _ in 0..((DEAL_FLASH / crate::game::STEP) as usize + 2) {
+            g.step_deal(crate::game::STEP);
+        }
+        assert_eq!(look(&g), Mood::Waiting, "then waits for the next offer, without a frown");
+        let none = Quote { left: 0, ..g.deal_quote(d).unwrap() };
+        assert_eq!(mood(&none, 1, 20, 0.0), Mood::Refusing, "nothing left to sell is a refusal");
+        assert_eq!(mood(&none, 1, 20, 0.5), Mood::Pleased);
+        assert_eq!(mood(&g.deal_quote(d).unwrap(), 4, 2, 0.0), Mood::Refusing, "offering more than the player holds");
     }
 }

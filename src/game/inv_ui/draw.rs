@@ -8,6 +8,9 @@ const BASE: Color = [0.10, 0.14, 0.21, 1.];
 const READY: Color = [0.54, 0.82, 0.46, 1.];
 const READY_BG: Color = [0.14, 0.21, 0.22, 1.];
 const EDGE: Color = [0.24, 0.31, 0.40, 1.];
+/// a lighter edge, for a face that waits
+const EDGE_LIGHT: Color = [0.52, 0.60, 0.70, 1.];
+const REFUSED: Color = [0.98, 0.38, 0.25, 1.];
 const WHITE: Color = [1.; 4];
 /// a full output slot, or a pattern cell the player has nothing for
 const RED: Color = [1., 0.31, 0.22, 1.];
@@ -268,8 +271,13 @@ impl Game {
         } else { return };
         let Some(q)=c.quote(d,"") else{return};
         let (x,y)=(hud.w*0.5,hud.h*0.5);
-        let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;
-        let tint=if fair {READY}else{[0.98,0.38,0.25,1.]};
+        let flash=self.inv_ui.deal_flash;
+        let mood=barter::mood(&q,d.give,self.inv.count(q.want),flash);
+        let tint=match mood {
+            barter::Mood::Pleased=>READY,
+            barter::Mood::Waiting=>EDGE,
+            barter::Mood::Refusing=>REFUSED,
+        };
         hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
         for row in 0..4{
             let Some(r)=c.quote(barter::Deal{row,..d},"") else{continue};
@@ -279,6 +287,11 @@ impl Game {
             icon(hud,a,y-100.,38.,r.want,false);
             count(hud,a+24.,y-81.,r.need.into(),1.);
         }
+        // the goods just received glow and shrink back to their pile
+        if flash>0. {
+            let f=flash/barter::DEAL_FLASH;
+            hud.hex(x+130.,y+30.,63.+10.*f,[GOLD[0],GOLD[1],GOLD[2],f]);
+        }
         for (a,item,n) in [(x-130.,q.want,d.give),(x+130.,q.offer,1)]{
             hud.hex(a,y+30.,63.,tint);
             hud.hex(a,y+30.,59.,BASE);
@@ -287,14 +300,25 @@ impl Game {
         }
         let score=c.score("");
         for j in -2i8..=2 {
-            let color=if j==score/6 {if score<0 {tint}else{GOLD}}else{EDGE};
+            let color=if j==score/6 {if score<0 {REFUSED}else{GOLD}}else{EDGE};
             hud.hex(x+j as f32*15.,y+110.,if j==score/6 {8.}else{5.},color);
         }
         for i in 0..4 {hud.hex(x+100.+20.*i as f32,y+112.,7.,if i<q.left{GOLD}else{EDGE});}
         count(hud,x-116.,y+119.,self.inv.count(q.want) as u16,1.6);
-        for sign in [-1.,1.] {hud.hex(x+sign*12.,y+24.,5.,tint);}
-        for i in -3i32..=3{
-            hud.hex(x+i as f32*5.,y+45.+(if fair{-1.}else{1.})*(i*i) as f32*0.65,3.5,tint);
-        }
+        draw_face(hud,x,y,mood,tint);
+    }
+}
+
+/// The resident's face between the two piles: a smile when pleased, a
+/// straight mouth while the offer is short, a frown when refusing.
+fn draw_face(hud:&mut Hud,x:f32,y:f32,mood:barter::Mood,tint:Color){
+    let (eye,bend)=match mood {
+        barter::Mood::Pleased=>(READY,-1.),
+        barter::Mood::Waiting=>(EDGE_LIGHT,0.),
+        barter::Mood::Refusing=>(tint,1.),
+    };
+    for sign in [-1.,1.] {hud.hex(x+sign*12.,y+24.,5.,eye);}
+    for i in -3i32..=3{
+        hud.hex(x+i as f32*5.,y+45.+bend*(i*i) as f32*0.65,3.5,eye);
     }
 }

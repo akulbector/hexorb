@@ -20,6 +20,11 @@ use InvFocus::*;
 pub(super) struct InvUi {
     pub palette: palette::Palette,
     pub deal:Option<barter::Deal>,
+    /// seconds left of the look of a trade that went through
+    pub deal_flash: f32,
+    /// the goods of a trade asked for, how many the player held before,
+    /// and seconds left to wait for them
+    pub deal_watch: Option<(craft::Item, u32, f32)>,
     pub focus: InvFocus,
     pub slot_cursor: usize,
     pub held: Option<(usize, bool)>,
@@ -32,11 +37,13 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { palette: Default::default(), deal:None,focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { palette: Default::default(), deal:None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     pub fn clear(&mut self) {
         self.palette.open = false;
         self.deal=None;
+        self.deal_flash = 0.0;
+        self.deal_watch = None;
         self.held = None;
         self.cells = craft::EMPTY;
         self.ghost = None;
