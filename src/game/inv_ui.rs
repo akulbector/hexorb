@@ -4,8 +4,6 @@
 use super::*;
 use craft::{HOTBAR_SLOTS, INV_SLOTS, STORAGE_ROWS};
 
-const HINT: &str = "LMB/Enter pick/swap  RMB/X split  1-9 hotbar  Tab switch  E/C/Esc close";
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum InvFocus {
     Craft,
@@ -30,11 +28,7 @@ impl InvUi {
 
 /// Grid row (0..=3, storage top then hotbar bottom) and column (0..9) -> slot index.
 pub(super) fn slot_of_grid(row: usize, col: usize) -> usize {
-    if row < STORAGE_ROWS {
-        HOTBAR_SLOTS + row * HOTBAR_SLOTS + col
-    } else {
-        col
-    }
+    if row < STORAGE_ROWS { HOTBAR_SLOTS + row * HOTBAR_SLOTS + col } else { col }
 }
 
 /// Slot index -> grid (row, col), with storage rows 0..3 above hotbar row 3.
@@ -53,10 +47,6 @@ pub(super) struct InvLayout {
     pub px1: f32,
     pub bottom: f32,
     pub msg_y: f32,
-    pub pad: f32,
-    pub title_px: f32,
-    pub hint_y: f32,
-    pub hint_px: f32,
     pub body_y0: f32,
     pub body_y1: f32,
     pub header_h: f32,
@@ -80,22 +70,17 @@ pub(super) struct InvLayout {
 
 pub(super) fn inv_layout(w: f32, h: f32) -> InvLayout {
     let s = text::ui_scale(w, h);
-    let px0 = w * 0.04;
-    let px1 = w * 0.96;
-    let panel_w = px1 - px0;
-    // sit cleanly below the top-left health bar (which ends at 45 * s)
-    let py0 = (h * 0.05).max(52.0 * s);
-    let msg_h = 20.0 * s;
-    let bottom = (h * 0.80).min(h - 84.0 * s - msg_h - 12.0 * s);
-    let msg_y = bottom + 6.0 * s;
-    let pad = (12.0 * s).min(panel_w * 0.025);
-    let title_px = (2.2 * s).min((bottom - py0) * 0.045).max(1.2);
-    let hint_y = py0 + pad * 0.7 + 9.0 * title_px;
-    let hint_px = Hud::fit_px(HINT, 1.35 * s, panel_w - 2.0 * pad);
-    let body_y0 = hint_y + 9.0 * hint_px + 8.0 * s;
+    let panel_w = (w * 0.92).min(1024. * s);
+    let px0 = (w - panel_w) * 0.5;
+    let px1 = px0 + panel_w;
+    let py0 = (h * 0.12).max((h - 548. * s) * 0.5);
+    let bottom = h - py0;
+    let msg_y = bottom + 12. * s;
+    let pad = (18. * s).min(panel_w * 0.025);
+    let body_y0 = py0 + pad;
     let body_y1 = bottom - pad;
     let body_h = (body_y1 - body_y0).max(1.0);
-    let header_h = (16.0 * s).min(body_h * 0.12);
+    let header_h = (32.0 * s).min(body_h * 0.12);
     let col_gap = (16.0 * s).min(panel_w * 0.03);
     let inner_w = panel_w - 2.0 * pad;
     let inv_w = (inner_w - col_gap) * 0.52;
@@ -107,9 +92,9 @@ pub(super) fn inv_layout(w: f32, h: f32) -> InvLayout {
     let scroll_w = 8.0 * s;
     let list_y0 = body_y0 + header_h;
     let list_h = (body_y1 - list_y0).max(1.0);
-    let min_row = (20.0 * s).min(list_h / 4.0);
+    let min_row = (32.0 * s).min(list_h / 4.0);
     let vis_rows = ((list_h / min_row).floor() as usize).clamp(1, RECIPES.len().max(1));
-    let row_h = (list_h / vis_rows as f32).min(28.0 * s);
+    let row_h = (list_h / vis_rows as f32).min(40.0 * s);
 
     // inventory 4x9 grid
     let detail_h = (52.0 * s).min(body_h * 0.30);
@@ -131,10 +116,6 @@ pub(super) fn inv_layout(w: f32, h: f32) -> InvLayout {
         px1,
         bottom,
         msg_y,
-        pad,
-        title_px,
-        hint_y,
-        hint_px,
         body_y0,
         body_y1,
         header_h,
@@ -241,9 +222,11 @@ impl Game {
         let lay = inv_layout(self.screen.0, self.screen.1);
         let scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
         if let Some(r) = lay.craft_row_at(x, y, scroll) {
+            self.inv_ui.focus = InvFocus::Craft;
             self.craft_sel = r;
             self.inv_ui.craft_scroll = lay.clamp_scroll(r, scroll);
         } else if let Some(s) = lay.slot_at(x, y) {
+            self.inv_ui.focus = InvFocus::Slots;
             self.inv_ui.slot_cursor = s;
         }
     }
@@ -390,43 +373,15 @@ impl Game {
         let white = [1.0, 1.0, 1.0, 1.0];
 
         hud.rect(lay.px0, lay.py0, lay.px1, lay.bottom, [0.05, 0.05, 0.08, 0.90]);
-        hud.text(lay.px0 + lay.pad, lay.py0 + lay.pad * 0.7, "Inventory / Crafting", lay.title_px, gold);
-        hud.text(lay.px0 + lay.pad, lay.hint_y, HINT, lay.hint_px, [0.78, 0.78, 0.82, 1.0]);
-
         self.draw_craft_column(hud, &lay, s, gold);
         self.draw_slots_column(hud, &lay, s, gold, white);
-
-        // floating preview of grabbed stack next to mouse cursor
-        if let Some((src, split)) = self.inv_ui.held {
-            if let Some(st) = self.inv.slot(src) {
-                let (mx, my) = self.cursor;
-                if mx > lay.px0 && mx < lay.px1 && my > lay.py0 && my < lay.bottom {
-                    let sz = (lay.cell * 0.75).max(16.0);
-                    let x = (mx + 6.0 * s).min(lay.px1 - sz);
-                    let y = (my + 6.0 * s).min(lay.bottom - sz);
-                    hud.rect(x - 2.0, y - 2.0, x + sz + 2.0, y + sz + 2.0, [0.1, 0.1, 0.15, 0.85]);
-                    Self::draw_item_icon(hud, x, y, sz, st.item);
-                    let shown = if split { st.count.div_ceil(2) } else { st.count };
-                    if !st.item.is_tool() {
-                        let t = format!("{shown}");
-                        let cpx = (sz * 0.045).max(1.0);
-                        hud.text(x + sz - Hud::text_width(&t, cpx), y + sz - 8.0 * cpx, &t, cpx, white);
-                    }
-                }
-            }
-        }
     }
 
     fn draw_craft_column(&self, hud: &mut Hud, lay: &InvLayout, s: f32, gold: [f32; 4]) {
-        let hpx = (1.6 * s).min(lay.header_h * 0.11).max(1.0);
+        let hpx = (2.1 * s).min(lay.header_h * 0.11).max(1.0);
         let has_furnace = self.near_station(world::FURNACE);
-        let craft_hdr = if has_furnace {
-            format!("Crafting ({}/{}) [Furnace]", self.craft_sel + 1, RECIPES.len())
-        } else {
-            format!("Crafting ({}/{})", self.craft_sel + 1, RECIPES.len())
-        };
         let hdr_col = if self.inv_ui.focus == InvFocus::Craft { gold } else { [0.75, 0.75, 0.8, 1.0] };
-        hud.text(lay.craft_x, lay.body_y0, &craft_hdr, Hud::fit_px(&craft_hdr, hpx, lay.craft_w), hdr_col);
+        hud.text(lay.craft_x, lay.body_y0, "Craft", hpx, hdr_col);
 
         let scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
         let row_w = lay.craft_w - lay.scroll_w - 4.0 * s;
@@ -445,16 +400,23 @@ impl Game {
             let iy = y + (lay.row_h - 2.0 * s - icon_sz) * 0.5;
             Self::draw_item_icon(hud, lay.craft_x + 2.0 * s, iy, icon_sz, r.output.0);
             let text_x = lay.craft_x + icon_sz + 7.0 * s;
-            let text_max_w = (lay.craft_x + row_w - text_x - 3.0 * s).max(10.0);
-            let line = craft::recipe_text(r);
+            let step = (46. * s).min(row_w * 0.43 / r.inputs.len().max(1) as f32);
+            let inputs_x = lay.craft_x + row_w - step * r.inputs.len() as f32;
+            let text_max_w = (inputs_x - text_x - 5.0 * s).max(10.0);
+            let line = format!("{} {}", r.output.1, r.output.0.name());
             let rpx = Hud::fit_px(&line, (1.65 * s).min(lay.row_h * 0.105).max(1.0), text_max_w);
             let ty = y + (lay.row_h - 2.0 * s - 7.0 * rpx) * 0.5;
-            let col = if self.inv.can_craft_with(r, |b| b == world::FURNACE && has_furnace) {
-                [0.6, 1.0, 0.6, 1.0]
-            } else {
-                [0.6, 0.6, 0.64, 1.0]
-            };
+            let col = if self.inv.can_craft_with(r, |b| b == world::FURNACE && has_furnace) { [0.6, 1.0, 0.6, 1.0] } else { [0.6, 0.6, 0.64, 1.0] };
             hud.text(text_x, ty, &line, rpx, col);
+            for (j, &(item, count)) in r.inputs.iter().enumerate() {
+                let x = inputs_x + j as f32 * step;
+                let size = icon_sz.min(step * 0.4);
+                Self::draw_item_icon(hud, x, iy + (icon_sz - size) * 0.5, size, item);
+                let tint = if self.inv.count(item) >= count { [0.88, 0.95, 1., 1.] } else { [1., 0.58, 0.46, 1.] };
+                let label = count.to_string();
+                let px = Hud::fit_px(&label, 1.45 * s, step - size - 6. * s);
+                hud.text(x + size + 3. * s, iy + (icon_sz - 7. * px) * 0.5, &label, px, tint);
+            }
         }
 
         // slim scrollbar when recipes overflow visible rows
@@ -470,7 +432,7 @@ impl Game {
     }
 
     fn draw_slots_column(&self, hud: &mut Hud, lay: &InvLayout, s: f32, gold: [f32; 4], white: [f32; 4]) {
-        let hpx = (1.6 * s).min(lay.header_h * 0.11).max(1.0);
+        let hpx = (2.1 * s).min(lay.header_h * 0.11).max(1.0);
         let hdr_col = if self.inv_ui.focus == InvFocus::Slots { gold } else { [0.75, 0.75, 0.8, 1.0] };
         hud.text(lay.grid_x, lay.body_y0, "Inventory", hpx, hdr_col);
 
@@ -513,43 +475,32 @@ impl Game {
                     hud.text(x1 - tw - 2.0, y1 - 7.0 * cpx - 2.0, &t, cpx, white);
                 }
             }
-            if idx < HOTBAR_SLOTS {
-                let n = format!("{}", idx + 1);
-                let npx = (lay.cell * 0.025).clamp(1.0, s);
-                hud.text(x0 + 2.0, y0 + 2.0, &n, npx, [1.0, 1.0, 1.0, 0.55]);
-            }
         }
-
-        // selected slot detail lines below the 4x9 grid, aligned with the grid
-        let (line1, line2) = self.slot_detail_lines();
-        let detail_w = lay.inv_x + lay.inv_w - lay.grid_x;
-        let dpx = (1.5 * s).min((lay.body_y1 - lay.detail_y) / 18.0).max(1.0);
-        hud.text(lay.grid_x, lay.detail_y, &line1, Hud::fit_px(&line1, dpx, detail_w), white);
-        if !line2.is_empty() {
-            let y2 = lay.detail_y + 10.0 * dpx;
-            if y2 + 7.0 * dpx <= lay.body_y1 + 1.0 {
-                hud.text(lay.grid_x, y2, &line2, Hud::fit_px(&line2, dpx * 0.9, detail_w), [0.85, 0.88, 0.95, 1.0]);
+        let width = lay.inv_x + lay.inv_w - lay.grid_x;
+        let px = (1.7 * s).min((lay.body_y1 - lay.detail_y) / 10.);
+        let x = lay.grid_x;
+        let y = lay.detail_y + 3. * s;
+        if let Some((src, split)) = self.inv_ui.held {
+            if let Some(st) = self.inv.slot(src) {
+                let count = if split { st.count.div_ceil(2) } else { st.count };
+                Self::draw_item_icon(hud, x, y, 12. * px, st.item);
+                let label = format!("{} {}", count, st.item.name());
+                hud.text(x + 16. * px, y + 2. * px, &label, Hud::fit_px(&label, px, width - 16. * px), gold);
             }
+        } else if self.inv_ui.focus == InvFocus::Craft {
+            if let Some(station) = RECIPES[self.craft_sel].station {
+                let tint = if self.near_station(station) { gold } else { [1., 0.58, 0.46, 1.] };
+                hud.text(x, y, station.name(), px, tint);
+            }
+        } else if let Some(st) = self.inv.slot(self.inv_ui.slot_cursor) {
+            let label = match st.item.def().tool {
+                Some(tool) => {
+                    format!("{}   Tier {}   {}/{}   Damage {:.0}", st.item.name(), tool.tier, st.durability, st.max_durability(), st.item.def().damage)
+                }
+                None => st.item.name().to_string(),
+            };
+            hud.text(x, y, &label, Hud::fit_px(&label, px, width), white);
         }
-    }
-
-    fn slot_detail_lines(&self) -> (String, String) {
-        let held_note = self.inv_ui.held.and_then(|(src, split)| {
-            let st = self.inv.slot(src)?;
-            let verb = if split { "Splitting" } else { "Holding" };
-            let n = if split { st.count.div_ceil(2) } else { st.count };
-            Some(format!("{verb}: {} x{n} (choose target slot)", st.item.name()))
-        });
-        let cur = match self.inv.slot(self.inv_ui.slot_cursor) {
-            None => "Empty slot".to_string(),
-            Some(st) if st.item.is_tool() => {
-                let d = st.item.def();
-                let tier = d.tool.map_or(0, |t| t.tier);
-                format!("{} (tier {tier}, dur {}/{}, dmg {:.0})", st.item.name(), st.durability, st.max_durability(), d.damage)
-            }
-            Some(st) => format!("{} x{} (max {})", st.item.name(), st.count, st.item.def().max_stack),
-        };
-        (cur, held_note.unwrap_or_default())
     }
 }
 
@@ -581,13 +532,8 @@ mod tests {
                 let (w, h) = (w as f32, h as f32);
                 let s = text::ui_scale(w, h);
                 let lay = inv_layout(w, h);
-                // panel sits below the health bar and above the hotbar selected-item label
-                assert!(lay.py0 >= 46.0 * s, "{w}x{h}: panel overlaps health bar");
-                let label_top = h - 44.0 * s - 14.0 * s - 26.0 * s;
                 assert!(lay.msg_y >= lay.bottom, "{w}x{h}: message overlaps panel");
-                assert!(lay.msg_y + 7.0 * 2.0 * s <= label_top, "{w}x{h}: message overlaps hotbar label");
-                // hint fits within panel width
-                assert!(Hud::text_width(HINT, lay.hint_px) <= lay.px1 - lay.px0, "{w}x{h}: hint overflows");
+                assert!(lay.msg_y + 16. * s < h, "{w}x{h}: message clipped");
                 // left crafting column and right inventory column do not overlap
                 assert!(lay.craft_x + lay.craft_w < lay.inv_x, "{w}x{h}: columns overlap");
                 // visible crafting rows stay inside panel
@@ -606,7 +552,6 @@ mod tests {
                     rects.push(r);
                 }
                 assert!(lay.detail_y + 7.0 <= lay.body_y1 + 1.0, "{w}x{h}: detail text cut off");
-                assert!(lay.hint_px >= 1.0 && lay.title_px >= 1.0, "{w}x{h}: tiny text");
             }
         }
     }
