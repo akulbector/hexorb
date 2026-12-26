@@ -35,7 +35,8 @@ const SEED: u64 = 20261225;
 const THREADS: usize = 4;
 const SAVE_PATH: &str = "planet_save.bin";
 const DAY_LENGTH: f32 = 480.0;
-const SMOKE_FRAMES: u32 = 610;
+const ROUTE_FRAMES: u32 = 610;
+const SMOKE_FRAMES: u32 = 720;
 /// One simulation step. The game always simulates at 60 steps per second,
 /// whatever the frame rate.
 pub const STEP: f32 = 1.0 / 60.0;
@@ -57,7 +58,7 @@ struct Game {
     world: World,
     player: Player,
     mobs: Mobs,
-    drops:drops::Drops,
+    drops: drops::Drops,
     inv: Inventory,
     audio: Audio,
     keys: HashSet<KeyCode>,
@@ -217,7 +218,7 @@ impl Game {
                     for (n, st) in f.players {
                         saved_players.insert(n.to_lowercase(), (n, st));
                     }
-                    save = Some((f.state,f.entities));
+                    save = Some((f.state, f.entities));
                 }
             }
         }
@@ -300,7 +301,7 @@ impl Game {
             no_disk: smoke,
             last_vp: Mat4::IDENTITY,
         };
-        if let Some((st,entities)) = save {
+        if let Some((st, entities)) = save {
             g.restore_entities(&entities);
             g.apply_save_state(&st, true);
         }

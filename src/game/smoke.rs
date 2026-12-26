@@ -77,7 +77,7 @@ impl Game {
                     self.pending_place = true;
                     self.smoke_log.push(format!("place: holding Dirt x{before}"));
                 } else {
-                    self.smoke_log.push("place: no dirt in hotbar".into());
+                    panic!("mined dirt did not reach the hotbar before placement");
                 }
             }
             222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(craft::DIRT))),
@@ -308,6 +308,10 @@ impl Game {
                 ));
             }
             602 => self.craft_open = false,
+            ROUTE_FRAMES => self.smoke_drops(),
+            634 => self.smoke_shot = Some("smoke_drops.png"),
+            640 => self.smoke_crowd(),
+            700 => self.smoke_shot = Some("smoke_crowd.png"),
             _ => {}
         }
     }
@@ -363,7 +367,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     println!("{}", Game::circumnavigation_test(&game.world));
     let tmp = "smoke_save_test.bin";
     let state = game.save_state();
-    let ok = game.world.save(tmp, &state, &[],&game.entities(true)).is_ok();
+    let ok = game.world.save(tmp, &state, &[], &game.entities(true)).is_ok();
     let back = World::read_save(tmp);
     let _ = std::fs::remove_file(tmp);
     match back {

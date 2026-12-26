@@ -16,7 +16,17 @@ pub struct SmokeNet {
 
 impl SmokeNet {
     pub fn new(host: bool) -> SmokeNet {
-        SmokeNet { host, began: None, started: Instant::now(), mob_id: None, finished: false, shot: None, joined_at: None, bytes_at_join: (0, 0), frame_times: Vec::new() }
+        SmokeNet {
+            host,
+            began: None,
+            started: Instant::now(),
+            mob_id: None,
+            finished: false,
+            shot: None,
+            joined_at: None,
+            bytes_at_join: (0, 0),
+            frame_times: Vec::new(),
+        }
     }
 }
 
@@ -122,8 +132,20 @@ impl Game {
                 }
                 190 => sn.shot = Some("smoke_net_host.png"),
                 200 => {
-                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
+                    let m: Vec<String> = self
+                        .mobs
+                        .list
+                        .iter()
+                        .map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health))
+                        .collect();
                     self.net_log(format!("host mobs: {}", m.join(", ")));
+                }
+                224 => {
+                    let r = self.remotes.first().expect("guest view");
+                    let dir = (r.up - r.heading.cross(r.up) * 2.75 / planet::R_SEA).normalize();
+                    let tile = self.world.grid.locate(dir);
+                    let pos = dir * planet::radius(self.world.surface_height(tile) as f32 + 1.4);
+                    self.drops.spawn(&self.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
                 }
                 _ => {}
             }
@@ -173,15 +195,45 @@ impl Game {
                 }
                 190 => sn.shot = Some("smoke_net_guest.png"),
                 205 => {
-                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
+                    let m: Vec<String> = self
+                        .mobs
+                        .list
+                        .iter()
+                        .map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health))
+                        .collect();
                     self.net_log(format!("guest mobs: {}", m.join(", ")));
                     let t = self.player.body.tile;
                     let hash = format!("{:016x}", region_hash(&self.world, t));
                     if let Role::Guest(g) = &mut self.role {
-                        g.conn.send(&Msg::Notice { text: format!("check {hash} {t}") });
+                        g.conn.send(&Msg::Notice {
+                            text: format!("check {hash} {t}"),
+                        });
                     }
                 }
-                215 => sn.finished = true,
+                245..=270 => {
+                    if let Some(d) = self.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER) {
+                        let pos = d.body.world_at(0.2);
+                        self.look_at(pos);
+                        if j == 265 {
+                            sn.shot = Some("smoke_net_drop.png");
+                        }
+                    }
+                }
+                275 => {
+                    let d = self
+                        .drops
+                        .list
+                        .iter()
+                        .find(|d| d.state.stack.item == craft::FEATHER)
+                        .expect("guest sees dropped feathers");
+                    self.player = crate::player::Player::new(&self.world, d.body.dir, d.body.y + 0.1);
+                }
+                330 => {
+                    assert_eq!(self.inv.count(craft::FEATHER), 3);
+                    assert!(!self.drops.list.iter().any(|d| d.state.stack.item == craft::FEATHER));
+                    self.net_log("guest received all three feathers and the stack disappeared".into());
+                    sn.finished = true;
+                }
                 _ => {}
             }
         }

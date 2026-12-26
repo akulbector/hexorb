@@ -454,9 +454,13 @@ impl App {
             game.fps_frames = 0;
         }
 
-        if fixed && game.frame_no >= SMOKE_FRAMES {
+        if fixed && game.frame_no == ROUTE_FRAMES {
             smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
             game.gallery(renderer);
+        }
+        if fixed && game.frame_no >= SMOKE_FRAMES {
+            game.crowd_results(renderer);
+            game.slope_gallery(renderer);
             self.done = true;
             return;
         }

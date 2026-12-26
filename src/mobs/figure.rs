@@ -5,26 +5,31 @@ use super::*;
 // while standing at a layer boundary, never during jumps or falls.
 pub fn stance(world: &World, feet: Vec3, tile: u32, y: f32) -> Vec3 {
     let k = y.round() as i32;
-    if (y - k as f32).abs() > 0.015 || world.get(tile, k - 1).is_solid() {
+    if (y - k as f32).abs() > 0.015 {
         return feet;
     }
     let up = feet.normalize();
+    let level = |t| world.get(t, k - 1).is_solid() && !world.get(t, k).is_solid();
+    if level(tile) && world.grid.neighbors(tile).iter().all(|&t| level(t)) {
+        return feet;
+    }
     let Some(support) = world
         .grid
         .neighbors(tile)
         .iter()
         .copied()
-        .filter(|&t| world.get(t, k - 1).is_solid() && !world.get(t, k).is_solid())
+        .chain(std::iter::once(tile))
+        .filter(|&t| level(t))
         .map(|t| world.grid.centers[t as usize])
         .max_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))
     else {
         return feet;
     };
     let d = (support - up).length() * R_SEA;
-    if d > 1.05 {
+    if !(0.09..=1.05).contains(&d) {
         return feet;
     }
-    up.lerp(support, (1. - 0.28 / d).clamp(0., 1.)).normalize() * feet.length()
+    up.lerp(support, (1. - 0.09 / d).clamp(0., 1.)).normalize() * feet.length()
 }
 
 impl Mobs {
