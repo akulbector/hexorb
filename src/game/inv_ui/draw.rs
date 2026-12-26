@@ -5,6 +5,8 @@ type Color = [f32; 4];
 const GOLD: Color = [1., 0.81, 0.35, 1.];
 const BLUE: Color = [0.39, 0.82, 1., 1.];
 const BASE: Color = [0.10, 0.14, 0.21, 1.];
+const READY: Color = [0.54, 0.82, 0.46, 1.];
+const READY_BG: Color = [0.14, 0.21, 0.22, 1.];
 const EDGE: Color = [0.24, 0.31, 0.40, 1.];
 const WHITE: Color = [1.; 4];
 
@@ -56,9 +58,13 @@ impl Layout {
             dy <= 0.8660254 * r && dx + dy / 1.7320508 <= r
         })
     }
-    fn book_slot(&self, k: usize, n: usize) -> (f32, f32, f32) {
-        let step = (936. / n.max(1) as f32).min(51.);
-        let (x, y) = self.xy(530. + (k as f32 + 0.5 - n as f32 * 0.5) * step, 42.);
+    pub(super) fn book_slot(&self, k: usize, n: usize) -> (f32, f32, f32) {
+        let rows = if n > 24 { 2 } else { 1 };
+        let cols = n.max(1).div_ceil(rows);
+        let step = (980. / cols as f32).min(if rows == 1 { 48. } else { 34. });
+        let (row, col) = (k / cols, k % cols);
+        let y = if rows == 1 { 40. } else { 22. + row as f32 * 34. };
+        let (x, y) = self.xy(530. + (col as f32 + 0.5 - cols as f32 * 0.5) * step, y);
         (x, y, (step - 4.) * self.s)
     }
     pub(super) fn book_at(&self, x: f32, y: f32, n: usize) -> Option<usize> {
@@ -104,17 +110,20 @@ impl Game {
         let book = self.book();
         for (k, &id) in book.iter().enumerate() {
             let (x, y, size) = lay.book_slot(k, book.len());
+            let r = &RECIPES[id];
+            let craftable = self.inv.can_craft_with(r, |_| true);
             let edge = if ui.focus == Book && ui.book == k {
                 BLUE
             } else if ui.ghost == Some(id) {
                 GOLD
+            } else if craftable {
+                READY
             } else {
                 EDGE
             };
             square(hud, x, y, size / 2., edge);
-            square(hud, x, y, size / 2. - 2. * lay.s, BASE);
-            let r = &RECIPES[id];
-            icon(hud, x, y, size * 0.75, r.output.0, !self.inv.can_craft_with(r, |_| true));
+            square(hud, x, y, size / 2. - 2. * lay.s, if craftable { READY_BG } else { BASE });
+            icon(hud, x, y, size * 0.75, r.output.0, !craftable);
         }
         let free = self.available();
         self.draw_cells(hud, &lay, &free);

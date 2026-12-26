@@ -123,7 +123,6 @@ impl App {
 
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
-        game.load_book();
         let Some(renderer) = &mut self.renderer else { return };
         renderer.set_chunk_count(mesh::chunk_count(&game.world));
         let t = Instant::now();

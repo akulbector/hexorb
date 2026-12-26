@@ -26,12 +26,11 @@ pub(super) struct InvUi {
     cursor: usize,
     book: usize,
     ghost: Option<usize>,
-    known: BTreeSet<Item>,
 }
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None, known: BTreeSet::new() }
+        Self { focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     pub fn clear(&mut self) {
         self.held = None;
@@ -57,39 +56,11 @@ impl Game {
         self.inv_ui.slot_cursor = self.hotbar;
     }
 
-    fn book_path(&self) -> String {
-        format!("hexorb_book_{}.txt", lan::clean_name(&self.name).to_ascii_lowercase())
-    }
-
-    // Local discoveries are cosmetic. Never send them as authority for a craft.
-    pub(super) fn load_book(&mut self) {
-        if self.no_disk {
-            return;
-        }
-        if let Ok(ids) = std::fs::read_to_string(self.book_path()) {
-            for id in ids.lines().filter_map(|s| s.parse::<u16>().ok()) {
-                if RECIPES.iter().any(|r| r.output.0 == Item(id)) {
-                    self.inv_ui.known.insert(Item(id));
-                }
-            }
-        }
-    }
-    pub(super) fn remember_result(&mut self, item: Item) {
-        if self.inv_ui.known.insert(item) && !self.no_disk {
-            let ids = self.inv_ui.known.iter().map(|i| i.0.to_string()).collect::<Vec<_>>().join("\n");
-            if let Err(e) = std::fs::write(self.book_path(), ids) {
-                eprintln!("Recipe book: {e}");
-            }
-        }
-    }
-
     fn book(&self) -> Vec<usize> {
         RECIPES
             .iter()
             .enumerate()
-            .filter_map(|(i, r)| {
-                (r.station == self.inv_ui.station && (self.inv_ui.known.contains(&r.output.0) || self.inv.can_craft_with(r, |_| true))).then_some(i)
-            })
+            .filter_map(|(i, r)| (r.station == self.inv_ui.station).then_some(i))
             .collect()
     }
     pub(super) fn reconcile_grid(&mut self) {
@@ -490,5 +461,34 @@ mod tests {
         assert_eq!(g.inv.count(craft::RAW_IRON), 1);
         assert_eq!(g.inv.count(craft::PLANKS), 1);
         assert_eq!(g.inv.count(craft::IRON_BAR), 1);
+    }
+
+    #[test]
+    fn recipe_strip_keeps_fixed_table_order_as_ingredients_change() {
+        let mut g = game();
+        let lay = inv_layout(1280., 720.);
+        g.open_inventory(Craft);
+        let initial = g.book();
+        let expected: Vec<usize> = RECIPES.iter().enumerate().filter(|(_, r)| r.station.is_none()).map(|(i, _)| i).collect();
+        assert_eq!(initial, expected);
+        let positions: Vec<_> = (0..initial.len()).map(|k| lay.book_slot(k, initial.len())).collect();
+
+        // Add ingredients, craft, and spend them; strip order and slot coordinates never move.
+        g.inv.add(craft::LOG, 4);
+        g.inv.add(craft::STONE, 6);
+        assert_eq!(g.book(), initial);
+        assert!(g.craft(0)); // planks
+        assert!(g.craft(1)); // sticks
+        assert_eq!(g.book(), initial);
+        let after: Vec<_> = (0..g.book().len()).map(|k| lay.book_slot(k, g.book().len())).collect();
+        assert_eq!(after, positions);
+        // Every slot is clickable and distinct.
+        for (k, &(x, y, _)) in positions.iter().enumerate() {
+            assert_eq!(lay.book_at(x, y, initial.len()), Some(k));
+        }
+        // Furnace strip also stays fixed in table order.
+        g.inv_ui.station = Some(world::FURNACE);
+        let kiln: Vec<usize> = RECIPES.iter().enumerate().filter(|(_, r)| r.station == Some(world::FURNACE)).map(|(i, _)| i).collect();
+        assert_eq!(g.book(), kiln);
     }
 }

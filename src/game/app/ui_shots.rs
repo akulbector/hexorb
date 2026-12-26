@@ -94,7 +94,6 @@ impl Game {
         self.cursor = (480., 250.);
         self.ui_pair(r, "split");
         self.open_inventory(inv_ui::InvFocus::Craft);
-        self.remember_result(craft::PLANKS);
         self.choose_pattern(0);
         self.ui_pair(r, "ghost");
         self.choose_pattern(17);

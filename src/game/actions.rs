@@ -42,7 +42,6 @@ impl Game {
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
                 self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
-                self.remember_result(RECIPES[r].output.0);
                 self.audio.play(Sfx::Craft);
                 true
             }
