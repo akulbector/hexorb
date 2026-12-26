@@ -11,8 +11,10 @@ use winit::window::Window;
 
 mod batch;
 mod buffers;
+mod capture;
 mod frame;
 mod pipelines;
+mod shadow_pass;
 pub mod shadows;
 pub mod trans;
 

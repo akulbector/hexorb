@@ -1,10 +1,10 @@
 use super::*;
 
-struct RenderTarget<'a> {
-    color: &'a wgpu::TextureView,
-    depth_tex: &'a wgpu::Texture,
-    depth: &'a wgpu::TextureView,
-    size: (u32, u32),
+pub(super) struct RenderTarget<'a> {
+    pub color: &'a wgpu::TextureView,
+    pub depth_tex: &'a wgpu::Texture,
+    pub depth: &'a wgpu::TextureView,
+    pub size: (u32, u32),
 }
 
 struct DynamicCounts {
@@ -20,13 +20,13 @@ struct DynamicCounts {
 
 /// The left, right, bottom, top and near planes of a camera, normalised,
 /// facing inward. The projection has no far plane.
-fn view_planes(m: glam::Mat4) -> [Vec4; 5] {
+pub(super) fn view_planes(m: glam::Mat4) -> [Vec4; 5] {
     let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length())
 }
 
 /// Draw batched or direct quad runs from one vertex arena using `u32` index buffers.
-fn draw_batched(
+pub(super) fn draw_batched(
     rp: &mut wgpu::RenderPass<'_>,
     static_idx: &wgpu::Buffer,
     batch_idx: Option<&wgpu::Buffer>,
@@ -55,7 +55,7 @@ fn draw_batched(
 
 /// Draw `quads` from a contiguous vertex buffer using the static `u32` quad index
 /// buffer, splitting into slices of `SLAB_QUADS` if needed. Returns draw calls issued.
-fn draw_quad_buf(rp: &mut wgpu::RenderPass<'_>, static_idx: &wgpu::Buffer, vbuf: &wgpu::Buffer, quads: u32) -> usize {
+pub(super) fn draw_quad_buf(rp: &mut wgpu::RenderPass<'_>, static_idx: &wgpu::Buffer, vbuf: &wgpu::Buffer, quads: u32) -> usize {
     if quads == 0 {
         return 0;
     }
@@ -72,7 +72,7 @@ fn draw_quad_buf(rp: &mut wgpu::RenderPass<'_>, static_idx: &wgpu::Buffer, vbuf:
     calls
 }
 
-fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
+pub(super) fn coalesce_runs(runs: &mut Vec<(u16, u32, u32)>) {
     if runs.len() <= 1 {
         return;
     }
@@ -507,7 +507,7 @@ impl Renderer {
         })
     }
 
-    fn rebuild_scene_bg(&mut self) {
+    pub(super) fn rebuild_scene_bg(&mut self) {
         self.scene_bg = pipelines::build_scene_bind_group(
             &self.device,
             &self.scene_bgl,
@@ -530,80 +530,6 @@ impl Renderer {
         self.scene_depth_view = v;
         self.scene_depth_size = size;
         self.rebuild_scene_bg();
-    }
-
-    fn ensure_shadow_resources(&mut self, quality: crate::settings::ShadowQuality) {
-        if self.shadow_res.quality == quality {
-            return;
-        }
-        self.shadow_res.texture.destroy();
-        self.shadow_res = shadows::ShadowResources::new(&self.device, quality);
-        self.rebuild_scene_bg();
-    }
-
-    fn prepare_shadows(&mut self, frame: &Frame) -> bool {
-        self.ensure_shadow_resources(frame.shadow.quality);
-        let fit = shadows::fit_cascades(&frame.shadow);
-        self.queue.write_buffer(&self.shadow_uniform_buf, 0, bytemuck::bytes_of(&fit.uniforms));
-        for d in &mut self.shadow_draws {
-            d.clear();
-        }
-        if !fit.enabled || !frame.draw_chunks {
-            return false;
-        }
-        let view = view_planes(frame.view_proj);
-        let light = Vec3::from_slice(&fit.uniforms.light_dir[..3]);
-        let reach = shadows::caster_reach(frame.shadow.eye.normalize_or(Vec3::Y), light);
-        for c in 0..shadows::SHADOW_CASCADES {
-            let planes = shadows::cascade_planes(fit.matrices[c]);
-            let max_d = fit.radii[c] + reach;
-            let slice = shadows::cascade_slice_planes(&view, frame.shadow.eye, frame.shadow.forward, frame.shadow.fov_y, frame.shadow.aspect, c);
-            self.shadow_runs.clear();
-            for (_, ch) in &self.chunks {
-                let Some(a) = ch.opaque else { continue };
-                let (ctr, rad) = (ch.center, ch.radius);
-                if ctr.distance_squared(fit.centers[c]) > (max_d + rad) * (max_d + rad) {
-                    continue;
-                }
-                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) || !shadows::caster_can_shade_view(&slice, light, reach, ctr, rad) {
-                    continue;
-                }
-                self.shadow_runs.push((a.slab, a.first_quad, a.quads));
-            }
-            coalesce_runs(&mut self.shadow_runs);
-            batch::batch_slab_runs(&self.shadow_runs, BATCH_MAX_QUADS, &mut self.batch_indices, &mut self.shadow_draws[c]);
-        }
-        true
-    }
-
-    fn encode_shadows(&self, encoder: &mut wgpu::CommandEncoder, mob_quads: u32) -> usize {
-        let mut calls = 0usize;
-        let batch_ib = self.batch_idx_buf.as_ref().map(|(_, b)| b);
-        for c in 0..shadows::SHADOW_CASCADES {
-            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("shadow"),
-                color_attachments: &[],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.shadow_res.layer_views[c],
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            rp.set_bind_group(0, &self.bind_group, &[]);
-            rp.set_pipeline(if c == 0 { &self.shadow_c0_pipeline } else { &self.shadow_c1_pipeline });
-            draw_batched(&mut rp, &self.index_buf, batch_ib, &self.opaque_arena, &self.shadow_draws[c]);
-            calls += self.shadow_draws[c].len();
-            if mob_quads > 0 {
-                calls += draw_quad_buf(&mut rp, &self.index_buf, &self.mob_buf, mob_quads);
-            }
-        }
-        calls
     }
 
     fn encode_multi_pass(
@@ -658,7 +584,7 @@ impl Renderer {
         tail
     }
 
-    fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, rt: RenderTarget<'_>, frame: &Frame, record_ts: bool) {
+    pub(super) fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, rt: RenderTarget<'_>, frame: &Frame, record_ts: bool) {
         let RenderTarget { color, depth_tex, depth, size } = rt;
         let dc = self.upload_dynamic(frame);
         self.batch_indices.clear();
@@ -823,98 +749,5 @@ impl Renderer {
         self.last_encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
         self.queue.present(tex);
         true
-    }
-
-    /// Render one frame offscreen and save it as a PNG.
-    pub fn screenshot(&mut self, frame: &Frame, w: u32, h: u32, path: &str) -> Result<(), String> {
-        autorelease_pool(|| self.screenshot_inner(frame, w, h, path))
-    }
-
-    fn screenshot_inner(&mut self, frame: &Frame, w: u32, h: u32, path: &str) -> Result<(), String> {
-        let format = self.config.format;
-        let reuse = self.offscreen_tex.is_some() && w == self.config.width && h == self.config.height;
-        let tmp = (!reuse).then(|| {
-            let t = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("shot"),
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
-            let v = t.create_view(&wgpu::TextureViewDescriptor::default());
-            let (dt, dv) = depth_texture(&self.device, w, h);
-            (t, v, dt, dv)
-        });
-        let bpr = (w * 4).div_ceil(256) * 256;
-        let need = (bpr * h) as u64;
-        if self.shot_read_buf.as_ref().is_none_or(|(cap, _)| *cap < need) {
-            if let Some((_, old)) = self.shot_read_buf.take() {
-                old.destroy();
-            }
-            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("shot buf"),
-                size: need,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            self.shot_read_buf = Some((need, buf));
-        }
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        let (tex, view, dtex, dview) = match &tmp {
-            Some((t, v, dt, dv)) => (t.clone(), v.clone(), dt.clone(), dv.clone()),
-            None => (
-                self.offscreen_tex.clone().unwrap(),
-                self.offscreen_view.clone().unwrap(),
-                self.depth_tex.clone(),
-                self.depth_view.clone(),
-            ),
-        };
-        self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &dtex, depth: &dview, size: (w, h) }, frame, false);
-        let (_, buf) = self.shot_read_buf.as_ref().unwrap();
-        enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyBufferInfo {
-                buffer: buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) },
-            },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
-        self.queue.submit([enc.finish()]);
-        let (tx, rx) = std::sync::mpsc::channel();
-        buf.slice(..need).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| format!("{e:?}"))?;
-        rx.recv().map_err(|e| e.to_string())?.map_err(|e| format!("{e:?}"))?;
-        let data = buf.slice(..need).get_mapped_range().map_err(|e| format!("{e:?}"))?;
-        let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
-        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-        for y in 0..h {
-            let row = &data[(y * bpr) as usize..(y * bpr + w * 4) as usize];
-            for px in row.chunks(4) {
-                if bgra {
-                    rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
-                } else {
-                    rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
-                }
-            }
-        }
-        drop(data);
-        buf.unmap();
-        if let Some((t, _, dt, _)) = tmp {
-            t.destroy();
-            dt.destroy();
-        }
-        let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-        let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
-        Ok(())
     }
 }
