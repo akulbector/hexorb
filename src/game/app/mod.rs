@@ -366,8 +366,13 @@ impl App {
 
     fn game_frame(&mut self) {
         if let Some(g) = &mut self.game {
-            if std::mem::take(&mut g.regrab) {
+            let regrab = std::mem::take(&mut g.regrab);
+            let ungrab = std::mem::take(&mut g.ungrab);
+            if regrab {
                 self.set_grab(true);
+            }
+            if ungrab {
+                self.set_grab(false);
             }
         }
         let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return };

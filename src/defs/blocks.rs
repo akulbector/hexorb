@@ -218,6 +218,17 @@ blocks! {
         sound: Sound::Stone,
         ..SOLID
     };
+    16 FURNACE BlockDef {
+        name: "Furnace",
+        hardness: 3.0,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::FURNACE),
+        look: Look::speckle([0.40, 0.40, 0.44], 0.85, 0.25).with(Pattern::Bricks, [0.75, 0.35, 0.12], [0.0; 3]),
+        icon: [0.42, 0.40, 0.42],
+        sound: Sound::Stone,
+        ..SOLID
+    };
 }
 
 impl Block {

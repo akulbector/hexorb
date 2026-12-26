@@ -106,6 +106,8 @@ struct Game {
     safe: f32,
     /// the crafting screen closed by itself; take the mouse back
     regrab: bool,
+    /// an in-world interaction opened a screen; free the mouse
+    ungrab: bool,
     kills: u32,
     fluid_test: Option<(u32, u32)>,
     hud_buf: Vec<render::HudVertex>,
@@ -271,6 +273,7 @@ impl Game {
             deaths: 0,
             safe: 0.0,
             regrab: false,
+            ungrab: false,
             kills: 0,
             fluid_test: None,
             hud_buf: Vec::with_capacity(8192),

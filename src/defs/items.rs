@@ -150,6 +150,7 @@ items! {
     29 STONE_SWORD sword("Stone sword", STONE_COLOUR, 2, 6.5, 130, 8.5);
     30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
     31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
+    32 FURNACE block_item("Furnace", blocks::FURNACE);
 }
 
 impl Item {

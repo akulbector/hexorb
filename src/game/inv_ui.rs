@@ -406,7 +406,12 @@ impl Game {
 
     fn draw_craft_column(&self, hud: &mut Hud, lay: &InvLayout, s: f32, gold: [f32; 4]) {
         let hpx = (1.6 * s).min(lay.header_h * 0.11).max(1.0);
-        let craft_hdr = format!("Crafting ({}/{})", self.craft_sel + 1, RECIPES.len());
+        let has_furnace = self.near_station(world::FURNACE);
+        let craft_hdr = if has_furnace {
+            format!("Crafting ({}/{}) [Furnace]", self.craft_sel + 1, RECIPES.len())
+        } else {
+            format!("Crafting ({}/{})", self.craft_sel + 1, RECIPES.len())
+        };
         let hdr_col = if self.inv_ui.focus == InvFocus::Craft { gold } else { [0.75, 0.75, 0.8, 1.0] };
         hud.text(lay.craft_x, lay.body_y0, &craft_hdr, Hud::fit_px(&craft_hdr, hpx, lay.craft_w), hdr_col);
 
@@ -431,7 +436,11 @@ impl Game {
             let line = craft::recipe_text(r);
             let rpx = Hud::fit_px(&line, (1.65 * s).min(lay.row_h * 0.105).max(1.0), text_max_w);
             let ty = y + (lay.row_h - 2.0 * s - 7.0 * rpx) * 0.5;
-            let col = if self.inv.can_craft(r) { [0.6, 1.0, 0.6, 1.0] } else { [0.6, 0.6, 0.64, 1.0] };
+            let col = if self.inv.can_craft_with(r, |b| b == world::FURNACE && has_furnace) {
+                [0.6, 1.0, 0.6, 1.0]
+            } else {
+                [0.6, 0.6, 0.64, 1.0]
+            };
             hud.text(text_x, ty, &line, rpx, col);
         }
 

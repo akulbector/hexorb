@@ -32,8 +32,14 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Optio
 }
 
 impl Game {
+    pub(super) fn near_station(&self, station: world::Block) -> bool {
+        craft::has_station_near(&self.world, self.player.body.tile, self.player.body.y, station)
+    }
+
     pub(super) fn craft(&mut self, r: usize) -> bool {
-        match self.inv.craft(&RECIPES[r]) {
+        let world = &self.world;
+        let (tile, y) = (self.player.body.tile, self.player.body.y);
+        match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
                 self.audio.play(Sfx::Craft);
                 let (i, c) = RECIPES[r].output;
@@ -42,6 +48,10 @@ impl Game {
             }
             Err(craft::CraftError::MissingMaterials) => {
                 self.say("Not enough materials");
+                false
+            }
+            Err(craft::CraftError::MissingStation(st)) => {
+                self.say(format!("Needs a {} nearby", st.name()));
                 false
             }
             Err(craft::CraftError::InventoryFull) => {
@@ -170,6 +180,14 @@ impl Game {
     pub(super) fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
+            if let Some((hit, _)) = self.target {
+                let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+                if !shift && self.world.get(hit.0, hit.1) == world::FURNACE {
+                    self.open_inventory(inv_ui::InvFocus::Craft);
+                    self.ungrab = true;
+                    return;
+                }
+            }
             let item = self.held();
             if let Some((_, Some(cell))) = self.target {
                 let Some(block) = item.def().places else {

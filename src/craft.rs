@@ -3,7 +3,8 @@
 
 pub use crate::defs::items::*;
 pub use crate::defs::recipes::*;
-use crate::world::Block;
+use crate::planet::LAYERS;
+use crate::world::{Block, World};
 
 /// Hotbar slots (indices 0..HOTBAR_SLOTS).
 pub const HOTBAR_SLOTS: usize = 9;
@@ -14,7 +15,24 @@ pub const INV_SLOTS: usize = HOTBAR_SLOTS + STORAGE_ROWS * HOTBAR_SLOTS;
 
 pub fn recipe_text(r: &Recipe) -> String {
     let ins: Vec<String> = r.inputs.iter().map(|(i, n)| format!("{n} {}", i.name())).collect();
-    format!("{} {} <- {}", r.output.1, r.output.0.name(), ins.join(" + "))
+    match r.station {
+        Some(st) => format!("{} {} <- {} [{}]", r.output.1, r.output.0.name(), ins.join(" + "), st.name()),
+        None => format!("{} {} <- {}", r.output.1, r.output.0.name(), ins.join(" + ")),
+    }
+}
+
+/// True if block `station` is placed within reach of `(tile, y)`.
+pub fn has_station_near(world: &World, tile: u32, y: f32, station: Block) -> bool {
+    let y0 = (y.floor() as i32 - 3).max(0);
+    let y1 = (y.floor() as i32 + 4).min(LAYERS - 1);
+    for t in world.grid.ring(tile, 4) {
+        for k in y0..=y1 {
+            if world.get(t, k) == station {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// One occupied inventory slot: an item id, a non-zero count up to
@@ -62,6 +80,7 @@ impl Stack {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CraftError {
     MissingMaterials,
+    MissingStation(Block),
     InventoryFull,
 }
 
@@ -310,14 +329,25 @@ impl Inventory {
         }
     }
 
-    pub fn can_craft(&self, r: &Recipe) -> bool {
+    pub fn can_craft_with(&self, r: &Recipe, has_station: impl Fn(Block) -> bool) -> bool {
+        if let Some(st) = r.station {
+            if !has_station(st) {
+                return false;
+            }
+        }
         r.inputs.iter().all(|(i, n)| self.count(*i) >= *n)
     }
 
-    /// Craft recipe `r` atomically: if materials are missing or the output
-    /// cannot fit even after consuming inputs, nothing is changed.
-    pub fn craft(&mut self, r: &Recipe) -> Result<(), CraftError> {
-        if !self.can_craft(r) {
+    /// Craft recipe `r` atomically: if a required station is absent, materials
+    /// are missing, or the output cannot fit even after consuming inputs,
+    /// nothing is changed.
+    pub fn craft_with(&mut self, r: &Recipe, has_station: impl Fn(Block) -> bool) -> Result<(), CraftError> {
+        if let Some(st) = r.station {
+            if !has_station(st) {
+                return Err(CraftError::MissingStation(st));
+            }
+        }
+        if !r.inputs.iter().all(|(i, n)| self.count(*i) >= *n) {
             return Err(CraftError::MissingMaterials);
         }
         let mut next = self.clone();
@@ -404,19 +434,19 @@ mod tests {
 
     #[test]
     fn every_recipe_crafts_exactly() {
-        assert!(RECIPES.len() >= 8);
+        assert!(RECIPES.len() >= 20);
         for r in RECIPES {
             let mut inv = Inventory::new();
-            assert_eq!(inv.craft(r), Err(CraftError::MissingMaterials), "crafted {} from nothing", recipe_text(r));
+            assert_eq!(inv.craft_with(r, |_| true), Err(CraftError::MissingMaterials), "crafted {} from nothing", recipe_text(r));
             for (i, n) in r.inputs {
                 assert_eq!(inv.add(*i, *n), 0);
             }
             // one input short: must fail
             let (i0, _) = r.inputs[0];
             assert!(inv.remove(i0, 1));
-            assert!(!inv.can_craft(r));
+            assert!(!inv.can_craft_with(r, |_| true));
             assert_eq!(inv.add(i0, 1), 0);
-            assert_eq!(inv.craft(r), Ok(()), "could not craft {}", recipe_text(r));
+            assert_eq!(inv.craft_with(r, |_| true), Ok(()), "could not craft {}", recipe_text(r));
             assert_eq!(inv.count(r.output.0), r.output.1);
             for (i, _) in r.inputs {
                 if *i != r.output.0 {
@@ -431,11 +461,11 @@ mod tests {
     fn crafting_chain_from_logs_to_pick() {
         let mut inv = Inventory::new();
         inv.add(LOG, 2);
-        assert_eq!(inv.craft(&RECIPES[0]), Ok(()));
-        assert_eq!(inv.craft(&RECIPES[0]), Ok(()));
+        assert_eq!(inv.craft_with(&RECIPES[0], |_| false), Ok(()));
+        assert_eq!(inv.craft_with(&RECIPES[0], |_| false), Ok(()));
         assert_eq!(inv.count(PLANKS), 8);
-        assert_eq!(inv.craft(&RECIPES[1]), Ok(()));
-        assert_eq!(inv.craft(&RECIPES[2]), Ok(()));
+        assert_eq!(inv.craft_with(&RECIPES[1], |_| false), Ok(()));
+        assert_eq!(inv.craft_with(&RECIPES[2], |_| false), Ok(()));
         assert_eq!(inv.count(WOOD_PICK), 1);
         assert_eq!(inv.count(PLANKS), 3);
         assert_eq!(inv.count(STICK), 2);
@@ -579,14 +609,91 @@ mod tests {
         let pick = Stack::with_durability(WOOD_PICK, 1, 25).unwrap();
         assert_eq!(inv.add_stack(pick), Some(pick));
         // crafting 1 log -> 4 planks when 2 logs remain in the last slot needs a new slot
-        assert_eq!(inv.craft(&RECIPES[0]), Err(CraftError::InventoryFull));
+        assert_eq!(inv.craft_with(&RECIPES[0], |_| false), Err(CraftError::InventoryFull));
         assert_eq!(inv.count(LOG), 2, "failed craft must not consume inputs");
         assert_eq!(inv.count(PLANKS), 0);
         // remove 1 log so crafting 1 log -> 4 planks frees that slot and succeeds
         assert!(inv.remove(LOG, 1));
-        assert_eq!(inv.craft(&RECIPES[0]), Ok(()));
+        assert_eq!(inv.craft_with(&RECIPES[0], |_| false), Ok(()));
         assert_eq!(inv.count(LOG), 0);
         assert_eq!(inv.count(PLANKS), 4);
+    }
+
+    #[test]
+    fn furnace_recipe_requires_nearby_furnace() {
+        let mut world = World::flat(crate::planet::Grid::new(), 50);
+        let tile = 100u32;
+        let iron_recipe = RECIPES.iter().find(|r| r.output.0 == IRON_BAR).expect("iron bar recipe");
+        let mut inv = Inventory::new();
+        inv.add(RAW_IRON, 1);
+        inv.add(PLANKS, 1);
+        assert!(!has_station_near(&world, tile, 51.0, crate::world::FURNACE));
+        assert_eq!(
+            inv.craft_with(iron_recipe, |b| has_station_near(&world, tile, 51.0, b)),
+            Err(CraftError::MissingStation(crate::world::FURNACE))
+        );
+        assert_eq!(inv.count(RAW_IRON), 1, "station error must not consume inputs");
+        let near = world.grid.neighbors(tile)[0];
+        world.set_raw(near, 51, crate::world::FURNACE);
+        assert!(has_station_near(&world, tile, 51.0, crate::world::FURNACE));
+        assert_eq!(inv.craft_with(iron_recipe, |b| has_station_near(&world, tile, 51.0, b)), Ok(()));
+        assert_eq!(inv.count(IRON_BAR), 1);
+    }
+
+    /// Starting from an empty inventory and only naturally generated blocks,
+    /// every recipe in `RECIPES` and every real item in `ITEMS` is reachable
+    /// in survival play.
+    #[test]
+    fn every_recipe_is_reachable_from_raw_materials() {
+        use crate::world::{DIRT as B_DIRT, GRASS, IRON_ORE, LEAVES as B_LEAVES, LOG as B_LOG, ORE, SAND as B_SAND, SNOW as B_SNOW, STONE as B_STONE};
+        use std::collections::HashSet;
+
+        let natural_blocks = [B_DIRT, GRASS, B_SAND, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE];
+        let mut have: HashSet<Item> = HashSet::from([NOTHING]);
+        let mut stations: HashSet<Block> = HashSet::new();
+        let mut reached = vec![false; RECIPES.len()];
+
+        loop {
+            let mut progress = false;
+            for &b in &natural_blocks {
+                if let Some(drop) = b.def().drop {
+                    if !have.contains(&drop) && have.iter().any(|&tool| b.def().can_harvest(tool)) {
+                        have.insert(drop);
+                        progress = true;
+                    }
+                }
+            }
+            for &item in &have {
+                if let Some(b) = item.def().places {
+                    if stations.insert(b) {
+                        progress = true;
+                    }
+                }
+            }
+            for (idx, r) in RECIPES.iter().enumerate() {
+                if reached[idx] {
+                    continue;
+                }
+                let ok_station = r.station.is_none_or(|st| stations.contains(&st));
+                let ok_inputs = r.inputs.iter().all(|&(i, _)| have.contains(&i));
+                if ok_station && ok_inputs {
+                    reached[idx] = true;
+                    have.insert(r.output.0);
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
+            }
+        }
+
+        for (idx, r) in RECIPES.iter().enumerate() {
+            assert!(reached[idx], "recipe {idx} ({}) is not reachable from raw materials", recipe_text(r));
+        }
+        for id in 1..ITEMS.len() as u16 {
+            let item = Item(id);
+            assert!(have.contains(&item), "item {} is not reachable in survival play", item.name());
+        }
     }
 
     #[test]
