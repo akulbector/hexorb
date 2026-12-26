@@ -17,6 +17,7 @@ mod overlays;
 mod save;
 mod smoke;
 mod smoke_field;
+mod smoke_light;
 mod smoke_biomes;
 mod smoke_coarse;
 mod smoke_combat;
@@ -233,6 +234,13 @@ fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
 /// Time of day that puts the sun overhead at direction `up`.
 fn noon_at(up: Vec3) -> f32 {
     up.z.atan2(up.x).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * DAY_LENGTH
+}
+
+/// Time of day after noon when the sun is just above the horizon at
+/// direction `up`, which is later or earlier with latitude.
+fn dusk_at(up: Vec3) -> f32 {
+    let noon = noon_at(up);
+    (0..500).map(|i| noon + DAY_LENGTH * 0.5 * i as f32 / 500.).find(|&t| rest::sun_at(t).dot(up) < 0.03).unwrap_or(noon)
 }
 
 impl Game {

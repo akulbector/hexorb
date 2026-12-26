@@ -482,11 +482,25 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
         println!("  layer cy={cy} (k={}..{}): chunks={cnt}, opaque_quads={oq}, water_quads={wq}", cy * 16, (cy + 1) * 16);
     }
     println!("mobs alive {}, sound: {}", game.mobs.list.len(), game.audio.status);
-    let regions = game.world.loaded_count().max(1);
-    let bytes = game.world.light_bytes();
-    println!("light: {:.1} MB for {regions} regions ({:.0} KB each), {} cells waiting", bytes as f64 / 1048576.0, bytes as f64 / 1024.0 / regions as f64, game.world.light_pending());
+    print_light_figures(game);
     if let Some(mb) = rss_mb() {
         let (cur, peak) = footprint_mb();
         println!("resident memory {mb:.0} MB, phys_footprint {cur:.0} MB (peak {peak:.0} MB)");
+    }
+}
+
+/// Light memory, cells still waiting, and what lighting one region costs
+/// the worker that generates it.
+pub(super) fn print_light_figures(game: &Game) {
+    let regions = game.world.loaded_count().max(1);
+    let bytes = game.world.light_bytes();
+    println!("light: {:.1} MB for {regions} regions ({:.0} KB each), {} cells waiting", bytes as f64 / 1048576.0, bytes as f64 / 1024.0 / regions as f64, game.world.light_pending());
+    let first = game.world.loaded_regions().next();
+    if let Some((region, geo)) = first.and_then(|r| Some((game.world.region(r)?.clone(), game.world.grid.region_geo(r)?))) {
+        // what the worker spends lighting a region it has just generated
+        let mut region = region;
+        let start = Instant::now();
+        world::light::light_region(&mut region, geo, game.world.spec().layers as usize);
+        println!("light: one region lights in {:.1} ms", start.elapsed().as_secs_f64() * 1000.);
     }
 }

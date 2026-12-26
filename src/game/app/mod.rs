@@ -584,6 +584,7 @@ impl App {
             game.night_gallery(renderer);
             game.biome_and_cave_gallery(renderer);
             game.field_gallery(renderer);
+            game.light_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

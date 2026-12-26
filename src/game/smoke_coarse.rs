@@ -163,8 +163,12 @@ impl Game {
         self.player.heading = (heading - pos_a * heading.dot(pos_a)).normalize_or(planet::tangent_frame(pos_a).0);
         self.player.fix_heading();
         self.player.pitch = -0.24;
-        self.time = noon_at(pos_a) - DAY_LENGTH * 0.04;
-        self.shoot_coarse_frame(renderer, "size_huge_handover_a.png", "handover before load");
+        // the same seam at noon, at dusk and at midnight, before and after it loads
+        let times = [(noon_at(pos_a) - DAY_LENGTH * 0.04, "size_huge_handover"), (dusk_at(pos_a), "size_huge_handover_dusk"), (noon_at(pos_a) + DAY_LENGTH * 0.5, "size_huge_handover_midnight")];
+        for (time, name) in times {
+            self.time = time;
+            self.shoot_coarse_frame(renderer, &format!("{name}_a.png"), "handover before load");
+        }
 
         // Advance 40 frames of streaming & meshing around pos_a so full-detail chunks take over the seam ahead.
         for _ in 0..80 {
@@ -176,7 +180,10 @@ impl Game {
             }
             std::thread::sleep(Duration::from_millis(2));
         }
-        self.shoot_coarse_frame(renderer, "size_huge_handover_b.png", "handover after load");
+        for (time, name) in times {
+            self.time = time;
+            self.shoot_coarse_frame(renderer, &format!("{name}_b.png"), "handover after load");
+        }
     }
 
     fn run_climb_and_orbit_shots(&mut self, renderer: &mut Renderer, dir: Vec3, heading: Vec3) {

@@ -85,7 +85,7 @@ impl Game {
 }
 
 impl Game {
-    fn field_shot(&mut self, r: &mut Renderer, name: &str) {
+    pub(super) fn field_shot(&mut self, r: &mut Renderer, name: &str) {
         self.sync_viewpoint_chunks(r, self.player.up(), self.player.body.y, true);
         self.mesh_figures();
         let (uniforms, view_proj, cam) = self.frame_data(16. / 9.);

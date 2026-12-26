@@ -157,6 +157,7 @@ impl Game {
             self.smoke_state.size.shot = Some(format!("size_{name}_far.png"));
             let (_, peak) = footprint_mb();
             self.smoke_note(|| format!("size run done: peak memory {peak:.0} MB"));
+            super::smoke::print_light_figures(self);
             self.smoke_state.size.done = true;
         }
     }

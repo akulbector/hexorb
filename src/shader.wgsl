@@ -181,10 +181,11 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
     let sky = open_sky_light(n, up, 1.0) * level(lv.x);
     // a held light (u.sun.w, 0..15) lights what is near the player, fading one level a block
     let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
-    let blk = vec3<f32>(1.0, 0.8, 0.56) * level(max(lv.y, held));
-    // block light adds less where the sky already lights a surface
+    let blk = vec3<f32>(1.25, 0.9, 0.55) * level(max(lv.y, held));
+    // block light adds less where daylight already lights a surface, but
+    // all of it under moonlight, so lamps show at night
     let sky_luma = dot(sky, vec3<f32>(0.3, 0.5, 0.2));
-    var light = sky + blk * (1.0 - 0.5 * clamp(sky_luma, 0.0, 1.0));
+    var light = sky + blk * (1.0 - 0.6 * clamp(sky_luma - 0.45, 0.0, 1.0));
     // never pure black: a faint floor everywhere and a little more right around the player
     let near = exp(-dist * 0.22) * (0.4 + 0.6 * max(dot(n, to_cam), 0.0));
     light = max(light, vec3<f32>(0.03, 0.032, 0.04) + vec3<f32>(0.07, 0.075, 0.09) * near);
