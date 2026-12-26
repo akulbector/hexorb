@@ -257,8 +257,15 @@ impl Game {
 
 impl Game {
     fn draw_deal(&self,hud:&mut Hud,d:barter::Deal){
-        let Some(t)=self.realm.courts.merchant(d.id) else{return};
-        let Some(c)=self.realm.courts.records.get(&t) else{return};
+        let courts = &self.realm.courts;
+        let stall;
+        let c = if let Some(c) = courts.merchant(d.id).and_then(|t| courts.records.get(&t)) {
+            c
+        } else if self.creative {
+            stall = self.realm.practice_stall(d.id);
+            let Some(c) = &stall else { return };
+            c
+        } else { return };
         let Some(q)=c.quote(d,"") else{return};
         let (x,y)=(hud.w*0.5,hud.h*0.5);
         let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;

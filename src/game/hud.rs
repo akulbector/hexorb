@@ -30,6 +30,10 @@ impl Game {
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
         let u = size / 8.0;
+        if let Some(kind) = item.def().summons {
+            super::calls::picture(hud, x, y, size, kind);
+            return;
+        }
         let handle = |hud: &mut Hud| {
             for i in 0..6 {
                 let fx = x + (1.0 + i as f32) * u;

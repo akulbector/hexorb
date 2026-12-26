@@ -4,7 +4,7 @@ use craft::Group::{self, *};
 
 const TABS: &[(Group, Item)] = &[
     (Blocks, craft::BRICK), (Tools, craft::IRON_PICK), (Armour, craft::GLIMMER_CUIRASS),
-    (Food, craft::LOAF), (Farm, craft::SEEDS), (Folk, craft::PLACE_LOOM), (Realm, craft::HEARTSTONE),
+    (Food, craft::LOAF), (Farm, craft::SEEDS), (Creatures, craft::CALL_MOSSBACK), (Folk, craft::PLACE_LOOM), (Realm, craft::HEARTSTONE),
 ];
 const COLS: usize = 9;
 const PAGE: usize = COLS * 5;

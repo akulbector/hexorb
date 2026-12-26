@@ -214,6 +214,7 @@ impl Game {
         if self.pending_place {
             self.pending_place = false;
             if !self.creative && self.held().def().creative_only { return; }
+            if self.use_callstone() { return; }
             if self.open_deal(){return}
             if self.ring_bell() { return; }
             if self.use_field() { return; }
@@ -307,6 +308,7 @@ mod tests {
     fn creative_protects_the_player_and_mines_without_loot_or_wear() {
         let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
         g.creative = true;
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
         g.inv.add(craft::IRON_PICK, 1);
         let before = (g.inv.clone(), g.player.health, g.needs.vitals);
         g.hurt(100., None);

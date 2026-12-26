@@ -304,7 +304,7 @@ impl Game {
             }
             net::InvAction::Barter{id,row,give}=>{
                 if let Some(body)=&c.body {
-                    self.realm.courts.trade(&mut self.realm.world,&self.realm.mobs,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
+                    self.realm.trade(self.creative,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
                     c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
                 }
             }
@@ -317,7 +317,11 @@ impl Game {
                         return;
                     }
                     let at = self.realm.world.cell_of(cell);
-                    crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                    if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
+                        if self.creative { self.realm.summon(kind, body, at); }
+                    } else {
+                        crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                    }
                 }
             }
             net::InvAction::Drop { slot, all } => {

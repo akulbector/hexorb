@@ -123,6 +123,14 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
         return;
     }
 
+    if let Some(kind) = def.summons {
+        box_at([0., 0., 0.], [0.09, 0.10, 0.055], kind.def().model[0].look, false);
+        for side in [-1., 1.] {
+            box_at([0.10*side, 0.035, 0.], [0.026, 0.12, 0.04], looks::GOLD, false);
+            box_at([0.04*side, 0.02, 0.], [0.017, 0.025, 0.06], looks::SEAM_GLOW, false);
+        }
+        return;
+    }
     let mat = looks::drop_material(item);
     let wood = looks::HOOF;
     let thick = 0.024;

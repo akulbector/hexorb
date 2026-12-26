@@ -5,6 +5,7 @@
 use super::blocks::{self, Block, ToolClass};
 use super::looks::{self, Material};
 use super::shots::Shot;
+use super::creatures::Kind;
 
 /// An item id. Ids are saved in world files, so an item keeps its id
 /// forever; new items take the next free id.
@@ -74,7 +75,13 @@ pub enum Icon {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Group {
     #[default]
-    Blocks, Tools, Armour, Food, Farm, Folk, Realm,
+    Blocks, Tools, Armour, Food, Farm, Creatures, Folk, Realm,
+}
+
+const fn call(name: &'static str, kind: Kind) -> ItemDef {
+    builder(Group::Creatures, ItemDef {
+        name, summons: Some(kind), max_stack: 1, icon: Icon::Gem(GLIMMER_COLOUR), ..PLAIN
+    })
 }
 
 const fn builder(group: Group, item: ItemDef) -> ItemDef {
@@ -89,6 +96,7 @@ const fn grouped(group: Group, item: ItemDef) -> ItemDef {
 pub struct ItemDef {
     group: Option<Group>,
     pub creative_only: bool,
+    pub summons: Option<Kind>,
     pub name: &'static str,
     /// Air denotes an empty bucket.
     pub cast:Option<Shot>,
@@ -122,6 +130,7 @@ const PLAIN: ItemDef = ItemDef {
     name: "",
     group: None,
     creative_only: false,
+    summons: None,
     cast:None,compost:false,bucket:None, nutrition:0, returns:None,
     sows: None,
     places: None,
@@ -383,6 +392,27 @@ items! {
     186 PLACE_BRAZIER_KINDLED builder(Group::Realm, block_item("Kindled brazier", blocks::BRAZIER_KINDLED));
     187 PLACE_HEARTH builder(Group::Realm, block_item("Cold hearth", blocks::HEARTH));
     188 PLACE_HEARTH_LIT builder(Group::Realm, block_item("Kindled hearth", blocks::HEARTH_LIT));
+    189 CALL_MOSSBACK call("Mossback callstone", Kind::Mossback);
+    190 CALL_GLOOMSTALKER call("Gloomstalker callstone", Kind::Gloomstalker);
+    191 CALL_COW call("Cow callstone", Kind::Cow);
+    192 CALL_SHEEP call("Sheep callstone", Kind::Sheep);
+    193 CALL_PIG call("Pig callstone", Kind::Pig);
+    194 CALL_CHICKEN call("Chicken callstone", Kind::Chicken);
+    195 CALL_MIREHULK call("Mirehulk callstone", Kind::Mirehulk);
+    196 CALL_SHARDBLOOM call("Shardbloom callstone", Kind::Shardbloom);
+    197 CALL_CINDERSTILT call("Cinderstilt callstone", Kind::Cinderstilt);
+    198 CALL_FROSTHARE call("Frosthare callstone", Kind::Frosthare);
+    199 CALL_DUNESTRIDER call("Dunestrider callstone", Kind::Dunestrider);
+    200 CALL_CORD_SPINNER call("Cord spinner callstone", Kind::CordSpinner);
+    201 CALL_SEED_PRESSER call("Seed presser callstone", Kind::SeedPresser);
+    202 CALL_SKY_FOCUSER call("Sky focuser callstone", Kind::SkyFocuser);
+    203 CALL_MIST_CURER call("Mist curer callstone", Kind::MistCurer);
+    204 CALL_BLOOM_DYER call("Bloom dyer callstone", Kind::BloomDyer);
+    205 CALL_HEARTH_BINDER call("Hearth binder callstone", Kind::HearthBinder);
+    206 CALL_ASHWADER call("Ashwader callstone", Kind::Ashwader);
+    207 CALL_SLAG_RAM call("Slag ram callstone", Kind::SlagRam);
+    208 CALL_SHARDSHELL call("Shardshell callstone", Kind::Shardshell);
+    209 CALL_CINDERMITE call("Cindermite callstone", Kind::Cindermite);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

@@ -115,32 +115,47 @@ impl Courts {
             .find_map(|(&t, c)| (id != 0 && c.people.contains(&id)).then_some(t))
     }
 
+}
+
+impl realm::Realm {
+    // A summoned seller has no village to restock it or build a lens.
+    // Offer the job's goods at the starting price for creative practice.
+    pub(super) fn practice_stall(&self, id: u32) -> Option<Court> {
+        let actor = &self.mobs.list[self.mobs.index_of(id)?];
+        let job = JOBS.iter().position(|&kind| kind == actor.state.kind)?;
+        let mut people = [0; 7];
+        people[job] = id;
+        Some(Court {
+            people, biome: self.world.biome(actor.body.tile), lenses: 3, stock: [4; 6],
+            standing: HashMap::new(), restock: 0., food: 3, growth: 0.,
+        })
+    }
+
     pub fn trade(
         &mut self,
-        w: &mut World,
-        m: &Mobs,
+        creative: bool,
         p: &player::Body,
         inv: &mut Inventory,
         d: Deal,
         name: &str,
     ) -> bool {
-        let Some(i) = m.index_of(d.id) else {
+        let Some(i) = self.mobs.index_of(d.id) else {
             return false;
         };
-        let actor = &m.list[i];
+        let actor = &self.mobs.list[i];
         if !JOBS.contains(&actor.state.kind)
             || actor.state.herd.young > 0.
             || actor.asleep()
             || actor.state.health <= 0.
-            || w.spec().blocks_between(actor.body.dir, p.dir) > 5.
+            || self.world.spec().blocks_between(actor.body.dir, p.dir) > 5.
             || (actor.body.y - p.y).abs() > 3.
         {
             return false;
         }
-        let Some(t) = self.merchant(d.id) else {
-            return false;
+        let Some(t) = self.courts.merchant(d.id) else {
+            return creative && self.practice_stall(d.id).is_some_and(|mut c| c.exchange(inv, d, name));
         };
-        let Some(c) = self.records.get_mut(&t) else {
+        let Some(c) = self.courts.records.get_mut(&t) else {
             return false;
         };
         let lenses = c.lenses;
@@ -148,7 +163,7 @@ impl Courts {
             return false;
         }
         if lenses < 3 && c.lenses == 3 {
-            raise_lens(w, t);
+            raise_lens(&mut self.world, t);
         }
         true
     }
@@ -163,11 +178,12 @@ impl Game {
             return false;
         }
         let id = m.id;
-        if self.realm.courts.merchant(id).is_none() {
+        if !self.creative && self.realm.courts.merchant(id).is_none() {
             return false;
         }
         self.ungrab = true;
         self.open_inventory(inv_ui::InvFocus::Slots);
+        self.inv_ui.palette.open = false;
         self.inv_ui.deal = Some(Deal {
             id,
             row: 0,
@@ -201,9 +217,8 @@ impl Game {
                 d.give = 1;
             } else if (x - 130.).abs() < 55.
                 && !right
-                && self.realm.courts.trade(
-                    &mut self.realm.world,
-                    &self.realm.mobs,
+                && self.realm.trade(
+                    self.creative,
                     &self.player.body,
                     &mut self.inv,
                     d,
