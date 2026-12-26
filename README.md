@@ -1,0 +1,100 @@
+# Hexorb
+
+A first-person block sandbox on a small round planet, written in Rust. The planet is tiled with hexagon columns and exactly 12 pentagon columns, so every block is a hexagonal or pentagonal prism and gravity points to the centre. You can walk all the way around it, dig, build, craft, and play with other people on the same local network.
+
+![The planet from orbit](docs/orbit.png)
+![On the ground](docs/ground.png)
+![Another player in a LAN game](docs/multiplayer.png)
+![Lava meeting water](docs/lava.png)
+
+## Run it
+
+You need [Rust](https://rustup.rs) 1.85 or newer.
+
+```sh
+git clone https://github.com/akulbector/hexorb.git
+cd hexorb
+cargo run --release
+```
+
+The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
+
+The start screen offers **Single player**, **Host LAN game** and **Join LAN game**.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| Click | Capture the mouse |
+| Esc | Free the mouse; Esc again saves and quits |
+| Mouse | Look |
+| W A S D | Move |
+| Space | Jump, swim up, or rise when flying |
+| Shift | Descend when flying |
+| Ctrl | Sprint |
+| Hold left mouse | Dig. A bar under the crosshair shows progress |
+| Left click | Hit a creature |
+| Right mouse | Place the selected block |
+| 1–9 or wheel | Select a hotbar slot |
+| C | Crafting (Up/Down or mouse to choose, Enter or click to make) |
+| F | Fly mode |
+| O | Orbit view of the whole planet |
+| M | Mute |
+| Hold T | Speed up time (single player and host) |
+| P | Save |
+
+## What is in the game
+
+- **A round world.** 256,002 columns, 128 layers deep, about 835 blocks around. Walking straight brings you back to where you started in about three minutes.
+- **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves and ore.
+- **Digging and building.** Blocks take time to dig, and tools make it faster. Broken blocks go into your inventory, and placing uses them up.
+- **Crafting.** 10 recipes, including planks, sticks, three picks, a shovel, brick and lamps.
+- **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
+- **Creatures.** Mossbacks graze by day and run when hit. Gloomstalkers come out at night and in caves and attack.
+- **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
+- **Saving.** The world and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from.
+
+## Playing on a LAN
+
+Both computers must be on the same local network and run the same version of the game.
+
+1. One player picks **Host LAN game**. The top right of the screen shows the host's address, for example `Hosting at 192.168.1.20:47800`.
+2. The other picks **Join LAN game** and chooses the game from the list. If the list stays empty, type the host's address.
+
+Or from the command line:
+
+```sh
+cargo run --release -- --host --name Alice
+cargo run --release -- --join 192.168.1.20 --name Bob
+```
+
+- The host runs the world: block edits, water and lava, creatures and the time of day. Each player keeps their own position, health and inventory.
+- The host saves every player by name, so rejoining with the same name restores your position and items.
+- Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
+- The game uses TCP port 47800 for play and UDP port 47801 for finding games. On macOS, allow the prompt that asks whether hexorb may accept incoming connections. On Linux, open those ports if a firewall is on (see [UBUNTU.md](UBUNTU.md)).
+- This is for a trusted home network. There are no accounts and no encryption, and it does not work over the internet.
+
+## Testing
+
+```sh
+cargo test                        # 28 tests
+cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
+cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
+```
+
+Setting `HEXORB_MUTE=1` starts the game muted.
+
+## Status
+
+- Developed and played on macOS (Apple Silicon).
+- Builds and passes its tests on x86-64 Linux, but has not yet been played in a window on a Linux desktop.
+- LAN play has been tested with two copies on one machine, not yet between two computers.
+- Known gaps: creatures are not saved, lava does not light nearby blocks, tools never wear out, and the host trusts each guest's position and inventory.
+
+## How it was made
+
+The code was written by AI coding agents (Claude, Gemini and GPT models) directed by the repository owner, starting from three independent prototypes.
+
+## Stack
+
+Rust 2024 with [wgpu](https://wgpu.rs) 31, winit 0.30, glam, cpal 0.18, bytemuck, pollster and png. Noise, terrain, meshing, physics, networking and saving are written in this repository with no game engine.

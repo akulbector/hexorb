@@ -1,0 +1,543 @@
+//! Movement and collision on the hexagon planet, shared by the player and mobs.
+//!
+//! A body has a unit direction from the planet centre and a layer coordinate
+//! for its feet. Sideways distances are measured in blocks: one tile spacing
+//! is 1 / R_SEA radians at every depth, and a layer is as thick as a block is
+//! wide, so the same physics works at every depth. Sideways motion rotates
+//! the body along a great circle, so walking straight ahead goes all the way
+//! around the planet.
+
+use crate::planet::{self, tangent_frame, R_SEA};
+use crate::world::{is_lava, is_solid, is_water, World};
+use glam::{Quat, Vec2, Vec3};
+
+pub const MAX_FLY_LAYER: f32 = 430.0;
+
+pub struct Body {
+    pub dir: Vec3,
+    pub y: f32,
+    pub tile: u32,
+    /// sideways velocity, a world-space tangent vector in blocks per second
+    pub vel: Vec3,
+    /// vertical velocity in layers per second
+    pub vy: f32,
+    pub half_w: f32,
+    pub height: f32,
+    pub on_ground: bool,
+    pub in_water: bool,
+    pub in_lava: bool,
+    pub step_up: bool,
+    /// set when the last move was blocked sideways
+    pub blocked: bool,
+}
+
+/// Distance from the origin to a convex polygon, and the closest point.
+/// Returns None when the origin is inside.
+fn polygon_closest(poly: &[Vec2]) -> Option<(f32, Vec2)> {
+    let n = poly.len();
+    let mut inside = true;
+    let mut best = (f32::MAX, Vec2::ZERO);
+    for i in 0..n {
+        let a = poly[i];
+        let b = poly[(i + 1) % n];
+        let e = b - a;
+        if e.perp_dot(-a) < 0.0 {
+            inside = false;
+        }
+        let t = ((-a).dot(e) / e.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let c = a + e * t;
+        let d = c.length();
+        if d < best.0 {
+            best = (d, c);
+        }
+    }
+    if inside { None } else { Some(best) }
+}
+
+impl Body {
+    pub fn new(world: &World, dir: Vec3, y: f32, half_w: f32, height: f32) -> Body {
+        let dir = dir.normalize();
+        Body {
+            dir,
+            y,
+            tile: world.grid.locate(dir),
+            vel: Vec3::ZERO,
+            vy: 0.0,
+            half_w,
+            height,
+            on_ground: false,
+            in_water: false,
+            in_lava: false,
+            step_up: true,
+            blocked: false,
+        }
+    }
+
+    /// Like `new`, but finds the tile by walking from `hint` (cheap when the
+    /// body moved only a little since the hint was found).
+    pub fn new_at(world: &World, dir: Vec3, y: f32, half_w: f32, height: f32, hint: u32) -> Body {
+        let mut b = Body::new_untiled(dir, y, half_w, height);
+        b.tile = if hint == planet::NONE || hint as usize >= world.grid.centers.len() { world.grid.locate(b.dir) } else { world.grid.locate_from(b.dir, hint) };
+        b
+    }
+
+    fn new_untiled(dir: Vec3, y: f32, half_w: f32, height: f32) -> Body {
+        Body {
+            dir: dir.normalize(),
+            y,
+            tile: 0,
+            vel: Vec3::ZERO,
+            vy: 0.0,
+            half_w,
+            height,
+            on_ground: false,
+            in_water: false,
+            in_lava: false,
+            step_up: true,
+            blocked: false,
+        }
+    }
+
+    pub fn feet_world(&self) -> Vec3 {
+        self.dir * planet::radius(self.y)
+    }
+
+    pub fn world_at(&self, dy: f32) -> Vec3 {
+        self.dir * planet::radius(self.y + dy)
+    }
+
+    fn layer_range(&self, y: f32) -> (i32, i32) {
+        (y.floor() as i32, (y + self.height - 1e-3).floor() as i32)
+    }
+
+    fn column_solid(world: &World, t: u32, k0: i32, k1: i32) -> bool {
+        (k0..=k1).any(|k| is_solid(world.get(t, k)))
+    }
+
+    /// Tiles near direction `dir` (its own tile and the ring around it) with
+    /// their outlines projected onto the tangent plane, in block units.
+    fn nearby(world: &World, dir: Vec3, tile: u32, mut f: impl FnMut(u32, &[Vec2]) -> bool) -> bool {
+        let (e1, e2) = tangent_frame(dir);
+        let g = &world.grid;
+        let mut poly = [Vec2::ZERO; 6];
+        let mut visit = |t: u32| -> bool {
+            let n = g.sides(t);
+            for (k, p) in poly.iter_mut().enumerate().take(n) {
+                *p = planet::project(dir, e1, e2, g.corners[t as usize][k]);
+            }
+            f(t, &poly[..n])
+        };
+        if visit(tile) {
+            return true;
+        }
+        for &nb in g.neighbors(tile) {
+            if visit(nb) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Would the body overlap a solid block at (dir, tile, y)?
+    pub fn overlaps(&self, world: &World, dir: Vec3, tile: u32, y: f32) -> bool {
+        let (k0, k1) = self.layer_range(y);
+        let r = self.half_w;
+        Self::nearby(world, dir, tile, |t, poly| {
+            if !Self::column_solid(world, t, k0, k1) {
+                return false;
+            }
+            match polygon_closest(poly) {
+                None => true,
+                Some((d, _)) => d < r,
+            }
+        })
+    }
+
+    /// Does the cell (t, k) intersect this body?
+    pub fn intersects_cell(&self, world: &World, t: u32, k: i32) -> bool {
+        let (k0, k1) = self.layer_range(self.y);
+        if k < k0 || k > k1 {
+            return false;
+        }
+        let r = self.half_w;
+        let mut hit = false;
+        Self::nearby(world, self.dir, self.tile, |tt, poly| {
+            if tt == t {
+                hit = match polygon_closest(poly) {
+                    None => true,
+                    Some((d, _)) => d < r,
+                };
+                return true;
+            }
+            false
+        });
+        hit
+    }
+
+    /// Move sideways by tangent vector m (blocks) without collision.
+    /// Returns the rotation applied, so callers can carry headings along.
+    pub fn translate(&mut self, world: &World, m: Vec3) -> Quat {
+        let len = m.length();
+        if len < 1e-7 {
+            return Quat::IDENTITY;
+        }
+        let axis = self.dir.cross(m / len);
+        if axis.length_squared() < 1e-12 {
+            return Quat::IDENTITY;
+        }
+        let q = Quat::from_axis_angle(axis.normalize(), len / R_SEA);
+        self.dir = (q * self.dir).normalize();
+        self.vel = q * self.vel;
+        self.vel -= self.dir * self.vel.dot(self.dir);
+        self.tile = world.grid.locate_from(self.dir, self.tile);
+        q
+    }
+
+    /// Push the body out of nearby solid columns. Returns false if it is
+    /// stuck inside one.
+    fn push_out(&mut self, world: &World) -> bool {
+        let (k0, k1) = self.layer_range(self.y);
+        for _ in 0..4 {
+            let r = self.half_w;
+            let mut push = Vec2::ZERO;
+            let mut stuck = false;
+            Self::nearby(world, self.dir, self.tile, |t, poly| {
+                if !Self::column_solid(world, t, k0, k1) {
+                    return false;
+                }
+                match polygon_closest(poly) {
+                    None => {
+                        stuck = true;
+                        true
+                    }
+                    Some((d, c)) => {
+                        if d < r {
+                            let n = if d > 1e-6 { -c / d } else { Vec2::X };
+                            push += n * (r - d + 1e-3);
+                        }
+                        false
+                    }
+                }
+            });
+            if stuck {
+                return false;
+            }
+            if push.length_squared() < 1e-12 {
+                return true;
+            }
+            let (e1, e2) = tangent_frame(self.dir);
+            let pw = e1 * push.x + e2 * push.y;
+            let n = pw.normalize();
+            let into = self.vel.dot(n);
+            if into < 0.0 {
+                self.vel -= n * into;
+            }
+            self.blocked = true;
+            self.translate(world, pw);
+        }
+        !self.overlaps(world, self.dir, self.tile, self.y)
+    }
+
+    /// Advance by dt with gravity off (flying) or on. `wish_vel` is the
+    /// desired sideways velocity. Returns the total rotation applied.
+    pub fn step(&mut self, world: &World, wish_vel: Vec3, accel: f32, gravity: f32, jump_vy: Option<f32>, vy_override: Option<f32>, dt: f32) -> Quat {
+        let dt = dt.min(0.05);
+        let t = (accel * dt).min(1.0);
+        self.vel = self.vel.lerp(wish_vel, t);
+        self.vel -= self.dir * self.vel.dot(self.dir);
+        if let Some(v) = vy_override {
+            self.vy = v;
+        } else {
+            self.vy -= gravity * dt;
+            if let Some(j) = jump_vy {
+                self.vy = j;
+            }
+        }
+        let mut total = Quat::IDENTITY;
+        let h = self.vel * dt;
+        let dy = self.vy * dt;
+        let steps = ((h.length().max(dy.abs()) / 0.2).ceil() as i32).clamp(1, 200);
+        let hs = h / steps as f32;
+        let dys = dy / steps as f32;
+        let was_on_ground = self.on_ground;
+        self.on_ground = false;
+        self.blocked = false;
+        for _ in 0..steps {
+            // vertical
+            let ny = self.y + dys;
+            if self.overlaps(world, self.dir, self.tile, ny) {
+                if dys < 0.0 {
+                    self.on_ground = true;
+                    let snapped = ny.floor() + 1.0 + 1e-4;
+                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped <= self.y + 1e-3 {
+                        self.y = snapped;
+                    }
+                } else {
+                    let snapped = (ny + self.height).floor() - self.height - 1e-4;
+                    if !self.overlaps(world, self.dir, self.tile, snapped) && snapped >= self.y - 1e-3 {
+                        self.y = snapped;
+                    }
+                }
+                self.vy = 0.0;
+            } else {
+                self.y = ny;
+            }
+            // sideways
+            let hs_now = if steps > 1 { self.vel * (dt / steps as f32) } else { hs };
+            if hs_now.length_squared() > 1e-12 {
+                let saved = (self.dir, self.tile, self.vel);
+                let q = self.translate(world, hs_now);
+                if self.overlaps(world, self.dir, self.tile, self.y) {
+                    let ys = self.y.floor() + 1.0 + 1e-4;
+                    let can_step = self.step_up
+                        && (was_on_ground || self.on_ground)
+                        && ys - self.y < 1.05
+                        && !self.overlaps(world, self.dir, self.tile, ys)
+                        && !self.overlaps(world, saved.0, saved.1, ys);
+                    if can_step {
+                        self.y = ys;
+                        total = q * total;
+                    } else {
+                        let before = self.dir;
+                        if self.push_out(world) {
+                            total = Quat::from_rotation_arc(saved.0, self.dir) * total;
+                        } else {
+                            self.dir = saved.0;
+                            self.tile = saved.1;
+                            self.vel = Vec3::ZERO;
+                            self.blocked = true;
+                            let _ = before;
+                        }
+                    }
+                } else {
+                    total = q * total;
+                }
+            }
+        }
+        if self.y < -2.0 {
+            self.y = planet::LAYERS as f32;
+        }
+        self.y = self.y.min(MAX_FLY_LAYER);
+        let kfeet = (self.y + 0.4).floor() as i32;
+        self.in_water = is_water(world.get(self.tile, kfeet));
+        self.in_lava = is_lava(world.get(self.tile, kfeet)) || is_lava(world.get(self.tile, (self.y + 1.2).floor() as i32));
+        total
+    }
+}
+
+pub struct Input {
+    pub forward: f32,
+    pub strafe: f32,
+    pub jump: bool,
+    pub down: bool,
+    pub sprint: bool,
+}
+
+impl Input {
+    pub fn none() -> Input {
+        Input { forward: 0.0, strafe: 0.0, jump: false, down: false, sprint: false }
+    }
+}
+
+pub const PLAYER_HALF_W: f32 = 0.3;
+pub const PLAYER_HEIGHT: f32 = 1.8;
+pub const EYE: f32 = 1.62;
+
+pub struct Player {
+    pub body: Body,
+    /// heading: unit world-space tangent vector
+    pub heading: Vec3,
+    pub pitch: f32,
+    pub flying: bool,
+    pub health: f32,
+    pub hurt_timer: f32,
+    /// distance walked since the last footstep sound
+    pub stride: f32,
+}
+
+impl Player {
+    pub fn new(world: &World, dir: Vec3, y: f32) -> Self {
+        let body = Body::new(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT);
+        let (e1, _) = tangent_frame(body.dir);
+        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0 }
+    }
+
+    pub fn up(&self) -> Vec3 {
+        self.body.dir
+    }
+
+    pub fn feet_world(&self) -> Vec3 {
+        self.body.feet_world()
+    }
+
+    pub fn eye_world(&self) -> Vec3 {
+        self.body.world_at(EYE)
+    }
+
+    pub fn fix_heading(&mut self) {
+        let up = self.up();
+        let h = self.heading - up * self.heading.dot(up);
+        if h.length_squared() < 1e-8 {
+            self.heading = tangent_frame(up).0;
+        } else {
+            self.heading = h.normalize();
+        }
+    }
+
+    pub fn right(&self) -> Vec3 {
+        self.heading.cross(self.up()).normalize()
+    }
+
+    pub fn look_dir(&self) -> Vec3 {
+        (self.heading * self.pitch.cos() + self.up() * self.pitch.sin()).normalize()
+    }
+
+    pub fn turn(&mut self, dyaw: f32, dpitch: f32) {
+        let q = Quat::from_axis_angle(self.up(), -dyaw);
+        self.heading = q * self.heading;
+        self.pitch = (self.pitch - dpitch).clamp(-1.55, 1.55);
+        self.fix_heading();
+    }
+
+    pub fn update(&mut self, world: &World, input: &Input, dt: f32) {
+        let b = &self.body;
+        let up = b.dir;
+        let mut wish = self.heading * input.forward + self.right() * input.strafe;
+        if wish.length_squared() > 1.0 {
+            wish = wish.normalize();
+        }
+        wish -= up * wish.dot(up);
+        let altitude_boost = if self.flying {
+            let ground = planet::SEA_LEVEL as f32 + 10.0;
+            (1.0 + ((b.y - ground).max(0.0) / 8.0)).min(40.0)
+        } else {
+            1.0
+        };
+        let speed = if self.flying {
+            11.0 * altitude_boost * if input.sprint { 2.5 } else { 1.0 }
+        } else if b.in_water || b.in_lava {
+            2.5
+        } else if input.sprint {
+            6.0
+        } else {
+            4.3
+        };
+        let accel = if b.on_ground || self.flying || b.in_water { 14.0 } else { 4.0 };
+        let (gravity, jump, over) = if self.flying {
+            let v = (input.jump as i32 - input.down as i32) as f32;
+            (0.0, None, Some(v * 10.0 * altitude_boost))
+        } else if b.in_water || b.in_lava {
+            let mut vy = b.vy - 9.0 * dt;
+            if input.jump {
+                vy = (vy + 25.0 * dt).min(3.5);
+            }
+            (0.0, None, Some(vy.max(-3.0)))
+        } else {
+            let j = if input.jump && b.on_ground { Some(8.6) } else { None };
+            (28.0, j, None)
+        };
+        let before = self.body.dir;
+        self.body.step_up = !self.flying;
+        let q = self.body.step(world, wish * speed, accel, gravity, jump, over, dt);
+        if !self.flying && self.body.vy < -55.0 {
+            self.body.vy = -55.0;
+        }
+        self.heading = q * self.heading;
+        self.fix_heading();
+        if self.body.on_ground && !self.flying {
+            self.stride += before.angle_between(self.body.dir) * R_SEA;
+        }
+        self.hurt_timer = (self.hurt_timer - dt).max(0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::planet::Grid;
+
+    /// Walk (not fly) in a straight line on a flat planet starting on a
+    /// pentagon and check that we come back to the start.
+    #[test]
+    fn walk_around_planet_returns_to_start() {
+        let world = World::flat(Grid::new(), 50);
+        let pent = (0..planet::TILE_COUNT as u32).find(|&t| world.grid.is_pentagon(t)).unwrap();
+        let start = world.grid.centers[pent as usize];
+        let mut p = Player::new(&world, start, 51.0001);
+        // head toward another pentagon so the path crosses several of them
+        let other = (0..planet::TILE_COUNT as u32)
+            .filter(|&t| t != pent && world.grid.is_pentagon(t))
+            .min_by(|&a, &b| {
+                let da = world.grid.centers[a as usize].angle_between(start);
+                let db = world.grid.centers[b as usize].angle_between(start);
+                da.partial_cmp(&db).unwrap()
+            })
+            .unwrap();
+        let target = world.grid.centers[other as usize];
+        p.heading = target - start * target.dot(start);
+        p.fix_heading();
+        let input = Input { forward: 1.0, strafe: 0.0, jump: false, down: false, sprint: false };
+        let dt = 1.0 / 60.0;
+        let mut travelled = 0.0f32;
+        let mut prev = p.up();
+        let mut closest = f32::MAX;
+        let mut pentagons = std::collections::BTreeSet::new();
+        let mut min_y = f32::MAX;
+        let mut max_y = f32::MIN;
+        for i in 0..40_000 {
+            p.update(&world, &input, dt);
+            let up = p.up();
+            travelled += prev.angle_between(up);
+            prev = up;
+            if world.grid.is_pentagon(p.body.tile) {
+                pentagons.insert(p.body.tile);
+            }
+            if i > 60 {
+                min_y = min_y.min(p.body.y);
+                max_y = max_y.max(p.body.y);
+            }
+            if travelled > std::f32::consts::PI * 1.5 {
+                closest = closest.min(up.angle_between(start) * R_SEA);
+                if travelled > std::f32::consts::TAU + 0.05 {
+                    break;
+                }
+            }
+        }
+        assert!(travelled > std::f32::consts::TAU, "only travelled {travelled} rad");
+        assert!(closest < 0.5, "closest return {closest} blocks");
+        assert!(pentagons.len() >= 2, "crossed pentagons {pentagons:?}");
+        assert!(min_y > 50.9 && max_y < 51.1, "stayed on the ground: {min_y}..{max_y}");
+    }
+
+    #[test]
+    fn walls_block_and_step_up_works() {
+        let mut world = World::flat(Grid::new(), 50);
+        let start = Vec3::new(0.3, 0.8, 0.5).normalize();
+        let t0 = world.grid.locate(start);
+        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 51.0001);
+        // a two-high ring of wall at distance 3
+        let r3 = world.grid.ring(t0, 3);
+        let r2 = world.grid.ring(t0, 2);
+        for &t in r3.iter().filter(|t| !r2.contains(t)) {
+            world.set_raw(t, 51, STONE_T);
+            world.set_raw(t, 52, STONE_T);
+        }
+        let input = Input { forward: 1.0, strafe: 0.0, jump: false, down: false, sprint: false };
+        for _ in 0..300 {
+            p.update(&world, &input, 1.0 / 60.0);
+        }
+        let d = p.up().angle_between(world.grid.centers[t0 as usize]) * R_SEA;
+        assert!(d < 2.9, "walked through a wall, distance {d}");
+        assert!(p.body.y < 51.5);
+        // lower the wall to one block: the body steps up onto it
+        for &t in r3.iter().filter(|t| !r2.contains(t)) {
+            world.set_raw(t, 52, crate::world::AIR);
+        }
+        for _ in 0..300 {
+            p.update(&world, &input, 1.0 / 60.0);
+        }
+        let d = p.up().angle_between(world.grid.centers[t0 as usize]) * R_SEA;
+        assert!(d > 3.0, "did not step over the low wall, distance {d}");
+    }
+    const STONE_T: u8 = crate::world::STONE;
+}
