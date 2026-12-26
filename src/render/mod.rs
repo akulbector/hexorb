@@ -1,0 +1,137 @@
+//! wgpu renderer: sky, chunk meshes, water, selection box and HUD.
+
+use crate::mesh::{ChunkKey, MeshData, Vertex};
+use crate::planet;
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec3, Vec4};
+use std::sync::Arc;
+use wgpu::util::DeviceExt;
+use winit::window::Window;
+
+mod buffers;
+mod frame;
+mod pipelines;
+
+use buffers::{SlabAlloc, VertexArena};
+
+const SLAB_QUADS: u32 = 65_536; // 4 MB per slab (262,144 x 16B vertices)
+const MAX_QUADS: u32 = SLAB_QUADS;
+const CRACK_QUADS: usize = 16;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct Uniforms {
+    pub view_proj: [[f32; 4]; 4],
+    pub inv_view_proj: [[f32; 4]; 4],
+    pub cam: [f32; 4],
+    pub sun: [f32; 4],
+    pub params: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct HudVertex {
+    pub pos: [f32; 2],
+    pub color: [f32; 4],
+}
+
+struct GpuChunk {
+    opaque: Option<SlabAlloc>,
+    water: Option<SlabAlloc>,
+    center: Vec3,
+    radius: f32,
+    dir: Vec3,
+    horizon_ang_lo: f32,
+    cos_h_lo: f32,
+    sin_h_lo: f32,
+    horizon_ang_hi: f32,
+    cos_h_hi: f32,
+    sin_h_hi: f32,
+}
+
+pub struct Renderer {
+    /// None when running headless (no window at all)
+    pub surface: Option<wgpu::Surface<'static>>,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub config: wgpu::SurfaceConfiguration,
+    depth_view: wgpu::TextureView,
+    offscreen_view: Option<wgpu::TextureView>,
+    uniform_buf: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    block_pipeline: wgpu::RenderPipeline,
+    water_pipeline: wgpu::RenderPipeline,
+    sky_pipeline: wgpu::RenderPipeline,
+    line_pipeline: wgpu::RenderPipeline,
+    crack_pipeline: wgpu::RenderPipeline,
+    hud_pipeline: wgpu::RenderPipeline,
+    index_buf: wgpu::Buffer,
+    line_buf: wgpu::Buffer,
+    hud_buf: wgpu::Buffer,
+    hud_cap: usize,
+    mob_buf: wgpu::Buffer,
+    crack_buf: wgpu::Buffer,
+    mob_cap: usize,
+    chunks: Vec<Option<GpuChunk>>,
+    loaded_ids: Vec<u32>,
+    loaded_pos: Vec<u32>,
+    opaque_arena: VertexArena,
+    water_arena: VertexArena,
+    opaque_runs: Vec<(u16, u32, u32)>,
+    water_runs: Vec<(u16, u32, u32)>,
+    pub drawn_chunks: usize,
+    pub draw_calls: usize,
+    pub drawn_quads: u64,
+    pub total_quads: u64,
+    pub last_acquire_ms: f32,
+    pub last_encode_ms: f32,
+    ts_query_set: Option<wgpu::QuerySet>,
+    ts_resolve_buf: Option<wgpu::Buffer>,
+    ts_slot: u32,
+    ts_cap: u32,
+    ts_period_ns: f32,
+}
+
+fn depth_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("depth"),
+        size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    t.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+pub struct Frame<'a> {
+    pub uniforms: Uniforms,
+    pub view_proj: Mat4,
+    pub cam: Vec3,
+    pub outline: &'a [[f32; 3]],
+    pub mobs: &'a [Vertex],
+    /// dig damage overlay on one block (quads, at most CRACK_QUADS)
+    pub crack: &'a [Vertex],
+    pub hud: &'a [HudVertex],
+}
+
+impl Renderer {
+    pub fn resize(&mut self, w: u32, h: u32) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        let Some(surface) = &self.surface else { return };
+        self.config.width = w;
+        self.config.height = h;
+        surface.configure(&self.device, &self.config);
+        self.depth_view = depth_texture(&self.device, w, h);
+    }
+
+    pub fn aspect(&self) -> f32 {
+        self.config.width as f32 / self.config.height.max(1) as f32
+    }
+}
