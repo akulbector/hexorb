@@ -141,271 +141,253 @@ fn cube_bin(d: Vec3) -> usize {
     (f * LOOKUP_BINS + bv) * LOOKUP_BINS + bu
 }
 
-impl Grid {
-    pub fn new() -> Grid {
-        let n = FREQ;
-        let (iv, faces) = icosahedron();
-        let inv_n = 1.0 / n as f64;
-        // Direct lookup tables for the 12 corners and 30 shared edges; interior
-        // face vertices (96.3% of all tiles) are unique and bypass any lookup.
-        let mut corner_id = [NONE; 12];
-        let mut edge_id = vec![NONE; 12 * 12 * (n + 1)];
-        let mut pos: Vec<DVec3> = Vec::with_capacity(TILE_COUNT);
-        let mut owner: Vec<(u8, u8, u8)> = Vec::with_capacity(TILE_COUNT);
-        let mut tris: Vec<[u32; 3]> = Vec::with_capacity(20 * n * n);
-        let mut local = vec![0u32; (n + 1) * (n + 1)];
+struct TriMesh {
+    pos: Vec<DVec3>,
+    owner: Vec<(u8, u8, u8)>,
+    tris: Vec<[u32; 3]>,
+}
 
-        for (fi, f) in faces.iter().enumerate() {
-            let (v0, v1, v2) = (f[0], f[1], f[2]);
-            let (p0, p1, p2) = (iv[v0], iv[v1], iv[v2]);
-            // Sort face vertex order once so interior sum matches sorted key order.
-            let mut f_ord = [(v0, 0u8), (v1, 1u8), (v2, 2u8)];
-            f_ord.sort_unstable_by_key(|&(v, _)| v);
-            let fp = [iv[f_ord[0].0], iv[f_ord[1].0], iv[f_ord[2].0]];
-            let fw_idx = [f_ord[0].1, f_ord[1].1, f_ord[2].1];
+fn subdivide_icosahedron() -> TriMesh {
+    let n = FREQ;
+    let (iv, faces) = icosahedron();
+    let inv_n = 1.0 / n as f64;
+    // Direct lookup tables for the 12 corners and 30 shared edges; interior
+    // face vertices (96.3% of all tiles) are unique and bypass any lookup.
+    let mut corner_id = [NONE; 12];
+    let mut edge_id = vec![NONE; 12 * 12 * (n + 1)];
+    let mut pos: Vec<DVec3> = Vec::with_capacity(TILE_COUNT);
+    let mut owner: Vec<(u8, u8, u8)> = Vec::with_capacity(TILE_COUNT);
+    let mut tris: Vec<[u32; 3]> = Vec::with_capacity(20 * n * n);
+    let mut local = vec![0u32; (n + 1) * (n + 1)];
 
-            for i in 0..=n {
-                let row = i * (n + 1);
-                let max_j = n - i;
-                for j in 0..=max_j {
-                    let w0 = max_j - j;
-                    let w1 = i;
-                    let w2 = j;
-                    let id = if w0 > 0 && w1 > 0 && w2 > 0 {
-                        let ws = [w0 as f64, w1 as f64, w2 as f64];
-                        let p = fp[0] * ws[fw_idx[0] as usize]
-                            + fp[1] * ws[fw_idx[1] as usize]
-                            + fp[2] * ws[fw_idx[2] as usize];
+    for (fi, f) in faces.iter().enumerate() {
+        let (v0, v1, v2) = (f[0], f[1], f[2]);
+        let mut f_ord = [(v0, 0u8), (v1, 1u8), (v2, 2u8)];
+        f_ord.sort_unstable_by_key(|&(v, _)| v);
+        let fp = [iv[f_ord[0].0], iv[f_ord[1].0], iv[f_ord[2].0]];
+        let fw_idx = [f_ord[0].1, f_ord[1].1, f_ord[2].1];
+
+        for i in 0..=n {
+            let row = i * (n + 1);
+            let max_j = n - i;
+            for j in 0..=max_j {
+                let (w0, w1, w2) = (max_j - j, i, j);
+                let id = if w0 > 0 && w1 > 0 && w2 > 0 {
+                    let ws = [w0 as f64, w1 as f64, w2 as f64];
+                    let p = fp[0] * ws[fw_idx[0] as usize] + fp[1] * ws[fw_idx[1] as usize] + fp[2] * ws[fw_idx[2] as usize];
+                    let id = pos.len() as u32;
+                    pos.push((p * inv_n).normalize());
+                    owner.push((fi as u8, i as u8, j as u8));
+                    id
+                } else if w0 == n || w1 == n || w2 == n {
+                    let vc = if w0 == n { v0 } else if w1 == n { v1 } else { v2 };
+                    let slot = &mut corner_id[vc];
+                    if *slot == NONE {
+                        let id = pos.len() as u32;
+                        pos.push(iv[vc].normalize());
+                        owner.push((fi as u8, i as u8, j as u8));
+                        *slot = id;
+                    }
+                    *slot
+                } else {
+                    let (va, wa, vb, wb) = if w0 == 0 { (v1, w1, v2, w2) } else if w1 == 0 { (v0, w0, v2, w2) } else { (v0, w0, v1, w1) };
+                    let (va, wa, vb, wb) = if va < vb { (va, wa, vb, wb) } else { (vb, wb, va, wa) };
+                    let slot = &mut edge_id[(va * 12 + vb) * (n + 1) + wa];
+                    if *slot == NONE {
+                        let p = iv[va] * wa as f64 + iv[vb] * wb as f64;
                         let id = pos.len() as u32;
                         pos.push((p * inv_n).normalize());
                         owner.push((fi as u8, i as u8, j as u8));
-                        id
-                    } else if w0 == n {
-                        let slot = &mut corner_id[v0];
-                        if *slot == NONE {
-                            let id = pos.len() as u32;
-                            pos.push(p0.normalize());
-                            owner.push((fi as u8, i as u8, j as u8));
-                            *slot = id;
-                        }
-                        *slot
-                    } else if w1 == n {
-                        let slot = &mut corner_id[v1];
-                        if *slot == NONE {
-                            let id = pos.len() as u32;
-                            pos.push(p1.normalize());
-                            owner.push((fi as u8, i as u8, j as u8));
-                            *slot = id;
-                        }
-                        *slot
-                    } else if w2 == n {
-                        let slot = &mut corner_id[v2];
-                        if *slot == NONE {
-                            let id = pos.len() as u32;
-                            pos.push(p2.normalize());
-                            owner.push((fi as u8, i as u8, j as u8));
-                            *slot = id;
-                        }
-                        *slot
-                    } else {
-                        let (va, wa, vb, wb) = if w0 == 0 {
-                            (v1, w1, v2, w2)
-                        } else if w1 == 0 {
-                            (v0, w0, v2, w2)
-                        } else {
-                            (v0, w0, v1, w1)
-                        };
-                        let (va, wa, vb, wb) = if va < vb { (va, wa, vb, wb) } else { (vb, wb, va, wa) };
-                        let eidx = (va * 12 + vb) * (n + 1) + wa;
-                        let slot = &mut edge_id[eidx];
-                        if *slot == NONE {
-                            let p = iv[va] * wa as f64 + iv[vb] * wb as f64;
-                            let id = pos.len() as u32;
-                            pos.push((p * inv_n).normalize());
-                            owner.push((fi as u8, i as u8, j as u8));
-                            *slot = id;
-                        }
-                        *slot
-                    };
-                    local[row + j] = id;
-                }
-            }
-            let at = |i: usize, j: usize| local[i * (n + 1) + j];
-            for i in 0..n {
-                for j in 0..(n - i) {
-                    tris.push([at(i, j), at(i + 1, j), at(i, j + 1)]);
-                    if i + j + 2 <= n {
-                        tris.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+                        *slot = id;
                     }
+                    *slot
+                };
+                local[row + j] = id;
+            }
+        }
+        let at = |i: usize, j: usize| local[i * (n + 1) + j];
+        for i in 0..n {
+            for j in 0..(n - i) {
+                tris.push([at(i, j), at(i + 1, j), at(i, j + 1)]);
+                if i + j + 2 <= n {
+                    tris.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
                 }
             }
         }
-        drop(edge_id);
-        drop(local);
-        assert_eq!(pos.len(), TILE_COUNT);
-        let count = pos.len();
-        let mut incident: Vec<[u32; 6]> = vec![[0u32; 6]; count];
-        let mut inc_len: Vec<u8> = vec![0u8; count];
-        for (ti, t) in tris.iter().enumerate() {
-            for &v in t {
-                let vi = v as usize;
-                let idx = inc_len[vi] as usize;
-                incident[vi][idx] = ti as u32;
-                inc_len[vi] = (idx + 1) as u8;
-            }
-        }
+    }
+    assert_eq!(pos.len(), TILE_COUNT);
+    TriMesh { pos, owner, tris }
+}
 
+fn compute_tri_centers(pos: &[DVec3], tris: &[[u32; 3]], threads: usize) -> Vec<Vec3> {
+    let mut tri_center = vec![Vec3::ZERO; tris.len()];
+    let per = tris.len().div_ceil(threads);
+    let fill = |t_chunk: &[[u32; 3]], tc_chunk: &mut [Vec3]| {
+        for (t, tc) in t_chunk.iter().zip(tc_chunk.iter_mut()) {
+            *tc = (pos[t[0] as usize] + pos[t[1] as usize] + pos[t[2] as usize]).normalize().as_vec3();
+        }
+    };
+    let mut pairs = tris.chunks(per).zip(tri_center.chunks_mut(per));
+    let first = pairs.next();
+    std::thread::scope(|s| {
+        for (t_chunk, tc_chunk) in pairs {
+            s.spawn(move || fill(t_chunk, tc_chunk));
+        }
+        if let Some((t_chunk, tc_chunk)) = first {
+            fill(t_chunk, tc_chunk);
+        }
+    });
+    tri_center
+}
+
+struct TileSource<'a> {
+    pos: &'a [DVec3],
+    incident: &'a [[u32; 6]],
+    inc_len: &'a [u8],
+    tri_center: &'a [Vec3],
+    tris: &'a [[u32; 3]],
+}
+
+fn fill_tile_slice(src: &TileSource<'_>, base: usize, c_ch: &mut [Vec3], co_ch: &mut [[Vec3; 6]], n_ch: &mut [[u32; 6]], s_ch: &mut [u8]) {
+    for idx in 0..c_ch.len() {
+        let v = base + idx;
+        let c = src.pos[v].as_vec3();
+        let (e1, e2) = tangent_frame(c);
+        let k = src.inc_len[v] as usize;
+        debug_assert!(k == 5 || k == 6, "vertex with {k} triangles");
+        let mut inc = src.incident[v];
+        let mut angs = [0.0f32; 6];
+        for i in 0..k {
+            let p = src.tri_center[inc[i] as usize];
+            angs[i] = p.dot(e2).atan2(p.dot(e1));
+        }
+        for i in 1..k {
+            let (key_t, key_a) = (inc[i], angs[i]);
+            let mut j = i;
+            while j > 0 && angs[j - 1] > key_a {
+                inc[j] = inc[j - 1];
+                angs[j] = angs[j - 1];
+                j -= 1;
+            }
+            (inc[j], angs[j]) = (key_t, key_a);
+        }
+        let mut cs = [Vec3::ZERO; 6];
+        let mut ns = [NONE; 6];
+        for i in 0..k {
+            cs[i] = src.tri_center[inc[i] as usize];
+            let ta = src.tris[inc[i] as usize];
+            let tb = src.tris[inc[if i + 1 < k { i + 1 } else { 0 }] as usize];
+            for &a in &ta {
+                if a as usize != v && (tb[0] == a || tb[1] == a || tb[2] == a) {
+                    ns[i] = a;
+                    break;
+                }
+            }
+            debug_assert!(ns[i] != NONE);
+        }
+        if k == 5 {
+            cs[5] = cs[4];
+        }
+        (c_ch[idx], co_ch[idx], n_ch[idx], s_ch[idx]) = (c, cs, ns, k as u8);
+    }
+}
+
+struct TileGeometry {
+    centers: Vec<Vec3>,
+    corners: Vec<[Vec3; 6]>,
+    nbr: Vec<[u32; 6]>,
+    sides: Vec<u8>,
+}
+
+fn build_tile_geometry(pos: &[DVec3], tris: &[[u32; 3]], tri_center: &[Vec3], threads: usize) -> TileGeometry {
+    let count = pos.len();
+    let mut incident = vec![[0u32; 6]; count];
+    let mut inc_len = vec![0u8; count];
+    for (ti, t) in tris.iter().enumerate() {
+        for &v in t {
+            let vi = v as usize;
+            let idx = inc_len[vi] as usize;
+            incident[vi][idx] = ti as u32;
+            inc_len[vi] = (idx + 1) as u8;
+        }
+    }
+    let src = TileSource { pos, incident: &incident, inc_len: &inc_len, tri_center, tris };
+    let mut centers = vec![Vec3::ZERO; count];
+    let mut corners = vec![[Vec3::ZERO; 6]; count];
+    let mut nbr = vec![[NONE; 6]; count];
+    let mut sides = vec![0u8; count];
+    let per = count.div_ceil(threads);
+    let mut iter = centers.chunks_mut(per).zip(corners.chunks_mut(per)).zip(nbr.chunks_mut(per)).zip(sides.chunks_mut(per)).enumerate();
+    let first = iter.next();
+    std::thread::scope(|s| {
+        for (ti, (((c_ch, co_ch), n_ch), s_ch)) in iter {
+            let src = &src;
+            s.spawn(move || fill_tile_slice(src, ti * per, c_ch, co_ch, n_ch, s_ch));
+        }
+        if let Some((ti, (((c_ch, co_ch), n_ch), s_ch))) = first {
+            fill_tile_slice(&src, ti * per, c_ch, co_ch, n_ch, s_ch);
+        }
+    });
+    TileGeometry { centers, corners, nbr, sides }
+}
+
+fn build_groups_and_lookup(centers: &[Vec3], owner: &[(u8, u8, u8)]) -> (Vec<u32>, Vec<Vec<u32>>, Vec<Vec3>, Vec<u32>) {
+    let count = centers.len();
+    let bins = FREQ / GROUP_SIZE + 1;
+    let mut group_table = vec![NONE; 20 * bins * bins];
+    let mut group_of = vec![0u32; count];
+    let mut groups: Vec<Vec<u32>> = Vec::with_capacity(860);
+    for (v, &(f, i, j)) in owner.iter().enumerate() {
+        let gi = (f as usize * bins + (i as usize / GROUP_SIZE)) * bins + (j as usize / GROUP_SIZE);
+        let mut g = group_table[gi];
+        if g == NONE {
+            g = groups.len() as u32;
+            group_table[gi] = g;
+            groups.push(Vec::with_capacity(400));
+        }
+        group_of[v] = g;
+        groups[g as usize].push(v as u32);
+    }
+    let mut lookup = vec![NONE; 6 * LOOKUP_BINS * LOOKUP_BINS];
+    for (v, c) in centers.iter().enumerate() {
+        let b = cube_bin(*c);
+        if lookup[b] == NONE {
+            lookup[b] = v as u32;
+        }
+    }
+    for l in lookup.iter_mut() {
+        if *l == NONE {
+            *l = 0;
+        }
+    }
+    let group_dirs: Vec<Vec3> = groups
+        .iter()
+        .map(|tiles| tiles.iter().fold(Vec3::ZERO, |acc, &t| acc + centers[t as usize]).normalize_or(Vec3::Y))
+        .collect();
+    (group_of, groups, group_dirs, lookup)
+}
+
+impl Grid {
+    pub fn new() -> Grid {
+        let mesh = subdivide_icosahedron();
         let threads = 4usize;
-        let mut tri_center: Vec<Vec3> = vec![Vec3::ZERO; tris.len()];
-        {
-            let pos_ref = &pos;
-            let per = tris.len().div_ceil(threads);
-            let mut pairs = tris.chunks(per).zip(tri_center.chunks_mut(per));
-            let first = pairs.next();
-            std::thread::scope(|s| {
-                for (t_chunk, tc_chunk) in pairs {
-                    s.spawn(move || {
-                        for (t, tc) in t_chunk.iter().zip(tc_chunk.iter_mut()) {
-                            *tc = (pos_ref[t[0] as usize] + pos_ref[t[1] as usize] + pos_ref[t[2] as usize]).normalize().as_vec3();
-                        }
-                    });
-                }
-                if let Some((t_chunk, tc_chunk)) = first {
-                    for (t, tc) in t_chunk.iter().zip(tc_chunk.iter_mut()) {
-                        *tc = (pos_ref[t[0] as usize] + pos_ref[t[1] as usize] + pos_ref[t[2] as usize]).normalize().as_vec3();
-                    }
-                }
-            });
-        }
-
-        let mut centers = vec![Vec3::ZERO; count];
-        let mut corners = vec![[Vec3::ZERO; 6]; count];
-        let mut nbr = vec![[NONE; 6]; count];
-        let mut sides = vec![0u8; count];
-        {
-            let pos_ref = &pos;
-            let inc_ref = &incident;
-            let ilen_ref = &inc_len;
-            let tc_ref = &tri_center;
-            let tris_ref = &tris;
-            let per = count.div_ceil(threads);
-            let work = |ti: usize, c_ch: &mut [Vec3], co_ch: &mut [[Vec3; 6]], n_ch: &mut [[u32; 6]], s_ch: &mut [u8]| {
-                let base = ti * per;
-                for idx in 0..c_ch.len() {
-                    let v = base + idx;
-                    let c = pos_ref[v].as_vec3();
-                    let helper = if c.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
-                    let e1 = helper.cross(c).normalize();
-                    let e2 = c.cross(e1);
-                    let k = ilen_ref[v] as usize;
-                    debug_assert!(k == 5 || k == 6, "vertex with {k} triangles");
-                    let mut inc = inc_ref[v];
-                    let mut angs = [0.0f32; 6];
-                    for i in 0..k {
-                        let p = tc_ref[inc[i] as usize];
-                        angs[i] = p.dot(e2).atan2(p.dot(e1));
-                    }
-                    // insertion sort 5 or 6 elements
-                    for i in 1..k {
-                        let key_t = inc[i];
-                        let key_a = angs[i];
-                        let mut j = i;
-                        while j > 0 && angs[j - 1] > key_a {
-                            inc[j] = inc[j - 1];
-                            angs[j] = angs[j - 1];
-                            j -= 1;
-                        }
-                        inc[j] = key_t;
-                        angs[j] = key_a;
-                    }
-                    let mut cs = [Vec3::ZERO; 6];
-                    let mut ns = [NONE; 6];
-                    for i in 0..k {
-                        cs[i] = tc_ref[inc[i] as usize];
-                        let ta = tris_ref[inc[i] as usize];
-                        let tb = tris_ref[inc[if i + 1 < k { i + 1 } else { 0 }] as usize];
-                        for &a in &ta {
-                            if a as usize != v && (tb[0] == a || tb[1] == a || tb[2] == a) {
-                                ns[i] = a;
-                                break;
-                            }
-                        }
-                        debug_assert!(ns[i] != NONE);
-                    }
-                    if k == 5 {
-                        cs[5] = cs[4];
-                    }
-                    c_ch[idx] = c;
-                    co_ch[idx] = cs;
-                    n_ch[idx] = ns;
-                    s_ch[idx] = k as u8;
-                }
-            };
-            let mut iter = centers
-                .chunks_mut(per)
-                .zip(corners.chunks_mut(per))
-                .zip(nbr.chunks_mut(per))
-                .zip(sides.chunks_mut(per))
-                .enumerate();
-            let first = iter.next();
-            std::thread::scope(|s| {
-                for (ti, (((c_ch, co_ch), n_ch), s_ch)) in iter {
-                    s.spawn(move || work(ti, c_ch, co_ch, n_ch, s_ch));
-                }
-                if let Some((ti, (((c_ch, co_ch), n_ch), s_ch))) = first {
-                    work(ti, c_ch, co_ch, n_ch, s_ch);
-                }
-            });
-        }
-        drop(pos);
-        drop(tris);
-        drop(incident);
-        drop(inc_len);
+        let tri_center = compute_tri_centers(&mesh.pos, &mesh.tris, threads);
+        let geom = build_tile_geometry(&mesh.pos, &mesh.tris, &tri_center, threads);
+        let owner = mesh.owner;
+        drop(mesh.pos);
+        drop(mesh.tris);
         drop(tri_center);
-
-        // mesh groups (flat table preserves exact first-seen group ID order)
-        let bins = n / GROUP_SIZE + 1;
-        let mut group_table = vec![NONE; 20 * bins * bins];
-        let mut group_of = vec![0u32; count];
-        let mut groups: Vec<Vec<u32>> = Vec::with_capacity(860);
-        for v in 0..count {
-            let (f, i, j) = owner[v];
-            let gi = (f as usize * bins + (i as usize / GROUP_SIZE)) * bins + (j as usize / GROUP_SIZE);
-            let mut g = group_table[gi];
-            if g == NONE {
-                g = groups.len() as u32;
-                group_table[gi] = g;
-                groups.push(Vec::with_capacity(400));
-            }
-            group_of[v] = g;
-            groups[g as usize].push(v as u32);
+        let (group_of, groups, group_dirs, lookup) = build_groups_and_lookup(&geom.centers, &owner);
+        Grid {
+            centers: geom.centers,
+            corners: geom.corners,
+            nbr: geom.nbr,
+            sides: geom.sides,
+            group_of,
+            groups,
+            group_dirs,
+            lookup,
         }
-        drop(owner);
-        drop(group_table);
-
-        let mut lookup = vec![NONE; 6 * LOOKUP_BINS * LOOKUP_BINS];
-        for (v, c) in centers.iter().enumerate() {
-            let b = cube_bin(*c);
-            if lookup[b] == NONE {
-                lookup[b] = v as u32;
-            }
-        }
-        for l in lookup.iter_mut() {
-            if *l == NONE {
-                *l = 0;
-            }
-        }
-        let group_dirs: Vec<Vec3> = groups
-            .iter()
-            .map(|tiles| {
-                let mut c = Vec3::ZERO;
-                for &t in tiles {
-                    c += centers[t as usize];
-                }
-                c.normalize_or(Vec3::Y)
-            })
-            .collect();
-        Grid { centers, corners, nbr, sides, group_of, groups, group_dirs, lookup }
     }
 
     #[inline]

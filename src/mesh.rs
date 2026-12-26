@@ -138,44 +138,104 @@ pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
     k_top <= floor
 }
 
+struct CellMeshCtx<'a> {
+    cells: &'a [crate::world::Voxel],
+    cs: &'a [Vec3; 6],
+    nb: &'a [u32; 6],
+    n: usize,
+    uv_tab: &'a [u32],
+    k: i32,
+    b: Block,
+    m: Material,
+    rb: f32,
+    rt: f32,
+    ao_ok: bool,
+}
+
+#[inline(always)]
+fn cell_opaque(cells: &[crate::world::Voxel], t: u32, k: i32) -> u32 {
+    if k < 0 {
+        1
+    } else if k >= LAYERS {
+        0
+    } else {
+        cells[t as usize * LAYERS as usize + k as usize].block().is_opaque() as u32
+    }
+}
+
+#[inline(always)]
+fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
+    let lay = LAYERS as usize;
+    let mut v = [Vertex::zeroed(); 6];
+    if c.ao_ok && c.k + 1 < LAYERS {
+        let kp1 = (c.k + 1) as usize;
+        let mut nb_op = [0u32; 6];
+        for (i, slot) in nb_op.iter_mut().enumerate().take(c.n) {
+            *slot = c.cells[c.nb[i] as usize * lay + kp1].block().is_opaque() as u32;
+        }
+        for i in 0..c.n {
+            let a1 = nb_op[(i + c.n - 1) % c.n];
+            let a2 = nb_op[i];
+            let ao = 3 - a1 - a2 - (a1 & a2);
+            v[i] = vert_packed(c.cs[i] * c.rt, c.uv_tab[i], c.m, 0, ao);
+        }
+    } else {
+        for (i, slot) in v.iter_mut().enumerate().take(c.n) {
+            *slot = vert_packed(c.cs[i] * c.rt, c.uv_tab[i], c.m, 0, 3);
+        }
+    }
+    emit_polygon_ccw(target, &v[..c.n], true);
+}
+
+#[inline(always)]
+fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vertex>) {
+    let lay = LAYERS as usize;
+    for i in 0..c.n {
+        let other = c.nb[i];
+        let nbb = c.cells[other as usize * lay + c.k as usize].block();
+        if !face_visible(c.b, nbb) {
+            continue;
+        }
+        let j = if i + 1 < c.n { i + 1 } else { 0 };
+        let (ao_bl, ao_br, ao_tr, ao_tl) = if c.ao_ok {
+            let left = c.nb[if i == 0 { c.n - 1 } else { i - 1 }];
+            let right = c.nb[j];
+            let up = cell_opaque(c.cells, other, c.k + 1);
+            let dn = cell_opaque(c.cells, other, c.k - 1);
+            let l = c.cells[left as usize * lay + c.k as usize].block().is_opaque() as u32;
+            let r = c.cells[right as usize * lay + c.k as usize].block().is_opaque() as u32;
+            let f = |a: u32, b: u32| 3 - a - b - (a & b);
+            (f(dn, l), f(dn, r), f(up, r), f(up, l))
+        } else {
+            (3, 3, 3, 3)
+        };
+        let mut q = [
+            vert_packed(c.cs[i] * c.rb, 0, c.m, 2, ao_bl),
+            vert_packed(c.cs[j] * c.rb, 255 << 12, c.m, 2, ao_br),
+            vert_packed(c.cs[j] * c.rt, (255 << 12) | v_top_packed, c.m, 2, ao_tr),
+            vert_packed(c.cs[i] * c.rt, v_top_packed, c.m, 2, ao_tl),
+        ];
+        if ao_bl + ao_tr < ao_br + ao_tl {
+            q.rotate_left(1);
+        }
+        target.extend_from_slice(&q);
+    }
+}
+
 pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData {
-    let mut out = MeshData {
-        opaque: Vec::new(),
-        water: Vec::new(),
-        center: Vec3::ZERO,
-        radius: 0.0,
-        max_r: 0.0,
-        ang_r: 0.0,
-    };
+    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
     if mode == MeshMode::Surface && chunk_is_sealed_deep(world, key) {
         return out;
     }
     let tiles = &world.grid.groups[key.group as usize];
-    let k0 = key.cy as i32 * CL;
-    let k1 = k0 + CL;
-    let lay = LAYERS as usize;
+    let (k0, k1, lay) = (key.cy as i32 * CL, key.cy as i32 * CL + CL, LAYERS as usize);
     let cells = &world.cells;
-    let any = tiles.iter().any(|&t| {
-        let base = t as usize * lay + k0 as usize;
-        cells[base..base + CL as usize].iter().any(|v| v.block() != AIR)
-    });
+    let any = tiles.iter().any(|&t| cells[t as usize * lay + k0 as usize..t as usize * lay + k1 as usize].iter().any(|v| v.block() != AIR));
     if !any {
         return out;
     }
-    let g = &world.grid;
-    let radii = &*LAYER_RADII;
-    let hex_uv = &*HEX_UV_PACKED;
-    let pent_uv = &*PENT_UV_PACKED;
+    let (g, radii, hex_uv, pent_uv) = (&world.grid, &*LAYER_RADII, &*HEX_UV_PACKED, &*PENT_UV_PACKED);
     let surface_only = mode == MeshMode::Surface;
-    let op = |t: u32, k: i32| -> u32 {
-        if k < 0 {
-            1
-        } else if k >= LAYERS {
-            0
-        } else {
-            cells[t as usize * lay + k as usize].block().is_opaque() as u32
-        }
-    };
     for &t in tiles {
         let k_start = if surface_only {
             let floor = (world.min_nbr_height[t as usize] as i32 - SURFACE_CAVE_MARGIN).max(0);
@@ -190,8 +250,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         let cs = &g.corners[t as usize];
         let nb = &g.nbr[t as usize];
         let uv_tab: &[u32] = if n == 6 { hex_uv } else { pent_uv };
-        let t_base = t as usize * lay;
-        let col = &cells[t_base..t_base + lay];
+        let col = &cells[t as usize * lay..t as usize * lay + lay];
         for k in k_start..k1 {
             let cell = col[k as usize];
             let b = cell.block();
@@ -202,91 +261,27 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let m = b.material();
             let top_h = if fluid { fluid_surface(world, t, k, cell) } else { 1.0 };
             let rb = radii[k as usize];
-            let rt = if fluid && top_h != 1.0 {
-                planet::radius(k as f32 + top_h)
-            } else {
-                radii[k as usize + 1]
-            };
+            let rt = if fluid && top_h != 1.0 { planet::radius(k as f32 + top_h) } else { radii[k as usize + 1] };
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
-            let ao_ok = !fluid;
-            // top
+            let ctx = CellMeshCtx { cells, cs, nb, n, uv_tab, k, b, m, rb, rt, ao_ok: !fluid };
             let above = if k + 1 < LAYERS { col[k as usize + 1].block() } else { AIR };
             if face_visible(b, above) || (fluid && top_h < 1.0 && !above.is_opaque()) {
+                emit_top_face(&ctx, target);
+            }
+            if k > 0 && face_visible(b, col[k as usize - 1].block()) {
                 let mut v = [Vertex::zeroed(); 6];
-                if ao_ok && k + 1 < LAYERS {
-                    let kp1 = (k + 1) as usize;
-                    let mut nb_op = [0u32; 6];
-                    for i in 0..n {
-                        nb_op[i] = cells[nb[i] as usize * lay + kp1].block().is_opaque() as u32;
-                    }
-                    for i in 0..n {
-                        let a1 = nb_op[(i + n - 1) % n];
-                        let a2 = nb_op[i];
-                        let ao = 3 - a1 - a2 - (a1 & a2);
-                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], m, 0, ao);
-                    }
-                } else {
-                    for i in 0..n {
-                        v[i] = vert_packed(cs[i] * rt, uv_tab[i], m, 0, 3);
-                    }
+                for i in 0..n {
+                    v[i] = vert_packed(cs[i] * rb, uv_tab[i], m, 1, 2);
                 }
-                emit_polygon_ccw(target, &v[..n], true);
+                emit_polygon_ccw(target, &v[..n], false);
             }
-            // bottom
-            if k > 0 {
-                let below = col[k as usize - 1].block();
-                if face_visible(b, below) {
-                    let mut v = [Vertex::zeroed(); 6];
-                    for i in 0..n {
-                        v[i] = vert_packed(cs[i] * rb, uv_tab[i], m, 1, 2);
-                    }
-                    emit_polygon_ccw(target, &v[..n], false);
-                }
-            }
-            // sides
-            let v_top_packed = if fluid && top_h != 1.0 {
-                ((top_h.clamp(0.0, 1.0) * 255.0).round() as u32) << 20
-            } else {
-                255u32 << 20
-            };
-            for i in 0..n {
-                let other = nb[i];
-                let nbb = cells[other as usize * lay + k as usize].block();
-                if !face_visible(b, nbb) {
-                    continue;
-                }
-                let j = if i + 1 < n { i + 1 } else { 0 };
-                let (ao_bl, ao_br, ao_tr, ao_tl) = if ao_ok {
-                    let left = nb[if i == 0 { n - 1 } else { i - 1 }];
-                    let right = nb[j];
-                    let up = op(other, k + 1);
-                    let dn = op(other, k - 1);
-                    let l = cells[left as usize * lay + k as usize].block().is_opaque() as u32;
-                    let r = cells[right as usize * lay + k as usize].block().is_opaque() as u32;
-                    let f = |a: u32, c: u32| 3 - a - c - (a & c);
-                    (f(dn, l), f(dn, r), f(up, r), f(up, l))
-                } else {
-                    (3, 3, 3, 3)
-                };
-                let mut q = [
-                    vert_packed(cs[i] * rb, 0, m, 2, ao_bl),
-                    vert_packed(cs[j] * rb, 255 << 12, m, 2, ao_br),
-                    vert_packed(cs[j] * rt, (255 << 12) | v_top_packed, m, 2, ao_tr),
-                    vert_packed(cs[i] * rt, v_top_packed, m, 2, ao_tl),
-                ];
-                if ao_bl + ao_tr < ao_br + ao_tl {
-                    q.rotate_left(1);
-                }
-                target.extend_from_slice(&q);
-            }
+            let v_top = if fluid && top_h != 1.0 { ((top_h.clamp(0.0, 1.0) * 255.0).round() as u32) << 20 } else { 255u32 << 20 };
+            emit_side_faces(&ctx, v_top, target);
         }
     }
     if !out.opaque.is_empty() || !out.water.is_empty() {
         let (c, r, max_r, ang_r) = tight_bounds(&out.opaque, &out.water);
-        out.center = c;
-        out.radius = r;
-        out.max_r = max_r;
-        out.ang_r = ang_r;
+        (out.center, out.radius, out.max_r, out.ang_r) = (c, r, max_r, ang_r);
     }
     out
 }
