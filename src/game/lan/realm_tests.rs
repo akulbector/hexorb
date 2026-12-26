@@ -105,6 +105,16 @@ fn a_guest_lights_a_well_goes_through_it_and_the_host_follows() {
     }
     until(&mut h, &mut g, "the bell never reached the guest", |_, g| g.inv.count(craft::DELVING_BELL) == 1);
     g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::DELVING_BELL).unwrap();
+    // a ring across the planet is out of the guest's reach
+    let far = h.realm.world.grid.locate(-g.player.up());
+    ring(&mut h, &mut g, far);
+    let far_stone = h.realm.world.grid.neighbors(far).into_iter().next().unwrap();
+    if let Role::Guest(x) = &mut g.role {
+        x.conn.send(&Msg::RingBell { cell: h.realm.world.cell_index(far_stone, 41), slot: g.hotbar as u8 });
+    }
+    step_all(&mut [&mut h, &mut g], 10);
+    assert_ne!(h.realm.world.get(far, 41), WELL_LIGHT, "a bell rung from afar does nothing");
+    assert_eq!(g.inv.count(craft::DELVING_BELL), 1);
     let n = g.realm.world.grid.neighbors(t).into_iter().next().unwrap();
     g.target = Some(((n, 41), None));
     g.player.body.y = 41.0;

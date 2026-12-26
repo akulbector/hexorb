@@ -11,6 +11,9 @@ use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
 use crate::defs::realms::RealmId;
 use crate::game::wells::{self, Spot};
 
+/// How far sideways from a well, in blocks, a guest may ring a bell at it.
+const BELL_REACH: f32 = 10.0;
+
 /// A guest's journey the host accepted and has not finished.
 #[derive(Clone, Copy)]
 pub struct Journey {
@@ -87,9 +90,12 @@ impl Game {
         if self.realm.world.get(t, k) == WELL_LIGHT {
             return;
         }
+        let spec = self.realm.world.spec();
+        let centre = self.realm.world.grid.center(t);
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-        if c.inv.hotbar_item(slot) != craft::DELVING_BELL || c.inv.take_from_slot(slot, 1).is_none() {
+        let near = c.body.as_ref().is_some_and(|b| spec.blocks_between(b.dir, centre) < BELL_REACH);
+        if !near || c.inv.hotbar_item(slot) != craft::DELVING_BELL || c.inv.take_from_slot(slot, 1).is_none() {
             return;
         }
         c.sync_inventory();
