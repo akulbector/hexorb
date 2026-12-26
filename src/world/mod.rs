@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub mod caves;
 pub mod climate;
 pub mod flora;
+mod fixture;
 pub mod light;
 pub mod farm;
 mod fluids;
@@ -67,6 +68,7 @@ impl Voxel {
     pub fn known(self) -> Option<Voxel> {
         let d = BLOCKS.get(self.block().0 as usize)?;
         if d.gate && self.state()>1 {return None;}
+        if d.fixture.is_some() && self.state()>6 {return None;}
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
@@ -376,6 +378,9 @@ impl World {
         // Never leave a plant floating when its supporting block is removed.
         if v.block() == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
             self.record_change(self.cell_index(t, k + 1), AIR.into());
+        }
+        if !v.block().is_solid() {
+            self.drop_held_fixtures(t, k);
         }
         true
     }

@@ -213,13 +213,19 @@ impl Game {
                 }
                 return;
             }
-            if let Some((_, Some(cell))) = self.target {
+            if let Some((hit, Some(cell))) = self.target {
                 let Some(block) = item.def().places else {
                     if item != NOTHING {
                         self.say("Cannot place here");
                     }
                     return;
                 };
+                let state = if block.def().fixture.is_some() { self.world.fixture_state(cell, hit) } else { Some(0) };
+                let Some(state) = state else {
+                    self.say("Cannot place here");
+                    return;
+                };
+                let block = world::Voxel::new(block, state);
                 if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
                     self.say("Cannot place here");
                     self.smoke_note(|| "place: cell overlaps player".into());

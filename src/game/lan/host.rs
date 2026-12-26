@@ -460,7 +460,7 @@ impl Game {
                         c.wear_tool(slot, 1);
                     }
                 } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
-                    && block == world::Voxel::from(bb)
+                    && self.world.can_place(t, k, block)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)
                     && c.inv.take_from_slot(slot, 1).is_some()
                 {

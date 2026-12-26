@@ -388,4 +388,30 @@ mod tests {
         assert_eq!(plant_verts.len(), 16);
         assert!(plant_verts.iter().all(|v| ((v.data >> 8) & 3) == 3));
     }
+
+    #[test]
+    fn glass_is_blended_and_hides_only_the_faces_between_panes() {
+        use crate::world::{GLASS, PITCH_TORCH};
+        let mut w = World::flat(Grid::new(PlanetSpec::new(40)), 50);
+        let t = w.grid.locate(Vec3::new(0.2, 0.7, 0.6).normalize());
+        let n = w.grid.neighbors(t)[0];
+        let count = |w: &World, b: Block| {
+            let m = mesh_chunk_mode(w, ChunkKey::of_cell(w, t, 51).unwrap(), MeshMode::Full);
+            let of = |l: &[Vertex]| l.iter().filter(|v| (v.data & 255) as u16 == b.0).count();
+            (of(&m.opaque), of(&m.water))
+        };
+        w.set_edit(t, 51, GLASS);
+        // six sides of 4 vertices and a top cap; the floor hides the bottom
+        let (opaque, one) = count(&w, GLASS);
+        assert_eq!(opaque, 0);
+        w.set_edit(n, 51, GLASS);
+        assert_eq!(count(&w, GLASS).1, 2 * (one - 4), "no faces between two panes");
+        w.set_edit(n, 51, STONE);
+        assert_eq!(count(&w, GLASS).1, one - 4);
+        assert!(count(&w, STONE).0 > 0, "stone shows through glass");
+        // a torch is a stem box and a head box in the opaque list
+        w.set_edit(t, 51, crate::world::Voxel::new(PITCH_TORCH, 1));
+        assert_eq!(count(&w, PITCH_TORCH), (6 * 4, 0));
+        assert_eq!(count(&w, crate::world::LOG).0, 6 * 4);
+    }
 }

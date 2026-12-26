@@ -99,7 +99,7 @@ pub const RECIPES: &[Recipe] = &[
     kiln(RAW_COPPER, PLANKS, COPPER_BAR),
     kiln(RAW_COPPER, PEAT, COPPER_BAR),
     kiln(RAW_COPPER, PITCHCOAL, COPPER_BAR),
-    mix([PITCHCOAL, STICK, E, E, E, E, E], (LAMP, 2)),
+    mix([PITCHCOAL, STICK, E, E, E, E, E], (PITCH_TORCH, 4)),
     pick(COPPER_BAR, COPPER_PICK),
     shovel(COPPER_BAR, COPPER_SHOVEL),
     axe(COPPER_BAR, COPPER_AXE),
@@ -139,6 +139,12 @@ pub const RECIPES: &[Recipe] = &[
     mix([LOAF,ROAST,POD,E,E,E,E],(WRAP,1)),
     mix([STICK,WOOL,FEATHER,COPPER_BAR,E,E,E],(LINE,1)),
     mix([LEAVES,LEAVES,SEEDS,DIRT,E,E,E],(COMPOST,2)),
+    kiln(SAND,PLANKS,GLASS),
+    kiln(SAND,PITCHCOAL,GLASS),
+    kiln(SAND,PEAT,GLASS),
+    kiln(SAND,LOG,GLASS),
+    mix([GLASS,PLANKS,E,E,E,E,E],(WINDOW,2)),
+    mix([PITCH_TORCH,GLASS,IRON_BAR,E,E,E,E],(LANTERN,1)),
 ];
 
 impl Recipe {

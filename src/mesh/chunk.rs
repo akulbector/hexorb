@@ -150,6 +150,25 @@ fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
     }
 }
 
+/// A fixture's stem and head, standing in the middle of the cell or, when
+/// it hangs on a side, near that side and a little higher.
+fn emit_fixture(c: &CellMeshCtx<'_>, f: &crate::defs::blocks::Fixture, state: u8, out: &mut Vec<Vertex>) {
+    let first = out.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let s = c.rt - c.rb;
+    let side = (state as usize).checked_sub(1).and_then(|i| c.nb[..c.n].get(i));
+    let (shift, lift) = side.map_or((Vec3::ZERO, 0.), |&n| ((c.world.grid.center(n) - up) * c.rb * 0.36, 0.22));
+    let foot = up * (c.rb + s * lift) + shift;
+    let ((sw, sh), (hw, hh)) = (f.stem, f.head);
+    push_cube(out, foot + up * s * sh, [x * s * sw, up * s * sh, z * s * sw], f.stem_look.material());
+    push_cube(out, foot + up * s * (2. * sh + hh), [x * s * hw, up * s * hh, z * s * hw], c.m);
+    let light = c.own_light();
+    for v in &mut out[first..] {
+        v.light = light;
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -248,7 +267,9 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             };
             let target = if b.def().translucent { &mut out.water } else { &mut out.opaque };
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
-            if b.def().rail {
+            if let Some(f) = &b.def().fixture {
+                emit_fixture(&ctx, f, cell.state(), target);
+            } else if b.def().rail {
                 emit_rail(&ctx, cell.closed_rail(), target);
             } else if b.is_plant() {
                 emit_plant(&ctx, target);

@@ -98,6 +98,21 @@ pub struct BlockDef {
     pub spawn_on: bool,
     /// trees and soil-rooted plants may grow on it
     pub soil: bool,
+    /// drawn as a small post, see `Fixture`
+    pub fixture: Option<Fixture>,
+}
+
+/// A small light fitting such as a torch: a stem with a head on top. A
+/// state of 0 stands it on the block below; 1 + n fixes it to the side of
+/// neighbour n. It goes when the block holding it goes (`world::fixture`).
+#[derive(Clone, Copy, Debug)]
+pub struct Fixture {
+    /// half width and height of the stem, as fractions of a cell
+    pub stem: (f32, f32),
+    /// half width and height of the head
+    pub head: (f32, f32),
+    /// the stem is drawn with this block's look, the head with the fixture's
+    pub stem_look: Block,
 }
 
 pub const UNBREAKABLE: f32 = f32::INFINITY;
@@ -139,8 +154,11 @@ const SOLID: BlockDef = BlockDef {
     sound: Sound::Soft,
     spawn_on: true,
     soil: false,
+    fixture: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
+// Fixtures are taken by hand at once, like plants, and let light past.
+const FIXTURE: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.01, spawn_on: false, dim: 0, sound: Sound::Wood, ..SOLID };
 // Plants dim nothing: any dimming would leave a dark patch on the ground under every tuft.
 const PLANT: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.01, spawn_on: false, dim: 0, ..SOLID };
 
@@ -546,6 +564,52 @@ blocks! {
     53 PRISM_SAPLING plant("Prism sapling",items::PRISM_SAPLING,[0.67,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::PRISM_REACH)));
     54 FENCE BlockDef {name:"Rail fence",rail:true,opaque:false,dim:0,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::FENCE),look:Look::flat([0.54,0.32,0.17]),icon:[0.54,0.32,0.17],sound:Sound::Wood,..SOLID};
     55 GATE BlockDef {name:"Swing gate",gate:true,rail:true,opaque:false,dim:0,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::GATE),look:Look::flat([0.82,0.49,0.21]),icon:[0.82,0.49,0.21],sound:Sound::Wood,..SOLID};
+    56 PITCH_TORCH BlockDef {
+        name: "Pitch torch",
+        drop: Some(items::PITCH_TORCH),
+        light: 13,
+        fixture: Some(Fixture { stem: (0.05, 0.42), head: (0.08, 0.13), stem_look: LOG }),
+        look: Look::flat([1.0, 0.66, 0.22]).with(Pattern::Molten, [1.0, 0.86, 0.45], [0.0; 3]).glowing(),
+        icon: [1.0, 0.66, 0.22],
+        ..FIXTURE
+    };
+    57 LANTERN BlockDef {
+        name: "Lantern",
+        drop: Some(items::LANTERN),
+        light: 15,
+        fixture: Some(Fixture { stem: (0.12, 0.05), head: (0.2, 0.36), stem_look: BASALT }),
+        look: Look::speckle([1.0, 0.84, 0.5], 0.92, 0.1).with(Pattern::Bricks, [0.16, 0.15, 0.17], [0.0; 3]).glowing(),
+        icon: [1.0, 0.84, 0.5],
+        sound: Sound::Stone,
+        ..FIXTURE
+    };
+    58 GLASS BlockDef {
+        name: "Glass",
+        drop: Some(items::GLASS),
+        hardness: 0.4,
+        dim: 0,
+        opaque: false,
+        translucent: true,
+        spawn_on: false,
+        look: Look::flat([0.80, 0.92, 0.96]).with(Pattern::Pane, [0.92, 0.97, 1.0], [0.04, 0.0, 0.0]),
+        icon: [0.80, 0.92, 0.96],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    59 WINDOW BlockDef {
+        name: "Window",
+        drop: Some(items::WINDOW),
+        hardness: 0.6,
+        dim: 0,
+        opaque: false,
+        translucent: true,
+        spawn_on: false,
+        tool: ToolClass::Axe,
+        look: Look::flat([0.80, 0.92, 0.96]).with(Pattern::Pane, [0.54, 0.36, 0.2], [0.1, 1.0, 0.0]),
+        icon: [0.54, 0.36, 0.2],
+        sound: Sound::Wood,
+        ..SOLID
+    };
 }
 
 impl Block {
@@ -607,6 +671,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.dim <= BLOCKS_LIGHT, "{n}: dim above {BLOCKS_LIGHT}");
         ensure!(d.opaque || d.dim < BLOCKS_LIGHT, "{n}: a see-through block must let light through");
         ensure!(!(d.opaque && d.translucent), "{n}: an opaque block cannot be drawn see-through");
+        ensure!(d.fixture.is_none() || !(d.solid || d.rail || d.translucent), "{n}: a fixture is drawn as a post you can walk through");
         ensure!(d.hardness > 0.0, "{n}: hardness must be positive");
         ensure!((0.0..=1.0).contains(&d.drop_chance), "{n}: drop_chance out of range");
         ensure!(!d.opaque || d.solid, "{n}: opaque blocks must be solid");

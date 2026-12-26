@@ -42,6 +42,9 @@ pub enum Pattern {
     Molten = 6,
     /// Crossed plant cutout: `a` stem/blade, `b` blossom/tip, `c.r` shape id (0..5).
     Plant = 7,
+    /// See-through `a` in a frame of `b`, drawn in the blended pass: `c.r`
+    /// frame width as a fraction of the face, `c.g` 1 for a cross of bars.
+    Pane = 8,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -98,6 +101,7 @@ impl Look {
             Pattern::Flecks => mix(base, self.b, 0.22),
             Pattern::Molten => mix(self.a, self.b, 0.5),
             Pattern::Plant => mix(scale(self.a, speck), scale(self.b, speck), 0.35),
+            Pattern::Pane => mix(self.a, self.b, self.c[0] * 4.),
         }
     }
 

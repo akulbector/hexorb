@@ -282,6 +282,10 @@ items! {
     107 DART ItemDef {name:"Reed dart",nutrition:16,icon:Icon::Chunk([0.47,0.76,0.3]),..PLAIN};
     108 CHAR ItemDef {name:"Snow char",nutrition:23,icon:Icon::Chunk([0.95,0.57,0.53]),..PLAIN};
     109 COMPOST ItemDef {name:"Leaf compost",compost:true,icon:Icon::Seed([0.47,0.31,0.17]),..PLAIN};
+    110 PITCH_TORCH block_item("Pitch torch", blocks::PITCH_TORCH);
+    111 LANTERN block_item("Lantern", blocks::LANTERN);
+    112 GLASS block_item("Glass", blocks::GLASS);
+    113 WINDOW block_item("Window", blocks::WINDOW);
 }
 
 impl Item {
