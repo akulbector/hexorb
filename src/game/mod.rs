@@ -34,6 +34,7 @@ mod smoke_light;
 mod smoke_realm;
 mod smoke_render;
 mod smoke_court;
+mod smoke_creative;
 mod smoke_biomes;
 mod smoke_coarse;
 mod smoke_combat;

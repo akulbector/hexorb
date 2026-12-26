@@ -40,7 +40,10 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 | Hold right mouse | Eat, guard with a sword, or draw a sling or fishing line and release to throw or cast |
 | 1–9 or wheel | Select a hotbar slot |
 | Q / Shift+Q | Toss one held item / the entire stack |
-| E | Inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
+| G | Switch between Survival and Creative in solo play or as LAN host |
+| J / K / L / N | Creative surface sky, dawn / noon / dusk / midnight |
+| Y / U / I | Creative surface weather, clear / rain / snow |
+| E | Creative palette or Survival inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
 | C | Crafting grid. Tab cycles slots, grid and recipe book. Arrows or WASD move the selection. |
 | F | Fly mode, up to layer 430 on Small and Standard planets and about 2,100 blocks up on Large and Huge ones |
 | O | Orbit view of the whole planet |
@@ -48,6 +51,16 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 | M | Mute |
 | Hold T | Speed up time (single player and host) |
 | P | Save |
+
+### Creative
+
+Choose Creative in New world or run `cargo run -- --world Workshop --mode creative` with a new name. The world list shows a turquoise cluster for Creative and a red heart for Survival. Existing saves keep their mode. Older saves start in Survival. G changes the saved mode for everyone. Only the host controls mode and sky on LAN. Returning to Survival turns flight off and keeps the inventory, so land first.
+
+Open E and choose a picture tab for blocks and materials, tools and weapons, armour, food, farming, creatures, Hexfolk or Cinderdeep. Hover to read a name. Scroll or click the small hexagons below the grid for more pages. Click a hotbar slot or use 1–9, then click an item to **replace the selected stack**. Use C for ordinary inventory and crafting. Right-click armour to wear it.
+
+Fly with F. Each left click removes one block without loot. Placing blocks leaves the stack intact. Tools keep their durability, hostiles ignore you, and health, air and food cannot drain. Right-click open ground with a callstone to summon its creature. The limit is 128 active creatures per realm for callstone placement. Summoned Hexfolk offer practice trades at starting prices in Creative. Visit a village for persistent stock, reputation and the crown. Special block items and callstones work only in Creative.
+
+Set midnight before summoning light-sensitive creatures. Switch with G to fight or mine placed ores for drops. Directly placing a well light or hearth block only supplies the block. Use a bell on a wellstone ring to travel and find the original hearth with a wayglass to kindle it.
 
 ### Crafting by picture
 
@@ -123,14 +136,14 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 272 tests
+cargo test                        # 273 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up; no window
 cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit
 ```
 
-Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. After those it fights on a meadow with a sling and iron armour, times 40 creatures with 20 projectiles, checks that flying projectiles save and load, saves wind-up views of the three night creatures, the player in each armour tier, each projectile in flight, midnight visibility views of each hostile creature at 6 blocks, noon views and frame times for all eight biomes, an orbit climate-band shot, and a lit cave interior with exposed ore. The final gallery times a 20 by 20 field with 40 animals and shows all crop stages, a pen, underwater air and a swim toward shore. Then come light views: a cave hall lit by one lamp, a sealed room without and with a lamp, a house by day with a window and a wall torch, a forest floor at noon and a lantern post at dusk and at midnight. After that the rendering gallery checks noon (default and fast presets with 60-frame ground timings), dawn, dusk, midnight, a night lamp pool, shore and underwater water, overlapping glass and windows over water, clouds from ground/above/orbit, rain (with roof shelter) and snow, every particle effect, first-person held-item poses, and the settings overlay at 1280×720 and 800×600. The Huge run shoots the near-to-far handover at noon, dusk and midnight. The loopback run also checks host-timed eating, pickup by a guest, and that the host sees a guest's armour and takes the stone from a guest's sling throw.
+The Standard run ends by clicking through the palette at 800×600, placing stone without spending it and summoning a Mossback. It saves `creative_*.png`. Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. After those it fights on a meadow with a sling and iron armour, times 40 creatures with 20 projectiles, checks that flying projectiles save and load, saves wind-up views of the three night creatures, the player in each armour tier, each projectile in flight, midnight visibility views of each hostile creature at 6 blocks, noon views and frame times for all eight biomes, an orbit climate-band shot, and a lit cave interior with exposed ore. The final gallery times a 20 by 20 field with 40 animals and shows all crop stages, a pen, underwater air and a swim toward shore. Then come light views: a cave hall lit by one lamp, a sealed room without and with a lamp, a house by day with a window and a wall torch, a forest floor at noon and a lantern post at dusk and at midnight. After that the rendering gallery checks noon (default and fast presets with 60-frame ground timings), dawn, dusk, midnight, a night lamp pool, shore and underwater water, overlapping glass and windows over water, clouds from ground/above/orbit, rain (with roof shelter) and snow, every particle effect, first-person held-item poses, and the settings overlay at 1280×720 and 800×600. The Huge run shoots the near-to-far handover at noon, dusk and midnight. The loopback run also checks host-timed eating, pickup by a guest, and that the host sees a guest's armour and takes the stone from a guest's sling throw.
 
 Setting `HEXORB_MUTE=1` starts the game muted.
 

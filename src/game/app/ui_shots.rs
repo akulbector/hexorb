@@ -165,7 +165,7 @@ impl Game {
             .iter()
             .zip(names.iter().zip(ages))
             .map(|(size, (name, age))| {
-                let about = world::About { last_played: now - age, ..world::About::new(&world::clean_world_name(name), size.freq, 1) };
+                let about = world::About { mode: u8::from(age == 90), last_played: now - age, ..world::About::new(&world::clean_world_name(name), size.freq, 1) };
                 Place { dir: world::world_dir(name), about, old_file: None }
             })
             .collect();

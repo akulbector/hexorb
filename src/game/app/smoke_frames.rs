@@ -56,6 +56,7 @@ impl App {
             game.light_gallery(renderer);
             game.render_gallery(renderer);
             game.court_gallery(renderer);
+            game.creative_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

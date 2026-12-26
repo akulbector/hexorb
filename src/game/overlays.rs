@@ -200,7 +200,14 @@ impl Game {
             let x = left + (22. + col as f32 * 376.) * s;
             hud.text(x, top + 21. * s, title, 2.5 * s, GOLD);
             for (i, &(key, action)) in rows.iter().enumerate() {
-                let y = top + (61. + i as f32 * 23.5) * s;
+                let spacing = if self.creative { 22. } else { 23.5 };
+                let action = match (self.creative, key) {
+                    (true, "E / C") => "Palette / craft",
+                    (true, "Wheel") => "Pages / recipes",
+                    (true, "Left click") => "Hit / break one",
+                    _ => action,
+                };
+                let y = top + (61. + i as f32 * spacing) * s;
                 if col == 1 && i == 7 {
                     hud.rect(x, y - 7. * s, x + 331. * s, y - 6. * s, [0.45, 0.52, 0.65, 0.7]);
                 }
@@ -285,11 +292,12 @@ mod tests {
 
     #[test]
     fn settings_overlay_labels_fit_without_overlap() {
-        let g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
-        for (w, h) in [(1280.0, 720.0), (800.0, 600.0)] {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        for (w, h, help) in [(1280.,720.,false), (800.,600.,false), (1280.,720.,true), (800.,600.,true)] {
             let mut hud = Hud::from_buf(Vec::new(), w, h);
             hud.labels = Some(Vec::new());
-            g.draw_settings(&mut hud);
+            g.creative = help;
+            if help { g.draw_help(&mut hud); } else { g.draw_settings(&mut hud); }
             let labels = hud.labels.as_ref().unwrap();
             assert!(labels.len() >= 10);
             for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {

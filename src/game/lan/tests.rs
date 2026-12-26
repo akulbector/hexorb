@@ -633,6 +633,28 @@ fn only_a_creative_host_grants_palette_stacks() {
         assert!(!g.creative_key(KeyG));
         assert!(!g.creative_key(KeyI));
         if creative {
+            step_all(&mut [&mut h, &mut g], 12);
+            let tile = g.realm.world.grid.locate(g.ahead(3., 0.));
+            g.hotbar = 4;
+            g.target = Some(((tile, 100), Some((tile, 101))));
+            g.pending_place = true;
+            g.place_block();
+            settle(&mut [&mut h, &mut g]);
+            assert_eq!(h.realm.world.get(tile, 101), world::BRICK);
+            assert_eq!(g.inv.slot(4), craft::Stack::new(craft::BRICK, 64));
+            g.target = Some(((tile, 101), None));
+            g.pending_attack = true;
+            g.attack(crate::game::STEP);
+            settle(&mut [&mut h, &mut g]);
+            assert_eq!(h.realm.world.get(tile, 101), world::AIR);
+            assert!(h.realm.drops.list.is_empty());
+            g.send_inv_action(net::InvAction::Stock { slot: 4, item: craft::CALL_CINDERMITE.0 });
+            settle(&mut [&mut h, &mut g]);
+            g.target = Some(((tile, 100), Some((tile, 101))));
+            g.pending_place = true;
+            g.place_block();
+            settle(&mut [&mut h, &mut g]);
+            assert!(h.realm.mobs.list.iter().any(|m| m.state.kind == Kind::Cindermite));
             assert!(h.creative_key(KeyI));
             settle(&mut [&mut h, &mut g]);
             assert_eq!(g.realm.weather.forced, Some(world::weather::Precip::Snow));
