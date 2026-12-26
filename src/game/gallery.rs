@@ -247,4 +247,51 @@ impl Game {
             renderer.screenshot(&frame, 960, 540, &name).expect("slope screenshot");
         }
     }
+
+    /// Midnight surface screenshots with each hostile creature 6 blocks ahead,
+    /// verifying that terrain and creature bodies are readable at night.
+    pub(super) fn night_gallery(&mut self, renderer: &mut Renderer) {
+        self.mobs.list.clear();
+        self.drops.list.clear();
+        self.shots.list.clear();
+        self.orbit = false;
+        self.message.1 = 0.0;
+        let w = &self.world;
+        let t = bfs(w, self.player.body.tile, 60_000, |t| {
+            let h = w.surface_height(t);
+            w.get(t, h) == world::GRASS
+                && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && w.get(n, w.surface_height(n) + 1) == AIR)
+        })
+        .unwrap_or(self.player.body.tile);
+        let dir = w.grid.centers[t as usize];
+        let y = w.surface_height(t) as f32 + 1.01;
+        self.player = Player::new(w, dir, y);
+        self.player.pitch = -0.08;
+        self.time = noon_at(dir) + DAY_LENGTH * 0.5;
+        let spot = self.ahead(6.0, 0.0);
+        let spot_tile = self.world.grid.locate(spot);
+        let spot_y = self.world.surface_height(spot_tile) as f32 + 1.01;
+        let toward = mobs::toward(spot, dir);
+        let facing = glam::Quat::from_axis_angle(spot, 0.35) * toward;
+        for &kind in Kind::ALL.iter().filter(|k| k.hostile()) {
+            self.mobs.list.clear();
+            let i = self.mobs.spawn(&self.world, kind, spot, spot_y);
+            self.mobs.list[i].state.heading = facing;
+            self.mob_buf.clear();
+            self.mobs.mesh_into(&self.world, self.time, &mut self.mob_buf);
+            let (uniforms, view_proj, cam) = self.frame_data(1280.0 / 720.0);
+            let frame = Frame {
+                uniforms,
+                view_proj,
+                cam,
+                outline: &[],
+                mobs: &self.mob_buf,
+                crack: &[],
+                hud: &[],
+            };
+            let name = format!("smoke_night_{}.png", kind.name());
+            renderer.screenshot(&frame, 1280, 720, &name).expect("night screenshot");
+            println!("screenshot saved: {name}");
+        }
+    }
 }

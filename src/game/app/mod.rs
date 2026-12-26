@@ -462,6 +462,7 @@ impl App {
         }
         if fixed && game.frame_no >= SMOKE_FRAMES + smoke_combat::COMBAT_LENGTH {
             game.combat_results(renderer);
+            game.night_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

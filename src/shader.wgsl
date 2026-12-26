@@ -107,28 +107,54 @@ fn sky_color(dir: vec3<f32>) -> vec3<f32> {
     // warm tint near the sun at dusk
     let dusk = (1.0 - abs(dot(up, u.sun.xyz))) * max(dot(dir, u.sun.xyz), 0.0);
     day_col = mix(day_col, vec3<f32>(1.0, 0.55, 0.3), clamp(dusk * dusk * 0.8, 0.0, 1.0));
-    let night_col = vec3<f32>(0.01, 0.015, 0.04);
+    let night_zenith = vec3<f32>(0.025, 0.04, 0.095);
+    let night_horizon = vec3<f32>(0.075, 0.11, 0.21);
+    let night_col = mix(night_horizon, night_zenith, sqrt(t));
     return mix(vec3<f32>(0.0), mix(night_col, day_col, day), atm);
 }
 
-fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool) -> vec3<f32> {
+fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, data: u32) -> vec3<f32> {
     var n = n_in;
-    if dot(n, u.cam.xyz - wpos) < 0.0 { n = -n; }
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let to_cam = -diff / max(dist, 1e-6);
+    if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
     let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
-    let diffuse = max(dot(n, u.sun.xyz), 0.0) * day;
-    let sky = 0.09 + 0.36 * day;
-    var light = (sky + 0.62 * diffuse) * (0.5 + 0.5 * ao / 3.0);
-    if emissive { light = 1.25; }
+    let sky_open = 1.0 - f32((data >> 28u) & 3u) / 3.0;
+    let torch = f32((data >> 30u) & 3u) / 3.0;
+    let ao_mul = 0.5 + 0.5 * ao / 3.0;
+
+    let sun_diff = max(dot(n, u.sun.xyz), 0.0) * day;
+    let day_light = vec3<f32>(0.45 + 0.62 * sun_diff);
+
+    // Cool moonlight and readable night sky under the open sky at midnight.
+    let moon_dir = normalize(-u.sun.xyz + up * 0.55);
+    let moon_diff = max(dot(n, moon_dir), 0.0);
+    let hemi = 0.5 + 0.5 * dot(n, up);
+    let night_level = 0.28 + 0.07 * hemi + 0.17 * moon_diff;
+    let night_light = vec3<f32>(0.76, 0.86, 1.08) * night_level;
+
+    let sky_light = mix(night_light, day_light, day) * sky_open;
+
+    // Caves without lamps stay darker than the moonlit surface, with soft near-player
+    // visibility so nearby walls and creatures are not pure black.
+    let cave_base = vec3<f32>(0.055, 0.06, 0.075) * (0.7 + 0.3 * hemi);
+    let near_weight = 1.0 - sky_open * (0.75 + 0.25 * day);
+    let near_fade = exp(-dist * 0.16) * (0.45 + 0.55 * max(dot(n, to_cam), 0.0));
+    let near_fill = vec3<f32>(0.16, 0.17, 0.20) * near_fade * near_weight;
+    let torch_light = vec3<f32>(1.05, 0.86, 0.58) * (0.85 * torch * torch + 0.22 * torch);
+
+    var light = (max(sky_light, cave_base) + near_fill + torch_light) * ao_mul;
+    if emissive { light = vec3<f32>(1.25); }
     var col = base * light;
     // fog near the surface only
     let density = 0.0035 * (1.0 - u.params.x);
     if density > 0.0 || u.params.y > 0.5 {
-        let diff = wpos - u.cam.xyz;
-        let dist = length(diff);
         if density > 0.0 {
             let fog = 1.0 - exp(-dist * density);
-            let fogc = sky_color(diff / max(dist, 1e-6));
+            let sky_fog = sky_color(diff / max(dist, 1e-6));
+            let fogc = mix(vec3<f32>(0.02, 0.025, 0.035), sky_fog, sky_open);
             col = mix(col, fogc, clamp(fog, 0.0, 0.85));
         }
         if u.params.y > 1.5 {
@@ -147,7 +173,7 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     let base = block_base(m, kind, i.uv);
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u);
+    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.data);
     return vec4<f32>(lin(col), 1.0);
 }
 
@@ -158,13 +184,16 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let base = mix(vec3<f32>(0.14, 0.32, 0.70), vec3<f32>(0.22, 0.45, 0.85), w);
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    var col = shade(wpos, n, base, 3.0, false);
+    var col = shade(wpos, n, base, 3.0, false, i.data);
     // sun glint
+    let up = normalize(wpos);
+    let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
+    let sky_open = 1.0 - f32((i.data >> 28u) & 3u) / 3.0;
     let v = normalize(u.cam.xyz - wpos);
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }
     let h = normalize(v + u.sun.xyz);
-    col += vec3<f32>(1.0, 0.95, 0.8) * pow(max(dot(nn, h), 0.0), 80.0) * 0.6;
+    col += vec3<f32>(1.0, 0.95, 0.8) * pow(max(dot(nn, h), 0.0), 80.0) * 0.6 * day * sky_open;
     return vec4<f32>(lin(col), 0.68);
 }
 
