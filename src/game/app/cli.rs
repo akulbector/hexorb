@@ -23,6 +23,7 @@ pub(super) struct Cli {
     pub(super) name: String,
     pub(super) port: u16,
     pub(super) pvp: bool,
+    creative: bool,
     pub(super) size: PlanetSize,
     pub(super) settings: GraphicsSettings,
     /// world to play, by name; created with `size` and `seed` if it does not exist
@@ -44,6 +45,7 @@ impl Cli {
             name: lan::default_name(),
             port: net::DEFAULT_PORT,
             pvp: false,
+            creative: false,
             size: PlanetSize::STANDARD,
             settings: GraphicsSettings::default(),
             world: None,
@@ -69,6 +71,11 @@ impl Cli {
                 "--name" => c.name = lan::clean_name(&value()?),
                 "--port" => c.port = value()?.parse().map_err(|_| "--port needs a number".to_string())?,
                 "--pvp" => c.pvp = true,
+                "--mode" => c.creative = match value()?.as_str() {
+                    "survival" => false,
+                    "creative" => true,
+                    _ => return Err("--mode needs survival or creative".into()),
+                },
                 "--size" => c.size = parse_size(&value()?)?,
                 "--view-distance" => {
                     c.settings.view_distance = parse_view_distance(&value()?)?;
@@ -123,7 +130,7 @@ impl Cli {
                     std::process::exit(0);
                 }
                 "--help" | "-h" => {
-                    println!("hexorb [--world NAME [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
+                    println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       --preset default|fast --shadows off|low|high --water simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
                     println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm   (scripted tests; no window unless --window)");
@@ -144,9 +151,9 @@ impl Cli {
     pub(super) fn choose_place(&self) -> Option<Place> {
         let seed = self.seed.unwrap_or(SEED);
         if let Some(name) = &self.world {
-            return Some(Place::open(name).unwrap_or_else(|| Place::create(name, self.size, seed)));
+            return Some(Place::open(name).unwrap_or_else(|| Place::create(name, self.size, seed).with_mode(self.creative)));
         }
-        list_worlds().into_iter().next().or_else(|| Some(Place::create("Planet", self.size, seed)))
+        list_worlds().into_iter().next().or_else(|| Some(Place::create("Planet", self.size, seed).with_mode(self.creative)))
     }
 
     pub(super) fn any_smoke(&self) -> bool {

@@ -4,7 +4,7 @@
 //! - `world.bin`: `HEXD0007`, then sections as in format 5. `about` holds
 //!   the name, planet size (freq, u32), seed (u64), generator version
 //!   (u32), when it was last played (u64 seconds since 1970) and the game
-//!   mode (u8, 0 for survival).
+//!   mode (u8, 0 for survival, 1 for creative).
 //! - `players.bin`: a format-5 save without edits or entities: the
 //!   players, the time of day and sections this version does not know.
 //! - `entities.bin`: `HEXE0006`, a u32 count, then entities as in format 5,
@@ -31,6 +31,7 @@ pub const WORLDS_DIR: &str = "worlds";
 /// Regions whose edits share one file.
 pub const GROUP_REGIONS: usize = 16;
 pub const SURVIVAL: u8 = 0;
+pub const CREATIVE: u8 = 1;
 /// Longest world name.
 pub const NAME_MAX: usize = 24;
 const ABOUT_MAGIC: &[u8; 8] = b"HEXD0007";
@@ -123,7 +124,7 @@ impl About {
         let freq = b.u32().ok()? as usize;
         let (seed, generator, last_played, mode) = (b.u64().ok()?, b.u32().ok()?, b.u64().ok()?, b.u8().ok()?);
         let known = SIZES.iter().any(|s| s.freq == freq);
-        (known && !name.is_empty() && clean_world_name(&name) == name).then_some(About { name, freq, seed, generator, last_played, mode })
+        (mode <= CREATIVE && known && !name.is_empty() && clean_world_name(&name) == name).then_some(About { name, freq, seed, generator, last_played, mode })
     }
 }
 

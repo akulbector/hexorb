@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Settings**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE`, `--seed N`, `--view-distance Near|Medium|Far|Horizon`, `--preset Default|Fast`, `--shadows Off|Low|High`, `--water Simple|Full`, `--clouds On|Off`, `--particles Off|Low|Full`, `--view-bob On|Off`, and `--fov 60..100` if given.
+The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Settings**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a mode (Survival or Creative), a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--mode survival|creative` (new worlds only), `--size SIZE`, `--seed N`, `--view-distance Near|Medium|Far|Horizon`, `--preset Default|Fast`, `--shadows Off|Low|High`, `--water Simple|Full`, `--clouds On|Off`, `--particles Off|Low|Full`, `--view-bob On|Off`, and `--fov 60..100` if given.
 
 ## Controls
 

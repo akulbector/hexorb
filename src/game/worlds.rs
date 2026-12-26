@@ -28,6 +28,11 @@ impl Place {
         Place { dir: world::world_dir(&name), about: About::new(&name, size.freq, seed), old_file: None }
     }
 
+    pub fn with_mode(mut self, creative: bool) -> Self {
+        self.about.mode = u8::from(creative);
+        self
+    }
+
     /// The saved world called `name`, if there is one.
     pub fn open(name: &str) -> Option<Place> {
         Place::at(world::world_dir(name))
@@ -122,6 +127,7 @@ impl Game {
         }
         self.realm.world.changed.clear();
         let old_file = place.old_file.is_some();
+        self.creative = place.about.mode == world::CREATIVE;
         self.place = Some(place);
         if !old_file {
             self.return_to_saved_realm();
@@ -132,7 +138,7 @@ impl Game {
     /// folder and is renamed so it is not listed twice.
     pub(super) fn write_place(&mut self) -> Result<(), String> {
         let Some(place) = self.place.clone() else { return Ok(()) };
-        let about = About { generator: world::GENERATOR_VERSION, ..place.about.clone() };
+        let about = About { mode: u8::from(self.creative), generator: world::GENERATOR_VERSION, ..place.about.clone() };
         self.save_realms(&place.dir, &about).map_err(|e| e.to_string())?;
         if let Some(file) = &place.old_file {
             let mut done = file.as_os_str().to_owned();
@@ -175,6 +181,7 @@ mod tests {
         let mut back = game();
         back.open_place(Place::at(dir).unwrap());
         assert_eq!(back.realm.world.get(5, 41), world::BRICK);
+        assert!(!back.creative);
         assert_eq!(back.inv.count(craft::PLANKS), 7);
         assert_eq!(back.place.as_ref().unwrap().about.name, OLD_SAVE_NAME);
         std::fs::remove_dir_all(&base).unwrap();
@@ -190,9 +197,11 @@ mod tests {
         let parked = g.realm.take_entities_in(r);
         g.realm.parked_entities.insert(r, parked);
         g.place = Some(Place { dir: base.clone(), about: About::new("Parked", 160, 1), old_file: None });
+        g.creative = true;
         g.write_place().unwrap();
         let mut back = game();
         back.open_place(Place::at(base.clone()).unwrap());
+        assert!(back.creative);
         assert_eq!(back.realm.mobs.list.len(), 1);
         std::fs::remove_dir_all(&base).unwrap();
     }

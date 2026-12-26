@@ -21,6 +21,7 @@ pub struct WorldsMenu {
     pub seed: String,
     /// index into `SIZES`
     pub size: usize,
+    creative: bool,
 }
 
 /// How long ago `then` was, at `now` (both seconds since 1970), in a few letters.
@@ -76,6 +77,7 @@ impl Menu {
         self.worlds.new_name = format!("Planet {}", self.worlds.list.len() + 1);
         self.worlds.seed.clear();
         self.worlds.size = 1;
+        self.worlds.creative = false;
         self.screen = Screen::Create;
         self.sel = 0;
         self.focus = Field::WorldName;
@@ -120,6 +122,7 @@ impl Menu {
                 }
                 self.open_worlds();
             }
+            Btn::Mode => self.worlds.creative = !self.worlds.creative,
             Btn::Size => self.worlds.size = (self.worlds.size + 1) % SIZES.len(),
             Btn::CreateGo => return self.create_world(),
             Btn::RenameGo => self.rename_world(),
@@ -141,7 +144,7 @@ impl Menu {
             return MenuAction::None;
         }
         let size = SIZES.get(self.worlds.size).copied().unwrap_or(crate::planet::PlanetSize::STANDARD);
-        MenuAction::Play(Place::create(&name, size, seed_from(&self.worlds.seed)))
+        MenuAction::Play(Place::create(&name, size, seed_from(&self.worlds.seed)).with_mode(self.worlds.creative))
     }
 
     fn rename_world(&mut self) {
@@ -179,7 +182,17 @@ impl Menu {
             let fill = if i == picked { [0.2, 0.3, 0.45, 0.95] } else { [0.1, 0.12, 0.18, 0.9] };
             hud.rect(r[0], r[1], r[2], r[3], fill);
             planet_icon(hud, x0 + row_h * 0.5, y + row_h * 0.5, size_index(p), s);
-            let text_x = x0 + row_h + 4.0 * s;
+            let x = x0 + row_h + 6.0 * s;
+            let mid = y + row_h * 0.5;
+            let (offsets, color) = if p.about.mode == crate::world::CREATIVE {
+                ([(0., -4.), (-4., 3.), (4., 3.)], [0.35, 0.95, 0.94, 1.])
+            } else {
+                ([(-3., -2.), (3., -2.), (0., 3.)], [0.98, 0.36, 0.32, 1.])
+            };
+            for (dx, dy) in offsets {
+                hud.hex(x + dx * s, mid + dy * s, 4.2 * s, color);
+            }
+            let text_x = x + 14.0 * s;
             let detail = format!("{}  {}", p.about.size().name, ago(now, p.about.last_played));
             let dpx = Hud::fit_px(&detail, px * 0.7, bw * 0.42);
             let dw = Hud::text_width(&detail, dpx);
@@ -251,6 +264,7 @@ impl Menu {
             Btn::NewWorld => "New world".into(),
             Btn::Rename => "Rename".into(),
             Btn::Delete | Btn::ConfirmDelete => "Delete".into(),
+            Btn::Mode if self.worlds.creative => "Mode: Creative".into(),
             Btn::Mode => "Mode: Survival".into(),
             Btn::CreateGo => "Create".into(),
             Btn::RenameGo => "Save".into(),

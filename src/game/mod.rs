@@ -205,6 +205,7 @@ struct Game {
     smoke_net: Option<lan::SmokeNet>,
     /// the world folder this game saves to; None in tests, smoke runs and on guests
     place: Option<Place>,
+    creative: bool,
     settings: crate::settings::GraphicsSettings,
     /// true once every non-sealed chunk of region `r` is on the GPU
     region_meshed: Vec<bool>,
@@ -379,6 +380,7 @@ impl Game {
             saved_realms: HashMap::new(),
             smoke_net: None,
             place: None,
+            creative: false,
             settings: crate::settings::GraphicsSettings::default(),
             region_meshed: vec![false; region_count],
             region_pending: HashMap::new(),
