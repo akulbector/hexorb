@@ -314,7 +314,7 @@ static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync
                 ids.push(HOOF);
                 continue;
             }
-            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) | Seed(c) | Armour(_, c) => c,
+            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) | Seed(c) | Armour(_, c) | Raft(c) => c,
         };
         let index = colours.iter().position(|&c| c == rgb).unwrap_or_else(|| {
             // Ground items are tiny. Reuse the nearest tint once all drop

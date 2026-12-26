@@ -68,6 +68,7 @@ impl Game {
     /// The player died: back to their bed or the world's spawn point,
     /// which are always on the surface.
     pub(super) fn respawn(&mut self) {
+        self.leave_raft();
         self.deaths += 1;
         self.needs = Default::default();
         let home = crate::defs::realms::RealmId::SURFACE;
@@ -124,6 +125,7 @@ impl Game {
         self.update_mobs(dt, guest);
         self.update_drops(dt);
         self.update_shots(dt);
+        self.update_rafts(dt);
         self.update_targets();
         self.attack(dt);
         self.aim(dt);
@@ -184,6 +186,9 @@ impl Game {
     }
 
     fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
+        if self.step_riding_player(input, dt) {
+            return;
+        }
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
         self.player.update(&self.realm.world, input, dt);

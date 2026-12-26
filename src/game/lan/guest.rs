@@ -319,6 +319,7 @@ impl Game {
         }
         self.realm.drops.list = entities.iter().filter_map(|e| read_drop(&self.realm.world, e)).collect();
         self.realm.shots.list = entities.iter().filter_map(|e| crate::game::shots::read_shot(self.realm.world.spec(), e)).collect();
+        self.realm.rafts.list = entities.iter().filter_map(|e| crate::game::raft::read_raft(&self.realm.world, e)).collect();
         g.mob_ids.clear();
         g.mob_seen.clear();
         for e in entities {

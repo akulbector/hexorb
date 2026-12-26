@@ -121,7 +121,24 @@ fn every_message() -> Vec<Msg> {
         Msg::StoreAction { cell: 42, op: StoreOp::MoveOrSwap { from: 0, to: SLOTS as u8 } },
         Msg::StoreAction { cell: 42, op: StoreOp::Split { from: SLOTS as u8, to: 1 } },
         Msg::StoreAction { cell: 42, op: StoreOp::QuickMove { slot: SLOTS as u8 } },
+        Msg::RaftAction { action: RaftAction::Place { cell: 99, slot: 1 } },
+        Msg::RaftAction { action: RaftAction::Board { id: 1 << 30 | 7 } },
+        Msg::RaftAction { action: RaftAction::Leave },
+        Msg::RaftAction { action: RaftAction::Steer { id: 1 << 30 | 7, forward: 1, turn: -1 } },
+        Msg::RaftAction { action: RaftAction::Break { id: 1 << 30 | 7 } },
     ]
+}
+
+#[test]
+fn bad_raft_messages_are_rejected() {
+    for bytes in [
+        &[36u8, 0][..],
+        &[36, 1, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        &[36, 4, 1, 0, 0, 0, 2, 0],
+        &[36, 4, 1, 0, 0, 0, 0, 254],
+    ] {
+        assert!(Msg::decode(bytes).is_err());
+    }
 }
 
 #[test]
@@ -146,7 +163,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 35, "a message type is missing from the test");
+    assert_eq!(tags.len(), 36, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

@@ -54,6 +54,7 @@ impl Game {
             return;
         }
         let from = (self.realm.id, t, k);
+        self.realm.rafts.unseat(id);
         let (to, dir, partner) = self.journey_from(from);
         if let Role::Host(h) = &mut self.role
             && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
@@ -124,6 +125,7 @@ impl Game {
     /// always on the surface. A guest can only send itself home this way,
     /// as dying would.
     pub(super) fn guest_respawned(&mut self, id: u16) {
+        self.realm.rafts.unseat(id);
         let Role::Host(h) = &self.role else { return };
         let Some(bed) = h.clients.iter().find(|c| c.id == id).map(|c| c.bed) else { return };
         let spawn = self.guest_spawn(bed);

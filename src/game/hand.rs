@@ -187,6 +187,10 @@ fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32
                 b.push([(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0], [(x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.032], mat, false);
             }
         }
+        Icon::Raft(_) => {
+            b.push([0.0, -0.02, 0.0], [0.13, 0.025, 0.09], mat, false);
+            b.push([0.0, 0.01, 0.0], [0.10, 0.015, 0.022], looks::HOOF, false);
+        }
     }
 }
 

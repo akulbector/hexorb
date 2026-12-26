@@ -163,6 +163,7 @@ pub const RECIPES: &[Recipe] = &[
     Recipe { output: (PLANK_STEP, 4), ..pattern([PLANKS,PLANKS,PLANKS,PLANKS,E,E,E],PLANK_STEP) },
     Recipe { output: (STONE_STEP, 4), ..pattern([STONE,STONE,STONE,STONE,E,E,E],STONE_STEP) },
     Recipe { output: (BRICK_STEP, 4), ..pattern([BRICK,BRICK,BRICK,BRICK,E,E,E],BRICK_STEP) },
+    pattern([STICK,E,PLANKS,PLANKS,PLANKS,PLANKS,PLANKS],RAFT),
 ];
 
 impl Recipe {

@@ -216,6 +216,10 @@ impl Game {
             self.saved_realms.insert(c.name.to_lowercase(), c.realm);
         }
         self.remotes.retain(|r| r.id != id);
+        let realm = c.realm;
+        self.in_realm(realm, |g| {
+            g.realm.rafts.unseat(id);
+        });
         self.say(format!("{} left", c.name));
         self.net_log(format!("{} left: {why}", c.name));
         // keep their position and items on disk straight away
@@ -257,6 +261,7 @@ impl Game {
             Msg::OpenStore { cell } => self.host_open_store(id, cell),
             Msg::CloseStore => self.host_close_store(id),
             Msg::StoreAction { cell, op } => self.host_store_action(id, cell, op),
+            Msg::RaftAction { action } => self.host_raft_action(id, action),
             _ => {}
         }
     }

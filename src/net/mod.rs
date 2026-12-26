@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 17;
+pub const PROTOCOL: u32 = 18;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -135,6 +135,16 @@ pub enum StoreOp {
     QuickMove { slot: u8 },
 }
 
+/// Guest action on a water raft entity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RaftAction {
+    Place { cell: u64, slot: u8 },
+    Board { id: u32 },
+    Leave,
+    Steer { id: u32, forward: i8, turn: i8 },
+    Break { id: u32 },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
@@ -201,4 +211,6 @@ pub enum Msg {
     StoreContents { cell: u64, slots: Vec<Option<Stack>> },
     /// guest -> host: move, split or quick-move inside the open container at `cell`
     StoreAction { cell: u64, op: StoreOp },
+    /// guest -> host: place, board, steer, leave or break a water raft
+    RaftAction { action: RaftAction },
 }

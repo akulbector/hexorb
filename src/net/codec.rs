@@ -429,6 +429,35 @@ fn get_store_op(r: &mut R) -> Result<StoreOp, String> {
     }
 }
 
+fn put_raft_action(w: &mut W, action: RaftAction) {
+    match action {
+        RaftAction::Place { cell, slot } => { w.u8(1); w.u64(cell); w.u8(slot); }
+        RaftAction::Board { id } => { w.u8(2); w.u32(id); }
+        RaftAction::Leave => { w.u8(3); }
+        RaftAction::Steer { id, forward, turn } => { w.u8(4); w.u32(id); w.u8(forward as u8); w.u8(turn as u8); }
+        RaftAction::Break { id } => { w.u8(5); w.u32(id); }
+    }
+}
+
+fn get_raft_action(r: &mut R) -> Result<RaftAction, String> {
+    match r.u8()? {
+        1 => Ok(RaftAction::Place { cell: r.u64()?, slot: hotbar(r)? }),
+        2 => Ok(RaftAction::Board { id: r.u32()? }),
+        3 => Ok(RaftAction::Leave),
+        4 => {
+            let id = r.u32()?;
+            let forward = r.u8()? as i8;
+            let turn = r.u8()? as i8;
+            if !(-1..=1).contains(&forward) || !(-1..=1).contains(&turn) {
+                return Err("Invalid raft steering".into());
+            }
+            Ok(RaftAction::Steer { id, forward, turn })
+        }
+        5 => Ok(RaftAction::Break { id: r.u32()? }),
+        _ => Err("Unknown raft action".into()),
+    }
+}
+
 impl Msg {
     pub fn tag(&self) -> u8 {
         match self {
@@ -467,6 +496,7 @@ impl Msg {
             Msg::CloseStore => 33,
             Msg::StoreContents { .. } => 34,
             Msg::StoreAction { .. } => 35,
+            Msg::RaftAction { .. } => 36,
         }
     }
 
@@ -545,6 +575,7 @@ impl Msg {
                 w.u64(*cell);
                 put_store_op(w, *op);
             }
+            Msg::RaftAction { action } => put_raft_action(w, *action),
             Msg::RingBell { cell, slot } => {
                 w.u64(*cell);
                 w.u8(*slot);
@@ -640,6 +671,7 @@ impl Msg {
             33 => Msg::CloseStore,
             34 => get_store_contents(&mut r)?,
             35 => Msg::StoreAction { cell: r.u64()?, op: get_store_op(&mut r)? },
+            36 => Msg::RaftAction { action: get_raft_action(&mut r)? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

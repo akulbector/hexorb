@@ -77,6 +77,14 @@ impl Game {
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(i, _)| i)
         };
+        self.target_raft = if self.orbit || self.target_mob.is_some() {
+            None
+        } else {
+            self.realm.rafts
+                .ray_hit(self.realm.world.spec(), eye, look, hit_reach + 1.0 * scale)
+                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
+                .map(|(id, _)| id)
+        };
         self.target_player = None;
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
@@ -95,6 +103,14 @@ impl Game {
     pub(super) fn attack(&mut self, dt: f32) {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
         let want = (self.pending_attack || self.mouse_left) && !self.craft_open && self.lost_reason().is_none();
+        if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
+            && let Some(rid) = self.target_raft
+        {
+            self.pending_attack = false;
+            self.hand_swing = 0.01;
+            self.break_raft(rid);
+            return;
+        }
         if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
             && let Some((cell, _)) = self.target
         {
@@ -246,7 +262,7 @@ impl Game {
     /// click did something, which may still have failed with a message.
     fn use_held(&mut self) -> bool {
         if !self.creative && self.held().def().creative_only { return false; }
-        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_field() { return true; }
+        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);

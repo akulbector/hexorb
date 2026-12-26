@@ -12,6 +12,7 @@ pub struct Realm {
     pub mobs: Mobs,
     pub drops: drops::Drops,
     pub shots: shots::Shots,
+    pub rafts: raft::Rafts,
     pub courts: court::Courts,
     pub storage: storage::Storage,
     /// weather of this realm (host-authoritative on LAN)
@@ -94,6 +95,7 @@ impl Realm {
             mobs: Mobs::new(SEED),
             drops: drops::Drops::default(),
             shots: shots::Shots::default(),
+            rafts: raft::Rafts::default(),
             courts: Default::default(),
             storage: storage::Storage::default(),
             weather: world::weather::Weather::new(seed),
@@ -123,15 +125,28 @@ impl Realm {
             }
             !here
         });
+        self.rafts.list.retain(|rf| {
+            let here = inside(rf.body.tile);
+            if here {
+                out.push(super::raft::raft_entity(&spec, rf));
+            }
+            !here
+        });
         let grid = &self.world.grid;
         self.shots.list.retain(|s| !inside(grid.locate(s.pos)));
         out
     }
 
-    /// Set aside the creatures and items standing in regions that are not
+    /// Set aside the creatures, rafts and items standing in regions that are not
     /// loaded, as when those regions unloaded.
     pub fn park_unloaded_entities(&mut self) {
-        let tiles = self.mobs.list.iter().map(|m| m.body.tile).chain(self.drops.list.iter().map(|d| d.body.tile));
+        let tiles = self
+            .mobs
+            .list
+            .iter()
+            .map(|m| m.body.tile)
+            .chain(self.drops.list.iter().map(|d| d.body.tile))
+            .chain(self.rafts.list.iter().map(|r| r.body.tile));
         let away: BTreeSet<usize> = tiles.filter(|&t| !self.world.is_loaded(t)).map(Grid::region_of).collect();
         for r in away {
             let parked = self.take_entities_in(r);

@@ -87,6 +87,7 @@ impl Game {
         self.update_mobs(dt, false);
         self.update_drops(dt);
         self.update_shots(dt);
+        self.update_rafts(dt);
         self.guest_needs(dt);
         if self.sim_steps.is_multiple_of(15) {
             self.check_open_stores();
@@ -135,6 +136,7 @@ impl Game {
     /// layer `y`. The renderer drops every chunk of the old realm at the
     /// end of the frame (see `realm_changed`).
     pub(super) fn enter_realm(&mut self, id: RealmId, dir: Vec3, y: f32) {
+        self.leave_raft();
         if id != self.realm.id {
             self.ensure_realm(id);
             let Some(i) = self.away.iter().position(|r| r.id == id) else { return };
@@ -151,6 +153,7 @@ impl Game {
         *body = player::Body::new(&self.realm.world, dir, y, body.half_w, body.height);
         self.target = None;
         self.target_mob = None;
+        self.target_raft = None;
         self.dig = None;
         self.particles.clear();
     }

@@ -705,3 +705,51 @@ fn shared_container_syncs_between_host_and_guest_checks_reach_and_drops_on_break
     assert!(h.inv_ui.store.is_none() && g.inv_ui.store.is_none());
     assert!(h.realm.drops.list.iter().any(|d| d.state.stack == craft::Stack::new(craft::IRON_BAR, 3).unwrap()));
 }
+
+#[test]
+fn lan_guest_places_rides_steers_and_breaks_a_water_raft() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Sailor", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let pool = g.realm.world.grid.locate(g.ahead(2.5, 0.0));
+    for t in h.realm.world.grid.ring(pool, 6) {
+        h.realm.world.set_edit(t, 100, world::WATER);
+        h.realm.world.set_edit(t, 99, world::WATER);
+    }
+    h.give_guest_item(1, craft::RAFT, 1);
+    settle(&mut [&mut h, &mut g]);
+    let slot = g.inv.find_in_hotbar(craft::RAFT).unwrap();
+    let cell = g.realm.world.cell_index(pool, 100);
+    if let Role::Guest(gn) = &mut g.role {
+        gn.conn.send(&net::Msg::RaftAction { action: net::RaftAction::Place { cell, slot: slot as u8 } });
+    }
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.realm.rafts.list.len(), 1);
+    assert_eq!(g.realm.rafts.list.len(), 1, "guest sees the placed raft");
+    assert_eq!(g.inv.count(craft::RAFT), 0);
+    let rid = h.realm.rafts.list[0].id;
+    let start_dir = h.realm.rafts.list[0].body.dir;
+    // Guest boards and holds W to steer forward over LAN.
+    if let Role::Guest(gn) = &mut g.role {
+        gn.conn.send(&net::Msg::RaftAction { action: net::RaftAction::Board { id: rid } });
+    }
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.realm.rafts.list[0].riders[0], Some(1));
+    g.smoke = false;
+    g.grabbed = true;
+    g.keys.insert(winit::keyboard::KeyCode::KeyW);
+    step_all(&mut [&mut h, &mut g], 45);
+    g.keys.clear();
+    g.smoke = true;
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.realm.world.spec().blocks_between(start_dir, h.realm.rafts.list[0].body.dir) > 2.0);
+    // Guest dismounts and breaks the raft back into an item.
+    if let Role::Guest(gn) = &mut g.role {
+        gn.conn.send(&net::Msg::RaftAction { action: net::RaftAction::Leave });
+        gn.conn.send(&net::Msg::RaftAction { action: net::RaftAction::Break { id: rid } });
+    }
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.realm.rafts.list.is_empty());
+    assert!(g.realm.rafts.list.is_empty());
+}

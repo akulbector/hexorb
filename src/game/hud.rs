@@ -147,6 +147,16 @@ impl Game {
                     hud.rect(x + (dx + 0.4) * u, y + (dy - 0.6) * u, x + (dx + 1.4) * u, y + dy * u, tip);
                 }
             }
+            Icon::Raft(c) => {
+                let dark = [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65, 1.0];
+                // Three lashed hexagonal logs + cross ties + steering oar.
+                for dy in [2.0, 3.6, 5.2] {
+                    hud.rect(x + 0.8 * u, y + dy * u, x + 7.2 * u, y + (dy + 1.2) * u, rgba(c));
+                }
+                hud.rect(x + 2.0 * u, y + 1.8 * u, x + 2.7 * u, y + 6.6 * u, dark);
+                hud.rect(x + 5.3 * u, y + 1.8 * u, x + 6.0 * u, y + 6.6 * u, dark);
+                hud.rect(x + 3.4 * u, y + 0.6 * u, x + 4.4 * u, y + 2.2 * u, [0.5, 0.36, 0.2, 1.0]);
+            }
         }
     }
 

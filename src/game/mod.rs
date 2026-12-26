@@ -10,6 +10,7 @@ mod blast;
 mod realm;
 mod realms;
 mod realm_save;
+mod raft;
 mod hearth;
 mod travel;
 mod wells;
@@ -125,6 +126,7 @@ struct Game {
     frame_ms: f32,
     target: Option<(Cell, Option<Cell>)>,
     target_mob: Option<usize>,
+    target_raft: Option<u32>,
     mouse_left: bool,
     /// the right button is held, which draws a launcher
     mouse_right: bool,
@@ -334,6 +336,7 @@ impl Game {
             frame_ms: 0.,
             target: None,
             target_mob: None,
+            target_raft: None,
             mouse_left: false,
             mouse_right: false,
             drawn: 0.0,

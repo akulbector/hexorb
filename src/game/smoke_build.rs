@@ -28,6 +28,7 @@ impl Game {
         self.build_storage_shots(r, t, stand, north, k);
         self.build_ladders_shots(r, t, stand, north, k);
         self.build_steps_shots(r, t, stand, north, k);
+        self.build_raft_shots(r, t, stand, north, k);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
@@ -123,5 +124,31 @@ impl Game {
         self.sync_viewpoint_chunks(r, self.player.up(), y, true);
         self.render_shot(r, "build_steps.png", false, false);
         println!("Build slabs and steps gallery passed");
+    }
+
+    fn build_raft_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let pool_c = self.tiles_toward(t, -north, 5);
+        for tile in self.realm.world.grid.ring(pool_c, 3) {
+            self.realm.world.set_edit(tile, k - 2, world::SAND);
+            self.realm.world.set_edit(tile, k - 1, world::WATER);
+            for h in k..k + 5 {
+                self.realm.world.set_edit(tile, h, AIR);
+            }
+        }
+        let raft_dir = self.realm.world.grid.center(pool_c);
+        let id = self.realm.rafts.spawn(&self.realm.world, raft_dir, (k - 1) as f32 + 0.85, east);
+        let view_t = self.tiles_toward(pool_c, east, 4);
+        let y = k as f32;
+        self.stand_looking(view_t, y + 1.2, self.cell_point(pool_c, y));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "build_raft.png", false, false);
+        // Quick sanity check that the raft breaks back into an item.
+        self.break_raft(id);
+        assert!(self.realm.rafts.list.is_empty());
+        assert!(self.realm.drops.list.iter().any(|d| d.state.stack.item == craft::RAFT));
+        self.realm.drops.list.clear();
+        let _ = stand;
+        println!("Build raft gallery passed");
     }
 }

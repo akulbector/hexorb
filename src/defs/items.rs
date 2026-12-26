@@ -70,6 +70,8 @@ pub enum Icon {
     Seed([f32; 3]),
     /// a piece of armour of this colour, shaped for its slot
     Armour(ArmourSlot, [f32; 3]),
+    /// a lashed timber raft of this colour
+    Raft([f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -423,6 +425,7 @@ items! {
     217 PLANK_STEP block_item("Plank step", blocks::PLANK_STEP);
     218 STONE_STEP block_item("Stone step", blocks::STONE_STEP);
     219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
+    220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, icon: Icon::Raft(WOOD_COLOUR), ..PLAIN });
 }
 
 pub const GOODS: [(Item, Item); 6] = [

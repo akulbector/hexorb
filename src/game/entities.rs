@@ -129,7 +129,8 @@ impl super::realm::Realm {
         let spec = self.world.spec();
         let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
         let shots = self.shots.list.iter().map(shots::shot_entity);
-        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).collect()
+        let rafts = self.rafts.list.iter().map(|r| raft::raft_entity(spec, r));
+        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).collect()
     }
 
     /// Put saved or parked entities back; malformed and repeated ones are skipped.
@@ -143,6 +144,8 @@ impl super::realm::Realm {
                 self.drops.restore(d);
             } else if let Some(s) = shots::read_shot(self.world.spec(), e) {
                 self.shots.restore(s);
+            } else if let Some(r) = raft::read_raft(&self.world, e) {
+                self.rafts.restore(r);
             } else if let Some((kind, p)) = mob_pose(e) {
                 let y = self.world.spec().layer_of_radius(p.pos.length());
                 if e.id >> 31 != 0 || !(0.0..=self.world.spec().fly_ceiling() + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {

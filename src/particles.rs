@@ -643,7 +643,8 @@ pub fn item_color(item: Item) -> [f32; 3] {
         | Icon::Ingot(c)
         | Icon::Sling(c)
         | Icon::Seed(c)
-        | Icon::Armour(_, c) => c,
+        | Icon::Armour(_, c)
+        | Icon::Raft(c) => c,
     }
 }
 
