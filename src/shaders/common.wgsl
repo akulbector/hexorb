@@ -92,8 +92,8 @@ fn noise3(p: vec3<f32>) -> f32 {
 // Cloud shell radii (layer 0 lower cumulus, layer 1 higher wisps).
 fn cloud_radii() -> vec2<f32> {
     let r_sea = max(u.coarse.w, 32.0);
-    let alt0 = mix(44.0, 66.0, clamp((r_sea - 40.0) / 400.0, 0.0, 1.0));
-    return vec2<f32>(r_sea + alt0, r_sea + alt0 + 22.0);
+    let alt0 = mix(30.0, 56.0, clamp((r_sea - 40.0) / 400.0, 0.0, 1.0));
+    return vec2<f32>(r_sea + alt0, r_sea + alt0 + 16.0);
 }
 
 // Smooth drifting cloud density (0..1) on the planet sphere at unit direction `sdir`.
@@ -109,8 +109,8 @@ fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
     let n2 = noise3(p * 2.13 + vec3<f32>(4.1, 2.3, 7.9));
     let n3 = noise3(p * 4.35 - vec3<f32>(1.7, 6.2, 3.4));
     let fbm = n1 * 0.56 + n2 * 0.30 + n3 * 0.14;
-    let cover = select(0.55, 0.62, layer > 0.5) - wet * select(0.20, 0.14, layer > 0.5);
-    return smoothstep(cover, cover + 0.24, fbm);
+    let cover = select(0.51, 0.60, layer > 0.5) - wet * select(0.20, 0.14, layer > 0.5);
+    return smoothstep(cover, cover + 0.22, fbm);
 }
 
 // Cheap 1-tap ground cloud shadow factor (0.76..1.0) along the sun ray.

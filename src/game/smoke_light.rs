@@ -55,7 +55,7 @@ impl Game {
     }
 
     /// The tile `steps` tiles from `t` toward `toward`.
-    fn tiles_toward(&self, mut t: u32, toward: Vec3, steps: usize) -> u32 {
+    pub(super) fn tiles_toward(&self, mut t: u32, toward: Vec3, steps: usize) -> u32 {
         let along = |u: &&u32| self.world.grid.center(**u).dot(toward);
         for _ in 0..steps {
             t = *self.world.grid.neighbors(t).iter().max_by(|a, b| along(a).total_cmp(&along(b))).unwrap_or(&t);
@@ -63,12 +63,12 @@ impl Game {
         t
     }
 
-    fn cell_point(&self, t: u32, k: f32) -> Vec3 {
+    pub(super) fn cell_point(&self, t: u32, k: f32) -> Vec3 {
         self.world.grid.center(t) * self.world.spec().radius(k)
     }
 
     /// Stand at tile `t` on layer `k` and look at the middle of `at`.
-    fn stand_looking(&mut self, t: u32, k: f32, at: Vec3) {
+    pub(super) fn stand_looking(&mut self, t: u32, k: f32, at: Vec3) {
         self.player = Player::new(&self.world, self.world.grid.center(t), k);
         self.player.flying = true;
         self.look_at(at);

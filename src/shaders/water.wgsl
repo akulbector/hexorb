@@ -119,10 +119,10 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     col = mix(col, refl_sky, refl_mix);
 
     let h_sun = normalize(v + u.sun.xyz);
-    let spec_sun = pow(max(dot(wn, h_sun), 0.0), 120.0) * 1.45 * day * sky_open * sh;
+    let spec_sun = pow(max(dot(wn, h_sun), 0.0), 220.0) * 1.85 * day * sky_open * sh;
     let moon_vis = smoothstep(-0.08, 0.22, dot(up, u.moon.xyz)) * (1.0 - day);
     let h_moon = normalize(v + u.moon.xyz);
-    let spec_moon = pow(max(dot(wn, h_moon), 0.0), 64.0) * 0.28 * moon_vis * sky_open * sh;
+    let spec_moon = pow(max(dot(wn, h_moon), 0.0), 96.0) * 0.34 * moon_vis * sky_open * sh;
     col += vec3<f32>(1.25, 1.12, 0.90) * spec_sun + vec3<f32>(0.55, 0.70, 0.95) * spec_moon;
 
     // Animated shoreline foam where water meets land or blocks.

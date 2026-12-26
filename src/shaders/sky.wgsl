@@ -174,19 +174,21 @@ fn eval_cloud_layer(cam: vec3<f32>, dir: vec3<f32>, r: f32, layer: f32, t_scene:
     let twilight = exp(-pow((sun_up - 0.02) * 5.0, 2.0));
     let sun_fwd = pow(max(dot(dir, u.sun.xyz), 0.0), 6.0);
 
-    let day_top = mix(lin(vec3<f32>(0.96, 0.97, 1.0)), lin(vec3<f32>(1.0, 0.62, 0.34)), twilight * 0.80);
-    let day_bot = mix(lin(vec3<f32>(0.46, 0.54, 0.68)), lin(vec3<f32>(0.42, 0.28, 0.44)), twilight * 0.72);
-    let storm_top = lin(vec3<f32>(0.38, 0.41, 0.46));
-    let storm_bot = lin(vec3<f32>(0.18, 0.21, 0.26));
-    let top_c = mix(day_top, storm_top, wet * 0.72);
-    let bot_c = mix(day_bot, storm_bot, wet * 0.72);
-    let day_col = mix(bot_c, top_c, clamp(0.28 + 0.78 * trans, 0.0, 1.0))
-        + lin(vec3<f32>(1.0, 0.84, 0.62)) * sun_fwd * trans * 0.28 * (1.0 - wet * 0.7);
+    let day_top = mix(lin(vec3<f32>(0.97, 0.98, 1.0)), lin(vec3<f32>(1.0, 0.68, 0.42)), twilight * 0.85);
+    let day_bot = mix(lin(vec3<f32>(0.52, 0.60, 0.74)), lin(vec3<f32>(0.56, 0.38, 0.54)), twilight * 0.78);
+    let storm_top = lin(vec3<f32>(0.42, 0.46, 0.52));
+    let storm_bot = lin(vec3<f32>(0.22, 0.26, 0.32));
+    let top_c = mix(day_top, storm_top, wet * 0.70);
+    let bot_c = mix(day_bot, storm_bot, wet * 0.70);
+    let day_col = mix(bot_c, top_c, clamp(0.32 + 0.74 * trans, 0.0, 1.0))
+        + lin(vec3<f32>(1.0, 0.86, 0.66)) * sun_fwd * trans * 0.30 * (1.0 - wet * 0.7);
 
     let moon_lit = smoothstep(-0.10, 0.25, dot(sdir, u.moon.xyz));
     let night_col = mix(lin(vec3<f32>(0.028, 0.042, 0.082)), lin(vec3<f32>(0.12, 0.16, 0.26)), clamp(0.25 + 0.65 * trans, 0.0, 1.0) * (0.4 + 0.6 * moon_lit));
-    let orbit_night = mix(1.0, 0.22, u.coarse.z);
+    let orbit_night = mix(1.0, 0.08, u.coarse.z);
     var col = mix(night_col * orbit_night, day_col, day);
+    // Keep dusk clouds softly glowing with twilight sky bounce rather than going dark.
+    col += lin(vec3<f32>(0.22, 0.14, 0.20)) * twilight * (1.0 - wet * 0.6) * (1.0 - u.coarse.z * 0.6);
 
     // Distance and horizon fade on the ground; wrap cleanly from orbit.
     let cam_r = length(cam);

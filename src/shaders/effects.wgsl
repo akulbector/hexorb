@@ -37,7 +37,7 @@ fn vs_particle(
         let vlen = length(vel_flags.xyz);
         let axis = select(up, vel_flags.xyz / max(vlen, 1e-4), vlen > 0.1);
         let side = normalize(cross(axis, to_cam));
-        world_p = pos + side * (c.x * size * 0.55) + axis * (c.y * size * 8.5);
+        world_p = pos + side * (c.x * size * 0.85) + axis * (c.y * size * 10.0);
     } else {
         let right = normalize(cross(up, to_cam));
         let bill_up = cross(to_cam, right);
@@ -68,9 +68,9 @@ fn fs_particle(i: ParticleOut) -> @location(0) vec4<f32> {
         mask = smoothstep(1.0, 0.2, d);
     } else if shape == 3u {
         // Tapered rain streak.
-        let sx = 1.0 - smoothstep(0.35, 1.0, abs(i.local.x));
+        let sx = 1.0 - smoothstep(0.30, 1.0, abs(i.local.x));
         let sy = 1.0 - smoothstep(0.55, 1.0, abs(i.local.y));
-        mask = sx * sy * 0.72;
+        mask = sx * sy * 0.82;
     }
     let alpha = mask * i.color_alpha.a;
     if alpha < 0.02 {
@@ -79,6 +79,23 @@ fn fs_particle(i: ParticleOut) -> @location(0) vec4<f32> {
 
     let lv = vec2<f32>(f32(i.flags & 255u), f32((i.flags >> 8u) & 255u)) / 255.0;
     let up = normalize(i.wpos);
-    let col = shade_shadowed(i.wpos, up, i.color_alpha.rgb, 3.0, emissive, lv, 1.0);
+    let diff = i.wpos - u.cam.xyz;
+    let dist = length(diff);
+    let base_lin = lin(i.color_alpha.rgb);
+    var col: vec3<f32>;
+    if emissive {
+        col = base_lin * 1.75;
+    } else {
+        // Particles scatter light isotropically: never flip the normal downward when above eye level.
+        let sky_lv = pow(level(lv.x), 1.5);
+        let sp = open_sky_parts(up, up, 1.0);
+        let blk_lv = pow(level(lv.y), 1.5);
+        let blk = vec3<f32>(1.65, 0.94, 0.38) * blk_lv;
+        // Soft sky scatter keeps snow and rain bright and readable even under overcast skies.
+        let scatter = sky_color_lin(up) * 0.55 * sky_lv;
+        let light = (sp.ambient * 1.35 + sp.direct) * sky_lv + scatter + blk + vec3<f32>(0.012, 0.015, 0.022);
+        col = base_lin * light;
+    }
+    col = apply_atmosphere(col, diff, dist, lv.x);
     return vec4<f32>(tone_map(col), alpha);
 }

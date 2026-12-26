@@ -92,7 +92,6 @@ impl Weather {
     }
 
     /// Force a specific weather intensity (used by galleries and tests).
-    #[cfg(test)]
     pub fn set_forced(&mut self, wet: f32) {
         let w = wet.clamp(0.0, 1.0);
         self.wet = w;

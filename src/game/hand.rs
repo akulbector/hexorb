@@ -241,13 +241,14 @@ pub fn mesh_first_person(
     let bz = q * fwd;
 
     if st.item == NOTHING {
-        // Bare forearm (blue tunic sleeve + tan hand).
-        let arm_q = Quat::from_axis_angle(right, -0.45) * Quat::from_axis_angle(cam_up, -0.22);
+        // Bare forearm: blue tunic sleeve near the bottom-right edge, tan hand reaching forward.
+        let arm_q = Quat::from_axis_angle(right, 0.28) * Quat::from_axis_angle(cam_up, -0.32);
         let ax = arm_q * bx;
         let ay = arm_q * by;
         let az = arm_q * bz;
-        mesh::push_box(out, anchor - az * 0.14 - ay * 0.05, [ax * 0.068, ay * 0.068, az * 0.16], looks::SHIRT, false);
-        mesh::push_box(out, anchor + az * 0.04 - ay * 0.03, [ax * 0.062, ay * 0.062, az * 0.09], looks::SKIN, false);
+        let hand_anchor = anchor + right * 0.08 - cam_up * 0.02;
+        mesh::push_box(out, hand_anchor - az * 0.15 - ay * 0.04, [ax * 0.064, ay * 0.064, az * 0.14], looks::SHIRT, false);
+        mesh::push_box(out, hand_anchor + az * 0.04 + ay * 0.01, [ax * 0.058, ay * 0.058, az * 0.09], looks::SKIN, false);
     } else {
         // Forearm gripping the base of the held item.
         mesh::push_box(

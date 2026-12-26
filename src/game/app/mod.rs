@@ -594,6 +594,7 @@ impl App {
             game.biome_and_cave_gallery(renderer);
             game.field_gallery(renderer);
             game.light_gallery(renderer);
+            game.render_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());
@@ -638,6 +639,7 @@ impl App {
             if !game.smoke_state.size.done {
                 return false;
             }
+            game.bench_ground_frames(renderer, "size ground");
             game.huge_distance_gallery(renderer);
             println!("--- size run results ---");
             println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.world.spec().tile_count(), game.world.grid.region_count());
