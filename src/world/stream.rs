@@ -8,6 +8,7 @@
 use super::regiongen::{generate_region, GenCtx};
 use super::*;
 use crate::planet::RegionGeo;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -112,8 +113,11 @@ impl RegionMap {
 pub struct Streamer {
     pub map: RegionMap,
     jobs: Option<Sender<Job>>,
+    inbox: Arc<Mutex<Receiver<Job>>>,
     done: Receiver<Made>,
     workers: Vec<std::thread::JoinHandle<()>>,
+    stop: Arc<AtomicBool>,
+    active: Arc<AtomicUsize>,
     pending: HashSet<usize>,
     /// regions generated since the game started
     pub made: u64,
@@ -125,19 +129,58 @@ impl Streamer {
         let (jobs, inbox) = channel::<Job>();
         let inbox = Arc::new(Mutex::new(inbox));
         let (outbox, done) = channel::<Made>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let active = Arc::new(AtomicUsize::new(WORKERS));
         let workers = (0..WORKERS)
             .map(|_| {
-                let (ctx, inbox, outbox) = (ctx.clone(), inbox.clone(), outbox.clone());
-                std::thread::spawn(move || loop {
-                    let job = inbox.lock().ok().and_then(|rx| rx.recv().ok());
-                    let Some((r, edits)) = job else { return };
-                    if outbox.send(make_region(&ctx, r, &edits)).is_err() {
-                        return;
+                let (ctx, inbox, outbox, stop, active) =
+                    (ctx.clone(), inbox.clone(), outbox.clone(), stop.clone(), active.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Acquire) {
+                        let job = inbox.lock().ok().and_then(|rx| rx.recv().ok());
+                        let Some((r, edits)) = job else { break };
+                        if stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let made = make_region(&ctx, r, &edits);
+                        if stop.load(Ordering::Acquire) || outbox.send(made).is_err() {
+                            break;
+                        }
                     }
+                    active.fetch_sub(1, Ordering::Release);
                 })
             })
             .collect();
-        Streamer { map: RegionMap::new(&world.grid), jobs: Some(jobs), done, workers, pending: HashSet::new(), made: 0 }
+        Streamer {
+            map: RegionMap::new(&world.grid),
+            jobs: Some(jobs),
+            inbox,
+            done,
+            workers,
+            stop,
+            active,
+            pending: HashSet::new(),
+            made: 0,
+        }
+    }
+
+    /// Tell worker threads to stop after their current region and discard queued work.
+    pub fn request_stop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        self.jobs = None;
+        if let Ok(rx) = self.inbox.lock() {
+            while rx.try_recv().is_ok() {}
+        }
+    }
+
+    /// Whether stop has already been requested on this streamer.
+    pub fn is_stopping(&self) -> bool {
+        self.jobs.is_none()
+    }
+
+    /// Whether every worker thread has exited.
+    pub fn stopped(&self) -> bool {
+        self.active.load(Ordering::Acquire) == 0
     }
 
     /// Ask for the nearest missing regions around `dirs`.
@@ -186,7 +229,7 @@ impl Streamer {
 
 impl Drop for Streamer {
     fn drop(&mut self) {
-        self.jobs = None;
+        self.request_stop();
         for w in self.workers.drain(..) {
             let _ = w.join();
         }

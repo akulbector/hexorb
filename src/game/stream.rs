@@ -7,6 +7,8 @@ use crate::world::stream::Streamer;
 
 /// Regions installed per frame at most; each one queues its chunks for meshing.
 const INSTALLS_PER_FRAME: usize = 2;
+/// Far regions unloaded per frame at most when within `MAX_LOADED`, avoiding teleport spikes.
+const UNLOADS_PER_FRAME: usize = 12;
 
 impl Game {
     /// Where every player in this game stands: this one and, on a host, the guests.
@@ -48,7 +50,9 @@ impl Game {
             self.install_streamed(r, region, geo);
         }
         let mut dropped = Vec::new();
-        for r in stream.far_regions(&self.realm.world, &dirs) {
+        let far = stream.far_regions(&self.realm.world, &dirs);
+        let over = self.realm.world.loaded_count().saturating_sub(world::stream::MAX_LOADED * dirs.len().max(1));
+        for r in far.into_iter().take(UNLOADS_PER_FRAME.max(over)) {
             dropped.extend(self.unload_streamed(r));
         }
         stream.request(&self.realm.world, &dirs);

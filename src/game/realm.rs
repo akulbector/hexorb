@@ -25,6 +25,8 @@ pub struct Realm {
 
 /// Regions an away realm installs per frame at most.
 const AWAY_INSTALLS_PER_FRAME: usize = 2;
+/// Regions an away realm unloads per frame at most when idle, spreading drops across frames.
+pub(super) const AWAY_UNLOADS_PER_FRAME: usize = 10;
 
 impl Realm {
     /// Realm `id` of the world with `world_seed` whose surface has
@@ -44,11 +46,21 @@ impl Realm {
         for (r, region, geo) in stream.take_done(AWAY_INSTALLS_PER_FRAME) {
             self.install(r, region, geo);
         }
-        for r in stream.far_regions(&self.world, dirs) {
+        let far = stream.far_regions(&self.world, dirs);
+        let over = self.world.loaded_count().saturating_sub(world::stream::MAX_LOADED * dirs.len().max(1));
+        for r in far.into_iter().take(AWAY_UNLOADS_PER_FRAME.max(over)) {
             self.unload(r);
         }
         stream.request(&self.world, dirs);
         self.stream = Some(stream);
+    }
+
+    /// Unload up to `max` loaded regions of an empty away realm without starting workers.
+    pub fn unload_some(&mut self, max: usize) {
+        let drop_list: Vec<usize> = self.world.loaded_regions().take(max).collect();
+        for r in drop_list {
+            self.unload(r);
+        }
     }
     /// Realm `id` holding `world`, with nothing in it yet.
     pub fn new(id: RealmId, world: World) -> Realm {
