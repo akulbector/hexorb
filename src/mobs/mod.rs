@@ -622,7 +622,10 @@ mod tests {
                 seen.insert(m.state.kind.net_kind());
             }
         }
-        for &kind in Kind::ALL.iter().filter(|k| k.def().habitat == Habitat::DayGrass) {
+        for &kind in Kind::ALL
+            .iter()
+            .filter(|k| k.def().habitat == Habitat::DayGrass && (k.def().biomes.is_empty() || k.def().biomes.contains(&world::biomes::MEADOW)))
+        {
             assert!(seen.contains(&kind.net_kind()), "no {kind:?} on grass");
         }
         assert_eq!(mobs.hostile_count(), 0, "no stalkers by day");

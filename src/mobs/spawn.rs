@@ -71,10 +71,18 @@ impl Mobs {
             return;
         }
         let habitat = if hostile { Habitat::NightOrCave } else { Habitat::DayGrass };
-        let mut candidates = Kind::ALL.iter().copied().filter(|k| k.def().habitat == habitat);
-        let index = (self.rand() * candidates.clone().count() as f32) as usize;
+        let biome = world.biome(t);
+        let mut candidates = Kind::ALL
+            .iter()
+            .copied()
+            .filter(|k| k.def().habitat == habitat && (underground || k.def().biomes.is_empty() || k.def().biomes.contains(&biome)));
+        let count = candidates.clone().count();
+        if count == 0 {
+            return;
+        }
+        let index = (self.rand() * count as f32) as usize;
         let Some(kind) = candidates.nth(index) else { return };
-        let floor = |s: u32| if underground { cave_floor(world, s, player.y as i32) } else { open_ground(world, s, habitat) };
+        let floor = |s: u32| if underground { cave_floor(world, s, player.y as i32) } else { open_ground(world, s) };
         let Some(y) = floor(t) else { return };
         if hostile && near_light(world, t, y as i32) {
             return;
@@ -99,14 +107,13 @@ fn cave_floor(world: &World, t: u32, k0: i32) -> Option<f32> {
         .map(|k| k as f32 + 0.01)
 }
 
-/// Feet layer on the surface of tile `t`, if a creature of `habitat` may
-/// stand there (grazers need grass).
-fn open_ground(world: &World, t: u32, habitat: Habitat) -> Option<f32> {
+/// Feet layer on the surface of tile `t`, if a creature may stand there.
+fn open_ground(world: &World, t: u32) -> Option<f32> {
     let h = world.surface_height(t);
     let top = world.get(t, h);
     let above1 = world.get(t, h + 1);
     let clear = top.def().spawn_on && !above1.is_solid() && !world::is_fluid(above1) && world.get(t, h + 2) == world::AIR;
-    (clear && (habitat != Habitat::DayGrass || top == world::GRASS)).then_some(h as f32 + 1.01)
+    clear.then_some(h as f32 + 1.01)
 }
 
 #[cfg(test)]
@@ -183,5 +190,41 @@ mod tests {
         let n = mobs.list.len();
         mobs.update_safe(&world, &[&pa], &[], -sun, &Spawning::OFF, 1.0 / 60.0);
         assert!(mobs.list.len() < n && mobs.list.iter().all(|m| tangent_dist(m.body.dir, a) <= DESPAWN_DIST), "creatures far from every player go");
+    }
+
+    #[test]
+    fn spawning_respects_biome_lists() {
+        use crate::defs::biomes::{POLAR_CAP, SUN_DUNES};
+        let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
+        // Polar Cap daylight spawns Frosthare, never Cow or Dunestrider.
+        let mut polar = World::flat(Grid::new(), 50);
+        polar.biomes.fill(POLAR_CAP.0);
+        for t in 0..planet::TILE_COUNT as u32 {
+            polar.set_raw(t, 50, world::SNOW);
+        }
+        let player = Body::new(&polar, pd, 51.0001, 0.3, 1.8);
+        let mut mobs = Mobs::new(19);
+        for _ in 0..60 * 30 {
+            mobs.update_safe(&polar, &[&player], &[], pd, &Spawning::ALL, 1.0 / 60.0);
+        }
+        assert!(mobs.list.iter().any(|m| m.state.kind == Kind::Frosthare), "expected Frosthare in Polar Cap");
+        assert!(mobs.list.iter().all(|m| m.state.kind == Kind::Frosthare));
+
+        // Sun Dunes daylight spawns Dunestrider, night spawns only desert-allowed hostiles.
+        let mut dunes = World::flat(Grid::new(), 50);
+        dunes.biomes.fill(SUN_DUNES.0);
+        for t in 0..planet::TILE_COUNT as u32 {
+            dunes.set_raw(t, 50, world::RED_SAND);
+        }
+        let mut dmobs = Mobs::new(23);
+        for _ in 0..60 * 30 {
+            dmobs.update_safe(&dunes, &[&player], &[], pd, &Spawning::ALL, 1.0 / 60.0);
+        }
+        assert!(dmobs.list.iter().any(|m| m.state.kind == Kind::Dunestrider), "expected Dunestrider in Sun Dunes");
+        assert!(dmobs.list.iter().all(|m| m.state.kind == Kind::Dunestrider));
+
+        let night = night_spawns(&dunes, &player, &Spawning::ALL, 30);
+        assert!(night.iter().any(|(k, _)| *k == Kind::Cinderstilt));
+        assert!(night.iter().all(|(k, _)| matches!(k, Kind::Gloomstalker | Kind::Cinderstilt)));
     }
 }
