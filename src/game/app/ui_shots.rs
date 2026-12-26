@@ -1,0 +1,109 @@
+//! Exercise the same drawing functions as the window, at both supported
+//! smoke sizes. Count whitespace-separated tokens containing a letter,
+//! excluding stack counts, durability values and punctuation.
+use super::*;
+
+const SIZES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
+
+fn checked_hud(w: u32, h: u32) -> Hud {
+    let mut hud = Hud::from_buf(Vec::new(), w as f32, h as f32);
+    hud.labels = Some(Vec::new());
+    hud
+}
+
+fn check(hud: &Hud, name: &str) -> String {
+    let labels = hud.labels.as_ref().unwrap();
+    let words = labels.iter().flat_map(|(_, s)| s.split_whitespace()).filter(|w| w.chars().any(|c| c.is_ascii_alphabetic())).count();
+    let path = format!("smoke_ui_{name}_{}x{}.png", hud.w, hud.h);
+    println!("{path} {words} words");
+    path
+}
+
+impl Game {
+    fn ui_pair(&mut self, r: &mut Renderer, name: &str) {
+        self.mesh_figures();
+        for (w, h) in SIZES {
+            let (uniforms, view_proj, cam) = self.frame_data(w as f32 / h as f32);
+            let mut hud = checked_hud(w, h);
+            self.paint_hud(&mut hud);
+            let path = check(&hud, name);
+            let frame = Frame { uniforms, view_proj, cam, outline: &self.outline_buf, crack: &self.crack_buf, mobs: &self.mob_buf, hud: &hud.v };
+            r.screenshot(&frame, w, h, &path).unwrap();
+        }
+    }
+
+    pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
+        if self.role.is_guest() {
+            self.ui_pair(r, "guest");
+            if let Role::Guest(g) = &mut self.role {
+                g.lost = Some("The host closed the game.".into());
+            }
+            self.ui_pair(r, "disconnected");
+            if let Role::Guest(g) = &mut self.role {
+                g.lost = None;
+            }
+        } else {
+            self.ui_pair(r, "host");
+            self.help = true;
+            self.ui_pair(r, "host_help");
+            self.help = false;
+        }
+    }
+
+    pub(super) fn ui_shots(&mut self, r: &mut Renderer) {
+        self.mobs.list.clear();
+        self.drops.list.clear();
+        self.player.flying = false;
+        self.player.body.y = self.world.surface_height(self.player.body.tile) as f32 + 1.01;
+        self.player.pitch = -0.16;
+        self.grabbed = true;
+        self.hotbar = 0;
+        self.message.1 = 0.;
+        self.ui_pair(r, "play");
+        self.overlay_key(KeyCode::KeyH);
+        self.ui_pair(r, "help");
+        self.overlay_key(KeyCode::KeyH);
+        self.overlay_key(KeyCode::F3);
+        self.ui_pair(r, "debug");
+        self.overlay_key(KeyCode::F3);
+        self.grabbed = false;
+        self.ui_pair(r, "released");
+        self.orbit = true;
+        self.ui_pair(r, "orbit");
+        self.orbit = false;
+        self.craft_sel = 0;
+        self.open_inventory(inv_ui::InvFocus::Slots);
+        self.ui_pair(r, "inventory");
+        self.inv_ui.held = Some((4, true));
+        self.cursor = (480., 250.);
+        self.ui_pair(r, "split");
+        self.open_inventory(inv_ui::InvFocus::Craft);
+        self.craft_sel = 16;
+        self.ui_pair(r, "craft");
+        self.say("Inventory full");
+        self.ui_pair(r, "full");
+        self.respawn();
+        self.ui_pair(r, "death");
+        let mut m = menu::Menu::new("Player".into());
+        menu_pair(r, &mut m, "main");
+        m.screen = menu::Screen::Join;
+        menu_pair(r, &mut m, "join");
+        m.smoke_games();
+        menu_pair(r, &mut m, "games");
+        m.busy = true;
+        m.info("Connecting");
+        menu_pair(r, &mut m, "connecting");
+        m.error("Name taken");
+        menu_pair(r, &mut m, "error");
+    }
+}
+
+fn menu_pair(r: &mut Renderer, menu: &mut menu::Menu, name: &str) {
+    for (w, h) in SIZES {
+        let mut hud = checked_hud(w, h);
+        menu.draw(&mut hud);
+        let path = check(&hud, name);
+        let frame = App::menu_sky(hud.w, hud.h, &hud.v);
+        r.screenshot(&frame, w, h, &path).unwrap();
+    }
+}

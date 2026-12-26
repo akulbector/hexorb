@@ -33,6 +33,7 @@ impl App {
             }
             return;
         }
+        if game.overlay_key(code) { return; }
         if game.craft_open {
             if game.inv_key(code) {
                 self.set_grab(true);
@@ -140,7 +141,7 @@ impl ApplicationHandler for App {
                 }
                 if let Some(g) = &mut self.game {
                     g.cursor = self.cursor;
-                    if g.craft_open {
+                    if g.craft_open && !g.help {
                         g.inv_hover(g.cursor.0, g.cursor.1);
                     }
                 }
@@ -154,6 +155,7 @@ impl ApplicationHandler for App {
                     return;
                 }
                 let Some(g) = &mut self.game else { return };
+                if g.help { return; }
                 if g.craft_open {
                     if state == ElementState::Pressed {
                         match button {
@@ -186,7 +188,7 @@ impl ApplicationHandler for App {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
                     };
-                    if d.abs() >= 0.5 {
+                    if !g.help && d.abs() >= 0.5 {
                         if g.craft_open {
                             g.inv_scroll(d);
                         } else {
@@ -205,7 +207,7 @@ impl ApplicationHandler for App {
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event {
             if let Some(g) = &mut self.game {
-                if g.grabbed && !g.smoke && !g.craft_open {
+                if g.grabbed && !g.smoke && !g.craft_open && !g.help {
                     g.player.turn(delta.0 as f32 * 0.0025, delta.1 as f32 * 0.0025);
                 }
             }

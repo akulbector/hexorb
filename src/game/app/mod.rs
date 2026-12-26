@@ -14,6 +14,7 @@ use net_smoke::{ChildGuard, net_smoke_results};
 mod cli;
 mod input;
 mod net_smoke;
+mod ui_shots;
 
 type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 
@@ -333,6 +334,13 @@ impl App {
         let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
         self.menu.draw(&mut hud);
         self.hud_buf = hud.v;
+        let frame=Self::menu_sky(w,h,&self.hud_buf);
+        if !renderer.render(&frame) {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+
+    fn menu_sky(w:f32,h:f32,vertices:&[render::HudVertex])->Frame<'_>{
         // a sky behind the menu
         let up = Vec3::new(0.2, 0.3, 1.0).normalize();
         let eye = up * planet::radius(planet::SEA_LEVEL as f32 + 20.0);
@@ -344,7 +352,7 @@ impl App {
         let t = noon_at(up) - DAY_LENGTH * 0.1;
         let a = t / DAY_LENGTH * std::f32::consts::TAU;
         let sun = Vec3::new(a.cos(), 0.3, a.sin()).normalize();
-        let frame = Frame {
+        Frame {
             uniforms: Uniforms {
                 view_proj: vp.to_cols_array_2d(),
                 inv_view_proj: vp.inverse().to_cols_array_2d(),
@@ -357,10 +365,7 @@ impl App {
             outline: &[],
             crack: &[],
             mobs: &[],
-            hud: &self.hud_buf,
-        };
-        if !renderer.render(&frame) {
-            std::thread::sleep(Duration::from_millis(16));
+            hud: vertices,
         }
     }
 
@@ -379,6 +384,7 @@ impl App {
         let start = Instant::now();
         let fixed = game.smoke && game.smoke_net.is_none();
         let dt = if fixed { STEP } else { (start - game.last).as_secs_f32().min(0.25) };
+        game.frame_ms = (start-game.last).as_secs_f32()*1000.;
         game.last = start;
         game.screen = (renderer.config.width as f32, renderer.config.height as f32);
         game.net_frame_begin();
@@ -424,6 +430,9 @@ impl App {
             game.smoke_net.as_mut().and_then(|s| s.shot.take())
         };
         if let (true, Some(name)) = (game.smoke, shot) {
+            if matches!(name,"smoke_net_host.png"|"smoke_net_guest.png") {
+                game.lan_ui_shots(renderer);
+            }
             // the ground and crafting shots are also taken at 706 x 881, the
             // narrow window size from the playtest; inventory is also checked at 800 x 600
             let extra: Option<(&str, u32, u32)> = match name {
@@ -444,16 +453,6 @@ impl App {
         }
 
         game.frame_no += 1;
-        game.fps_frames += 1;
-        game.title_timer += dt;
-        if game.title_timer > 1.0 {
-            if let Some(window) = &self.window {
-                window.set_title(&format!("Hexorb | {} fps", game.fps_frames));
-            }
-            game.title_timer = 0.0;
-            game.fps_frames = 0;
-        }
-
         if fixed && game.frame_no == ROUTE_FRAMES {
             smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
             game.gallery(renderer);
@@ -461,6 +460,7 @@ impl App {
         if fixed && game.frame_no >= SMOKE_FRAMES {
             game.crowd_results(renderer);
             game.slope_gallery(renderer);
+            game.ui_shots(renderer);
             self.done = true;
             return;
         }

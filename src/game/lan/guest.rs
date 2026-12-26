@@ -151,7 +151,6 @@ impl Game {
             }
         }
         let chunks_wanted = wanted.len();
-        game.mismatch_note = if wanted.is_empty() { None } else { Some(world_check.clone()) };
         game.role = Role::Guest(Box::new(GuestNet {
             conn,
             id: wl.id,

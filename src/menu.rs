@@ -370,3 +370,18 @@ impl Menu {
         hud.text((w - tw) * 0.5, h - 14.0 * s - 7.0 * fpx, &foot, fpx, [0.7, 0.7, 0.75, 0.9]);
     }
 }
+
+impl Menu {
+    /// A full discovery list for layout checks, without LAN broadcasts.
+    pub fn smoke_games(&mut self) {
+        let mut finder=Finder::new("127.0.0.1:0".parse().unwrap()).unwrap();
+        for i in 1..=5 {
+            finder.found.push(net::Found{
+                addr:std::net::SocketAddr::from(([192,168,1,i],net::DEFAULT_PORT)),
+                beacon:net::Beacon{protocol:net::PROTOCOL,version:net::GAME_VERSION.into(),name:format!("Player{i}"),players:i,port:net::DEFAULT_PORT},
+                seen:std::time::Instant::now(),
+            });
+        }
+        self.finder=Some(finder);
+    }
+}

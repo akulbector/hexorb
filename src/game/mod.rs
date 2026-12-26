@@ -9,6 +9,7 @@ mod hud;
 mod input;
 mod inv_ui;
 mod lan;
+mod overlays;
 mod save;
 mod smoke;
 mod update;
@@ -76,8 +77,9 @@ struct Game {
     fluid_times: Vec<f32>,
     remesh_times: Vec<f32>,
     last: Instant,
-    title_timer: f32,
-    fps_frames: u32,
+    help: bool,
+    debug: bool,
+    frame_ms: f32,
     target: Option<(Cell, Option<Cell>)>,
     target_mob: Option<usize>,
     mouse_left: bool,
@@ -136,7 +138,6 @@ struct Game {
     /// guests seen before, by lower-case name: (name, state)
     saved_players: HashMap<String, (String, world::SaveState)>,
     grid_hash: u64,
-    mismatch_note: Option<String>,
     smoke_net: Option<lan::SmokeNet>,
     /// never write the save file (tests)
     no_disk: bool,
@@ -248,8 +249,9 @@ impl Game {
             fluid_times: Vec::new(),
             remesh_times: Vec::new(),
             last: Instant::now(),
-            title_timer: 0.0,
-            fps_frames: 0,
+            help: false,
+            debug: false,
+            frame_ms: 0.,
             target: None,
             target_mob: None,
             mouse_left: false,
@@ -296,7 +298,6 @@ impl Game {
             pvp: false,
             saved_players,
             grid_hash: 0,
-            mismatch_note: None,
             smoke_net: None,
             no_disk: smoke,
             last_vp: Mat4::IDENTITY,

@@ -1,8 +1,5 @@
 use super::*;
 
-const HELP1: &str = "WASD move  Space jump/swim  Ctrl sprint  LMB dig/hit  RMB place  1-9/wheel select";
-const HELP2: &str = "E/C inv/craft  F fly  O orbit  M mute  T fast time  P save  Esc free mouse, Esc again quit";
-
 impl Game {
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
@@ -80,6 +77,16 @@ impl Game {
 
     pub(super) fn hud(&mut self, w: f32, h: f32) {
         let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
+        self.paint_hud(&mut hud);
+        self.hud_buf = hud.v;
+    }
+
+    pub(super) fn paint_hud(&self,mut hud:&mut Hud) {
+        if self.help && self.lost_reason().is_none() {
+            self.draw_help(hud);
+            return;
+        }
+        let (w,h)=(hud.w,hud.h);
         let s = hud.scale;
         let px = 2.0 * s;
         let white = [1.0, 1.0, 1.0, 1.0];
@@ -150,41 +157,7 @@ impl Game {
         };
         let tw = Hud::text_width(&sel, px);
         hud.text((w - tw) * 0.5, y0 - 26.0 * s, &sel, px, white);
-        // status, top right
-        let status = format!(
-            "{}{}{}mobs {}",
-            if self.player.flying { "FLY  " } else { "" },
-            if self.audio.muted() { "MUTED  " } else { "" },
-            if self.is_night() { "night  " } else { "day  " },
-            self.mobs.list.len()
-        );
-        // the status must not run into the health text on narrow windows
-        let left_used = 14.0 * s + Hud::text_width("Health 20/20", px) + 16.0 * s;
-        let spx = Hud::fit_px(&status, px, w - left_used - 14.0 * s);
-        let tw = Hud::text_width(&status, spx);
-        hud.text(w - tw - 14.0 * s, 14.0 * s, &status, spx, white);
-        // LAN: who is here, and the address to join
-        let mut ly = 14.0 * s + 12.0 * px;
-        let mut lan_lines: Vec<String> = Vec::new();
-        match &self.role {
-            Role::Host(hn) => lan_lines.push(format!("Hosting at {}", hn.address)),
-            Role::Guest(g) => lan_lines.push(format!("Playing on {}'s world", g.host_name)),
-            Role::Single => {}
-        }
-        if !matches!(self.role, Role::Single) {
-            lan_lines.push(format!("Players: {}", self.players_online().join(", ")));
-        }
-        if let Some(n) = &self.mismatch_note {
-            lan_lines.push(n.clone());
-        }
-        let lpx = px * 0.8;
-        for l in &lan_lines {
-            for part in Hud::wrap(l, lpx, w * 0.6) {
-                let tw = Hud::text_width(&part, lpx);
-                hud.text(w - tw - 14.0 * s, ly, &part, lpx, [0.85, 0.95, 1.0, 0.9]);
-                ly += 10.0 * lpx;
-            }
-        }
+        if self.debug && !self.craft_open && self.lost_reason().is_none() { self.draw_debug(hud); }
         // names over other players
         if !self.orbit {
             let eye = self.player.eye_world();
@@ -210,23 +183,6 @@ impl Game {
                 hud.text(sx - tw * 0.5, sy, &label, npx, white);
             }
         }
-        // help lines, wrapped to the window width, growing upward from the
-        // hotbar; the crafting screen has its own hint and message line
-        let hp1 = s * 1.4;
-        let mut lines: Vec<String> = Vec::new();
-        if !self.craft_open {
-            for line in [HELP1, HELP2] {
-                lines.extend(Hud::wrap(line, hp1, w - 24.0 * s));
-            }
-        }
-        let line_h = 12.0 * s;
-        let base = y0 - 62.0 * s + line_h;
-        let n = lines.len() as f32;
-        for (i, line) in lines.iter().enumerate() {
-            let tw = Hud::text_width(line, hp1);
-            let y = base - (n - 1.0 - i as f32) * line_h;
-            hud.text((w - tw) * 0.5, y, line, hp1, [1.0, 1.0, 1.0, 0.75]);
-        }
         if self.craft_open {
             self.draw_inv_screen(&mut hud);
         }
@@ -249,6 +205,5 @@ impl Game {
             y += hud.text_wrapped_centered(w * 0.5, y, &why, px, w - 40.0 * s, 10.0 * px, [1.0, 0.7, 0.5, 1.0]);
             hud.text_wrapped_centered(w * 0.5, y + 6.0 * s, "Press Enter for the main menu or Esc to quit", px, w - 40.0 * s, 10.0 * px, white);
         }
-        self.hud_buf = hud.v;
     }
 }

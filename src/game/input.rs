@@ -16,7 +16,7 @@ impl Game {
             }
             return i;
         }
-        if !self.grabbed || self.craft_open {
+        if !self.grabbed || self.craft_open || self.help {
             return Input::none();
         }
         let k = |c: KeyCode| self.keys.contains(&c);

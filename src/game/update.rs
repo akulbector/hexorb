@@ -15,6 +15,7 @@ impl Game {
             return;
         }
         // the world does not pause while crafting, so a hit closes the screen
+        self.help=false;
         self.close_craft();
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;
@@ -27,7 +28,7 @@ impl Game {
         }
     }
 
-    fn respawn(&mut self) {
+    pub(super) fn respawn(&mut self) {
         self.deaths += 1;
         self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;
@@ -67,7 +68,7 @@ impl Game {
             self.damage(2.0, None);
         }
         // only the host (or a single player) runs time, fluids and mobs
-        let speed = if self.keys.contains(&KeyCode::KeyT) && !guest { 40.0 } else { 1.0 };
+        let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help { 40.0 } else { 1.0 };
         self.time += dt * speed;
         if !guest {
             let tf = Instant::now();

@@ -25,6 +25,8 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 
 | Key | Action |
 |---|---|
+| H | Controls and LAN details. H or Esc closes help. The world keeps running. |
+| F3 | Toggle coordinates, frame time, mode flags and entity counts |
 | Click | Capture the mouse |
 | Esc | Free the mouse; Esc again saves and quits |
 | Mouse | Look |
@@ -62,7 +64,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 
 Both computers must be on the same local network and run the same version of the game.
 
-1. One player picks **Host LAN game**. The top right of the screen shows the host's address, for example `Hosting at 192.168.1.20:47800`.
+1. One player picks **Host LAN game**. Open **H** for the address and player list.
 2. The other picks **Join LAN game** and chooses the game from the list. If the list stays empty, type the host's address.
 
 Or from the command line:
@@ -81,7 +83,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 74 tests
+cargo test                        # 75 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

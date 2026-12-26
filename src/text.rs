@@ -74,12 +74,14 @@ pub struct Hud {
     pub w: f32,
     pub h: f32,
     pub scale: f32,
+    /// Only the offscreen UI checks collect label bounds and copy.
+    pub labels: Option<Vec<([f32;4],String)>>,
 }
 
 impl Hud {
     pub fn from_buf(mut v: Vec<HudVertex>, w: f32, h: f32) -> Hud {
         v.clear();
-        Hud { v, w, h, scale: ui_scale(w, h) }
+        Hud { v, w, h, scale: ui_scale(w, h), labels:None }
     }
 
     /// Lines of `s` that each fit in `max_w` at pixel size `px`. Breaks at
@@ -189,6 +191,9 @@ impl Hud {
     /// Text with a dark drop shadow.
     pub fn text(&mut self, x: f32, y: f32, s: &str, px: f32, c: [f32; 4]) {
         let o = (px * 0.5).max(1.0);
+        if let Some(labels)=&mut self.labels {
+            if !s.is_empty() {labels.push(([x,y,x+Self::text_width(s,px),y+7.*px+o],s.to_owned()));}
+        }
         self.text_raw(x + o, y + o, s, px, [0.0, 0.0, 0.0, c[3] * 0.8]);
         self.text_raw(x, y, s, px, c);
     }
