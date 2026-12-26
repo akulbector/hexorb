@@ -1,6 +1,5 @@
 //! Block storage, terrain generation, fluid flow and saving.
 
-use crate::noise::hash01;
 use crate::planet::{self, Grid, LAYERS, SEA_LEVEL, TILE_COUNT};
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
@@ -9,6 +8,7 @@ pub mod caves;
 pub mod climate;
 pub mod flora;
 mod fluids;
+pub mod ores;
 mod save;
 mod save_legacy;
 pub mod terrain;

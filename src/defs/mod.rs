@@ -43,6 +43,7 @@ pub mod combat;
 pub mod creatures;
 pub mod items;
 pub mod looks;
+pub mod ores;
 pub mod recipes;
 pub mod shots;
 
@@ -55,6 +56,7 @@ pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
     biomes::check()?;
+    ores::check()?;
     creatures::check()?;
     shots::check()?;
     recipes::check()

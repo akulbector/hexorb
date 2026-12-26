@@ -131,8 +131,10 @@ mod tests {
         let hand_stone = dig_time(crate::world::STONE, NOTHING);
         assert!(dig_time(crate::world::STONE, WOOD_PICK) < hand_stone);
         assert!(dig_time(crate::world::STONE, STONE_PICK) < dig_time(crate::world::STONE, WOOD_PICK));
-        assert!(dig_time(crate::world::STONE, IRON_PICK) < dig_time(crate::world::STONE, STONE_PICK));
+        assert!(dig_time(crate::world::STONE, COPPER_PICK) < dig_time(crate::world::STONE, STONE_PICK));
+        assert!(dig_time(crate::world::STONE, IRON_PICK) < dig_time(crate::world::STONE, COPPER_PICK));
         assert!(dig_time(crate::world::STONE, GLIMMER_PICK) < dig_time(crate::world::STONE, IRON_PICK));
+        assert!(dig_time(crate::world::STONE, CORESTONE_PICK) < dig_time(crate::world::STONE, GLIMMER_PICK));
 
         let hand_dirt = dig_time(crate::world::DIRT, NOTHING);
         assert!(dig_time(crate::world::DIRT, WOOD_SHOVEL) < hand_dirt);
@@ -170,6 +172,11 @@ mod tests {
         assert_eq!(block_drop(ORE, STONE_PICK), None);
         assert_eq!(block_drop(ORE, IRON_PICK), Some(GLIMMER));
         assert_eq!(block_drop(ORE, GLIMMER_PICK), Some(GLIMMER));
+        // corestone ore needs at least a glimmer pick (tier 4); coal and copper need tier 1
+        assert_eq!(block_drop(crate::world::COAL_ORE, WOOD_PICK), Some(PITCHCOAL));
+        assert_eq!(block_drop(crate::world::COPPER_ORE, WOOD_PICK), Some(RAW_COPPER));
+        assert_eq!(block_drop(crate::world::ASTRAL_ORE, IRON_PICK), None);
+        assert_eq!(block_drop(crate::world::ASTRAL_ORE, GLIMMER_PICK), Some(CORESTONE));
         // tall grass breaks at once and sometimes drops wild seeds
         assert!(dig_time(crate::world::TALL_GRASS, NOTHING) < 0.02);
         assert!(!crate::world::TALL_GRASS.is_solid());
@@ -229,15 +236,15 @@ mod tests {
     #[test]
     fn every_recipe_is_reachable_from_raw_materials() {
         use crate::world::{
-            BASALT as B_BASALT, CLAY_MUD as B_CLAY_MUD, DIRT as B_DIRT, GRASS, IRON_ORE, LEAVES as B_LEAVES, LOG as B_LOG, ORE,
-            RED_SAND as B_RED_SAND, REEDS as B_REEDS, SAND as B_SAND, SANDSTONE as B_SANDSTONE, SKYBELL as B_SKYBELL, SNOW as B_SNOW,
-            STONE as B_STONE, SUNPETAL as B_SUNPETAL, TALL_GRASS,
+            ASTRAL_ORE, BASALT as B_BASALT, CLAY_MUD as B_CLAY_MUD, COAL_ORE, COPPER_ORE, DIRT as B_DIRT, GRASS, IRON_ORE,
+            LEAVES as B_LEAVES, LOG as B_LOG, ORE, RED_SAND as B_RED_SAND, REEDS as B_REEDS, SAND as B_SAND, SANDSTONE as B_SANDSTONE,
+            SKYBELL as B_SKYBELL, SNOW as B_SNOW, STONE as B_STONE, SUNPETAL as B_SUNPETAL, TALL_GRASS,
         };
         use std::collections::HashSet;
 
         let natural_blocks = [
-            B_DIRT, GRASS, B_SAND, B_RED_SAND, B_SANDSTONE, B_BASALT, B_CLAY_MUD, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE,
-            TALL_GRASS, B_SUNPETAL, B_SKYBELL, B_REEDS,
+            B_DIRT, GRASS, B_SAND, B_RED_SAND, B_SANDSTONE, B_BASALT, B_CLAY_MUD, B_LOG, B_LEAVES, B_SNOW, B_STONE, COAL_ORE, COPPER_ORE,
+            IRON_ORE, ORE, ASTRAL_ORE, TALL_GRASS, B_SUNPETAL, B_SKYBELL, B_REEDS,
         ];
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {

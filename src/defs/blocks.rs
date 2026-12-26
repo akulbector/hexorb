@@ -454,6 +454,40 @@ blocks! {
         icon: [0.60, 0.68, 0.96],
         ..PLANT
     };
+    40 COAL_ORE BlockDef {
+        name: "Pitchcoal ore",
+        hardness: 3.2,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::PITCHCOAL),
+        look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.12, 0.12, 0.15], [0.0; 3]),
+        icon: [0.30, 0.30, 0.33],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    41 COPPER_ORE BlockDef {
+        name: "Copper ore",
+        hardness: 3.6,
+        tool: ToolClass::Pick,
+        min_tier: 1,
+        drop: Some(items::RAW_COPPER),
+        look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.88, 0.48, 0.24], [0.0; 3]),
+        icon: [0.66, 0.48, 0.38],
+        sound: Sound::Stone,
+        ..SOLID
+    };
+    42 ASTRAL_ORE BlockDef {
+        name: "Corestone ore",
+        hardness: 5.5,
+        tool: ToolClass::Pick,
+        min_tier: 4,
+        drop: Some(items::CORESTONE),
+        light: 4,
+        look: Look::speckle([0.32, 0.30, 0.36], 0.85, 0.22).with(Pattern::Flecks, [0.95, 0.56, 0.98], [0.0; 3]),
+        icon: [0.74, 0.46, 0.78],
+        sound: Sound::Stone,
+        ..SOLID
+    };
 }
 
 impl Block {

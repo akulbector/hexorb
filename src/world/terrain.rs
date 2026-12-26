@@ -9,21 +9,18 @@ struct ColumnMeta {
 pub struct Terrain {
     clim: climate::ClimateGen,
     caves: caves::CaveGen,
-    seed: u64,
 }
 
 impl Terrain {
     pub fn new(seed: u64) -> Self {
-        Terrain { clim: climate::ClimateGen::new(seed), caves: caves::CaveGen::new(seed), seed }
+        Terrain { clim: climate::ClimateGen::new(seed), caves: caves::CaveGen::new(seed) }
     }
 
-    fn fill_column(&self, t: u32, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
-        let seed = self.seed;
+    fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
         let sb = meta.surface_biome;
         let bdef = sb.def();
         let fill_top = h.max(SEA_LEVEL);
         let h_sub3 = h - 3;
-        let h_sub6 = h - 6;
         let beach = h <= SEA_LEVEL + 1;
         let sub_top = if beach { bdef.shore } else { bdef.subsurface };
         let surf_block = if beach {
@@ -41,11 +38,7 @@ impl Terrain {
             let b = if k <= 1 {
                 BEDROCK
             } else if k < h_sub3 {
-                if k < h_sub6 && k <= 64 && hash01(t as i64, k as i64, 7, seed) < 0.015 {
-                    ORE
-                } else if k < h_sub6 && hash01(t as i64, k as i64, 11, seed) < 0.022 {
-                    IRON_ORE
-                } else if sb == biomes::PRISM_REACH && k >= h - 7 {
+                if sb == biomes::PRISM_REACH && k >= h - 7 {
                     BASALT
                 } else {
                     STONE
@@ -110,21 +103,21 @@ impl World {
 
         // Pass 2: fill rock/soil/water columns and carve caves in parallel.
         let lay = LAYERS as usize;
+        let mut cave_samples = vec![0u8; TILE_COUNT];
         {
             let grid_ref = &w.grid;
             let terrain_ref = &terrain;
             let heights_ref = &w.heights;
             let ceil_ref = &cave_ceil;
             let metas_ref = &metas;
-            let mut iter = w.cells.chunks_mut(per * lay).enumerate();
+            let mut iter = w.cells.chunks_mut(per * lay).zip(cave_samples.chunks_mut(per)).enumerate();
             let first = iter.next();
             std::thread::scope(|s| {
-                for (ti, bchunk) in iter {
+                for (ti, (bchunk, cschunk)) in iter {
                     s.spawn(move || {
                         for (i, col) in bchunk.chunks_mut(lay).enumerate() {
                             let t = (ti * per + i) as u32;
-                            let _ = terrain_ref.fill_column(
-                                t,
+                            cschunk[i] = terrain_ref.fill_column(
                                 grid_ref.centers[t as usize],
                                 heights_ref[t as usize] as i32,
                                 ceil_ref[t as usize] as i32,
@@ -134,11 +127,10 @@ impl World {
                         }
                     });
                 }
-                if let Some((ti, bchunk)) = first {
+                if let Some((ti, (bchunk, cschunk))) = first {
                     for (i, col) in bchunk.chunks_mut(lay).enumerate() {
                         let t = (ti * per + i) as u32;
-                        let _ = terrain_ref.fill_column(
-                            t,
+                        cschunk[i] = terrain_ref.fill_column(
                             grid_ref.centers[t as usize],
                             heights_ref[t as usize] as i32,
                             ceil_ref[t as usize] as i32,
@@ -150,6 +142,7 @@ impl World {
             });
         }
 
+        ores::place_ore_veins(&mut w, &cave_samples);
         caves::open_cave_mouth_lips(&mut w);
         flora::plant_flora(&mut w);
         w.compute_surface_floors();
@@ -177,7 +170,15 @@ mod tests {
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(), 20261225, 4);
-        assert_eq!(world_hash(&w), 0x8875_fc01_8e3f_666a);
+        assert_eq!(world_hash(&w), 0xb3d1_4168_99d3_3724);
+    }
+
+    #[test]
+    fn world_generation_is_deterministic_across_thread_counts() {
+        let a = World::generate(Grid::new(), 20261225, 1);
+        let b = World::generate(Grid::new(), 20261225, 4);
+        assert_eq!(world_hash(&a), world_hash(&b));
+        assert_eq!(a.biomes, b.biomes);
     }
 
     #[test]
@@ -185,8 +186,8 @@ mod tests {
         let w = World::generate(Grid::new(), 20261225, 4);
         let iron = w.cells.iter().filter(|v| v.block() == IRON_ORE).count();
         let glimmer = w.cells.iter().filter(|v| v.block() == ORE).count();
-        assert!(iron > 100_000, "too little iron ore ({iron})");
-        assert!(glimmer > 50_000, "too little glimmer ore ({glimmer})");
+        assert!(iron > 10_000, "too little iron ore ({iron})");
+        assert!(glimmer > 4_000, "too little glimmer ore ({glimmer})");
         assert!(iron > glimmer, "iron ({iron}) should be more common than glimmer ({glimmer})");
     }
 }

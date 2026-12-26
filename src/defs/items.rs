@@ -155,8 +155,10 @@ macro_rules! items {
 
 const WOOD_COLOUR: [f32; 3] = [0.74, 0.58, 0.36];
 const STONE_COLOUR: [f32; 3] = [0.55, 0.55, 0.58];
+const COPPER_COLOUR: [f32; 3] = [0.90, 0.52, 0.28];
 const IRON_COLOUR: [f32; 3] = [0.80, 0.82, 0.85];
 const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
+const CORE_COLOUR: [f32; 3] = [0.95, 0.56, 0.98];
 const LEATHER_COLOUR: [f32; 3] = [0.57, 0.3, 0.13];
 use ArmourSlot::{Body, Feet, Head, Legs};
 
@@ -225,6 +227,17 @@ items! {
     61 SUNPETAL block_item("Sunpetal", blocks::SUNPETAL);
     62 SKYBELL block_item("Skybell", blocks::SKYBELL);
     63 REEDS block_item("Reeds", blocks::REEDS);
+    64 PITCHCOAL ItemDef { name: "Pitchcoal", icon: Icon::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
+    65 RAW_COPPER ItemDef { name: "Raw copper", icon: Icon::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
+    66 COPPER_BAR ItemDef { name: "Copper bar", icon: Icon::Ingot(COPPER_COLOUR), ..PLAIN };
+    67 COPPER_PICK tool("Copper pick", Icon::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
+    68 COPPER_SHOVEL tool("Copper shovel", Icon::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
+    69 COPPER_AXE tool("Copper axe", Icon::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
+    70 COPPER_SWORD sword("Copper sword", COPPER_COLOUR, 2, 7.25, 190, 8.75);
+    71 CORESTONE ItemDef { name: "Corestone", icon: Icon::Gem(CORE_COLOUR), ..PLAIN };
+    72 CORESTONE_PICK tool("Corestone pick", Icon::Pick(CORE_COLOUR), ToolClass::Pick, 5, &[(ToolClass::Pick, 11.0), (ToolClass::Shovel, 3.0), (ToolClass::Axe, 2.0)], 6.0, 750);
+    73 CORESTONE_SWORD sword("Corestone sword", CORE_COLOUR, 5, 13.0, 750, 10.5);
+    74 CORESTONE_CUIRASS armour("Corestone cuirass", Body, CORE_COLOUR, looks::CORE_WORN, 10., 500);
 }
 
 impl Item {

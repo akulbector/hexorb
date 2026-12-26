@@ -100,6 +100,7 @@ pub const CINDER_GLOW: Material = 174;
 pub const LEATHER_WORN: Material = 175;
 pub const IRON_WORN: Material = 176;
 pub const GLIMMER_WORN: Material = 177;
+pub const CORE_WORN: Material = 178;
 pub const SHELL: Material = 180;
 pub const MOSS: Material = 181;
 pub const BEAK: Material = 182;
@@ -144,6 +145,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (LEATHER_WORN, Look::speckle([0.5, 0.29, 0.15], 0.75, 0.3)), // leather armour
     (IRON_WORN, Look::speckle([0.72, 0.74, 0.78], 0.85, 0.2)),   // iron armour
     (GLIMMER_WORN, Look::speckle([0.4, 0.8, 0.92], 0.8, 0.3)),   // glimmer armour
+    (CORE_WORN, Look::speckle([0.86, 0.48, 0.94], 0.85, 0.25)),  // corestone armour
     (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
