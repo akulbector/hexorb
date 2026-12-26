@@ -269,7 +269,7 @@ impl Msg {
                 w.v3(*pos);
             }
             Msg::InvAction { action } => match *action {
-                InvAction::Drop{slot,all}=>{
+                InvAction::Drop { slot, all } => {
                     w.u8(5);
                     w.u8(slot);
                     w.u8(all as u8);
@@ -405,7 +405,7 @@ impl Msg {
                     1 => InvAction::Swap { a: r.u8()?, b: r.u8()? },
                     2 => InvAction::MoveOrSwap { from: r.u8()?, to: r.u8()? },
                     3 => InvAction::Split { from: r.u8()?, to: r.u8()? },
-                    5 => InvAction::Drop { slot:r.u8()?,all:r.u8()?!=0 },
+                    5 => InvAction::Drop { slot: r.u8()?, all: r.u8()? != 0 },
                     4 => InvAction::Craft { recipe: r.u16()? },
                     k => return Err(format!("unknown inventory action {k}")),
                 };
@@ -487,7 +487,7 @@ mod tests {
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
             Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
             Msg::InvAction { action: InvAction::Craft { recipe: 4 } },
-            Msg::InvAction { action: InvAction::Drop{slot:3, all:true} },
+            Msg::InvAction { action: InvAction::Drop { slot: 3, all: true } },
         ]
     }
 

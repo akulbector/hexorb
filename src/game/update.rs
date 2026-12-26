@@ -146,7 +146,7 @@ impl Game {
                 }
                 MobEvent::Died { kind, pos } => {
                     for stack in self.mobs.loot(kind) {
-                        self.drops.spawn(&self.world,pos,stack);
+                        self.drops.spawn(&self.world, pos, stack);
                     }
                     self.kills += 1;
                     self.audio.play(Sfx::MobHurt);

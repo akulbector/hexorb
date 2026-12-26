@@ -217,9 +217,9 @@ impl Game {
                 let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
                 let mut notice: Option<String> = None;
                 match action {
-                    net::InvAction::Drop{slot,all}=>{
-                        if let (Some(b),Some(last))=(&c.body,&c.last){
-                            self.drops.toss(world,b,Vec3::from(last.heading),&mut c.inv,slot as usize,all);
+                    net::InvAction::Drop { slot, all } => {
+                        if let (Some(b), Some(last)) = (&c.body, &c.last) {
+                            self.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
                         }
                     }
                     net::InvAction::Swap { a, b } => {
@@ -397,8 +397,9 @@ impl Game {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
                         apply = true;
-                        if let Some(item)=craft::block_drop(cb,held) {
-                            self.drops.mined(&self.world,(t,k),item);
+                        if let Some(item) = craft::block_drop(cb, held) {
+                            let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
+                            self.drops.mined(&self.world, (t, k), item, miner);
                         }
                         if slot < craft::HOTBAR_SLOTS {
                             if let Some(broken) = c.inv.damage_slot(slot, 1) {

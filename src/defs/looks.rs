@@ -4,7 +4,8 @@
 //! Every vertex carries an 8-bit material index into one palette that the
 //! shader reads from a uniform buffer:
 //! - 0 to 199: blocks, by block id (so block ids must stay below 200);
-//! - 200 to 239: creature and player body parts, from `FIGURE_LOOKS`;
+//! - 200 to 224: creature and player body parts, from `FIGURE_LOOKS`;
+//! - 225 to 239: shared item icon colours, for loose items;
 //! - 240 to 249: dig damage stages, drawn by their own shader entry point.
 //!
 //! The index also seeds the per-pixel noise, so changing a block's id or a

@@ -81,10 +81,12 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 73 tests
+cargo test                        # 74 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
+
+The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. The loopback run also checks pickup by a guest.
 
 Setting `HEXORB_MUTE=1` starts the game muted.
 
@@ -93,7 +95,7 @@ Setting `HEXORB_MUTE=1` starts the game muted.
 - Developed and played on macOS (Apple Silicon).
 - Builds and passes its tests on x86-64 Linux, but has not yet been played in a window on a Linux desktop.
 - LAN play has been tested with two copies on one machine, not yet between two computers.
-- Known gaps: creatures are not saved, lava does not light nearby blocks, and the host trusts each guest's position.
+- Lava does not light nearby blocks. The host still trusts each guest's position.
 
 ## How it was made
 

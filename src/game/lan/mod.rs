@@ -11,7 +11,7 @@
 //! block that changed, and each guest sends its own player state.
 
 use crate::craft;
-use super::entities::{mob_pose,read_drop};
+use super::entities::{mob_pose, read_drop};
 #[cfg(test)]
 use super::entities::mob_entity;
 #[cfg(test)]

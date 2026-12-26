@@ -13,6 +13,9 @@
 //! `places`; a tool gives its class, tier and dig speeds. If breaking a
 //! block should give the new item, set the block's `drop`.
 //!
+//! To add a creature, append a stable id and a model row in creatures.rs.
+//! The host uses the same row for spawning, behaviour, calls and loot.
+//!
 //! To add a recipe: add one row to `RECIPES` in `recipes.rs`.
 //!
 //! Ids of blocks and items are stored in save files and sent over the

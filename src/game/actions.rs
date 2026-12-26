@@ -149,7 +149,7 @@ impl Game {
                         self.burst(cell, b);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
-                                self.drops.mined(&self.world,cell,item);
+                                self.drops.mined(&self.world, cell, item, self.player.up());
                             }
                         } else if def.drop.is_some() {
                             self.say(format!("Needs a tier {} tool", def.min_tier));
@@ -298,7 +298,7 @@ mod tests {
         g.hotbar = 0;
         g.dig_block(5.0);
         assert_eq!(g.world.get(t, 50), AIR);
-        assert_eq!(g.drops.list[0].state.stack,craft::Stack::new(craft::STONE,1).unwrap());
+        assert_eq!(g.drops.list[0].state.stack, craft::Stack::new(craft::STONE, 1).unwrap());
         assert_eq!(g.inv.slot(0), None, "pick broke at 0 durability");
         assert!(g.message.0.contains("Wood pick broke"), "got: {}", g.message.0);
         // Full slots leave loot on the ground.
@@ -309,7 +309,7 @@ mod tests {
         g.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
         assert_eq!(g.world.get(t, 50), AIR);
-        assert_eq!(g.drops.list[1].state.stack.item,craft::DIRT);
+        assert_eq!(g.drops.list[1].state.stack.item, craft::DIRT);
     }
 
     #[test]

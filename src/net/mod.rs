@@ -32,7 +32,7 @@ mod discovery;
 mod socket;
 mod sync;
 
-pub use codec::{R, W, get_entity, put_entity};
+pub use codec::{get_entity, put_entity, R, W};
 pub use discovery::*;
 pub use socket::*;
 pub use sync::*;
@@ -98,7 +98,7 @@ pub struct Welcome {
 /// An inventory or crafting request sent from a guest to the authoritative host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
-    Drop { slot:u8, all:bool },
+    Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },
     MoveOrSwap { from: u8, to: u8 },
     Split { from: u8, to: u8 },

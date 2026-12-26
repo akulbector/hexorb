@@ -45,7 +45,7 @@ impl Game {
             return;
         }
         let players = self.all_player_saves();
-        match self.world.save(SAVE_PATH, &self.save_state(), &players,&self.entities(true)) {
+        match self.world.save(SAVE_PATH, &self.save_state(), &players, &self.entities(true)) {
             Ok(()) => {
                 let m = format!("Saved {} edited blocks to {SAVE_PATH}", self.world.edits.len());
                 println!("{m}");
@@ -64,7 +64,7 @@ impl Game {
             return;
         }
         let players = self.all_player_saves();
-        if let Err(e) = self.world.save(SAVE_PATH, &self.save_state(), &players,&self.entities(true)) {
+        if let Err(e) = self.world.save(SAVE_PATH, &self.save_state(), &players, &self.entities(true)) {
             eprintln!("Save failed: {e}");
         }
     }

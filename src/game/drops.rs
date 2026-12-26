@@ -39,9 +39,13 @@ impl Drops {
         self.list.last_mut().unwrap()
     }
 
-    pub fn mined(&mut self, w: &World, (tile, k): Cell, item: Item) {
-        let pos = w.grid.centers[tile as usize] * planet::radius(k as f32 + 0.32);
-        self.spawn(w, pos, Stack::new(item, 1).unwrap());
+    pub fn mined(&mut self, w: &World, (tile, k): Cell, item: Item, miner: Vec3) {
+        let pos = w.grid.centers[tile as usize] * planet::radius(k as f32 + 0.62);
+        // Fragments spring out of the hole towards the tool. The arc still
+        // collides with walls and pickup requires a player within reach.
+        let d = self.spawn(w, pos, Stack::new(item, 1).unwrap());
+        d.body.vel = mobs::toward(d.body.dir, miner) * 5.;
+        d.body.vy = 6.6;
     }
 
     pub fn toss(&mut self, w: &World, p: &Body, heading: Vec3, inv: &mut Inventory, slot: usize, all: bool) {
@@ -197,6 +201,7 @@ impl Game {
                 if distance2(p, &d.body) > 2.55 * 2.55 {
                     break;
                 }
+
                 let old = d.state.stack;
                 let left = inv.add_stack(old);
                 *dirty |= left != Some(old);
@@ -249,6 +254,35 @@ mod tests {
         g.drops.list[0].state.age = LIFETIME;
         g.update_drops(STEP);
         assert!(g.drops.list.is_empty());
+    }
+
+    #[test]
+    fn mined_blocks_arc_towards_the_tool_and_water_does_not_destroy_them() {
+        let mut g = game();
+        let t = g.world.grid.locate(g.ahead(3.6, 0.));
+        let y = g.player.body.y.floor() as i32;
+        g.world.set_edit(t, y - 1, AIR);
+        g.drops.mined(&g.world, (t, y - 1), craft::DIRT, g.player.up());
+        for _ in 0..30 {
+            g.update_drops(STEP);
+        }
+        assert_eq!(
+            g.inv.count(craft::DIRT),
+            1,
+            "remaining distance {:?}",
+            g.drops.list.first().map(|d| (distance2(&g.player.body, &d.body).sqrt(), d.body.y))
+        );
+        let dir = g.world.grid.centers[t as usize];
+        g.world.set_edit(t, y - 1, world::WATER);
+        let d = g
+            .drops
+            .spawn(&g.world, dir * planet::radius(y as f32 + 0.5), Stack::new(craft::WOOL, 1).unwrap());
+        d.state.delay = 1.;
+        for _ in 0..55 {
+            g.update_drops(STEP);
+        }
+        let b = &g.drops.list[0].body;
+        assert!(b.on_ground && b.in_water);
     }
 
     #[test]
