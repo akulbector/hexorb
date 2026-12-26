@@ -44,6 +44,10 @@ fn above(world: &World, (tile, k): Cell) -> [f32; 4] {
 
 impl Game {
     pub(super) fn use_bed(&mut self, cell: Cell) {
+        // spawn points are on the surface; a bed elsewhere is only furniture
+        if self.realm.id != crate::defs::realms::RealmId::SURFACE {
+            return;
+        }
         let s = above(&self.realm.world, cell);
         let spawn = (Vec3::new(s[0], s[1], s[2]), s[3]);
         if self.spawn != spawn {
@@ -62,7 +66,8 @@ impl Game {
     /// The host checks a guest's bed is a bed and near them.
     pub(super) fn guest_bed(&mut self, id: u16, cell: world::Cell) {
         let (tile, k) = self.realm.world.cell_of(cell);
-        if !self.realm.world.is_cell(cell) || self.realm.world.get(tile, k) != world::BED {
+        let surface = self.realm.id == crate::defs::realms::RealmId::SURFACE;
+        if !surface || !self.realm.world.is_cell(cell) || self.realm.world.get(tile, k) != world::BED {
             return;
         }
         let s = above(&self.realm.world, (tile, k));

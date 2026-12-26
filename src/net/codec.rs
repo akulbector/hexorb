@@ -381,6 +381,7 @@ impl Msg {
             Msg::EnterWell { .. } => 27,
             Msg::RingBell { .. } => 28,
             Msg::Moved { .. } => 29,
+            Msg::Respawned => 30,
         }
     }
 
@@ -402,7 +403,7 @@ impl Msg {
                     w.u16(v.0);
                 }
             }
-            Msg::InitDone | Msg::Bye => {}
+            Msg::InitDone | Msg::Bye | Msg::Respawned => {}
             Msg::RegionCheck { region, hash } => {
                 w.u32(*region);
                 w.u64(*hash);
@@ -534,6 +535,7 @@ impl Msg {
             27 => Msg::EnterWell { cell: r.u64()? },
             28 => Msg::RingBell { cell: r.u64()?, slot: r.u8()? },
             29 => get_moved(&mut r)?,
+            30 => Msg::Respawned,
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

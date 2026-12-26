@@ -127,14 +127,14 @@ impl Game {
             c.close();
             return;
         }
-        let Role::Host(h) = &mut self.role else { return };
-        let id = h.next_id;
-        h.next_id += 1;
         let saved = self.saved_players.get(&name.to_lowercase()).map(|s| s.1.clone());
         // a guest seen before comes back in the realm they left from
         let realm = saved.as_ref().and_then(|_| self.saved_realms.get(&name.to_lowercase()).copied()).unwrap_or(RealmId::SURFACE);
         let bed = saved.as_ref().and_then(|s| s.spawn);
-        let spawn = bed.or(h.spawn_override).unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]);
+        let spawn = self.guest_spawn(bed);
+        let Role::Host(h) = &mut self.role else { return };
+        let id = h.next_id;
+        h.next_id += 1;
         let mut players = vec![(0u16, self.name.clone())];
         players.extend(h.clients.iter().map(|o| (o.id, o.name.clone())));
         let welcome = Welcome {
@@ -185,6 +185,15 @@ impl Game {
         self.ensure_realm(realm);
         self.say(format!("{name} joined"));
         self.net_log(format!("{name} joined as player {id}"));
+    }
+
+    /// Where a guest with bed `bed` (if any) starts and comes back to.
+    pub(super) fn guest_spawn(&self, bed: Option<[f32; 4]>) -> [f32; 4] {
+        let over = match &self.role {
+            Role::Host(h) => h.spawn_override,
+            _ => None,
+        };
+        bed.or(over).unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1])
     }
 
     fn host_remove(&mut self, id: u16, why: &str) {
@@ -238,6 +247,7 @@ impl Game {
             }
             Msg::Notice { text } => self.host_check_notice(&text),
             Msg::EnterWell { cell } => self.guest_enter_well(id, cell),
+            Msg::Respawned => self.guest_respawned(id),
             Msg::RingBell { cell, slot } => self.guest_ring_bell(id, cell, slot as usize),
             _ => {}
         }

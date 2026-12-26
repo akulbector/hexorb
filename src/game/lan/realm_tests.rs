@@ -156,6 +156,36 @@ fn a_guest_who_left_from_the_core_comes_back_there() {
 }
 
 #[test]
+fn a_guest_who_dies_in_the_core_comes_back_to_the_surface() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Deep", small());
+    step_all(&mut [&mut h, &mut g], 20);
+    let spawn = g.spawn;
+    set_guest_realm(&mut h, RealmId::CORE);
+    let up = g.player.up();
+    g.enter_realm(RealmId::CORE, up, 100.0);
+    g.player.flying = true;
+    step_all(&mut [&mut h, &mut g], 6);
+    g.player.health = 0.0;
+    until(&mut h, &mut g, "the guest never came home", |h, g| {
+        g.realm.id == RealmId::SURFACE && h.guest_realms() == vec![RealmId::SURFACE] && matches!(&g.role, Role::Guest(x) if x.checks_wanted == 0)
+    });
+    assert_eq!(g.deaths, 1);
+    assert_eq!(g.player.body.tile, g.realm.world.grid.locate(spawn.0));
+    step_all(&mut [&mut h, &mut g], 6);
+    let Role::Host(x) = &h.role else { unreachable!() };
+    let body = x.clients[0].body.as_ref().expect("the host places the guest again");
+    assert!(body.dir.dot(spawn.0) > 0.999, "the host sees the guest at its spawn point");
+    // a guest already on the surface cannot use the message to move realms
+    if let Role::Guest(x) = &mut g.role {
+        x.conn.send(&Msg::Respawned);
+    }
+    step_all(&mut [&mut h, &mut g], 6);
+    assert_eq!(h.guest_realms(), vec![RealmId::SURFACE]);
+}
+
+#[test]
 fn a_ring_stone_a_guest_breaks_puts_the_well_out() {
     use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());

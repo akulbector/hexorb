@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 14;
+pub const PROTOCOL: u32 = 15;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -175,4 +175,7 @@ pub enum Msg {
     /// host -> guest: the guest now stands in `realm` at direction `dir`
     /// and layer `y`
     Moved { realm: u8, dir: [f32; 3], y: f32 },
+    /// guest -> host: the guest died and now stands at its spawn point on
+    /// the surface
+    Respawned,
 }

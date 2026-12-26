@@ -103,6 +103,27 @@ impl Game {
         }
     }
 
+    /// Host: guest `id` died and went back to its spawn point, which is
+    /// always on the surface. A guest can only send itself home this way,
+    /// as dying would.
+    pub(super) fn guest_respawned(&mut self, id: u16) {
+        let Role::Host(h) = &self.role else { return };
+        let Some(bed) = h.clients.iter().find(|c| c.id == id).map(|c| c.bed) else { return };
+        let spawn = self.guest_spawn(bed);
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        c.journey = None;
+        if c.realm == RealmId::SURFACE {
+            return;
+        }
+        c.realm = RealmId::SURFACE;
+        c.regions.clear();
+        c.waiting.clear();
+        c.body = None;
+        c.track = Track::default();
+        c.start_dir = Vec3::new(spawn[0], spawn[1], spawn[2]).normalize_or(Vec3::Y);
+    }
+
     /// Guest: the host moved this player to realm `realm`.
     pub(super) fn guest_moved(&mut self, realm: u8, dir: [f32; 3], y: f32) {
         let Some(to) = RealmId::known(realm) else { return };

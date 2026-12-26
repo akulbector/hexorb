@@ -100,6 +100,7 @@ fn every_message() -> Vec<Msg> {
         Msg::EnterWell { cell: 1 << 35 },
         Msg::RingBell { cell: 12, slot: 8 },
         Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
+        Msg::Respawned,
         Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
         Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
         Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
@@ -116,7 +117,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 29, "a message type is missing from the test");
+    assert_eq!(tags.len(), 30, "a message type is missing from the test");
     let mut stream = Vec::new();
     for m in &all {
         let one = m.encode();
@@ -188,7 +189,7 @@ fn hello_from_a_future_version_still_decodes_its_version() {
 fn truncated_and_garbage_packets_are_refused() {
     assert!(Msg::decode(&[]).is_err());
     // unknown message tags
-    for tag in [0u8, 30, 127, 255] {
+    for tag in [0u8, 31, 127, 255] {
         assert!(Msg::decode(&[tag]).is_err());
         assert!(Msg::decode(&[tag, 1, 2, 3, 4]).is_err());
     }
@@ -230,6 +231,7 @@ fn truncated_and_garbage_packets_are_refused() {
         vec![27, 1, 2, 3],                                       // short EnterWell
         vec![28, 1, 0, 0, 0, 0, 0, 0, 0],                        // RingBell without a slot
         vec![29, 1, 0, 0, 0, 0],                                 // short Moved
+        vec![30, 0],                                             // Respawned with a body
         [&[8u8][..], &[0; 8], &max].concat(),                    // Snapshot players
         [&[8u8][..], &[0; 8], &[0; 4], &max].concat(),           // Snapshot entities
         vec![12, 0xFF, 0xFF],                                    // Inventory huge slot count

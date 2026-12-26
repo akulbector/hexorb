@@ -65,9 +65,21 @@ impl Game {
         true
     }
 
+    /// The player died: back to their bed or the world's spawn point,
+    /// which are always on the surface.
     pub(super) fn respawn(&mut self) {
         self.deaths += 1;
         self.needs = Default::default();
+        let home = crate::defs::realms::RealmId::SURFACE;
+        let moved = self.realm.id != home;
+        if moved {
+            // tell the host first, so it reads the next poses and region
+            // checks in the surface realm
+            if let Role::Guest(g) = &mut self.role {
+                g.conn.send(&crate::net::Msg::Respawned);
+            }
+            self.enter_realm(home, self.spawn.0, self.spawn.1);
+        }
         self.player = Player::new(&self.realm.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;
         self.dig = None;
@@ -81,6 +93,9 @@ impl Game {
         // it), and for a few seconds no stalker targets or hurts the player
         self.realm.mobs.clear_stalkers_near(self.realm.world.spec(), self.player.body.dir);
         self.safe = mobs::SAFE_TIME;
+        if moved {
+            self.guest_check_held_regions();
+        }
         self.say("You died");
     }
 

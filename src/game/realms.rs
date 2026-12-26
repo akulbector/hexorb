@@ -212,6 +212,31 @@ mod tests {
     }
 
     #[test]
+    fn dying_in_the_core_wakes_the_player_at_their_surface_bed() {
+        let mut g = game();
+        let home = g.player.body.tile;
+        let bed = g.realm.world.grid.neighbors(home)[0];
+        let ground = g.realm.world.surface_height(bed);
+        g.realm.world.set_edit(bed, ground, world::BED);
+        g.use_bed((bed, ground));
+        let spawn = g.spawn;
+        let dir = g.player.up();
+        g.enter_realm(RealmId::CORE, dir, 70.0);
+        // a bed in the core is only furniture
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 69, world::BED);
+        g.use_bed((t, 69));
+        assert_eq!(g.spawn, spawn);
+        g.player.health = 0.0;
+        g.update(crate::game::STEP);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert_eq!(g.deaths, 1);
+        assert_eq!(g.player.body.tile, g.realm.world.grid.locate(spawn.0));
+        assert!((g.player.body.y - spawn.1).abs() < 1.0, "at the bed: {} vs {}", g.player.body.y, spawn.1);
+        assert!(g.away.iter().any(|r| r.id == RealmId::CORE), "the core waits aside");
+    }
+
+    #[test]
     fn entering_a_realm_moves_the_player_and_keeps_the_old_one() {
         let mut g = game();
         let t = g.player.body.tile;
