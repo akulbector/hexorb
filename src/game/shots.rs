@@ -263,7 +263,7 @@ impl Game {
                 }
             }
             Struck::Creature(i) => {
-                let landed = self.realm.mobs.strike(i, &blow);
+                let landed = self.realm.mobs.strike(self.realm.world.spec(), i, &blow);
                 if landed && let Owner::Player(id)=s.owner {self.note_hit(i,id);}
                 if landed && s.owner == Owner::Player(0) {
                     self.recovery.fought();

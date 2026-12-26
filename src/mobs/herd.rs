@@ -63,7 +63,7 @@ impl Mob {
         self.set_herd(h);
     }
     pub(super) fn follow(&mut self, ctx: &StepCtx) -> Option<f32> {
-        let food = self.state.kind.def().farm.as_ref()?.feed;
+        let food = self.state.kind.lure()?;
         if self.state.flee > 0. {
             return None;
         }
@@ -86,6 +86,15 @@ impl Mob {
     }
 }
 
+impl Kind {
+    /// What a player can hold to bring this creature over: its feed or
+    /// what it trades for.
+    pub fn lure(self) -> Option<crate::craft::Item> {
+        let d = self.def();
+        d.farm.as_ref().map(|f| f.feed).or(d.trade.as_ref().map(|t| t.want))
+    }
+}
+
 impl Mobs {
     // Pair only on feeding. A feeding event does one bounded search, never
     // a search from every animal during the simulation step.
@@ -102,19 +111,27 @@ impl Mobs {
         };
         let m = &mut self.list[i];
         let kind = m.state.kind;
+        let (dir, y) = (m.body.dir, m.body.y);
+        if slot >= HOTBAR_SLOTS || w.spec().blocks_between(dir, player.dir) > 5. || (y - player.y).abs() > 4. {
+            return false;
+        }
+        let held = inv.hotbar_item(slot);
+        if let Some(t) = &kind.def().trade {
+            if held != t.want || !inv.can_add(t.give, t.count) {
+                return false;
+            }
+            inv.take_from_slot(slot, 1);
+            inv.add(t.give, t.count);
+            m.state.herd.kept = true;
+            return true;
+        }
         let Some(f) = &kind.def().farm else {
             return false;
         };
         let h = &mut m.state.herd;
-        let (dir, y) = (m.body.dir, m.body.y);
-        if slot >= HOTBAR_SLOTS
-            || h.young > 0.
-            || w.spec().blocks_between(dir, player.dir) > 5.
-            || (y - player.y).abs() > 4.
-        {
+        if h.young > 0. {
             return false;
         }
-        let held = inv.hotbar_item(slot);
         if let Some((need, out)) = f.collect
             && held == need
             && h.graze == 0.

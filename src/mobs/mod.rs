@@ -45,6 +45,8 @@ pub struct Creature {
     guard: Guard,
     /// progress of the current wind-up, 0 when not winding up, up to 1
     pub charge: f32,
+    /// seconds a `Provoked` creature stays angry
+    anger: f32,
 }
 
 /// Which of a creature's sounds an event plays.
@@ -201,6 +203,8 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         Behaviour::Plod => plod::step(m, &s, events),
         Behaviour::Ambush => ambush::step(m, &s, events),
         Behaviour::Lob => lob::step(m, &s, events),
+        Behaviour::Provoked => deep::provoked(m, &s, player, events),
+        Behaviour::Trade => deep::shy(m, ctx, player, r),
     }};
     if m.state.call_timer <= 0. {
         m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -328,6 +332,7 @@ impl Mobs {
                 alive: true,
                 guard: Guard::default(),
                 charge: 0.0,
+                anger: 0.0,
             },
         });
         self.list.len() - 1
@@ -357,6 +362,7 @@ impl Mobs {
                 alive: true,
                 guard: Guard::default(),
                 charge: 0.0,
+                anger: 0.0,
             },
         }
     }
@@ -442,12 +448,12 @@ impl Mobs {
     /// Damage mob i and knock it away from `from` (a direction).
     #[cfg(test)]
     pub fn hit(&mut self, i: usize, damage: f32, from: Vec3) -> bool {
-        self.strike(i, &Blow { damage, knockback: 6.0, from })
+        self.strike(&PlanetSpec::default_size(), i, &Blow { damage, knockback: 6.0, from })
     }
 
     /// Hit mob i unless it is still invulnerable from the last hit.
     /// Returns whether the blow landed.
-    pub fn strike(&mut self, i: usize, blow: &Blow) -> bool {
+    pub fn strike(&mut self, spec: &PlanetSpec, i: usize, blow: &Blow) -> bool {
         let m = &mut self.list[i];
         if !m.state.guard.admit(RULES.creature_invulnerable) {
             return false;
@@ -460,7 +466,9 @@ impl Mobs {
             m.state.attack_cd = attack.cooldown;
         }
         crate::combat::knock(&mut m.body, blow.from, blow.knockback);
-        if !m.state.kind.hostile() {
+        if m.state.kind.def().behaviour == Behaviour::Provoked {
+            self.provoke(spec, i);
+        } else if !m.state.kind.hostile() {
             m.state.flee = 3.0;
         }
         true
@@ -469,6 +477,7 @@ impl Mobs {
 mod ai;
 mod figure;
 mod ambush;
+mod deep;
 mod lob;
 mod plod;
 mod spawn;

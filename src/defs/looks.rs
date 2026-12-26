@@ -163,6 +163,8 @@ pub const CREAM: Material = 204;
 pub const DUNE_SHELL: Material = 205;
 pub const DUNE_CREST: Material = 206;
 pub const HEART_WORN: Material = 207;
+pub const RAM_HIDE: Material = 208;
+pub const SEAM_GLOW: Material = 209;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -214,6 +216,8 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (SLATE, Look::speckle([0.25, 0.23, 0.27], 0.91, 0.14)),
     (CREAM, Look::speckle([1., 0.94, 0.83], 0.91, 0.14)),
     (CAP + 3, Look::flat([0.85, 0.40, 0.90])),
+    (RAM_HIDE, Look::speckle([0.36, 0.31, 0.29], 0.7, 0.4)),    // slag ram hide
+    (SEAM_GLOW, Look::flat([1.0, 0.76, 0.34]).glowing()),      // seams and eyes of core creatures
 ];
 
 /// One palette entry as the shader reads it.

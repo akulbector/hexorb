@@ -16,6 +16,8 @@ pub const MAX_HOSTILE: usize = 6;
 pub const DESPAWN_DIST: f32 = 72.0;
 /// No hostile creature appears within this many blocks of a spawn point.
 pub const HOME_CLEAR: f32 = 24.0;
+/// The share of Cinderdeep's spawns that are hostile.
+const DEEP_HOSTILE: f32 = 0.3;
 
 /// What may spawn this step.
 pub struct Spawning<'a> {
@@ -48,8 +50,10 @@ impl Mobs {
         let axis = player.dir.cross(e1 * ang.cos() + e2 * ang.sin()).normalize();
         let dir = Quat::from_axis_angle(axis, dist / world.spec().r_sea) * player.dir;
         let t = world.grid.locate(dir);
-        let underground = player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0;
-        let hostile = dir.dot(sun) < -0.05 || underground;
+        // Cinderdeep has no day or night: a third of its creatures hunt
+        let deep = world.realm != world::RealmId::SURFACE;
+        let underground = !deep && player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0;
+        let hostile = if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
             (MAX_HOSTILE, rules.hostile && !safe && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR))
         } else {
@@ -59,12 +63,16 @@ impl Mobs {
         if !room || have >= cap {
             return;
         }
-        let habitat = if hostile { Habitat::NightOrCave } else { Habitat::DayGrass };
+        let habitat = match (deep, hostile) {
+            (true, _) => Habitat::Deep,
+            (false, true) => Habitat::NightOrCave,
+            (false, false) => Habitat::DayGrass,
+        };
         let biome = world.biome(t);
-        let mut candidates = Kind::ALL
-            .iter()
-            .copied()
-            .filter(|k| k.def().habitat == habitat && (underground || k.def().biomes.is_empty() || k.def().biomes.contains(&biome)));
+        let mut candidates = Kind::ALL.iter().copied().filter(|k| {
+            let d = k.def();
+            d.habitat == habitat && k.hostile() == hostile && (underground || d.biomes.is_empty() || d.biomes.contains(&biome))
+        });
         let count = candidates.clone().count();
         if count == 0 {
             return;
@@ -73,7 +81,7 @@ impl Mobs {
         let Some(kind) = candidates.nth(index) else { return };
         let floor = |s: u32| if underground { cave_floor(world, s, player.y as i32) } else { open_ground(world, s) };
         let Some(y) = floor(t) else { return };
-        if hostile && light::seen(world.light(t, y as i32), dir.dot(sun)) > light::HOSTILE_DARK {
+        if hostile && !deep && light::seen(world.light(t, y as i32), dir.dot(sun)) > light::HOSTILE_DARK {
             return;
         }
         // a group stands on the chosen tile and the level ones around it
@@ -211,6 +219,26 @@ mod tests {
         let n = mobs.list.len();
         mobs.update_safe(&world, &[&pa], &[], -sun, &Spawning::OFF, 1.0 / 60.0);
         assert!(mobs.list.len() < n && mobs.list.iter().all(|m| world.spec().blocks_between(m.body.dir, a) <= DESPAWN_DIST), "creatures far from every player go");
+    }
+
+    #[test]
+    fn cinderdeep_spawns_its_own_creatures_by_day_and_night() {
+        use crate::defs::biomes::{ASH_DUNES, SHARD_GROVE};
+        let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
+        for (biome, ground, wanted) in [(ASH_DUNES, world::ASH, [Kind::Ashwader, Kind::Cindermite]), (SHARD_GROVE, world::CINDER_ROCK, [Kind::Shardshell, Kind::Shardshell])] {
+            let mut core = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+            core.realm = world::RealmId::CORE;
+            for t in core.tiles().collect::<Vec<_>>() {
+                core.set_biome(t, biome);
+                core.set_raw(t, 50, ground);
+            }
+            let player = Body::new(&core, pd, 51.0001, 0.3, 1.8);
+            let seen = night_spawns(&core, &player, &Spawning::ALL, 40);
+            for k in wanted {
+                assert!(seen.iter().any(|s| s.0 == k), "expected {k:?} in {}", biome.def().name);
+            }
+            assert!(seen.iter().all(|s| s.0.def().habitat == Habitat::Deep && s.0.def().biomes.contains(&biome)));
+        }
     }
 
     #[test]

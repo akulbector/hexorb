@@ -292,7 +292,7 @@ fn defend(w: &World, m: &mut Mobs, s: Site, target: Option<usize>) -> bool {
         }
     }
     if let (Some(i), Some(blow)) = (target, hit) {
-        m.strike(i, &blow);
+        m.strike(w.spec(), i, &blow);
     }
     alarm
 }

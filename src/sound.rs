@@ -52,6 +52,16 @@ pub enum Sfx {
     WellDescend,
     /// the hum of a lit well nearby, louder when closer
     WellHum(f32),
+    /// Ashwader: a soft hollow hoot, twice
+    WaderHoot(f32),
+    /// Slag ram: a short rough snort
+    RamSnort(f32),
+    /// Slag ram wind-up: two heavy stamps
+    RamStamp(f32),
+    /// Shardshell: three glassy chimes
+    ShellChime(f32),
+    /// Cindermite: a dry crackling hiss
+    MiteHiss(f32),
 }
 
 struct Shared {
@@ -361,6 +371,57 @@ impl Synth {
             Sfx::MireDrone(_) | Sfx::MireHeave(_) | Sfx::ShardRattle(_) | Sfx::ShardBurst(_) | Sfx::StiltClack(_) | Sfx::StiltDraw(_) | Sfx::StiltSpit(_) => {
                 Self::night_voice(v, s)
             }
+            Sfx::WaderHoot(_) | Sfx::RamSnort(_) | Sfx::RamStamp(_) | Sfx::ShellChime(_) | Sfx::MiteHiss(_) => Self::deep_voice(v, s),
+        }
+    }
+
+    /// The voices of the Cinderdeep creatures.
+    fn deep_voice(v: &mut Vec<Voice>, s: Sfx) {
+        match s {
+            Sfx::WaderHoot(g) => {
+                for delay in [0.0, 0.32] {
+                    let mut h = Self::voice(Wave::Sine, 240.0, 205.0, 0.26, 0.22 * g);
+                    h.attack = 0.06;
+                    h.delay = delay;
+                    v.push(h);
+                }
+            }
+            Sfx::RamSnort(g) => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.24 * g);
+                n.lp = 0.08;
+                v.push(n);
+                v.push(Self::voice(Wave::Saw, 96.0, 70.0, 0.2, 0.08 * g));
+            }
+            Sfx::RamStamp(g) => {
+                for delay in [0.0, 0.24] {
+                    let mut thud = Self::voice(Wave::Sine, 70.0, 40.0, 0.16, 0.4 * g);
+                    thud.delay = delay;
+                    v.push(thud);
+                    let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.1, 0.18 * g);
+                    n.lp = 0.04;
+                    n.delay = delay;
+                    v.push(n);
+                }
+            }
+            Sfx::ShellChime(g) => {
+                for (delay, pitch) in [(0.0, 1320.0), (0.14, 1760.0), (0.3, 1480.0)] {
+                    let mut c = Self::voice(Wave::Sine, pitch, pitch, 0.45, 0.09 * g);
+                    c.delay = delay;
+                    v.push(c);
+                }
+            }
+            Sfx::MiteHiss(g) => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.42, 0.16 * g);
+                n.lp = 0.6;
+                n.attack = 0.05;
+                v.push(n);
+                for delay in [0.08, 0.19, 0.31] {
+                    let mut c = Self::voice(Wave::Square, 900.0, 600.0, 0.02, 0.05 * g);
+                    c.delay = delay;
+                    v.push(c);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -617,6 +678,11 @@ mod tests {
             Sfx::WellBell,
             Sfx::WellDescend,
             Sfx::WellHum(1.0),
+            Sfx::WaderHoot(1.0),
+            Sfx::RamSnort(1.0),
+            Sfx::RamStamp(1.0),
+            Sfx::ShellChime(1.0),
+            Sfx::MiteHiss(1.0),
         ];
         for s in all {
             let (tx, rx) = channel();

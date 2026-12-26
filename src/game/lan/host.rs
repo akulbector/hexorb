@@ -343,7 +343,7 @@ impl Game {
             c.guest_swing(slot, from)
         };
         if let (Some(blow), Some(i)) = (hit, self.realm.mobs.index_of(mid)) {
-            if self.realm.mobs.strike(i, &blow){self.note_hit(i,id);}
+            if self.realm.mobs.strike(self.realm.world.spec(), i, &blow){self.note_hit(i,id);}
             if self.smoke {
                 self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.realm.mobs.list[i].state.health.max(0.0)));
             }
