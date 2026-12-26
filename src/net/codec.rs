@@ -47,7 +47,7 @@ impl<'a> R<'a> {
         R { b, o: 0 }
     }
     fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        if self.o + n > self.b.len() {
+        if n > self.b.len() - self.o {
             return Err("message too short".into());
         }
         self.o += n;
@@ -395,7 +395,7 @@ impl Msg {
             8 => {
                 let host_t = r.f32()?;
                 let time = r.f32()?;
-                let n = r.count(35)?;
+                let n = r.count(43)?;
                 let mut players = Vec::with_capacity(n);
                 for _ in 0..n {
                     players.push(get_player(&mut r)?);

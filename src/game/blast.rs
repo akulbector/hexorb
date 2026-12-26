@@ -38,12 +38,15 @@ impl Game {
         let k0 = planet::layer_of_radius(pos.length()).floor() as i32;
         let mut broken = 0;
         for t in self.world.grid.ring(t0, 1) {
-            for k in k0 - 1..=k0 + 1 {
+            for k in (k0 - 1).max(0)..=(k0 + 1).min(planet::LAYERS - 1) {
                 let centre = self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
                 let b = self.world.get(t, k);
                 let d = b.def();
+                if !d.solid || !d.breakable() || d.hardness > SOFT || (centre - pos).length() > BREAK_RADIUS {
+                    continue;
+                }
                 let natural = !self.world.edits.contains_key(&(world::cell_index(t, k) as u32));
-                if (centre - pos).length() > BREAK_RADIUS || !natural || !d.solid || !d.breakable() || d.hardness > SOFT {
+                if !natural {
                     continue;
                 }
                 self.world.set_edit(t, k, AIR);

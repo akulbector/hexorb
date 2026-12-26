@@ -170,7 +170,7 @@ impl Game {
             }
             if let Some(st) = self.inv.slot(i) {
                 Self::draw_item_icon(&mut hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, st.item);
-                if st.item.is_tool() {
+                if st.max_durability() > 0 {
                     Self::draw_durability_bar(&mut hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
                 } else {
                     let t = format!("{}", st.count);
@@ -233,5 +233,23 @@ fn draw_disconnected(hud: &mut Hud) {
     for (_, label, [x, y, r, b]) in disconnect_buttons(w, h) {
         hud.rect(x, y, r, b, [0.18, 0.25, 0.36, 1.]);
         hud.text((x + r - Hud::text_width(label, 2. * s)) / 2., y + 14. * s, label, 2. * s, [1.; 4]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hotbar_shows_durability_bars_for_slings_and_armour() {
+        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        g.inv.add(craft::SLING, 1);
+        g.inv.add(craft::IRON_CUIRASS, 1);
+        g.inv.add(craft::STONE, 7);
+        let mut hud = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+        hud.labels = Some(Vec::new());
+        g.paint_hud(&mut hud);
+        let labels: Vec<&str> = hud.labels.as_ref().unwrap().iter().map(|(_, s)| s.as_str()).collect();
+        assert_eq!(labels, vec!["7"], "durable items draw durability bars, not a count of 1");
     }
 }

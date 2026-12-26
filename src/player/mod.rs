@@ -303,17 +303,13 @@ impl Body {
                     if can_step {
                         self.y = ys;
                         total = q * total;
+                    } else if self.push_out(world) {
+                        total = Quat::from_rotation_arc(saved.0, self.dir) * total;
                     } else {
-                        let before = self.dir;
-                        if self.push_out(world) {
-                            total = Quat::from_rotation_arc(saved.0, self.dir) * total;
-                        } else {
-                            self.dir = saved.0;
-                            self.tile = saved.1;
-                            self.vel = Vec3::ZERO;
-                            self.blocked = true;
-                            let _ = before;
-                        }
+                        self.dir = saved.0;
+                        self.tile = saved.1;
+                        self.vel = Vec3::ZERO;
+                        self.blocked = true;
                     }
                 } else {
                     total = q * total;

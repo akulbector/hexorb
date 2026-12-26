@@ -355,8 +355,6 @@ impl Game {
         let mut players = vec![me];
         players.extend(h.clients.iter().filter_map(|c| c.last.clone()));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
-        let mut snap_bytes = Vec::new();
-        snap.encode_into(&mut snap_bytes);
         let blocks = if cells.is_empty() { None } else { Some(Msg::Cells { cells }) };
         for c in &mut h.clients {
             if let Some(b) = &blocks {
