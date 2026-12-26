@@ -3,7 +3,7 @@ struct U {
     inv_view_proj: mat4x4<f32>,
     cam: vec4<f32>,     // xyz camera position, w time
     sun: vec4<f32>,     // xyz sun direction, w unused
-    params: vec4<f32>,  // x altitude (0 surface .. 1 space), y underwater, z surface radius
+    params: vec4<f32>,  // x altitude (0 surface .. 1 space), y camera under water (1) or lava (2), z surface radius
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -145,7 +145,9 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
             let fogc = sky_color(diff / max(dist, 1e-6));
             col = mix(col, fogc, clamp(fog, 0.0, 0.85));
         }
-        if u.params.y > 0.5 {
+        if u.params.y > 1.5 {
+            col = mix(col, vec3<f32>(0.55, 0.18, 0.02), clamp(dist * 0.5, 0.0, 0.95));
+        } else if u.params.y > 0.5 {
             col = mix(col, vec3<f32>(0.05, 0.15, 0.35), clamp(dist * 0.06, 0.0, 0.9));
         }
     }

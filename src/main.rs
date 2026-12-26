@@ -78,6 +78,8 @@ struct Game {
     pending_place: bool,
     pending_attack: bool,
     dig: Option<(Cell, f32)>,
+    /// fluid the camera is under, from the last frame (Some(true) for lava)
+    eye_fluid: Option<bool>,
     attack_cd: f32,
     lava_cd: f32,
     regen: f32,
@@ -349,6 +351,7 @@ impl Game {
             pending_place: false,
             pending_attack: false,
             dig: None,
+            eye_fluid: None,
             attack_cd: 0.0,
             lava_cd: 0.0,
             regen: 0.0,
@@ -1218,10 +1221,10 @@ impl Game {
         let px = 2.0 * s;
         let white = [1.0, 1.0, 1.0, 1.0];
         if !self.orbit {
-            if self.player.body.in_water {
+            if self.eye_fluid == Some(false) {
                 hud.rect(0.0, 0.0, w, h, [0.1, 0.25, 0.6, 0.35]);
             }
-            if self.player.body.in_lava {
+            if self.eye_fluid == Some(true) {
                 hud.rect(0.0, 0.0, w, h, [1.0, 0.35, 0.05, 0.45]);
             }
             if self.player.hurt_timer > 0.0 {
@@ -1446,9 +1449,17 @@ impl Game {
     fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {
         let (vp, eye, alt) = self.camera(aspect);
         let sun = self.sun_dir();
-        let eye_block = {
+        // tint only while the eye itself is below a water or lava surface
+        self.eye_fluid = if self.orbit {
+            None
+        } else {
             let t = self.world.grid.locate_from(eye.normalize(), self.player.body.tile);
-            self.world.get(t, planet::layer_of_radius(eye.length()).floor() as i32)
+            world::eye_fluid(&self.world, t, planet::layer_of_radius(eye.length()), self.eye_fluid)
+        };
+        let under = match self.eye_fluid {
+            None => 0.0,
+            Some(false) => 1.0,
+            Some(true) => 2.0,
         };
         self.last_vp = vp;
         let u = Uniforms {
@@ -1456,7 +1467,7 @@ impl Game {
             inv_view_proj: vp.inverse().to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [sun.x, sun.y, sun.z, 0.0],
-            params: [alt, if is_water(eye_block) && !self.orbit { 1.0 } else { 0.0 }, planet::R_SEA, 0.0],
+            params: [alt, under, planet::R_SEA, 0.0],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),

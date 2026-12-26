@@ -837,5 +837,38 @@ mod tests {
         run_until(&mut p, &world, &walk(true, false), 300, on_top(42.0001));
         assert!((p.body.y - 42.0).abs() < 0.01 && p.body.on_ground, "layer {}", p.body.y);
     }
+    #[test]
+    fn tint_only_when_the_eye_is_under_the_surface() {
+        use crate::world::{eye_fluid, water_flow, LAVA, WATER};
+        let (mut world, t0) = pool_world(4, 41, 41);
+        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+        let eye_of = |p: &Player| p.body.y + EYE;
+        // toes to waist in water (one source block, surface at 41.88)
+        run(&mut p, &world, &Input::none(), 10);
+        assert!(p.body.in_water);
+        assert_eq!(eye_fluid(&world, t0, eye_of(&p), None), None);
+        // chest deep in flowing water that only half fills the eye's block
+        world.set_raw(t0, 42, water_flow(4));
+        assert!(eye_of(&p) > 42.0 && eye_of(&p) < 43.0);
+        assert_eq!(eye_fluid(&world, t0, eye_of(&p), None), None);
+        // full water over the head
+        world.set_raw(t0, 42, WATER);
+        world.set_raw(t0, 43, WATER);
+        assert_eq!(eye_fluid(&world, t0, eye_of(&p), None), Some(false));
+        // right at the surface the previous state holds, so no flicker
+        world.set_raw(t0, 43, crate::world::AIR);
+        let surface = 42.88;
+        for e in [surface - 0.01, surface + 0.01] {
+            assert_eq!(eye_fluid(&world, t0, e, None), None);
+            assert_eq!(eye_fluid(&world, t0, e, Some(false)), Some(false));
+        }
+        assert_eq!(eye_fluid(&world, t0, surface + 0.05, Some(false)), None);
+        assert_eq!(eye_fluid(&world, t0, surface - 0.05, None), Some(false));
+        // lava over the eye
+        world.set_raw(t0, 42, LAVA);
+        assert_eq!(eye_fluid(&world, t0, 42.5, None), Some(true));
+        assert_eq!(eye_fluid(&world, t0, 42.95, None), None);
+    }
+
     const STONE_T: u8 = crate::world::STONE;
 }

@@ -93,6 +93,16 @@ pub fn fluid_at(world: &World, t: u32, y: f32) -> Option<(bool, f32)> {
     if y < surface { Some((lava, surface)) } else { None }
 }
 
+/// The fluid the camera is in, if the eye at layer coordinate `eye` is below
+/// its surface: Some(false) for water, Some(true) for lava. `was` is the
+/// previous answer; the eye must cross the surface by a small margin to
+/// change it, so a camera resting right at the surface does not flicker.
+pub fn eye_fluid(world: &World, t: u32, eye: f32, was: Option<bool>) -> Option<bool> {
+    const MARGIN: f32 = 0.02;
+    let probe = if was.is_some() { eye - MARGIN } else { eye + MARGIN };
+    fluid_at(world, t, probe).map(|(lava, _)| lava)
+}
+
 pub fn is_solid(b: Block) -> bool {
     b != AIR && !is_fluid(b)
 }
