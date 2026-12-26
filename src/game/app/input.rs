@@ -34,18 +34,8 @@ impl App {
             return;
         }
         if game.craft_open {
-            match code {
-                KeyCode::ArrowUp | KeyCode::KeyW => game.craft_sel = (game.craft_sel + RECIPES.len() - 1) % RECIPES.len(),
-                KeyCode::ArrowDown | KeyCode::KeyS => game.craft_sel = (game.craft_sel + 1) % RECIPES.len(),
-                KeyCode::Enter | KeyCode::Space | KeyCode::NumpadEnter => {
-                    let r = game.craft_sel;
-                    game.craft(r);
-                }
-                KeyCode::KeyC | KeyCode::KeyE | KeyCode::Escape => {
-                    game.craft_open = false;
-                    self.set_grab(true);
-                }
-                _ => {}
+            if game.inv_key(code) {
+                self.set_grab(true);
             }
             return;
         }
@@ -57,8 +47,12 @@ impl App {
                     self.quit();
                 }
             }
-            KeyCode::KeyC | KeyCode::KeyE => {
-                game.craft_open = true;
+            KeyCode::KeyC => {
+                game.open_inventory(inv_ui::InvFocus::Craft);
+                self.set_grab(false);
+            }
+            KeyCode::KeyE => {
+                game.open_inventory(inv_ui::InvFocus::Slots);
                 self.set_grab(false);
             }
             KeyCode::KeyF => game.player.flying = !game.player.flying,
@@ -146,9 +140,7 @@ impl ApplicationHandler for App {
                 if let Some(g) = &mut self.game {
                     g.cursor = self.cursor;
                     if g.craft_open {
-                        if let Some(r) = g.craft_row_at(g.cursor.0, g.cursor.1) {
-                            g.craft_sel = r;
-                        }
+                        g.inv_hover(g.cursor.0, g.cursor.1);
                     }
                 }
             }
@@ -162,10 +154,11 @@ impl ApplicationHandler for App {
                 }
                 let Some(g) = &mut self.game else { return };
                 if g.craft_open {
-                    if state == ElementState::Pressed && button == MouseButton::Left {
-                        if let Some(r) = g.craft_row_at(g.cursor.0, g.cursor.1) {
-                            g.craft_sel = r;
-                            g.craft(r);
+                    if state == ElementState::Pressed {
+                        match button {
+                            MouseButton::Left => g.inv_click(g.cursor.0, g.cursor.1, false),
+                            MouseButton::Right => g.inv_click(g.cursor.0, g.cursor.1, true),
+                            _ => {}
                         }
                     }
                     return;
@@ -194,8 +187,7 @@ impl ApplicationHandler for App {
                     };
                     if d.abs() >= 0.5 {
                         if g.craft_open {
-                            let n = RECIPES.len() as i32;
-                            g.craft_sel = ((g.craft_sel as i32 - d.signum() as i32).rem_euclid(n)) as usize;
+                            g.inv_scroll(d);
                         } else {
                             g.hotbar = ((g.hotbar as i32 - d.signum() as i32).rem_euclid(9)) as usize;
                         }

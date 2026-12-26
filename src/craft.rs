@@ -229,6 +229,67 @@ impl Inventory {
         }
     }
 
+    /// Swap two slots unconditionally.
+    pub fn swap(&mut self, a: usize, b: usize) -> bool {
+        if a >= INV_SLOTS || b >= INV_SLOTS || a == b {
+            return false;
+        }
+        self.slots.swap(a, b);
+        true
+    }
+
+    /// Merge `from` into `to` when both hold the same stackable item and `to`
+    /// has room; otherwise swap them.
+    pub fn move_or_swap(&mut self, from: usize, to: usize) -> bool {
+        if from >= INV_SLOTS || to >= INV_SLOTS || from == to {
+            return false;
+        }
+        if let (Some(mut a), Some(mut b)) = (self.slots[from], self.slots[to]) {
+            let max = a.item.def().max_stack;
+            if a.item == b.item && max > 1 && a.durability == 0 && b.durability == 0 && b.count < max {
+                let put = (max - b.count).min(a.count);
+                b.count += put;
+                a.count -= put;
+                self.slots[to] = Some(b);
+                self.slots[from] = if a.count == 0 { None } else { Some(a) };
+                return true;
+            }
+        }
+        self.slots.swap(from, to);
+        true
+    }
+
+    /// Split half of the stack in `from` into `to` (which must be empty or
+    /// hold the same stackable item with room).
+    pub fn split(&mut self, from: usize, to: usize) -> bool {
+        if from >= INV_SLOTS || to >= INV_SLOTS || from == to {
+            return false;
+        }
+        let Some(mut src) = self.slots[from] else { return false };
+        let max = src.item.def().max_stack;
+        if src.count < 2 || max <= 1 || src.durability != 0 {
+            return false;
+        }
+        let half = src.count.div_ceil(2);
+        match self.slots[to] {
+            None => {
+                src.count -= half;
+                self.slots[from] = Some(src);
+                self.slots[to] = Some(Stack { item: src.item, count: half, durability: 0 });
+                true
+            }
+            Some(mut dst) if dst.item == src.item && dst.durability == 0 && dst.count < max => {
+                let put = half.min(max - dst.count);
+                src.count -= put;
+                dst.count += put;
+                self.slots[from] = Some(src);
+                self.slots[to] = Some(dst);
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn can_craft(&self, r: &Recipe) -> bool {
         r.inputs.iter().all(|(i, n)| self.count(*i) >= *n)
     }
@@ -388,6 +449,43 @@ mod tests {
         assert_eq!(inv.slot(3), Stack::new(WOOD_PICK, 1));
         assert_eq!(inv.slot(4), Stack::new(WOOD_PICK, 1));
         assert_eq!(inv.slot(3).unwrap().durability, WOOD_PICK.def().durability);
+    }
+
+    #[test]
+    fn swap_merge_and_split_slots() {
+        let mut inv = Inventory::new();
+        inv.add(DIRT, 10);
+        inv.add(SAND, 5);
+        assert!(inv.split(0, 10));
+        assert_eq!(inv.slot(0), Stack::new(DIRT, 5));
+        assert_eq!(inv.slot(10), Stack::new(DIRT, 5));
+        // odd count split: 5 -> 3 moved, 2 left
+        assert!(inv.split(0, 11));
+        assert_eq!(inv.slot(0), Stack::new(DIRT, 2));
+        assert_eq!(inv.slot(11), Stack::new(DIRT, 3));
+        // cannot split into a slot with a different item
+        assert!(!inv.split(10, 1));
+        assert_eq!(inv.slot(10), Stack::new(DIRT, 5));
+        assert_eq!(inv.slot(1), Stack::new(SAND, 5));
+        // swap two different stacks
+        assert!(inv.swap(0, 1));
+        assert_eq!(inv.slot(0), Stack::new(SAND, 5));
+        assert_eq!(inv.slot(1), Stack::new(DIRT, 2));
+        // move_or_swap merges matching stacks up to max_stack
+        assert!(inv.move_or_swap(11, 10));
+        assert_eq!(inv.slot(10), Stack::new(DIRT, 8));
+        assert_eq!(inv.slot(11), None);
+        // merging beyond max_stack leaves remainder in source
+        inv.add(PLANKS, 64);
+        inv.add(PLANKS, 10);
+        let a = inv.slots.iter().position(|s| *s == Stack::new(PLANKS, 64)).unwrap();
+        let b = inv.slots.iter().position(|s| *s == Stack::new(PLANKS, 10)).unwrap();
+        assert!(inv.split(a, 20)); // a=32, 20=32
+        assert!(inv.move_or_swap(b, 20)); // 20=42, b=None
+        assert_eq!(inv.slot(20), Stack::new(PLANKS, 42));
+        assert!(inv.move_or_swap(a, 20)); // 20=64, a=10
+        assert_eq!(inv.slot(20), Stack::new(PLANKS, 64));
+        assert_eq!(inv.slot(a), Stack::new(PLANKS, 10));
     }
 
     #[test]

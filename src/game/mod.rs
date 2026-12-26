@@ -4,6 +4,7 @@ mod chunks;
 mod frame;
 mod hud;
 mod input;
+mod inv_ui;
 mod lan;
 mod save;
 mod smoke;
@@ -95,6 +96,7 @@ struct Game {
     last_detail_y: f32,
     craft_open: bool,
     craft_sel: usize,
+    inv_ui: inv_ui::InvUi,
     cursor: (f32, f32),
     screen: (f32, f32),
     message: (String, f32),
@@ -261,6 +263,7 @@ impl Game {
             last_detail_y: -1000.0,
             craft_open: false,
             craft_sel: 0,
+            inv_ui: inv_ui::InvUi::new(),
             cursor: (0.0, 0.0),
             screen: (1280.0, 720.0),
             message: (if loaded.is_empty() { "Click to play. Press C to craft.".into() } else { loaded }, 5.0),
@@ -333,6 +336,7 @@ impl Game {
     fn close_craft(&mut self) {
         if self.craft_open {
             self.craft_open = false;
+            self.inv_ui.held = None;
             self.regrab = true;
         }
     }
