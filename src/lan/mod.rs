@@ -1,0 +1,525 @@
+//! LAN play on top of `net`: what the host and the guests do with messages.
+//!
+//! The host owns the world: blocks, fluid flow, mobs and the time of day.
+//! Each player owns their own position, health and inventory and tells the
+//! host about them. Guests change blocks locally at once and send the change
+//! to the host, which checks it, applies it and sends the result to everyone
+//! (a refused change is corrected the same way).
+//!
+//! The game simulates at a fixed 60 steps per second. Every third step
+//! (20 Hz) the host sends a snapshot of players, mobs and time, plus every
+//! block that changed, and each guest sends its own player state.
+
+use crate::craft;
+use crate::mobs::{self, Kind, Mob};
+use crate::net::{self, Conn, Msg, NetMob, NetPlayer, Welcome};
+use crate::planet;
+use crate::player::{Body, PLAYER_HALF_W, PLAYER_HEIGHT};
+use crate::world::{self, SaveState, World};
+use crate::{Game, MAX_HEALTH};
+use glam::Vec3;
+use std::collections::{HashMap, VecDeque};
+use std::net::{SocketAddr, TcpListener};
+use std::time::{Duration, Instant};
+
+mod guest;
+mod host;
+mod smoke;
+#[cfg(test)]
+mod tests;
+
+pub use guest::{Joining, JoinPoll};
+pub use smoke::SmokeNet;
+
+/// Remote entities are drawn this far in the past so there are always two
+/// snapshots to blend between.
+const RENDER_DELAY: f64 = 0.1;
+/// Steps between network sends (60 / 3 = 20 Hz).
+pub const SEND_EVERY: u64 = 3;
+
+// ------------------------------------------------------------ smoothing
+
+/// Maps a remote clock to ours. Keeps the smallest observed offset (the
+/// least delayed packet), creeping up slowly so it follows clock drift.
+#[derive(Default)]
+pub struct Clock {
+    offset: Option<f64>,
+}
+
+impl Clock {
+    pub fn observe(&mut self, remote_t: f64, now: f64) {
+        let off = now - remote_t;
+        self.offset = Some(match self.offset {
+            None => off,
+            Some(o) if off < o => off,
+            Some(o) => o + (off - o).min(0.002),
+        });
+    }
+    pub fn remote_now(&self, now: f64) -> Option<f64> {
+        self.offset.map(|o| now - o)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub pos: Vec3,
+    pub heading: Vec3,
+    pub pitch: f32,
+    pub health: f32,
+    pub hurt: f32,
+    pub speed: f32,
+    pub flags: u8,
+}
+
+impl Pose {
+    fn lerp(&self, b: &Pose, f: f32) -> Pose {
+        Pose {
+            pos: self.pos.lerp(b.pos, f),
+            heading: self.heading.lerp(b.heading, f).normalize_or(b.heading),
+            pitch: self.pitch + (b.pitch - self.pitch) * f,
+            health: b.health,
+            hurt: self.hurt + (b.hurt - self.hurt) * f,
+            speed: self.speed + (b.speed - self.speed) * f,
+            flags: b.flags,
+        }
+    }
+    fn of_player(p: &NetPlayer) -> Pose {
+        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags }
+    }
+}
+
+/// Recent timed poses of one remote entity.
+#[derive(Default)]
+pub struct Track {
+    buf: VecDeque<(f64, Pose)>,
+}
+
+impl Track {
+    pub fn push(&mut self, t: f64, p: Pose) {
+        if self.buf.back().is_some_and(|b| t <= b.0) {
+            return;
+        }
+        self.buf.push_back((t, p));
+        while self.buf.len() > 40 {
+            self.buf.pop_front();
+        }
+    }
+    pub fn at(&self, t: f64) -> Option<Pose> {
+        let first = self.buf.front()?;
+        if t <= first.0 {
+            return Some(first.1);
+        }
+        for w in self.buf.iter().zip(self.buf.iter().skip(1)) {
+            let (a, b) = w;
+            if t >= a.0 && t < b.0 {
+                let f = ((t - a.0) / (b.0 - a.0)) as f32;
+                return Some(a.1.lerp(&b.1, f));
+            }
+        }
+        self.buf.back().map(|b| b.1)
+    }
+}
+
+/// Another player, as drawn this frame.
+#[derive(Clone, Debug)]
+pub struct RemoteView {
+    pub id: u16,
+    pub name: String,
+    pub feet: Vec3,
+    pub up: Vec3,
+    pub y: f32,
+    pub heading: Vec3,
+    pub pitch: f32,
+    pub walk: f32,
+    pub hurt: bool,
+    pub tile: u32,
+    pub health: f32,
+}
+
+impl RemoteView {
+    fn update(&mut self, world: &World, p: &Pose) {
+        let moved = (p.pos - self.feet).length();
+        if moved < 3.0 {
+            self.walk += moved * 2.2;
+        }
+        self.feet = p.pos;
+        self.up = p.pos.normalize_or(Vec3::Y);
+        self.y = planet::layer_of_radius(p.pos.length());
+        self.heading = p.heading;
+        self.pitch = p.pitch;
+        self.hurt = p.hurt > 0.05;
+        self.health = p.health;
+        self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
+    }
+    fn new(id: u16, name: &str) -> RemoteView {
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH }
+    }
+    pub fn body(&self, world: &World) -> Body {
+        Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)
+    }
+}
+
+// ------------------------------------------------------------ roles
+
+pub enum Role {
+    Single,
+    Host(Box<HostNet>),
+    Guest(Box<GuestNet>),
+}
+
+/// Respawn safety a guest reports in its player flags, in the units of
+/// `Game::safe`: bit 3 = mobs ignore them, bit 4 = no stalkers spawn near them.
+fn guest_safe(flags: u8) -> f32 {
+    if flags & 8 != 0 {
+        mobs::SAFE_TIME
+    } else if flags & 16 != 0 {
+        mobs::SAFE_TIME - mobs::SAFE_HIDDEN
+    } else {
+        0.0
+    }
+}
+
+pub struct Client {
+    pub id: u16,
+    pub name: String,
+    pub conn: Conn,
+    clock: Clock,
+    track: Track,
+    pub view: Option<RemoteView>,
+    pub body: Option<Body>,
+    pub last: Option<NetPlayer>,
+    pub inventory: Vec<(u8, u32)>,
+    pub hotbar: [u8; 9],
+    pub joined: Instant,
+    /// time from the Hello to the client's first player state
+    pub join_ms: Option<f64>,
+}
+
+pub struct HostNet {
+    listener: TcpListener,
+    pub port: u16,
+    pub address: String,
+    announcer: Option<net::Announcer>,
+    pending: Vec<(Conn, Instant)>,
+    pub clients: Vec<Client>,
+    next_id: u16,
+    gen_hashes: Vec<u64>,
+    pub pvp: bool,
+    start: Instant,
+    /// where new guests appear; None means the host's spawn point
+    pub spawn_override: Option<[f32; 4]>,
+    pub sent_closed: u64,
+    pub recv_closed: u64,
+}
+
+pub struct RemotePlayer {
+    pub name: String,
+    track: Track,
+    pub view: RemoteView,
+}
+
+pub struct MobTrack {
+    kind: Kind,
+    track: Track,
+    tile: u32,
+}
+
+pub struct GuestNet {
+    pub conn: Conn,
+    pub id: u16,
+    pub host_name: String,
+    clock: Clock,
+    pub players: HashMap<u16, RemotePlayer>,
+    mobs: HashMap<u32, MobTrack>,
+    /// ids in the newest snapshot; mobs not in it are gone
+    mob_ids: Vec<u32>,
+    pub world_check: String,
+    pub chunks_wanted: usize,
+    pub join_started: Instant,
+    pub join_ms: Option<f64>,
+    pub in_world_at: Option<Instant>,
+    pub lost: Option<String>,
+    start: Instant,
+    last_inv: (Vec<(u8, u32)>, [u8; 9]),
+    pub mismatched_chunks: usize,
+}
+
+impl Role {
+    pub fn is_guest(&self) -> bool {
+        matches!(self, Role::Guest(_))
+    }
+}
+
+pub fn clean_name(s: &str) -> String {
+    let n: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.').take(16).collect();
+    if n.is_empty() { "Player".into() } else { n }
+}
+
+pub fn default_name() -> String {
+    clean_name(&std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "Player".into()))
+}
+
+fn save_of(p: &NetPlayer, inventory: &[(u8, u32)], hotbar: [u8; 9]) -> SaveState {
+    SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], inventory: inventory.to_vec(), hotbar }
+}
+
+impl Game {
+    pub fn net_player(&self, id: u16) -> NetPlayer {
+        let p = self.player.feet_world();
+        let flags = self.player.flying as u8
+            | (self.player.body.in_water as u8) << 1
+            | ((self.player.hurt_timer > 0.15) as u8) << 2
+            | (self.safe_hidden() as u8) << 3
+            | ((self.safe > 0.0) as u8) << 4;
+        NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags }
+    }
+
+    pub fn players_online(&self) -> Vec<String> {
+        let mut v = vec![self.name.clone()];
+        match &self.role {
+            Role::Host(h) => v.extend(h.clients.iter().map(|c| c.name.clone())),
+            Role::Guest(g) => {
+                let mut o: Vec<(u16, String)> = g.players.iter().map(|(id, p)| (*id, p.name.clone())).collect();
+                o.sort();
+                v.extend(o.into_iter().map(|x| x.1));
+            }
+            Role::Single => {}
+        }
+        v
+    }
+
+    /// Change a block because this player dug or placed it.
+    pub fn change_block(&mut self, t: u32, k: i32, b: world::Block) {
+        if let Role::Guest(g) = &mut self.role {
+            if !(0..planet::LAYERS).contains(&k) {
+                return;
+            }
+            let i = world::cell_index(t, k) as u32;
+            let old = self.world.get(t, k);
+            self.world.set_synced(i, b);
+            g.conn.send(&Msg::SetBlock { cell: i, expect: old, block: b });
+        } else {
+            self.world.set_edit(t, k, b);
+        }
+    }
+
+    /// Damage a mob this player hit.
+    pub fn hit_mob(&mut self, i: usize, dmg: f32) {
+        let from = self.player.up();
+        if let Role::Guest(g) = &mut self.role {
+            let m = &mut self.mobs.list[i];
+            m.hurt_flash = 0.3;
+            g.conn.send(&Msg::HitMob { id: m.id, damage: dmg, from: from.into() });
+        } else {
+            self.mobs.hit(i, dmg, from);
+        }
+    }
+
+    /// Hit another player (only when the host allows it).
+    pub fn hit_player(&mut self, id: u16, dmg: f32) {
+        if !self.pvp {
+            return;
+        }
+        let from = self.player.up();
+        match &mut self.role {
+            Role::Guest(g) => g.conn.send(&Msg::HitPlayer { id, damage: dmg, from: from.into() }),
+            Role::Host(h) => {
+                if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+                    c.conn.send(&Msg::Hurt { damage: dmg, from: Some(from.into()) });
+                }
+            }
+            Role::Single => {}
+        }
+    }
+
+    /// Bodies of the guests, for mobs to chase, their client ids, and the
+    /// respawn safety each one reports (seconds, as `Game::safe`).
+    pub fn guest_bodies(&self) -> (Vec<Body>, Vec<u16>, Vec<f32>) {
+        let mut b = Vec::new();
+        let mut ids = Vec::new();
+        let mut safe = Vec::new();
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                if let Some(body) = &c.body {
+                    let mut nb = Body::new_at(&self.world, body.dir, body.y, body.half_w, body.height, body.tile);
+                    nb.on_ground = true;
+                    b.push(nb);
+                    ids.push(c.id);
+                    safe.push(guest_safe(c.last.as_ref().map_or(0, |p| p.flags)));
+                }
+            }
+        }
+        (b, ids, safe)
+    }
+
+    pub fn hurt_guest(&mut self, id: u16, damage: f32, from: Vec3) {
+        if let Role::Host(h) = &mut self.role {
+            if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+                if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) {
+                    return;
+                }
+                c.conn.send(&Msg::Hurt { damage, from: Some(from.into()) });
+            }
+        }
+    }
+
+    pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3) {
+        if let Role::Host(h) = &mut self.role {
+            let m = Msg::MobSound { kind: kind as u8, pos: pos.into() };
+            for c in &mut h.clients {
+                c.conn.send(&m);
+            }
+        }
+    }
+
+    /// State of every guest (online now or seen before), for saving.
+    pub fn all_player_saves(&self) -> Vec<(String, SaveState)> {
+        let mut m = self.saved_players.clone();
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                if let Some(p) = &c.last {
+                    m.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inventory, c.hotbar)));
+                }
+            }
+        }
+        let mut v: Vec<(String, SaveState)> = m.into_values().collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// Network work done once per frame, before the simulation steps.
+    pub fn net_frame_begin(&mut self) {
+        match &mut self.role {
+            Role::Single => {}
+            Role::Host(_) => self.host_poll(),
+            Role::Guest(_) => self.guest_poll(),
+        }
+    }
+
+    /// Network work done once per simulation step.
+    pub fn net_step(&mut self) {
+        self.sim_steps += 1;
+        if self.sim_steps % SEND_EVERY != 0 {
+            return;
+        }
+        let me = self.net_player(0);
+        let t = self.net_clock();
+        match &mut self.role {
+            Role::Single => {}
+            Role::Host(_) => self.host_send(),
+            Role::Guest(g) => {
+                if g.lost.is_none() && g.in_world_at.is_some() {
+                    g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } });
+                    let inv = (self.inv.items(), self.inv.hotbar);
+                    if inv != g.last_inv {
+                        g.conn.send(&Msg::Inventory { items: inv.0.clone(), hotbar: inv.1 });
+                        g.last_inv = inv;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn net_clock(&self) -> f64 {
+        match &self.role {
+            Role::Host(h) => h.start.elapsed().as_secs_f64(),
+            Role::Guest(g) => g.start.elapsed().as_secs_f64(),
+            Role::Single => 0.0,
+        }
+    }
+
+    /// Network work done once per frame, after the steps: update what is
+    /// drawn for other players and (on guests) the mobs, then send.
+    pub fn net_frame_end(&mut self) {
+        let now = self.net_clock();
+        match &mut self.role {
+            Role::Single => {}
+            Role::Host(h) => {
+                let mut views = Vec::new();
+                for c in &mut h.clients {
+                    let Some(rt) = c.clock.remote_now(now) else { continue };
+                    if let Some(p) = c.track.at(rt - RENDER_DELAY) {
+                        let v = c.view.get_or_insert_with(|| RemoteView::new(c.id, &c.name));
+                        v.update(&self.world, &p);
+                        views.push(v.clone());
+                    }
+                }
+                self.remotes = views;
+                for c in &mut h.clients {
+                    c.conn.flush();
+                }
+                for (c, _) in &mut h.pending {
+                    c.flush();
+                }
+            }
+            Role::Guest(g) => {
+                let rt = g.clock.remote_now(now);
+                let mut views = Vec::new();
+                for p in g.players.values_mut() {
+                    if let Some(rt) = rt {
+                        if let Some(pose) = p.track.at(rt - RENDER_DELAY) {
+                            p.view.update(&self.world, &pose);
+                            views.push(p.view.clone());
+                        }
+                    }
+                }
+                views.sort_by_key(|v| v.id);
+                self.remotes = views;
+                if let Some(rt) = rt {
+                    let mut list: Vec<Mob> = Vec::with_capacity(g.mob_ids.len());
+                    for id in &g.mob_ids {
+                        let Some(mt) = g.mobs.get_mut(id) else { continue };
+                        let Some(p) = mt.track.at(rt - RENDER_DELAY) else { continue };
+                        let dir = p.pos.normalize_or(Vec3::Y);
+                        let y = planet::layer_of_radius(p.pos.length());
+                        let m = mobs::Mobs::from_net(&self.world, *id, mt.kind, dir, y, p.heading, p.health, p.hurt, p.speed, mt.tile);
+                        mt.tile = m.body.tile;
+                        list.push(m);
+                    }
+                    // keep a hit flash shown locally until the host confirms it
+                    for m in &mut list {
+                        if let Some(old) = self.mobs.list.iter().find(|o| o.id == m.id) {
+                            m.hurt_flash = m.hurt_flash.max(old.hurt_flash - 1.0 / 60.0);
+                        }
+                    }
+                    self.mobs.list = list;
+                }
+                g.conn.flush();
+            }
+        }
+    }
+
+    /// Bytes sent and received so far over all connections.
+    pub fn net_bytes(&self) -> (u64, u64) {
+        match &self.role {
+            Role::Host(h) => {
+                let s = h.clients.iter().map(|c| c.conn.bytes_sent).sum::<u64>() + h.sent_closed;
+                let r = h.clients.iter().map(|c| c.conn.bytes_recv).sum::<u64>() + h.recv_closed;
+                (s, r)
+            }
+            Role::Guest(g) => (g.conn.bytes_sent, g.conn.bytes_recv),
+            Role::Single => (0, 0),
+        }
+    }
+
+    pub fn net_log(&mut self, s: String) {
+        if self.smoke {
+            let who = if self.role.is_guest() { "guest" } else { "host" };
+            println!("[{who}] {s}");
+        }
+    }
+}
+
+
+/// Hash of the blocks near a point (rings of 12 tiles, layers 70..128), to
+/// check that two machines see the same world there.
+pub fn region_hash(world: &World, t: u32) -> u64 {
+    let mut tiles = world.grid.ring(t, 12);
+    tiles.sort_unstable();
+    let mut h = net::Hasher64::new();
+    for t in tiles {
+        let base = t as usize * planet::LAYERS as usize;
+        h.bytes(&world.blocks[base + 70..base + planet::LAYERS as usize]);
+    }
+    h.finish()
+}

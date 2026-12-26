@@ -1,0 +1,177 @@
+use super::*;
+
+/// The scripted two-process test run by `--smoke-test-net`.
+pub struct SmokeNet {
+    pub host: bool,
+    /// step at which the other side became active (guest joined / in world)
+    pub began: Option<u64>,
+    pub started: Instant,
+    pub mob_id: Option<u32>,
+    pub finished: bool,
+    pub shot: Option<&'static str>,
+    pub joined_at: Option<Instant>,
+    pub bytes_at_join: (u64, u64),
+    pub frame_times: Vec<f32>,
+}
+
+impl SmokeNet {
+    pub fn new(host: bool) -> SmokeNet {
+        SmokeNet { host, began: None, started: Instant::now(), mob_id: None, finished: false, shot: None, joined_at: None, bytes_at_join: (0, 0), frame_times: Vec::new() }
+    }
+}
+
+impl Game {
+    /// Positions `blocks` ahead and `side` to the right of the player.
+    fn tile_beside(&self, ahead: f32, side: f32) -> u32 {
+        self.world.grid.locate(self.ahead(ahead, side))
+    }
+
+    fn remote_head(&self) -> Option<Vec3> {
+        self.remotes.first().map(|r| r.up * planet::radius(r.y + 1.5))
+    }
+
+    /// One step of the network smoke script.
+    pub fn smoke_net_step(&mut self) {
+        let Some(mut sn) = self.smoke_net.take() else { return };
+        let s = self.sim_steps;
+        if sn.began.is_none() {
+            let ready = match &self.role {
+                Role::Host(h) => h.clients.iter().any(|c| c.last.is_some()),
+                Role::Guest(g) => g.in_world_at.is_some() && !self.remotes.is_empty(),
+                Role::Single => false,
+            };
+            if ready {
+                sn.began = Some(s);
+                sn.joined_at = Some(Instant::now());
+                sn.bytes_at_join = self.net_bytes();
+                match &self.role {
+                    Role::Host(h) => {
+                        let ms = h.clients.first().and_then(|c| c.join_ms).unwrap_or(0.0);
+                        self.net_log(format!("guest is in the world {ms:.0} ms after its Hello"));
+                    }
+                    Role::Guest(g) => {
+                        let ms = g.join_ms.unwrap_or(0.0);
+                        let wc = g.world_check.clone();
+                        self.net_log(format!("join time {ms:.0} ms from connect to standing in the world; {wc}"));
+                    }
+                    Role::Single => {}
+                }
+            } else if sn.started.elapsed() > Duration::from_secs(40) {
+                self.net_log("FAILED: the other side never joined".into());
+                sn.finished = true;
+            }
+            self.smoke_net = Some(sn);
+            return;
+        }
+        let j = s - sn.began.unwrap();
+        let level = self.player.body.y.floor() as i32;
+        if sn.host {
+            match j {
+                20..=200 => {
+                    if let Some(p) = self.remote_head() {
+                        if !(100..=130).contains(&j) {
+                            self.look_at(p);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            match j {
+                30 => {
+                    let t = self.tile_beside(0.0, 2.0);
+                    for k in level..level + 4 {
+                        self.change_block(t, k, world::BRICK);
+                    }
+                    let w = self.tile_beside(3.0, -2.5);
+                    let h = self.world.surface_height(w);
+                    self.change_block(w, h + 1, world::WATER);
+                    self.net_log(format!("host built a brick pillar at tile {t} and poured water at tile {w}"));
+                }
+                60 => {
+                    // a mossback between the two players
+                    if let Some(r) = self.remotes.first() {
+                        let mid = (self.player.up() + r.up).normalize();
+                        let t = self.world.grid.locate(mid);
+                        let y = self.world.surface_height(t) as f32 + 1.01;
+                        let i = self.mobs.spawn(&self.world, Kind::Mossback, self.world.grid.centers[t as usize], y);
+                        let id = self.mobs.list[i].id;
+                        sn.mob_id = Some(id);
+                        self.net_log(format!("host spawned mossback {id}"));
+                    }
+                }
+                100..=130 => {
+                    if let Some(i) = self.mobs.list.iter().position(|m| m.kind == Kind::Mossback) {
+                        let p = self.mobs.list[i].body.world_at(0.5);
+                        self.look_at(p);
+                        if j == 125 && self.target_mob == Some(i) {
+                            self.pending_attack = true;
+                        } else if j == 126 && self.attack_cd <= 0.0 {
+                            // the ray missed: hit it directly so the test goes on
+                            self.hit_mob(i, 2.0);
+                        }
+                    }
+                }
+                190 => sn.shot = Some("smoke_net_host.png"),
+                200 => {
+                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.kind.name(), m.id, m.health)).collect();
+                    self.net_log(format!("host mobs: {}", m.join(", ")));
+                }
+                _ => {}
+            }
+            let guest_gone = matches!(&self.role, Role::Host(h) if h.clients.is_empty());
+            if (j > 200 && guest_gone) || j > 1200 {
+                sn.finished = true;
+            }
+        } else {
+            match j {
+                20..=200 => {
+                    if !(80..=120).contains(&j) {
+                        if let Some(p) = self.remote_head() {
+                            self.look_at(p);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            match j {
+                40 => {
+                    let t = self.tile_beside(0.0, 2.0);
+                    for k in level..level + 4 {
+                        self.change_block(t, k, world::LAMP);
+                    }
+                    let d = self.tile_beside(1.5, -1.5);
+                    let h = self.world.surface_height(d);
+                    self.change_block(d, h, world::AIR);
+                    self.net_log(format!("guest built a lamp pillar at tile {t} and dug tile {d} layer {h}"));
+                }
+                80..=120 => {
+                    if let Some(i) = self.mobs.list.iter().position(|m| m.kind == Kind::Mossback) {
+                        let p = self.mobs.list[i].body.world_at(0.5);
+                        self.look_at(p);
+                        if j == 100 {
+                            if self.target_mob == Some(i) {
+                                self.pending_attack = true;
+                            } else {
+                                self.hit_mob(i, 2.0);
+                            }
+                            self.net_log(format!("guest hit mob {}", self.mobs.list[i].id));
+                        }
+                    }
+                }
+                190 => sn.shot = Some("smoke_net_guest.png"),
+                205 => {
+                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.kind.name(), m.id, m.health)).collect();
+                    self.net_log(format!("guest mobs: {}", m.join(", ")));
+                    let t = self.player.body.tile;
+                    let hash = format!("{:016x}", region_hash(&self.world, t));
+                    if let Role::Guest(g) = &mut self.role {
+                        g.conn.send(&Msg::Notice { text: format!("check {hash} {t}") });
+                    }
+                }
+                215 => sn.finished = true,
+                _ => {}
+            }
+        }
+        self.smoke_net = Some(sn);
+    }
+}

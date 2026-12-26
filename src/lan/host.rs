@@ -1,0 +1,350 @@
+use super::*;
+
+impl Game {
+    /// Start hosting on a bound listener. `beacon_targets` None sends no
+    /// beacon; an empty list sends it to the LAN broadcast address and the
+    /// multicast group.
+    pub fn start_hosting(&mut self, listener: TcpListener, beacon_targets: Option<Vec<SocketAddr>>, pvp: bool, gen_hashes: Vec<u64>) {
+        let bind = listener.local_addr().unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], net::DEFAULT_PORT)));
+        let port = bind.port();
+        let address = if bind.ip().is_loopback() {
+            format!("127.0.0.1:{port}")
+        } else {
+            match net::lan_ip() {
+                Some(ip) => format!("{ip}:{port}"),
+                None => format!("port {port} (no network found)"),
+            }
+        };
+        let announcer = match beacon_targets {
+            Some(t) => net::Announcer::new(if bind.ip().is_loopback() { bind.ip() } else { "0.0.0.0".parse().unwrap() }, t).ok(),
+            None => None,
+        };
+        self.world.net_dirty = Some(Vec::new());
+        self.role = Role::Host(Box::new(HostNet {
+            listener,
+            port,
+            address,
+            announcer,
+            pending: Vec::new(),
+            clients: Vec::new(),
+            next_id: 1,
+            gen_hashes,
+            pvp,
+            start: Instant::now(),
+            spawn_override: None,
+            sent_closed: 0,
+            recv_closed: 0,
+        }));
+        self.pvp = pvp;
+    }
+
+    pub(super) fn host_poll(&mut self) {
+        let Role::Host(h) = &mut self.role else { return };
+        // new connections wait for their Hello
+        loop {
+            match h.listener.accept() {
+                Ok((s, _)) => {
+                    if let Ok(c) = Conn::new(s) {
+                        h.pending.push((c, Instant::now()));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(_) => break,
+            }
+        }
+        let mut hellos = Vec::new();
+        let mut i = 0;
+        while i < h.pending.len() {
+            let mut msgs = Vec::new();
+            h.pending[i].0.recv(&mut msgs);
+            let hello = msgs.into_iter().find(|m| matches!(m, Msg::Hello { .. }));
+            if let Some(m) = hello {
+                let (c, t) = h.pending.swap_remove(i);
+                hellos.push((c, t, m));
+            } else if h.pending[i].0.error.is_some() || h.pending[i].1.elapsed() > Duration::from_secs(10) {
+                h.pending.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        for (c, t, m) in hellos {
+            self.host_accept(c, t, m);
+        }
+        // messages from guests
+        let Role::Host(h) = &mut self.role else { return };
+        let mut inbox: Vec<(u16, Msg)> = Vec::new();
+        for c in &mut h.clients {
+            let mut msgs = Vec::new();
+            c.conn.recv(&mut msgs);
+            inbox.extend(msgs.into_iter().map(|m| (c.id, m)));
+        }
+        for (id, m) in inbox {
+            self.host_handle(id, m);
+        }
+        // drop guests whose connection failed
+        let Role::Host(h) = &mut self.role else { return };
+        let gone: Vec<(u16, String)> = h.clients.iter().filter_map(|c| c.conn.error.as_ref().map(|e| (c.id, e.clone()))).collect();
+        for (id, why) in gone {
+            self.host_remove(id, &format!("connection lost: {why}"));
+        }
+    }
+
+    fn host_accept(&mut self, mut c: Conn, _t: Instant, hello: Msg) {
+        let Msg::Hello { protocol, version, name, grid_hash } = hello else { return };
+        let refuse = |c: &mut Conn, reason: String| {
+            c.send(&Msg::Refuse { reason });
+            c.flush();
+            c.close();
+        };
+        if protocol != net::PROTOCOL || version != net::GAME_VERSION {
+            let r = format!(
+                "Version mismatch: the host runs Hexorb {} (protocol {}), you run {} (protocol {}). Build the same version on both computers.",
+                net::GAME_VERSION,
+                net::PROTOCOL,
+                version,
+                protocol
+            );
+            refuse(&mut c, r);
+            return;
+        }
+        let my_grid = self.grid_hash;
+        let name = clean_name(&name);
+        let Role::Host(h) = &mut self.role else { return };
+        if grid_hash != my_grid {
+            refuse(&mut c, "This computer builds a different planet grid than the host, so the worlds cannot match. Build the same code on both computers.".into());
+            return;
+        }
+        let taken = name.eq_ignore_ascii_case(&self.name) || h.clients.iter().any(|o| o.name.eq_ignore_ascii_case(&name));
+        if taken {
+            refuse(&mut c, format!("A player named {name} is already in this game. Pick another name."));
+            return;
+        }
+        if h.clients.len() + 1 >= net::MAX_PLAYERS {
+            refuse(&mut c, format!("The game is full ({} players).", net::MAX_PLAYERS));
+            return;
+        }
+        let id = h.next_id;
+        h.next_id += 1;
+        let spawn = h.spawn_override.unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]);
+        let saved = self.saved_players.get(&name.to_lowercase()).map(|s| s.1.clone());
+        let mut players = vec![(0u16, self.name.clone())];
+        players.extend(h.clients.iter().map(|o| (o.id, o.name.clone())));
+        c.send(&Msg::Welcome(Box::new(Welcome {
+            id,
+            seed: self.world.seed,
+            time: self.time,
+            spawn,
+            saved: saved.clone(),
+            gen_hashes: h.gen_hashes.clone(),
+            host_name: self.name.clone(),
+            pvp: h.pvp,
+            players,
+        })));
+        // every change since the world was generated, sorted by cell
+        let mut edits: Vec<(u32, u8)> = self.world.edits.iter().map(|(&i, _)| (i, self.world.blocks[i as usize])).collect();
+        edits.sort_unstable_by_key(|e| e.0);
+        for part in edits.chunks(100_000) {
+            c.send(&Msg::Blocks { cells: part.to_vec() });
+        }
+        c.send(&Msg::InitDone);
+        c.flush();
+        for o in &mut h.clients {
+            o.conn.send(&Msg::PlayerJoined { id, name: name.clone() });
+        }
+        let (inventory, hotbar) = saved.map(|s| (s.inventory, s.hotbar)).unwrap_or((Vec::new(), [0; 9]));
+        h.clients.push(Client {
+            id,
+            name: name.clone(),
+            conn: c,
+            clock: Clock::default(),
+            track: Track::default(),
+            view: None,
+            body: None,
+            last: None,
+            inventory,
+            hotbar,
+            joined: Instant::now(),
+            join_ms: None,
+        });
+        self.say(format!("{name} joined"));
+        self.net_log(format!("{name} joined as player {id} ({} edits sent)", edits.len()));
+    }
+
+    fn host_remove(&mut self, id: u16, why: &str) {
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(pos) = h.clients.iter().position(|c| c.id == id) else { return };
+        let mut c = h.clients.remove(pos);
+        h.sent_closed += c.conn.bytes_sent;
+        h.recv_closed += c.conn.bytes_recv;
+        c.conn.close();
+        for o in &mut h.clients {
+            o.conn.send(&Msg::PlayerLeft { id, reason: why.to_string() });
+        }
+        if let Some(p) = &c.last {
+            self.saved_players.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inventory, c.hotbar)));
+        }
+        self.remotes.retain(|r| r.id != id);
+        self.say(format!("{} left ({why})", c.name));
+        self.net_log(format!("{} left: {why}", c.name));
+        // keep their position and items on disk straight away
+        self.save_quiet();
+    }
+
+    fn host_handle(&mut self, id: u16, m: Msg) {
+        let now = self.net_clock();
+        match m {
+            Msg::PlayerState { t, p } => {
+                let world = &self.world;
+                let Role::Host(h) = &mut self.role else { return };
+                let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+                if c.join_ms.is_none() {
+                    c.join_ms = Some(c.joined.elapsed().as_secs_f64() * 1000.0);
+                }
+                c.clock.observe(t as f64, now);
+                c.track.push(t as f64, Pose::of_player(&p));
+                let pos = Vec3::from(p.pos);
+                if pos.is_finite() && pos.length() > 1.0 {
+                    let dir = pos.normalize();
+                    let y = planet::layer_of_radius(pos.length());
+                    let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
+                    c.body = Some(Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint));
+                }
+                c.last = Some(NetPlayer { id, ..p });
+            }
+            Msg::Inventory { items, hotbar } => {
+                let Role::Host(h) = &mut self.role else { return };
+                if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+                    c.inventory = items;
+                    c.hotbar = hotbar;
+                }
+            }
+            Msg::SetBlock { cell, expect, block } => {
+                if cell as usize >= self.world.blocks.len() {
+                    return;
+                }
+                let t = cell / planet::LAYERS as u32;
+                let k = (cell % planet::LAYERS as u32) as i32;
+                let cur = self.world.get(t, k);
+                let same = cur == expect || (world::is_fluid(cur) && world::is_fluid(expect)) || (cur == world::AIR && world::is_fluid(expect));
+                let legal = cur != world::BEDROCK && (block == world::AIR || craft::is_block_item(block));
+                if same && legal {
+                    if cur != block {
+                        self.world.set_edit(t, k, block);
+                    }
+                } else if let Some(d) = &mut self.world.net_dirty {
+                    // tell the guest what is really there
+                    d.push(cell);
+                }
+            }
+            Msg::HitMob { id: mid, damage, from } => {
+                if let Some(i) = self.mobs.index_of(mid) {
+                    self.mobs.hit(i, damage.clamp(0.0, 10.0), Vec3::from(from));
+                    if self.smoke {
+                        self.net_log(format!("guest hit mob {mid} for {damage}: health {:.0}", self.mobs.list[i].health.max(0.0)));
+                    }
+                }
+            }
+            Msg::HitPlayer { id: target, damage, from } => {
+                if !self.pvp {
+                    return;
+                }
+                let damage = damage.clamp(0.0, 10.0);
+                if target == 0 {
+                    self.damage(damage, Some(Vec3::from(from)));
+                } else {
+                    self.hurt_guest(target, damage, Vec3::from(from));
+                }
+            }
+            Msg::RequestChunks { ids } => {
+                let count = crate::mesh::chunk_count(&self.world);
+                let mut out = Vec::new();
+                for cid in ids.into_iter().take(count) {
+                    if (cid as usize) < count {
+                        let data: Vec<u8> = self.world.chunk_cells(cid as usize).map(|i| self.world.blocks[i]).collect();
+                        out.push(Msg::ChunkData { id: cid, data: net::rle_encode(&data) });
+                    }
+                }
+                let Role::Host(h) = &mut self.role else { return };
+                if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
+                    for m in &out {
+                        c.conn.send(m);
+                    }
+                }
+            }
+            Msg::Notice { text } => {
+                // "check <hash> <tile>": the guest's hash of the blocks around a tile
+                let parts: Vec<&str> = text.split_whitespace().collect();
+                if let ["check", hash, tile] = parts[..] {
+                    if let Ok(t) = tile.parse::<u32>() {
+                        if (t as usize) < planet::TILE_COUNT {
+                            let mine = format!("{:016x}", region_hash(&self.world, t));
+                            self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
+                        }
+                    }
+                }
+            }
+            Msg::Bye => self.host_remove(id, "left the game"),
+            _ => {}
+        }
+    }
+
+    pub(super) fn host_send(&mut self) {
+        let mut cells = Vec::new();
+        if let Some(d) = &mut self.world.net_dirty {
+            if !d.is_empty() {
+                d.sort_unstable();
+                d.dedup();
+                cells = d.iter().map(|&i| (i, self.world.blocks[i as usize])).collect();
+                d.clear();
+            }
+        }
+        let me = self.net_player(0);
+        let mobs: Vec<NetMob> = self
+            .mobs
+            .list
+            .iter()
+            .map(|m| NetMob {
+                id: m.id,
+                kind: m.kind as u8,
+                pos: m.body.feet_world().into(),
+                heading: m.heading.into(),
+                health: m.health,
+                hurt: m.hurt_flash,
+                speed: m.body.vel.length(),
+            })
+            .collect();
+        let time = self.time;
+        let name = self.name.clone();
+        let Role::Host(h) = &mut self.role else { return };
+        let mut players = vec![me];
+        players.extend(h.clients.iter().filter_map(|c| c.last.clone()));
+        let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, mobs };
+        let mut snap_bytes = Vec::new();
+        snap.encode_into(&mut snap_bytes);
+        let blocks = if cells.is_empty() { None } else { Some(Msg::Blocks { cells }) };
+        for c in &mut h.clients {
+            if let Some(b) = &blocks {
+                c.conn.send(b);
+            }
+            c.conn.send(&snap);
+            c.conn.flush();
+        }
+        if let Some(a) = &mut h.announcer {
+            a.tick(&net::Beacon { protocol: net::PROTOCOL, port: h.port, players: (h.clients.len() + 1) as u8, name, version: net::GAME_VERSION.into() });
+        }
+    }
+
+    /// Tell every guest the host is leaving, and send it before returning.
+    pub fn host_shutdown(&mut self) {
+        if let Role::Host(h) = &mut self.role {
+            for c in &mut h.clients {
+                c.conn.send(&Msg::Refuse { reason: "The host closed the game.".into() });
+            }
+            let t = Instant::now();
+            for c in &mut h.clients {
+                c.conn.flush_blocking(Duration::from_millis(300).saturating_sub(t.elapsed()));
+                c.conn.close();
+            }
+        }
+    }
+}
