@@ -69,6 +69,16 @@ Hold amber sheaves for cows, pool pods for sheep, rose bulbs for pigs or wild se
 
 Make a bucket with three copper bars and a stick. Use it on a water or lava source, then aim at a block to pour. Swim forward along your view, hold Space to rise and keep moving forward to climb a bank. When the bubbles run out you take damage until you surface. A fishing line takes a stick, wool, a feather and a copper bar. Cast into water and stay nearby for a few seconds. The float brings back a fish from that biome.
 
+### Hexfolk courts
+
+Look for six stepped roofs around a lamp. Each house has a bed and a workshop. Right-click a folding door to open or close it. Right-click an adult Hexfolk to barter. Pick a request across the top, then left-click your pile to add one or right-click it to remove one. The number below shows how many you own. A green smile means you can take the item on the right. Click it to exchange. Escape closes the panel.
+
+Cord spinners trade loop lines, seed pressers make sun cakes, sky focusers cut star picks, mist curers pack mist rolls, bloom dyers sew petal caps and hearth binders make fork axes. Each accepts a work material, local fish or bread. The dots under the result show remaining stock. Scarcity raises demand. Hungry courts accept less bread and food supports a child if a spare bed remains.
+
+The bottom marker shows your standing. Trade, feed the court or kill a nearby attacker at night to improve it. Harming residents, taking food bins or damaging buildings can lead to refusal. The glimmer request stays available to repair trust. Three pairs of glimmer raise a glowing crown that doubles the lamp’s damage and extends its reach. Each pair earns a lantern.
+
+The host saves courts and personal standing in world folders (version 7, also reads version 6). Unloaded residents wait with their region. On return they resume from saved positions and choose duties for the current daylight and weather.
+
 ## What is in the game
 
 - **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move, draws distant land out to the horizon and the whole planet from orbit with multi-level coarse terrain and atmospheric haze, and drops full-detail land you have left far behind; your changes there are kept and rough towers or pits show in the distance. LAN games work at every size, with coarse terrain built locally from the seed.
@@ -98,7 +108,7 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
-- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air using protocol 11. Light is not sent: each computer works it out from the blocks.
+- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air using protocol 12. Light is not sent: each computer works it out from the blocks.
 - The guest generates the host's world itself from its size and seed, then asks the host about each region it holds. The host sends the changes in that region, or the whole region if the guest generated it differently, and from then on only changes in regions the guest holds. The host keeps the land around every player loaded.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
 - Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
@@ -108,7 +118,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 209 tests
+cargo test                        # 218 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit

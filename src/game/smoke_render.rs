@@ -52,11 +52,11 @@ impl Game {
     }
 
     /// Capture a 1280x720 screenshot at the current camera & state.
-    fn render_shot(&mut self, r: &mut Renderer, name: &str, draw_hud: bool, draw_hand: bool) {
+    pub(super) fn render_shot(&mut self, r: &mut Renderer, name: &str, draw_hud: bool, draw_hand: bool) {
         self.render_shot_sized(r, name, 1280, 720, draw_hud, draw_hand);
     }
 
-    fn render_shot_sized(&mut self, r: &mut Renderer, name: &str, w: u32, h: u32, draw_hud: bool, draw_hand: bool) {
+    pub(super) fn render_shot_sized(&mut self, r: &mut Renderer, name: &str, w: u32, h: u32, draw_hud: bool, draw_hand: bool) {
         let aspect = w as f32 / h as f32;
         self.mesh_figures();
         let (u, vp, eye) = self.frame_data(aspect);

@@ -246,7 +246,7 @@ impl Renderer {
         let chunk = GpuChunk {
             opaque,
             water,
-            water_cpu: mesh.water,
+            water_cpu: mesh.water.into_boxed_slice().into_vec(),
             has_pane,
             center: mesh.center,
             radius: mesh.radius,
@@ -277,6 +277,11 @@ impl Renderer {
     pub fn finish_bulk_upload(&mut self) {
         self.opaque_arena.finish_bulk(&self.device, &self.queue);
         self.water_arena.finish_bulk(&self.device, &self.queue);
+    }
+
+    pub fn finish_transfers(&self) {
+        self.queue.submit([]);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     pub fn upload_chunk(&mut self, key: ChunkKey, mesh: MeshData) {

@@ -78,6 +78,8 @@ pub struct BlockDef {
     pub drop: Option<Item>,
     pub rail: bool,
     pub gate: bool,
+    /// Material displayed on the upper tray of a three-legged bench.
+    pub tray: Option<Block>,
     pub sapling: Option<Item>,
     /// probability (0..=1) of yielding `drop` when harvested
     pub drop_chance: f32,
@@ -143,7 +145,7 @@ const SOLID: BlockDef = BlockDef {
     tool: ToolClass::None,
     min_tier: 0,
     drop: None,
-    rail: false, gate:false,
+    rail: false, gate:false, tray:None,
     sapling: None,
     drop_chance: 1.0,
     light: 0,
@@ -614,11 +616,11 @@ blocks! {
     61 SUN_TILE BlockDef {name:"Sun tile",drop:Some(items::BRICK),look:Look::speckle([0.85,0.28,0.12],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.85,0.28,0.12],..SOLID};
     62 TIDE_TILE BlockDef {name:"Tide tile",drop:Some(items::BRICK),look:Look::speckle([0.08,0.48,0.55],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.08,0.48,0.55],..SOLID};
     63 CACHE BlockDef {name:"Food bin",drop:Some(items::WRAP),look:Look::speckle([0.70,0.53,0.18],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.70,0.53,0.18],..SOLID};
-    64 LOOM BlockDef {name:"Cord wheel",drop:Some(items::WOOL),look:Look::speckle([0.8,0.4,0.6],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.8,0.4,0.6],..SOLID};
-    65 PRESS BlockDef {name:"Oil press",drop:Some(items::PLANKS),look:Look::speckle([0.54,0.67,0.18],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.54,0.67,0.18],..SOLID};
-    66 LENS BlockDef {name:"Lens table",drop:Some(items::GLASS),look:Look::speckle([0.20,0.56,0.94],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.20,0.56,0.94],..SOLID};
-    67 RACK BlockDef {name:"Drying rack",drop:Some(items::PLANKS),look:Look::speckle([0.68,0.33,0.16],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.68,0.33,0.16],..SOLID};
-    68 DYE BlockDef {name:"Dye bath",drop:Some(items::BRICK),look:Look::speckle([0.52,0.2,0.77],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.52,0.2,0.77],..SOLID};
+    64 LOOM BlockDef {tray:Some(BED),opaque:false,spawn_on:false,dim:2,name:"Cord wheel",drop:Some(items::WOOL),look:Look::speckle([0.8,0.4,0.6],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.8,0.4,0.6],..SOLID};
+    65 PRESS BlockDef {tray:Some(PLANKS),opaque:false,spawn_on:false,dim:2,name:"Oil press",drop:Some(items::PLANKS),look:Look::speckle([0.54,0.67,0.18],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.54,0.67,0.18],..SOLID};
+    66 LENS BlockDef {tray:Some(PRISM_CRYSTAL),opaque:false,spawn_on:false,dim:2,name:"Lens table",drop:Some(items::GLASS),look:Look::speckle([0.20,0.56,0.94],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.20,0.56,0.94],..SOLID};
+    67 RACK BlockDef {tray:Some(LOG),opaque:false,spawn_on:false,dim:2,name:"Drying rack",drop:Some(items::PLANKS),look:Look::speckle([0.68,0.33,0.16],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.68,0.33,0.16],..SOLID};
+    68 DYE BlockDef {tray:Some(TIDE_TILE),opaque:false,spawn_on:false,dim:2,name:"Dye bath",drop:Some(items::BRICK),look:Look::speckle([0.52,0.2,0.77],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.52,0.2,0.77],..SOLID};
 }
 
 impl Block {

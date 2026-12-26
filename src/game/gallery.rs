@@ -72,7 +72,7 @@ impl Game {
     /// Every creature, and a plain player, from the front, side and three-quarters.
     pub(super) fn gallery(&self, renderer: &mut Renderer) {
         let st = self.stage();
-        for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
+        for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().filter(|k|!crate::defs::creatures::JOBS.contains(k)).map(Some)) {
             let mut vertices = vec![];
             match kind {
                 Some(k) => self.figures(&mut vertices, k, &st, 0.),
@@ -238,7 +238,7 @@ impl Game {
             fx: [0.0; 4],
             sky_fx: [0.0; 4],
         };
-        for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().map(Some)) {
+        for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().filter(|k|!crate::defs::creatures::JOBS.contains(k)).map(Some)) {
             let mut v = Vec::new();
             if let Some(k) = kind {
                 let mut m = Mobs::new(2);

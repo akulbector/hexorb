@@ -328,12 +328,16 @@ impl Game {
         let mut jobs = Vec::new();
         for gi in 0..self.world.grid.group_count() {
             let dot = self.world.grid.group_dir(gi as u32).dot(dir);
-            if dot < far_cos && !self.world.group_edited(gi as u32) {
+            if dot < far_cos {
                 for cy in 0..self.world.chunks_y() as u8 {
                     let key = ChunkKey { group: gi as u32, cy };
-                    if self.chunk_mode[key.id()] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
-                        renderer.unload_chunk(key);
-                        self.chunk_mode[key.id()] = 0;
+                    if self.chunk_mode[key.id()] == 2 {
+                        if mesh::chunk_is_sealed_deep(&self.world,key) {
+                            renderer.unload_chunk(key);
+                            self.chunk_mode[key.id()]=0;
+                        } else {
+                            jobs.push((key,MeshMode::Surface));
+                        }
                     }
                 }
                 continue;
@@ -361,10 +365,15 @@ impl Game {
                 }
             }
         }
-        let meshes = mesh::mesh_many_modes(&self.world, &jobs, THREADS);
-        for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
-            renderer.upload_chunk(key, m);
-            self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+        // A gallery teleport can replace hundreds of meshes at once. Limit
+        // how many CPU copies and queued Metal staging buffers coexist.
+        for batch in jobs.chunks(48) {
+            let meshes = mesh::mesh_many_modes(&self.world, batch, THREADS);
+            for ((key, m), &(_, mode)) in meshes.into_iter().zip(batch.iter()) {
+                renderer.upload_chunk(key, m);
+                self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+            }
+            renderer.finish_transfers();
         }
     }
 }

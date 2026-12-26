@@ -23,6 +23,7 @@ mod smoke;
 mod smoke_field;
 mod smoke_light;
 mod smoke_render;
+mod smoke_court;
 mod smoke_biomes;
 mod smoke_coarse;
 mod smoke_combat;

@@ -121,6 +121,23 @@ fn emit_side_faces(c: &CellMeshCtx<'_>, a: &Around, v_top_packed: u32, target: &
     }
 }
 
+fn emit_bench(c:&CellMeshCtx<'_>, display:Block,out:&mut Vec<Vertex>) {
+    let start=out.len();
+    let up=c.world.grid.center(c.t);
+    let (x,z)=planet::tangent_frame(up);
+    let size=c.rt-c.rb;
+    let base=up*c.rb;
+    for i in 0..3 {
+        let (a,b)=(std::f32::consts::TAU*i as f32/3.).sin_cos();
+        let along=(x*a+z*b)*size;
+        let across=(z*a-x*b)*size;
+        push_cube(out,base+along*0.28+up*size*0.33,[along*0.06,up*size*0.33,across*0.06],crate::world::PLANKS.material());
+        push_cube(out,base+up*size*(0.68+0.002*i as f32),[along*0.39,up*size*0.065,across*0.228],c.m);
+        push_cube(out,base+along*0.17+up*size*0.865,[along*0.08,up*size*0.12,across*0.074],display.material());
+    }
+    for v in &mut out[start..] {v.light=c.own_light();}
+}
+
 fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
     let first = out.len();
     let up = c.world.grid.center(c.t);
@@ -281,6 +298,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
+            } else if let Some(display)=b.def().tray {
+                emit_bench(&ctx,display,target);
             } else if b.def().rail {
                 emit_rail(&ctx, cell.closed_rail(), target);
             } else if b.is_plant() {
