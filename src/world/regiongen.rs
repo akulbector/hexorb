@@ -104,7 +104,7 @@ impl<'a> Scratch<'a> {
 
     pub fn tile(&mut self, t: u32) -> TileGeo {
         if let Some(g) = self.geo.tile(t) {
-            return *g;
+            return g;
         }
         if let Some(sh) = self.shared {
             return sh.grid.tile(t);

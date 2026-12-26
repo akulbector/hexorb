@@ -3,6 +3,7 @@
 use super::lattice::{Lattice, Pt, Tri, REGION_STEPS, SLOTS};
 use super::{tangent_frame, PlanetSpec, NONE};
 use glam::{DMat3, DVec3, Vec3};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Mesh groups per region: the region's four quarters.
@@ -49,11 +50,24 @@ impl IntoIterator for Nbrs {
     }
 }
 
+/// Compact stored tile inside `RegionGeo`: 56 bytes instead of 116 bytes
+/// because corners are shared across the three tiles meeting at each dual vertex.
+#[derive(Clone, Copy)]
+struct PackedTile {
+    center: Vec3,
+    nbr: [u32; 6],
+    corners: [u16; 6],
+    legacy: u32,
+    sides: u8,
+}
+
 /// Geometry of every tile in one region, by slot.
 pub struct RegionGeo {
     pub region: usize,
     pub tiles: Vec<u32>,
-    geo: Vec<TileGeo>,
+    slot_idx: [u16; SLOTS],
+    geo: Vec<PackedTile>,
+    corners: Vec<Vec3>,
     groups: [Vec<u32>; GROUPS_PER_REGION],
     group_dirs: [Vec3; GROUPS_PER_REGION],
 }
@@ -114,32 +128,111 @@ pub fn tile_geometry(lat: &Lattice, t: u32) -> TileGeo {
     lat.point_of_tile(t).map(|p| tile_geo(lat, p)).unwrap_or(UNUSED)
 }
 
+fn build_packed_tile(
+    lat: &Lattice,
+    p: Pt,
+    corners: &mut Vec<Vec3>,
+    corner_map: &mut HashMap<[u32; 3], u16>,
+) -> PackedTile {
+    let center = lat.position(p).as_vec3();
+    let (e1, e2) = tangent_frame(center);
+    let (mut tris, k) = lat.triangles_around(p);
+    let mut c_idx = [0u16; 6];
+    let mut angs = [0.0f32; 6];
+    for i in 0..k {
+        let mut key = tris[i].pts.map(|q| lat.tile_id(lat.canonical(q)));
+        key.sort_unstable();
+        let idx = *corner_map.entry(key).or_insert_with(|| {
+            let next = corners.len() as u16;
+            corners.push(tri_center(lat, &tris[i]));
+            next
+        });
+        c_idx[i] = idx;
+        let c = corners[idx as usize];
+        angs[i] = c.dot(e2).atan2(c.dot(e1));
+    }
+    for i in 1..k {
+        let (kt, ki, ka) = (tris[i], c_idx[i], angs[i]);
+        let mut j = i;
+        while j > 0 && angs[j - 1] > ka {
+            (tris[j], c_idx[j], angs[j]) = (tris[j - 1], c_idx[j - 1], angs[j - 1]);
+            j -= 1;
+        }
+        (tris[j], c_idx[j], angs[j]) = (kt, ki, ka);
+    }
+    let mut nbr = [NONE; 6];
+    for i in 0..k {
+        let tb = tris[(i + 1) % k].pts.map(|q| lat.canonical(q));
+        for q in tris[i].pts.map(|q| lat.canonical(q)) {
+            if q != p && tb.contains(&q) {
+                nbr[i] = lat.tile_id(q);
+                break;
+            }
+        }
+    }
+    if k == 5 {
+        c_idx[5] = c_idx[4];
+    }
+    PackedTile { center, nbr, corners: c_idx, legacy: lat.legacy(p), sides: k as u8 }
+}
+
 impl RegionGeo {
-    /// Geometry of tile `t` if it is one of this region's.
-    pub fn tile(&self, t: u32) -> Option<&TileGeo> {
+    #[inline]
+    fn packed(&self, t: u32) -> Option<&PackedTile> {
         if t as usize / SLOTS != self.region {
             return None;
         }
-        Some(&self.geo[t as usize % SLOTS]).filter(|g| g.sides != 0)
+        let idx = self.slot_idx[t as usize % SLOTS];
+        (idx != u16::MAX).then(|| &self.geo[idx as usize])
+    }
+
+    #[inline]
+    fn unpack(&self, p: &PackedTile) -> TileGeo {
+        TileGeo {
+            center: p.center,
+            corners: p.corners.map(|i| self.corners[i as usize]),
+            nbr: p.nbr,
+            sides: p.sides,
+            legacy: p.legacy,
+        }
+    }
+
+    /// Geometry of tile `t` if it is one of this region's.
+    pub fn tile(&self, t: u32) -> Option<TileGeo> {
+        self.packed(t).map(|p| self.unpack(p))
     }
 
     pub fn build(lat: &Lattice, region: usize) -> RegionGeo {
         let first = (region * SLOTS) as u32;
-        let mut geo = vec![UNUSED; SLOTS];
+        let mut slot_idx = [u16::MAX; SLOTS];
+        let mut geo = Vec::with_capacity(SLOTS);
         let mut tiles = Vec::with_capacity(SLOTS);
+        let mut corners = Vec::with_capacity(SLOTS * 2 + 256);
+        let mut corner_map = HashMap::with_capacity(SLOTS * 2 + 256);
         let mut groups: [Vec<u32>; GROUPS_PER_REGION] = Default::default();
-        for (local, g) in geo.iter_mut().enumerate() {
+        for (local, slot) in slot_idx.iter_mut().enumerate() {
             let id = first + local as u32;
             if let Some(p) = lat.point_of_tile(id) {
-                *g = tile_geo(lat, p);
+                let idx = geo.len() as u16;
+                geo.push(build_packed_tile(lat, p, &mut corners, &mut corner_map));
+                *slot = idx;
                 tiles.push(id);
                 groups[quarter(local)].push(id);
             }
         }
         let group_dirs = std::array::from_fn(|q| {
-            groups[q].iter().fold(Vec3::ZERO, |acc, &t| acc + geo[t as usize - first as usize].center).normalize_or(Vec3::Y)
+            groups[q]
+                .iter()
+                .fold(Vec3::ZERO, |acc, &t| acc + geo[slot_idx[t as usize - first as usize] as usize].center)
+                .normalize_or(Vec3::Y)
         });
-        RegionGeo { region, tiles, geo, groups, group_dirs }
+        tiles.shrink_to_fit();
+        geo.shrink_to_fit();
+        corners.shrink_to_fit();
+        for g in &mut groups {
+            g.shrink_to_fit();
+        }
+        RegionGeo { region, tiles, slot_idx, geo, corners, groups, group_dirs }
     }
 }
 
@@ -207,16 +300,16 @@ impl Grid {
     }
 
     #[inline]
-    fn cached(&self, t: u32) -> Option<&TileGeo> {
-        let g = self.regions.get(t as usize / SLOTS)?.as_ref()?;
-        let tg = &g.geo[t as usize % SLOTS];
-        (tg.sides != 0).then_some(tg)
+    fn cached(&self, t: u32) -> Option<(&RegionGeo, &PackedTile)> {
+        let rg = self.regions.get(t as usize / SLOTS)?.as_ref()?;
+        let idx = rg.slot_idx[t as usize % SLOTS];
+        (idx != u16::MAX).then(|| (rg.as_ref(), &rg.geo[idx as usize]))
     }
 
     /// Geometry of any tile, cached or not.
     pub fn tile(&self, t: u32) -> TileGeo {
         match self.cached(t) {
-            Some(g) => *g,
+            Some((rg, p)) => rg.unpack(p),
             None => tile_geometry(&self.lat, t),
         }
     }
@@ -228,7 +321,7 @@ impl Grid {
     #[inline]
     pub fn center(&self, t: u32) -> Vec3 {
         match self.cached(t) {
-            Some(g) => g.center,
+            Some((_, p)) => p.center,
             None => self.lat.point_of_tile(t).map(|p| self.lat.position(p).as_vec3()).unwrap_or(Vec3::Y),
         }
     }
@@ -236,7 +329,7 @@ impl Grid {
     #[inline]
     pub fn corners(&self, t: u32) -> [Vec3; 6] {
         match self.cached(t) {
-            Some(g) => g.corners,
+            Some((rg, p)) => p.corners.map(|i| rg.corners[i as usize]),
             None => self.tile(t).corners,
         }
     }
@@ -244,7 +337,7 @@ impl Grid {
     #[inline]
     pub fn sides(&self, t: u32) -> usize {
         match self.cached(t) {
-            Some(g) => g.sides as usize,
+            Some((_, p)) => p.sides as usize,
             None => self.tile(t).sides as usize,
         }
     }
@@ -255,17 +348,19 @@ impl Grid {
 
     #[inline]
     pub fn neighbors(&self, t: u32) -> Nbrs {
-        let g = match self.cached(t) {
-            Some(g) => *g,
-            None => self.tile(t),
-        };
-        Nbrs { ids: g.nbr, n: g.sides }
+        match self.cached(t) {
+            Some((_, p)) => Nbrs { ids: p.nbr, n: p.sides },
+            None => {
+                let g = self.tile(t);
+                Nbrs { ids: g.nbr, n: g.sides }
+            }
+        }
     }
 
     /// The tile's number in the original whole-planet sweep.
     pub fn legacy(&self, t: u32) -> u32 {
         match self.cached(t) {
-            Some(g) => g.legacy,
+            Some((_, p)) => p.legacy,
             None => self.lat.point_of_tile(t).map(|p| self.lat.legacy(p)).unwrap_or(NONE),
         }
     }
@@ -364,5 +459,28 @@ impl Grid {
             start = end;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn region_geo_shares_corners_and_matches_tile_geometry() {
+        let lat = Lattice::new(160);
+        let rg = RegionGeo::build(&lat, 0);
+        assert!(rg.corners.len() < rg.geo.len() * 3, "expected shared corners, got {} for {} tiles", rg.corners.len(), rg.geo.len());
+        for &t in &rg.tiles {
+            let a = rg.tile(t).expect("tile in region");
+            let b = tile_geometry(&lat, t);
+            assert_eq!(a.sides, b.sides);
+            assert_eq!(a.nbr, b.nbr);
+            assert_eq!(a.legacy, b.legacy);
+            assert!(a.center.distance(b.center) < 1e-6);
+            for i in 0..6 {
+                assert!(a.corners[i].distance(b.corners[i]) < 1e-6);
+            }
+        }
     }
 }
