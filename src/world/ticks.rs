@@ -6,26 +6,26 @@ const BUDGET: usize = 16;
 #[derive(Default)]
 pub(super) struct Queue {
     pub(super) now: u64,
-    due: BinaryHeap<Reverse<(u64, u32)>>,
-    pending: HashMap<u32, u64>,
+    due: BinaryHeap<Reverse<(u64, Cell)>>,
+    pending: HashMap<Cell, u64>,
 }
 
 impl World {
     // Edits wake only the affected cells. A deadline also identifies a stale
     // entry after a block is dug and replaced before its first tick.
-    pub(super) fn schedule(&mut self, i: u32, v: Voxel) {
+    pub(super) fn schedule(&mut self, i: Cell, v: Voxel) {
         let Some((delay, jitter, _)) = v.block().def().tick else {
             self.ticks.pending.remove(&i);
             if v.block() == AIR && self.cell_of(i).1 > 0 {
                 let below = i - 1;
-                let soil = self.cells[below as usize];
+                let soil = self.voxel_at(below);
                 if soil.block() == DIRT {
                     self.schedule(below, soil);
                 }
             }
             return;
         };
-        let roll = crate::noise::hash01(i.into(), self.ticks.now as i64, 71, self.seed);
+        let roll = crate::noise::hash01(i as i64, self.ticks.now as i64, 71, self.seed);
         let due = self.ticks.now + u64::from(delay.max(1)) + (roll * jitter as f32) as u64;
         if self.ticks.pending.insert(i, due) != Some(due) {
             self.ticks.due.push(Reverse((due, i)));
@@ -54,7 +54,7 @@ impl World {
             if jitter != 0
                 && !players
                     .iter()
-                    .any(|p| p.dot(self.grid.centers[t as usize]) > self.spec().angle(48.).cos())
+                    .any(|p| p.dot(self.grid.center(t)) > self.spec().angle(48.).cos())
             {
                 self.schedule(i, v);
                 continue;
@@ -91,7 +91,7 @@ mod tests {
     fn same_seed_and_step_produce_the_same_field() {
         let run = |seed| {
             let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), seed);
-            let near = [w.grid.centers[0]];
+            let near = [w.grid.center(0)];
             for t in w.grid.ring(0, 4) {
                 w.set_edit(t, 40, TILLED);
                 w.set_edit(t, 41, GRAIN);
@@ -110,7 +110,7 @@ mod tests {
     fn bounded_repeatable_deadlines_and_local_spread() {
         let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 4);
         assert_eq!(w.tick_blocks(&[]), 0);
-        let p = w.grid.centers[0];
+        let p = w.grid.center(0);
         let u = w.grid.neighbors(0)[0];
         w.set_edit(u, 40, GRASS);
         w.set_edit(0, 40, DIRT);

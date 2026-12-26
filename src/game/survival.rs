@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn drowning_repeats_only_below_the_surface() {
         let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let b = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let b = player::Body::new(&w, w.grid.center(100), 51., 0.3, 1.8);
         let mut n = Needs::default();
         w.set_edit(100, 51, world::WATER);
         assert_eq!(n.breathe(20., &w, &b), 0.);

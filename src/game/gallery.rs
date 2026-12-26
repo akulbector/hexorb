@@ -110,7 +110,7 @@ impl Game {
             w.get(t, h) == world::GRASS && w.grid.ring(t, 2).iter().all(|&n| w.surface_height(n) == h && w.get(n, h) == world::GRASS)
         })
         .expect("flat meadow");
-        let dir = w.grid.centers[t as usize];
+        let dir = w.grid.center(t);
         let y = w.surface_height(t) as f32 + 1.01;
         self.player = Player::new(w, dir, y);
         self.time = noon_at(dir);
@@ -134,19 +134,19 @@ impl Game {
             .ring(self.player.body.tile, 24)
             .into_iter()
             .filter(|&t| {
-                let dir = w.grid.centers[t as usize];
+                let dir = w.grid.center(t);
                 let h = w.surface_height(t);
                 let ahead = (dir - self.player.up()).dot(self.player.heading) * self.world.spec().r_sea;
                 ahead > 3. && w.get(t, h) == world::GRASS && !w.get(t, h + 1).is_solid()
             })
             .collect();
         meadow.sort_by(|&a, &b| {
-            let key = |t: u32| (w.grid.centers[t as usize] - self.player.up()).length();
+            let key = |t: u32| (w.grid.center(t) - self.player.up()).length();
             key(a).total_cmp(&key(b))
         });
         assert!(meadow.len() >= 140);
         for (i, &t) in meadow.iter().take(140).enumerate() {
-            let dir = w.grid.centers[t as usize];
+            let dir = w.grid.center(t);
             let y = w.surface_height(t) as f32 + 1.01;
             if i % 7 < 2 {
                 let kind = [Kind::Cow, Kind::Sheep, Kind::Chicken, Kind::Pig][i % 4];
@@ -208,8 +208,8 @@ impl Game {
                     .map(|high| (low, high))
             })
             .expect("grass step");
-        let upper = w.grid.centers[high as usize];
-        let lower = w.grid.centers[low as usize];
+        let upper = w.grid.center(high);
+        let lower = w.grid.center(low);
         let dir = upper.lerp(lower, 0.56).normalize();
         let y = w.surface_height(high) as f32 + 1.0001;
         let feet = dir * self.world.spec().radius(y);
@@ -268,7 +268,7 @@ impl Game {
                 && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && !w.get(n, w.surface_height(n) + 1).is_solid())
         })
         .unwrap_or(self.player.body.tile);
-        let dir = w.grid.centers[t as usize];
+        let dir = w.grid.center(t);
         let y = w.surface_height(t) as f32 + 1.01;
         self.player = Player::new(w, dir, y);
         self.player.pitch = -0.08;

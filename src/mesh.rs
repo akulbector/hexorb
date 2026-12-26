@@ -4,7 +4,7 @@
 //! a hexagon top is two quads, a pentagon top is one quad and one triangle
 //! written as a quad with a repeated corner.
 
-use crate::planet;
+use crate::planet::{self, Grid};
 use crate::defs::looks::Material;
 use crate::world::{fluid_surface, is_fluid, is_lava, is_water, Block, World, AIR};
 use bytemuck::{Pod, Zeroable};
@@ -75,19 +75,25 @@ impl ChunkKey {
         if !(0..world.spec().layers).contains(&k) || t == planet::NONE {
             return None;
         }
-        Some(ChunkKey { group: world.grid.group_of[t as usize], cy: (k / CL) as u8 })
+        Some(ChunkKey { group: Grid::group_of(t), cy: (k / CL) as u8 })
     }
 }
 
 /// One more than the largest chunk id of `world`.
 pub fn chunk_count(world: &World) -> usize {
-    world.grid.groups.len() * MAX_CHUNKS_Y
+    world.grid.group_count() * MAX_CHUNKS_Y
 }
 
-/// Every chunk of `world`, in id order.
+/// Every chunk of the loaded regions of `world`, in id order.
 pub fn chunk_keys(world: &World) -> impl Iterator<Item = ChunkKey> + '_ {
+    world.loaded_regions().flat_map(|r| region_chunk_keys(world, r))
+}
+
+/// Every chunk of region `r`, in id order.
+pub fn region_chunk_keys(world: &World, r: usize) -> impl Iterator<Item = ChunkKey> + '_ {
     let cy_count = world.chunks_y() as u8;
-    (0..world.grid.groups.len() as u32).flat_map(move |group| (0..cy_count).map(move |cy| ChunkKey { group, cy }))
+    let first = (r * planet::GROUPS_PER_REGION) as u32;
+    (first..first + planet::GROUPS_PER_REGION as u32).flat_map(move |group| (0..cy_count).map(move |cy| ChunkKey { group, cy }))
 }
 
 pub struct MeshData {
@@ -151,12 +157,12 @@ fn pack_light(sky_occ: u32, block_light: u32) -> u32 {
 
 #[inline]
 fn has_solid_roof(world: &World, t: u32, k: i32) -> bool {
-    let lay = world.spec().layers as usize;
-    let base = t as usize * lay;
-    let cells = &world.cells;
+    let Some(col) = world.column(t) else {
+        return true;
+    };
     let start = (k + 1).max(0) as usize;
-    for y in start..lay {
-        let b = cells[base + y].block();
+    for v in col.iter().skip(start) {
+        let b = v.block();
         if b.is_opaque() && b.def().spawn_on {
             return true;
         }
@@ -171,18 +177,16 @@ pub fn cell_sky_occ(world: &World, t: u32, k: i32) -> u32 {
     if k >= world.spec().layers - 1 {
         return 0;
     }
-    let h = world.heights[t as usize] as i32;
-    let g = world.grid.group_of[t as usize] as usize;
-    if k >= h && !world.group_edited[g] {
+    let h = world.height(t) as i32;
+    if k >= h && !world.group_edited(Grid::group_of(t)) {
         return 0;
     }
     if !has_solid_roof(world, t, k) {
         return 0;
     }
-    for &nb in world.grid.neighbors(t) {
-        let nh = world.heights[nb as usize] as i32;
-        let ng = world.grid.group_of[nb as usize] as usize;
-        if (k + 1 >= nh && !world.group_edited[ng]) || !has_solid_roof(world, nb, k + 1) {
+    for nb in world.grid.neighbors(t) {
+        let nh = world.height(nb) as i32;
+        if (k + 1 >= nh && !world.group_edited(Grid::group_of(nb))) || !has_solid_roof(world, nb, k + 1) {
             return 1;
         }
     }
@@ -193,13 +197,13 @@ pub fn cell_sky_occ(world: &World, t: u32, k: i32) -> u32 {
 /// caves and around lamps receive smooth local lighting.
 fn collect_chunk_lights(world: &World, key: ChunkKey, mode: MeshMode) -> Vec<(Vec3, f32)> {
     let mut lights = Vec::new();
-    let tiles = &world.grid.groups[key.group as usize];
+    let tiles = world.grid.group_tiles(key.group);
     if tiles.is_empty() {
         return lights;
     }
     let (k0, k1) = (key.cy as i32 * CL, key.cy as i32 * CL + CL);
     let mid_r = world.spec().radius((k0 + k1) as f32 * 0.5);
-    let center = world.grid.centers[tiles[0] as usize] * mid_r;
+    let center = world.grid.center(tiles[0]) * mid_r;
     // Edited light blocks (e.g. placed lamps or poured lava) from anywhere nearby.
     for (&idx, &vox) in &world.edits {
         let b = vox.block();
@@ -211,22 +215,21 @@ fn collect_chunk_lights(world: &World, key: ChunkKey, mode: MeshMode) -> Vec<(Ve
         if lk < k0 - 12 || lk > k1 + 12 {
             continue;
         }
-        let pos = world.grid.centers[lt as usize] * world.spec().radius(lk as f32 + 0.5);
+        let pos = world.grid.center(lt) * world.spec().radius(lk as f32 + 0.5);
         if pos.distance_squared(center) <= 28.0 * 28.0 {
             lights.push((pos, strength as f32));
         }
     }
     // In full-meshed chunks (near the player / caves), also pick up generated light blocks like lava pools.
     if mode == MeshMode::Full {
-        let lay = world.spec().layers as usize;
         let scan0 = (k0 - 6).max(0) as usize;
         let scan1 = (k1 + 6).min(world.spec().layers) as usize;
         for &t in tiles {
-            let col = &world.cells[t as usize * lay..t as usize * lay + lay];
+            let Some(col) = world.column(t) else { continue };
             for (k, vox) in col[scan0..scan1].iter().enumerate() {
                 let strength = vox.block().def().light;
                 if strength > 0 {
-                    let pos = world.grid.centers[t as usize] * world.spec().radius((scan0 + k) as f32 + 0.5);
+                    let pos = world.grid.center(t) * world.spec().radius((scan0 + k) as f32 + 0.5);
                     lights.push((pos, strength as f32));
                 }
             }
@@ -240,7 +243,7 @@ fn local_light_level(world: &World, lights: &[(Vec3, f32)], t: u32, k: i32) -> u
     if lights.is_empty() {
         return 0;
     }
-    let p = world.grid.centers[t as usize] * world.spec().radius(k as f32 + 0.5);
+    let p = world.grid.center(t) * world.spec().radius(k as f32 + 0.5);
     let mut best = 0.0f32;
     for &(lp, strength) in lights {
         let d = p.distance(lp);
@@ -261,15 +264,13 @@ fn local_light_level(world: &World, lights: &[(Vec3, f32)], t: u32, k: i32) -> u
 }
 
 pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
-    let gi = key.group as usize;
     let k_top = (key.cy as i32 + 1) * CL;
-    let floor = world.group_min_surface[gi] as i32 - SURFACE_CAVE_MARGIN;
+    let floor = world.group_min_surface(key.group) as i32 - SURFACE_CAVE_MARGIN;
     k_top <= floor
 }
 
 struct CellMeshCtx<'a> {
     world: &'a World,
-    cells: &'a [crate::world::Voxel],
     lights: &'a [(Vec3, f32)],
     cs: &'a [Vec3; 6],
     nb: &'a [u32; 6],
@@ -285,14 +286,8 @@ struct CellMeshCtx<'a> {
 }
 
 #[inline(always)]
-fn cell_opaque(cells: &[crate::world::Voxel], lay: i32, t: u32, k: i32) -> u32 {
-    if k < 0 {
-        1
-    } else if k >= lay {
-        0
-    } else {
-        cells[t as usize * lay as usize + k as usize].block().is_opaque() as u32
-    }
+fn cell_opaque(world: &World, t: u32, k: i32) -> u32 {
+    world.get(t, k).is_opaque() as u32
 }
 
 #[inline(always)]
@@ -304,7 +299,7 @@ fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
         let kp1 = (c.k + 1) as usize;
         let mut nb_op = [0u32; 6];
         for (i, slot) in nb_op.iter_mut().enumerate().take(c.n) {
-            *slot = c.cells[c.nb[i] as usize * lay + kp1].block().is_opaque() as u32;
+            *slot = cell_opaque(c.world, c.nb[i], kp1 as i32);
         }
         for i in 0..c.n {
             let a1 = nb_op[(i + c.n - 1) % c.n];
@@ -322,7 +317,7 @@ fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 
 #[inline(always)]
 fn emit_rail(c:&CellMeshCtx<'_>,closed:bool,out:&mut Vec<Vertex>){
-    let up=c.world.grid.centers[c.t as usize];
+    let up=c.world.grid.center(c.t);
     let (x,z)=planet::tangent_frame(up);
     let s=c.rt-c.rb;
     let center=up*(c.rb+s*0.8);
@@ -331,7 +326,7 @@ fn emit_rail(c:&CellMeshCtx<'_>,closed:bool,out:&mut Vec<Vertex>){
     }
     for &n in &c.nb[..c.n] {
         if !c.world.get(n,c.k).def().rail {continue;}
-        let delta=(c.world.grid.centers[n as usize]-up)*c.rb;
+        let delta=(c.world.grid.center(n)-up)*c.rb;
         let side=delta.cross(up).normalize()*s*0.07;
         if closed {
             for h in [-0.28,0.51] {push_cube(out,center+delta*0.25+up*s*h,[delta*0.26,up*s*0.09,side],c.m);}
@@ -342,7 +337,7 @@ fn emit_rail(c:&CellMeshCtx<'_>,closed:bool,out:&mut Vec<Vertex>){
 }
 
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
-    let ctr = c.world.grid.centers[c.t as usize];
+    let ctr = c.world.grid.center(c.t);
     let light = pack_light(cell_sky_occ(c.world, c.t, c.k), local_light_level(c.world, c.lights, c.t, c.k));
     let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
     let v = c.world.voxel(c.t,c.k);
@@ -374,11 +369,9 @@ fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 
 #[inline(always)]
 fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vertex>) {
-    let layers = c.world.spec().layers;
-    let lay = layers as usize;
     for i in 0..c.n {
         let other = c.nb[i];
-        let nbb = c.cells[other as usize * lay + c.k as usize].block();
+        let nbb = c.world.get(other, c.k);
         if !face_visible(c.b, nbb) {
             continue;
         }
@@ -387,10 +380,10 @@ fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vert
         let (ao_bl, ao_br, ao_tr, ao_tl) = if c.ao_ok {
             let left = c.nb[if i == 0 { c.n - 1 } else { i - 1 }];
             let right = c.nb[j];
-            let up = cell_opaque(c.cells, layers, other, c.k + 1);
-            let dn = cell_opaque(c.cells, layers, other, c.k - 1);
-            let l = c.cells[left as usize * lay + c.k as usize].block().is_opaque() as u32;
-            let r = c.cells[right as usize * lay + c.k as usize].block().is_opaque() as u32;
+            let up = cell_opaque(c.world, other, c.k + 1);
+            let dn = cell_opaque(c.world, other, c.k - 1);
+            let l = cell_opaque(c.world, left, c.k);
+            let r = cell_opaque(c.world, right, c.k);
             let f = |a: u32, b: u32| 3 - a - b - (a & b);
             (f(dn, l), f(dn, r), f(up, r), f(up, l))
         } else {
@@ -414,10 +407,9 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
     if mode == MeshMode::Surface && chunk_is_sealed_deep(world, key) {
         return out;
     }
-    let tiles = &world.grid.groups[key.group as usize];
-    let (k0, k1, lay) = (key.cy as i32 * CL, key.cy as i32 * CL + CL, world.spec().layers as usize);
-    let cells = &world.cells;
-    let any = tiles.iter().any(|&t| cells[t as usize * lay + k0 as usize..t as usize * lay + k1 as usize].iter().any(|v| v.block() != AIR));
+    let tiles = world.grid.group_tiles(key.group);
+    let (k0, k1) = (key.cy as i32 * CL, key.cy as i32 * CL + CL);
+    let any = tiles.iter().any(|&t| world.column(t).is_some_and(|c| c[k0 as usize..k1 as usize].iter().any(|v| v.block() != AIR)));
     if !any {
         return out;
     }
@@ -426,7 +418,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
     let lights = collect_chunk_lights(world, key, mode);
     for &t in tiles {
         let k_start = if surface_only {
-            let floor = (world.min_nbr_height[t as usize] as i32 - SURFACE_CAVE_MARGIN).max(0);
+            let floor = (world.min_nbr_height(t) as i32 - SURFACE_CAVE_MARGIN).max(0);
             if floor >= k1 {
                 continue;
             }
@@ -434,11 +426,11 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         } else {
             k0
         };
-        let n = g.sides[t as usize] as usize;
-        let cs = &g.corners[t as usize];
-        let nb = &g.nbr[t as usize];
+        let geo = g.tile(t);
+        let n = geo.sides as usize;
+        let (cs, nb) = (&geo.corners, &geo.nbr);
         let uv_tab: &[u32] = if n == 6 { hex_uv } else { pent_uv };
-        let col = &cells[t as usize * lay..t as usize * lay + lay];
+        let Some(col) = world.column(t) else { continue };
         for k in k_start..k1 {
             let cell = col[k as usize];
             let b = cell.block();
@@ -451,7 +443,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let rb = spec.layer_radius(k);
             let rt = if fluid && top_h != 1.0 { spec.radius(k as f32 + top_h) } else { spec.layer_radius(k + 1) };
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
-            let ctx = CellMeshCtx { world, cells, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
+            let ctx = CellMeshCtx { world, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
             if b.def().rail {
                 emit_rail(&ctx,cell.closed_rail(),target);
                 continue;
@@ -546,9 +538,10 @@ pub fn cell_outline_into(world: &World, t: u32, k: i32, pts: &mut Vec<[f32; 3]>)
     pts.clear();
     let g = &world.grid;
     let n = g.sides(t);
-    let c = g.centers[t as usize] * g.spec.radius(k as f32 + 0.5);
+    let c = g.center(t) * g.spec.radius(k as f32 + 0.5);
+    let corners = g.corners(t);
     let at = |i: usize, y: f32| {
-        let p = g.corners[t as usize][i] * g.spec.radius(y);
+        let p = corners[i] * g.spec.radius(y);
         (c + (p - c) * 1.01).to_array()
     };
     for i in 0..n {
@@ -579,9 +572,9 @@ pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<V
     out.clear();
     let g = &world.grid;
     let n = g.sides(t);
-    let cs = &g.corners[t as usize];
+    let cs = g.corners(t);
     let id = CRACK_ID + stage.min(DIG_STAGES - 1);
-    let c = g.centers[t as usize] * g.spec.radius(k as f32 + 0.5);
+    let c = g.center(t) * g.spec.radius(k as f32 + 0.5);
     let at = |i: usize, y: f32| c + (cs[i] * g.spec.radius(y) - c) * 1.004;
     let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
     let (b0, b1) = (k as f32, k as f32 + 1.0);
@@ -651,7 +644,7 @@ mod tests {
         assert_eq!(cell_sky_occ(&world, t, 51), 0);
         // Carve a deep cave pocket 12 layers below the stone surface
         let mut pocket = vec![t];
-        pocket.extend_from_slice(world.grid.neighbors(t));
+        pocket.extend_from_slice(&world.grid.neighbors(t));
         for nb in pocket {
             for k in 36..=39 {
                 world.set_edit(nb, k, AIR);

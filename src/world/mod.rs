@@ -1,6 +1,6 @@
 //! Block storage, terrain generation, fluid flow and saving.
 
-use crate::planet::{self, Grid, PlanetSpec};
+use crate::planet::{self, Grid, PlanetSpec, GROUPS_PER_REGION};
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
@@ -16,6 +16,9 @@ mod vitals;
 pub use vitals::Vitals;
 mod save_legacy;
 pub mod terrain;
+mod region;
+pub use region::Region;
+use region::slot;
 
 pub use fluids::*;
 pub use save::*;
@@ -30,9 +33,8 @@ pub use crate::defs::blocks::*;
 /// there (0 for a source). The 6 bits leave room for a facing (tile edge
 /// 0 to 5) and an open flag, or a growth stage.
 ///
-/// Two bytes per cell keep the whole planet (32.7 million cells) at 65 MB
-/// and let meshing, collision and fluid flow read a cell with one load and
-/// a mask, without looking anything up.
+/// Two bytes per cell keep a loaded region at 430 KB and let meshing,
+/// collision and fluid flow read a cell with one load and a mask.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 #[repr(transparent)]
 pub struct Voxel(pub u16);
@@ -78,28 +80,25 @@ pub const WATER_SOURCE_LEVEL: u8 = 8;
 pub const LAVA_SOURCE_LEVEL: u8 = 4;
 
 
+/// A cell's number: tile id times layers, plus layer.
+pub type Cell = u64;
+
+/// What cells of regions that are not loaded read as: solid, so nothing
+/// falls, flows or is drawn into them.
+pub const UNLOADED: Block = BEDROCK;
+
 pub struct World {
     ticks: ticks::Queue,
     pub grid: Grid,
-    /// every cell of the planet, by `cell_index`
-    pub cells: Vec<Voxel>,
+    /// loaded regions, by region number
+    regions: Vec<Option<Box<Region>>>,
     /// every cell changed since generation, with what it holds now
-    pub edits: HashMap<u32, Voxel>,
+    pub edits: HashMap<Cell, Voxel>,
     pub seed: u64,
-    /// generated surface layer per tile
-    pub heights: Vec<u8>,
-    /// biome id per tile
-    pub biomes: Vec<u8>,
-    /// lowest surface (or edited air/fluid) layer among tile and its neighbours
-    pub min_nbr_height: Vec<u8>,
-    /// lowest min_nbr_height across all tiles in each group
-    pub group_min_surface: Vec<u8>,
-    /// whether any block in or adjacent to each group has been edited
-    pub group_edited: Vec<bool>,
     /// cells whose look changed and need remeshing
     pub changed: Vec<(u32, i32)>,
-    water_active: HashSet<u32>,
-    lava_active: HashSet<u32>,
+    water_active: HashSet<Cell>,
+    lava_active: HashSet<Cell>,
     water_timer: f32,
     lava_timer: f32,
     pub fluid_updates_last: usize,
@@ -107,9 +106,9 @@ pub struct World {
     pub stone_made: usize,
     /// save file sections this version does not read, written back on save
     pub kept_sections: Vec<(String, Vec<u8>)>,
-    /// When set (on a LAN host), every cell index whose block changed is
-    /// pushed here so it can be sent to the guests.
-    pub net_dirty: Option<Vec<u32>>,
+    /// When set (on a LAN host), every cell whose block changed is pushed
+    /// here so it can be sent to the guests.
+    pub net_dirty: Option<Vec<Cell>>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -117,22 +116,15 @@ pub const LAVA_TICK: f32 = 1.25;
 pub const MAX_FLUID_UPDATES: usize = 2000;
 
 impl World {
-    /// Empty world with the given grid (all air). Used by tests.
-    pub fn empty(grid: Grid, seed: u64) -> World {
-        let gcount = grid.groups.len();
-        let tiles = grid.spec.tile_count();
-        let cells = grid.spec.cell_count();
+    /// World with no regions loaded.
+    pub fn unloaded(grid: Grid, seed: u64) -> World {
+        let regions = (0..grid.region_count()).map(|_| None).collect();
         World {
             ticks: ticks::Queue::default(),
             grid,
-            cells: vec![Voxel::from(AIR); cells],
+            regions,
             edits: HashMap::new(),
             seed,
-            heights: vec![0; tiles],
-            biomes: vec![biomes::MEADOW.0; tiles],
-            min_nbr_height: vec![0; tiles],
-            group_min_surface: vec![0; gcount],
-            group_edited: vec![false; gcount],
             changed: Vec::new(),
             water_active: HashSet::new(),
             lava_active: HashSet::new(),
@@ -145,16 +137,27 @@ impl World {
         }
     }
 
+    /// World with every region loaded and all air. Used by tests.
+    pub fn empty(grid: Grid, seed: u64) -> World {
+        let mut w = World::unloaded(grid, seed);
+        w.grid.build_all_geometry(4);
+        let lay = w.spec().layers as usize;
+        for r in &mut w.regions {
+            *r = Some(Box::new(Region::blank(lay)));
+        }
+        w
+    }
+
     /// Flat stone world with its surface (top solid layer) at `top`.
     #[cfg(test)]
     pub fn flat(grid: Grid, top: i32) -> World {
         let mut w = World::empty(grid, 1);
-        for t in 0..w.spec().tile_count() as u32 {
+        let tiles: Vec<u32> = w.tiles().collect();
+        for t in tiles {
             for k in 0..=top {
-                let i = w.cell_index(t, k);
-                w.cells[i] = STONE.into();
+                w.set_raw(t, k, STONE);
             }
-            w.heights[t as usize] = top as u8;
+            w.set_height(t, top as u8);
         }
         w
     }
@@ -163,60 +166,131 @@ impl World {
         &self.grid.spec
     }
 
-    /// Index of cell (t, k) in `cells`.
-    #[inline]
-    pub fn cell_index(&self, t: u32, k: i32) -> usize {
-        t as usize * self.grid.spec.layers as usize + k as usize
+    pub fn region(&self, r: usize) -> Option<&Region> {
+        self.regions.get(r)?.as_deref()
     }
 
-    /// Tile and layer of a cell index.
-    #[inline]
-    pub fn cell_of(&self, i: u32) -> (u32, i32) {
-        let lay = self.grid.spec.layers as u32;
-        (i / lay, (i % lay) as i32)
+    pub fn region_mut(&mut self, r: usize) -> Option<&mut Region> {
+        self.regions.get_mut(r)?.as_deref_mut()
     }
 
-    pub fn compute_surface_floors(&mut self) {
-        for t in 0..self.spec().tile_count() {
-            let mut m = self.heights[t];
-            let n = self.grid.sides[t] as usize;
-            let nbrs = &self.grid.nbr[t][..n];
-            for &nb in nbrs {
-                m = m.min(self.heights[nb as usize]);
-            }
-            self.min_nbr_height[t] = m;
+    pub fn is_loaded(&self, t: u32) -> bool {
+        self.region(Grid::region_of(t)).is_some()
+    }
+
+    /// Numbers of the loaded regions, in order.
+    pub fn loaded_regions(&self) -> impl Iterator<Item = usize> + Clone + '_ {
+        self.regions.iter().enumerate().filter(|(_, r)| r.is_some()).map(|(i, _)| i)
+    }
+
+    /// Every tile of every loaded region.
+    pub fn tiles(&self) -> impl Iterator<Item = u32> + Clone + '_ {
+        self.loaded_regions().flat_map(|r| self.grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]).iter().copied())
+    }
+
+    /// Number of cell (t, k).
+    #[inline]
+    pub fn cell_index(&self, t: u32, k: i32) -> Cell {
+        t as Cell * self.grid.spec.layers as Cell + k as Cell
+    }
+
+    /// Tile and layer of a cell.
+    #[inline]
+    pub fn cell_of(&self, i: Cell) -> (u32, i32) {
+        let lay = self.grid.spec.layers as Cell;
+        ((i / lay) as u32, (i % lay) as i32)
+    }
+
+    /// Whether a number names a cell of this planet.
+    pub fn is_cell(&self, i: Cell) -> bool {
+        let (t, _) = self.cell_of(i);
+        (t as usize) < self.grid.id_space() && self.grid.is_tile(t)
+    }
+
+    /// The cells of tile `t`, bottom to top, if its region is loaded.
+    #[inline]
+    pub fn column(&self, t: u32) -> Option<&[Voxel]> {
+        let lay = self.spec().layers as usize;
+        let r = self.region(Grid::region_of(t))?;
+        let base = slot(t) * lay;
+        Some(&r.cells[base..base + lay])
+    }
+
+    /// Generated surface layer of tile `t` (0 if not loaded).
+    #[inline]
+    pub fn height(&self, t: u32) -> u8 {
+        self.region(Grid::region_of(t)).map_or(0, |r| r.heights[slot(t)])
+    }
+
+    pub fn set_height(&mut self, t: u32, h: u8) {
+        if let Some(r) = self.region_mut(Grid::region_of(t)) {
+            r.heights[slot(t)] = h;
         }
-        for (gi, tiles) in self.grid.groups.iter().enumerate() {
-            let mut m = u8::MAX;
-            for &t in tiles {
-                m = m.min(self.min_nbr_height[t as usize]);
+    }
+
+    /// Lowest surface layer among tile `t` and its neighbours.
+    #[inline]
+    pub fn min_nbr_height(&self, t: u32) -> u8 {
+        self.region(Grid::region_of(t)).map_or(0, |r| r.min_nbr_height[slot(t)])
+    }
+
+    pub fn group_min_surface(&self, g: u32) -> u8 {
+        let (r, q) = (g as usize / GROUPS_PER_REGION, g as usize % GROUPS_PER_REGION);
+        self.region(r).map_or(0, |r| r.group_min_surface[q])
+    }
+
+    pub fn group_edited(&self, g: u32) -> bool {
+        let (r, q) = (g as usize / GROUPS_PER_REGION, g as usize % GROUPS_PER_REGION);
+        self.region(r).is_some_and(|r| r.group_edited[q])
+    }
+
+    fn mark_group(&mut self, t: u32, ku: Option<u8>) {
+        let q = Grid::group_of(t) as usize % GROUPS_PER_REGION;
+        if let Some(r) = self.region_mut(Grid::region_of(t)) {
+            r.group_edited[q] = true;
+            if let Some(ku) = ku {
+                r.group_min_surface[q] = r.group_min_surface[q].min(ku);
+                r.min_nbr_height[slot(t)] = r.min_nbr_height[slot(t)].min(ku);
             }
-            self.group_min_surface[gi] = if m == u8::MAX { 0 } else { m };
         }
+    }
+
+    /// Work out the lowest-surface tables of region `r` from its heights.
+    pub fn compute_surface_floors(&mut self, r: usize) {
+        let Some(geo) = self.grid.region_geo(r).cloned() else {
+            return;
+        };
+        let mins: Vec<(usize, u8)> = geo
+            .tiles
+            .iter()
+            .map(|&t| (slot(t), self.grid.neighbors(t).iter().fold(self.height(t), |m, &nb| m.min(self.height_or(nb, u8::MAX)))))
+            .collect();
+        let Some(reg) = self.region_mut(r) else {
+            return;
+        };
+        for (s, m) in mins {
+            reg.min_nbr_height[s] = m;
+        }
+        let mut floor = [u8::MAX; GROUPS_PER_REGION];
+        for &t in &geo.tiles {
+            let q = Grid::group_of(t) as usize % GROUPS_PER_REGION;
+            floor[q] = floor[q].min(reg.min_nbr_height[slot(t)]);
+        }
+        reg.group_min_surface = floor.map(|m| if m == u8::MAX { 0 } else { m });
+    }
+
+    /// Height of a tile, or `none` when its region is not loaded.
+    fn height_or(&self, t: u32, none: u8) -> u8 {
+        self.region(Grid::region_of(t)).map_or(none, |r| r.heights[slot(t)])
     }
 
     fn note_edit_visibility(&mut self, t: u32, k: i32, b: Block) {
         let ku = k.clamp(0, self.spec().layers - 1) as u8;
-        let g = self.grid.group_of[t as usize] as usize;
-        self.group_edited[g] = true;
-        if !b.is_opaque() {
-            if ku < self.min_nbr_height[t as usize] {
-                self.min_nbr_height[t as usize] = ku;
-            }
-            if ku < self.group_min_surface[g] {
-                self.group_min_surface[g] = ku;
-            }
-            let n = self.grid.sides[t as usize] as usize;
-            let nbrs = self.grid.nbr[t as usize];
-            for &nb in &nbrs[..n] {
-                if ku < self.min_nbr_height[nb as usize] {
-                    self.min_nbr_height[nb as usize] = ku;
-                }
-                let ng = self.grid.group_of[nb as usize] as usize;
-                self.group_edited[ng] = true;
-                if ku < self.group_min_surface[ng] {
-                    self.group_min_surface[ng] = ku;
-                }
+        let open = (!b.is_opaque()).then_some(ku);
+        self.mark_group(t, open);
+        if open.is_some() {
+            for nb in self.grid.neighbors(t) {
+                self.mark_group(nb, open);
             }
         }
     }
@@ -227,7 +301,8 @@ impl World {
         self.voxel(t, k).block()
     }
 
-    /// The block and state in cell (t, k), like `get`.
+    /// The block and state in cell (t, k), like `get`. Cells of regions
+    /// that are not loaded read as `UNLOADED`.
     #[inline]
     pub fn voxel(&self, t: u32, k: i32) -> Voxel {
         if k < 0 {
@@ -236,16 +311,30 @@ impl World {
         if k >= self.spec().layers || t == planet::NONE {
             return AIR.into();
         }
-        self.cells[self.cell_index(t, k)]
+        match self.region(Grid::region_of(t)) {
+            Some(r) => r.cells[slot(t) * self.spec().layers as usize + k as usize],
+            None => UNLOADED.into(),
+        }
+    }
+
+    /// The voxel in a cell by number (`UNLOADED` if not loaded).
+    pub fn voxel_at(&self, i: Cell) -> Voxel {
+        let (t, k) = self.cell_of(i);
+        self.voxel(t, k)
     }
 
     pub fn set_raw(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
         if !(0..self.spec().layers).contains(&k) || t == planet::NONE {
             return false;
         }
-        let i = self.cell_index(t, k);
-        self.cells[i] = v.into();
-        true
+        let lay = self.spec().layers as usize;
+        match self.region_mut(Grid::region_of(t)) {
+            Some(r) => {
+                r.cells[slot(t) * lay + k as usize] = v.into();
+                true
+            }
+            None => false,
+        }
     }
 
     /// Set a cell as a lasting change: recorded for saving, remeshed and
@@ -255,18 +344,18 @@ impl World {
         if !self.set_raw(t, k, v) {
             return false;
         }
-        self.record_change(self.cell_index(t, k) as u32, v);
+        self.record_change(self.cell_index(t, k), v);
         self.wake(t, k);
         // Never leave a plant floating when its supporting block is removed.
         if v.block() == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
-            self.record_change(self.cell_index(t, k + 1) as u32, AIR.into());
+            self.record_change(self.cell_index(t, k + 1), AIR.into());
         }
         true
     }
 
     /// Note a change already written to cell `i`: keep it for saving and
     /// for the LAN guests, and remesh around it.
-    fn record_change(&mut self, i: u32, v: Voxel) {
+    fn record_change(&mut self, i: Cell, v: Voxel) {
         self.schedule(i, v);
         self.edits.insert(i, v);
         if let Some(d) = &mut self.net_dirty {
@@ -280,47 +369,43 @@ impl World {
     /// Set a cell that the LAN host decided (or that this guest just
     /// changed and told the host about). Guests do not run fluid flow, so
     /// nothing is woken.
-    pub fn set_synced(&mut self, i: u32, v: Voxel) -> bool {
-        if i as usize >= self.cells.len() || self.cells[i as usize] == v {
+    pub fn set_synced(&mut self, i: Cell, v: Voxel) -> bool {
+        let (t, k) = self.cell_of(i);
+        if !self.is_loaded(t) || !(0..self.spec().layers).contains(&k) {
             return false;
         }
-        let before=self.cells[i as usize];
-        self.cells[i as usize] = v;
-        if before.block()==v.block() && matches!(v.block().def().tick,Some((_,_,Tick::Moisture))) {
-            self.edits.insert(i,v);
+        let before = self.voxel(t, k);
+        if before == v {
+            return false;
+        }
+        self.set_raw(t, k, v);
+        self.edits.insert(i, v);
+        if before.block() == v.block() && matches!(v.block().def().tick, Some((_, _, Tick::Moisture))) {
             return true;
         }
-        let (t, k) = self.cell_of(i);
-        self.edits.insert(i, v);
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
         true
     }
 
-    /// Hash of the block array, the tile grid's shape and nothing else.
+    /// Hash of the tile grid's shape and nothing else.
     pub fn grid_hash(&self) -> u64 {
         let mut h = crate::net::Hasher64::new();
         h.word(self.spec().tile_count() as u64);
-        for (t, n) in self.grid.nbr.iter().enumerate() {
-            let s = self.grid.sides[t] as u64;
-            h.word(s | (self.grid.group_of[t] as u64) << 8);
-            h.word(n[0] as u64 | (n[1] as u64) << 32);
-            h.word(n[2] as u64 | (n[3] as u64) << 32);
-            h.word(n[4] as u64 | (n[5] as u64) << 32);
-        }
+        h.word(self.spec().freq as u64 | (self.spec().layers as u64) << 32);
         h.finish()
     }
 
-    /// Cell indices of one chunk (group `id / 8`, layers `(id % 8) * 16 ..`),
+    /// Cells of one chunk (group `id / 16`, layers `(id % 16) * 16 ..`),
     /// in a fixed order: tile by tile, bottom to top.
-    pub fn chunk_cells(&self, id: usize) -> impl Iterator<Item = usize> + '_ {
-        let cl = crate::mesh::CL as usize;
+    pub fn chunk_cells(&self, id: usize) -> impl Iterator<Item = Cell> + '_ {
+        let cl = crate::mesh::CL as Cell;
         let key = crate::mesh::ChunkKey::from_id(id);
-        let (g, cy) = (key.group as usize, key.cy as usize);
-        let lay = self.spec().layers as usize;
-        let tiles: &[u32] = if cy < self.chunks_y() { &self.grid.groups[g] } else { &[] };
+        let cy = key.cy as Cell;
+        let lay = self.spec().layers as Cell;
+        let tiles: &[u32] = if (cy as usize) < self.chunks_y() { self.grid.group_tiles(key.group) } else { &[] };
         tiles.iter().flat_map(move |&t| {
-            let base = t as usize * lay + cy * cl;
+            let base = t as Cell * lay + cy * cl;
             base..base + cl
         })
     }
@@ -328,13 +413,13 @@ impl World {
     pub fn chunk_hash(&self, id: usize) -> u64 {
         let cl = crate::mesh::CL as usize;
         let key = crate::mesh::ChunkKey::from_id(id);
-        let (g, cy) = (key.group as usize, key.cy as usize);
-        let lay = self.spec().layers as usize;
+        let cy = key.cy as usize;
         let mut h = crate::net::Hasher64::new();
-        let tiles: &[u32] = if cy < self.chunks_y() { &self.grid.groups[g] } else { &[] };
+        let tiles: &[u32] = if cy < self.chunks_y() { self.grid.group_tiles(key.group) } else { &[] };
         for &t in tiles {
-            let base = t as usize * lay + cy * cl;
-            h.voxels(&self.cells[base..base + cl]);
+            if let Some(col) = self.column(t) {
+                h.voxels(&col[cy * cl..cy * cl + cl]);
+            }
         }
         h.finish()
     }
@@ -356,10 +441,32 @@ impl World {
         out
     }
 
+    #[cfg(test)]
+    pub fn set_biome(&mut self, t: u32, b: Biome) {
+        if let Some(r) = self.region_mut(Grid::region_of(t)) {
+            r.biomes[slot(t)] = b.0;
+        }
+    }
+
+    /// Every cell of the loaded regions, region by region.
+    #[cfg(test)]
+    pub fn all_cells(&self) -> Vec<Voxel> {
+        self.regions.iter().flatten().flat_map(|r| r.cells.iter().copied()).collect()
+    }
+
+    /// Recompute the lowest-surface tables of every loaded region.
+    #[cfg(test)]
+    pub fn compute_all_surface_floors(&mut self) {
+        let loaded: Vec<usize> = self.loaded_regions().collect();
+        for r in loaded {
+            self.compute_surface_floors(r);
+        }
+    }
+
     /// Biome of tile `t`.
     #[inline]
     pub fn biome(&self, t: u32) -> Biome {
-        Biome(self.biomes.get(t as usize).copied().unwrap_or(biomes::MEADOW.0))
+        Biome(self.region(Grid::region_of(t)).map_or(biomes::MEADOW.0, |r| r.biomes[slot(t)]))
     }
 
     /// Chunks stacked in one column of tiles.

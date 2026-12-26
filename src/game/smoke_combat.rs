@@ -59,7 +59,7 @@ impl Game {
             open(t) && w.grid.ring(t, 3).into_iter().all(open)
         })
         .expect("open meadow");
-        let dir = w.grid.centers[t as usize];
+        let dir = w.grid.center(t);
         let y = w.surface_height(t) as f32 + 1.01;
         self.player = Player::new(w, dir, y);
         self.time = noon_at(dir) - DAY_LENGTH * 0.06;

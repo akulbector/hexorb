@@ -35,16 +35,16 @@ impl World {
             Voxel::new(TILLED, (v.state() + 1).min(19))
         };
         if next == v {
-            self.schedule(self.cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k), v);
         } else if next.block() == v.block() {
             // The dry timer changes no faces. Keep it in saves and LAN edits.
             let i = self.cell_index(t, k);
-            self.cells[i] = next;
-            self.edits.insert(i as u32, next);
+            self.set_raw(t, k, next);
+            self.edits.insert(i, next);
             if let Some(d) = &mut self.net_dirty {
-                d.push(i as u32);
+                d.push(i);
             }
-            self.schedule(i as u32, next);
+            self.schedule(i, next);
         } else {
             self.set_edit(t, k, next);
         }
@@ -66,7 +66,7 @@ impl World {
         if (wet || (!aquatic && soil == TILLED)) && self.lit(t, k) && roll < chance {
             self.set_edit(t, k, Voxel::new(v.block(), v.state() + 1));
         } else {
-            self.schedule(self.cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k), v);
         }
     }
     pub(super) fn sapling(&mut self, t: u32, k: i32, v: Voxel, home: Biome) {
@@ -77,7 +77,7 @@ impl World {
         if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
             flora::place_tree::<true>(self, t, k - 1, height, spec, self.seed);
         } else {
-            self.schedule(self.cell_index(t, k) as u32, v);
+            self.schedule(self.cell_index(t, k), v);
         }
     }
 }
@@ -110,7 +110,7 @@ mod tests {
             let Some((_, _, Tick::Grow { home, produce, aquatic })) = b.def().tick else {
                 panic!()
             };
-            w.biomes[0] = home.0;
+            w.set_biome(0, home);
             w.set_edit(0, 41, b);
             w.set_edit(0, 43, STONE);
             w.grow(0, 41, b.into(), home, aquatic);

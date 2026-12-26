@@ -26,7 +26,7 @@ fn grow_vein(world: &mut World, t0: u32, k0: i32, target: usize, ore: &OreDef, s
         if placed >= target {
             break;
         }
-        let h_dir = hash01(cur_t as i64, cur_k as i64, step as i64 * 17 + ore.block.0 as i64, seed);
+        let h_dir = hash01(world.grid.legacy(cur_t) as i64, cur_k as i64, step as i64 * 17 + ore.block.0 as i64, seed);
         let nbs = world.grid.neighbors(cur_t);
         let choice = (h_dir * (nbs.len() + 2) as f32) as usize;
         let (nt, nk) = if choice < nbs.len() {
@@ -36,7 +36,7 @@ fn grow_vein(world: &mut World, t0: u32, k0: i32, target: usize, ore: &OreDef, s
         } else {
             (cur_t, (cur_k - 1).max(ore.min_k))
         };
-        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.heights[nt as usize] as i32) - 3 {
+        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.height(nt) as i32) - 3 {
             cur_t = nt;
             cur_k = nk;
             if is_host_rock(world.get(cur_t, cur_k)) {
@@ -49,14 +49,14 @@ fn grow_vein(world: &mut World, t0: u32, k0: i32, target: usize, ore: &OreDef, s
 
 /// Find a solid host-rock cell adjacent to cave air at `(t, ck)` inside `ore.min_k..=ore.max_k`.
 fn find_cave_wall(world: &World, t: u32, ck: i32, ore: &OreDef) -> Option<(u32, i32)> {
-    for &nb in world.grid.neighbors(t) {
-        if ck < (world.heights[nb as usize] as i32) - 3 && is_host_rock(world.get(nb, ck)) {
+    for nb in world.grid.neighbors(t) {
+        if ck < (world.height(nb) as i32) - 3 && is_host_rock(world.get(nb, ck)) {
             return Some((nb, ck));
         }
     }
     for dk in [-1, 1] {
         let nk = ck + dk;
-        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.heights[t as usize] as i32) - 3 && is_host_rock(world.get(t, nk)) {
+        if nk >= ore.min_k && nk <= ore.max_k && nk < (world.height(t) as i32) - 3 && is_host_rock(world.get(t, nk)) {
             return Some((t, nk));
         }
     }
@@ -67,8 +67,10 @@ fn find_cave_wall(world: &World, t: u32, ck: i32, ore: &OreDef) -> Option<(u32, 
 pub fn place_ore_veins(world: &mut World, cave_samples: &[u8]) {
     let seed = world.seed ^ 0x0A57_AA11;
     let layers = world.spec().layers;
-    for t in 0..world.spec().tile_count() as u32 {
-        let h = world.heights[t as usize] as i32;
+    let order: Vec<u32> = world.sweep_order().collect();
+    for t in order {
+        let l = world.grid.legacy(t) as i64;
+        let h = world.height(t) as i32;
         let max_rock = (h - 4).min(layers - 2);
         if max_rock < 3 {
             continue;
@@ -81,19 +83,19 @@ pub fn place_ore_veins(world: &mut World, cave_samples: &[u8]) {
             }
             let span = (ore.max_vein - ore.min_vein + 1) as f32;
             // Bulk underground vein.
-            if hash01(t as i64, oi as i64, 101, seed) < ore.chance {
+            if hash01(l, oi as i64, 101, seed) < ore.chance {
                 let k_span = (hi - ore.min_k + 1) as f32;
-                let k0 = ore.min_k + (hash01(t as i64, oi as i64, 107, seed) * k_span) as i32;
-                let size = ore.min_vein + (hash01(t as i64, oi as i64, 113, seed) * span) as usize;
+                let k0 = ore.min_k + (hash01(l, oi as i64, 107, seed) * k_span) as i32;
+                let size = ore.min_vein + (hash01(l, oi as i64, 113, seed) * span) as usize;
                 grow_vein(world, t, k0.min(hi), size, ore, seed ^ (oi as u64 * 31337));
             }
             // Extra cave-wall vein exposed to underground tunnels/chambers.
             if cave_k >= ore.min_k
                 && cave_k <= hi
-                && hash01(t as i64, oi as i64, 211, seed) < ore.cave_chance
+                && hash01(l, oi as i64, 211, seed) < ore.cave_chance
                 && let Some((wt, wk)) = find_cave_wall(world, t, cave_k, ore)
             {
-                let size = ore.min_vein + (hash01(t as i64, oi as i64, 223, seed) * span) as usize;
+                let size = ore.min_vein + (hash01(l, oi as i64, 223, seed) * span) as usize;
                 grow_vein(world, wt, wk, size, ore, seed ^ (oi as u64 * 9187 + 17));
             }
         }
@@ -104,7 +106,7 @@ pub fn place_ore_veins(world: &mut World, cave_samples: &[u8]) {
 #[cfg(test)]
 fn exposed_to_cave(world: &World, t: u32, k: i32) -> bool {
     use crate::world::AIR;
-    let h = world.heights[t as usize] as i32;
+    let h = world.height(t) as i32;
     if k >= h - 2 {
         return false;
     }
@@ -128,7 +130,7 @@ mod tests {
         let mut min_seen = vec![layers; ORES.len()];
         let mut max_seen = vec![0i32; ORES.len()];
 
-        for t in 0..w.spec().tile_count() as u32 {
+        for t in w.tiles() {
             for k in 0..layers {
                 let b = w.get(t, k);
                 if let Some(oi) = ORES.iter().position(|o| o.block == b) {

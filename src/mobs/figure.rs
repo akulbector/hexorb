@@ -21,7 +21,7 @@ pub fn stance(world: &World, feet: Vec3, tile: u32, y: f32) -> Vec3 {
         .copied()
         .chain(std::iter::once(tile))
         .filter(|&t| level(t))
-        .map(|t| world.grid.centers[t as usize])
+        .map(|t| world.grid.center(t))
         .max_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))
     else {
         return feet;
@@ -248,7 +248,7 @@ mod tests {
         let t = 500;
         let n = world.grid.neighbors(t)[0];
         world.set_edit(n, 51, world::STONE);
-        let dir = world.grid.centers[t as usize].lerp(world.grid.centers[n as usize], 0.42).normalize();
+        let dir = world.grid.center(t).lerp(world.grid.center(n), 0.42).normalize();
         let feet = dir * world.spec().radius(52.);
         let anchor = stance(&world, feet, t, 52.);
         assert_eq!(world.grid.locate(anchor.normalize()), n);

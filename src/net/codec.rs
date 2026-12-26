@@ -277,7 +277,8 @@ fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
         6 => {
             let slot=r.u8()?;
             let cell=r.u32()?;
-            if slot as usize >= crate::craft::HOTBAR_SLOTS || cell as usize >= crate::planet::PlanetSpec::default_size().cell_count() {
+            // the host checks the cell is one of its world's
+            if slot as usize >= crate::craft::HOTBAR_SLOTS {
                 return Err("Invalid use target".into());
             }
             Ok(InvAction::Use{slot,cell})
@@ -509,8 +510,9 @@ mod tests {
     use crate::world::{self, Voxel};
 
     #[test]
-    fn bad_use_targets_are_rejected() {
-        for bytes in [[6,9,0,0,0,0], [6,1,255,255,255,255]] {
+    fn bad_use_slots_are_rejected() {
+        // the host checks the cell against its own world
+        for bytes in [[6,9,0,0,0,0], [6,200,255,255,255,255]] {
             assert!(get_inv_action(&mut R::new(&bytes)).is_err());
         }
     }

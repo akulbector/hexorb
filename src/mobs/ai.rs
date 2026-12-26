@@ -123,8 +123,8 @@ mod tests {
         let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let tile = 500;
         let next = w.grid.neighbors(tile)[0];
-        let dir = w.grid.centers[tile as usize];
-        let heading = toward(dir, w.grid.centers[next as usize]);
+        let dir = w.grid.center(tile);
+        let heading = toward(dir, w.grid.center(next));
         let player = Body::new(&w, (dir - heading * 0.02).normalize(), 51., 0.3, 1.8);
         let mut mobs = Mobs::new(9);
         for &kind in Kind::ALL.iter().filter(|k| !k.hostile()) {
@@ -155,7 +155,7 @@ mod tests {
 #[test]
 fn only_swimmers_float_in_deep_water(){
     let mut w=World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()),50);
-    let dir=w.grid.centers[100];
+    let dir=w.grid.center(100);
     for k in 51..=56{w.set_edit(100,k,world::WATER);}
     let mut a=Mobs::new(9);
     let p=Body::new(&w,dir,51.,0.3,1.8);

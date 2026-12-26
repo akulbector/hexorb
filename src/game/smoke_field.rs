@@ -3,14 +3,14 @@ use super::*;
 impl Game {
     pub(super) fn field_gallery(&mut self, renderer: &mut Renderer) {
         self.frame_no = 0;
-        let dir = self.world.grid.centers[158408];
+        let dir = self.world.grid.center(self.world.grid.tile_of_legacy(158408).unwrap_or(0));
         self.player = Player::new(&self.world, dir, 120.);
         self.player.flying = true;
         self.player.pitch = -0.6;
         self.time = noon_at(dir);
         let center = self.world.grid.locate(self.ahead(10., 0.));
         let tiles = self.world.grid.ring(center, 20);
-        let coord = |t: u32, axis: Vec3| self.world.grid.centers[t as usize].dot(axis) * self.world.spec().r_sea;
+        let coord = |t: u32, axis: Vec3| self.world.grid.center(t).dot(axis) * self.world.spec().r_sea;
 
         let mut rows = std::collections::BTreeMap::<i32, Vec<u32>>::new();
         for t in tiles {
@@ -25,7 +25,7 @@ impl Game {
             .take(20)
         {
             row.sort_by_key(|&t| {
-                (self.world.grid.centers[t as usize].dot(self.player.right()) * self.world.spec().r_sea.abs() * 1000.)
+                (self.world.grid.center(t).dot(self.player.right()) * self.world.spec().r_sea.abs() * 1000.)
                     as i32
             });
             for t in row.into_iter().take(20) {
@@ -35,7 +35,7 @@ impl Game {
                     self.mobs.spawn(
                         &self.world,
                         Kind::Cow,
-                        self.world.grid.centers[t as usize],
+                        self.world.grid.center(t),
                         113.01,
                     );
                 }
@@ -125,7 +125,7 @@ impl Game {
             self.inv.add(i, 1);
         }
         let center = self.world.grid.locate(self.ahead(6., 0.));
-        let up = self.world.grid.centers[center as usize];
+        let up = self.world.grid.center(center);
         self.player.body.y = 117.;
         self.look_at(up * self.world.spec().radius(113.2));
         let tiles = self.world.grid.ring(center, 12);
@@ -135,7 +135,7 @@ impl Game {
         }
         let right = mobs::toward(
             up,
-            self.world.grid.centers[self.world.grid.neighbors(center)[0] as usize],
+            self.world.grid.center(self.world.grid.neighbors(center)[0]),
         );
         let forward = up.cross(right);
         self.player = Player::new(&self.world, (up - forward * 5. / self.world.spec().r_sea).normalize(), 118.);
@@ -157,7 +157,7 @@ impl Game {
                         .neighbors(t)
                         .iter()
                         .max_by(|a, b| {
-                            let along = |u: u32| self.world.grid.centers[u as usize].dot(side);
+                            let along = |u: u32| self.world.grid.center(u).dot(side);
                             along(**a).total_cmp(&along(**b))
                         })
                         .unwrap();
@@ -195,10 +195,10 @@ impl Game {
         let front = *fence
             .iter()
             .min_by(|a, b| {
-                self.world.grid.centers[**a as usize]
+                self.world.grid.center(**a)
                     .distance_squared(self.player.up())
                     .total_cmp(
-                        &self.world.grid.centers[**b as usize].distance_squared(self.player.up()),
+                        &self.world.grid.center(**b).distance_squared(self.player.up()),
                     )
             })
             .unwrap();
@@ -234,7 +234,7 @@ impl Game {
                     && self.world.get(t, sea) == world::WATER
             })
             .expect("deep coast");
-        let dir = self.world.grid.centers[t as usize];
+        let dir = self.world.grid.center(t);
         self.time = noon_at(dir);
         self.player = Player::new(&self.world, dir, (sea - 5) as f32 + 0.15);
         self.player.pitch = -0.12;

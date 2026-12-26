@@ -120,7 +120,7 @@ impl Game {
                     let mid = (self.player.up() + r.up).normalize();
                     let t = self.world.grid.locate(mid);
                     let y = self.world.surface_height(t) as f32 + 1.01;
-                    let i = self.mobs.spawn(&self.world, Kind::Mossback, self.world.grid.centers[t as usize], y);
+                    let i = self.mobs.spawn(&self.world, Kind::Mossback, self.world.grid.center(t), y);
                     let id = self.mobs.list[i].id;
                     sn.mob_id = Some(id);
                     self.net_log(format!("host spawned mossback {id}"));

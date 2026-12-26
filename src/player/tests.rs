@@ -8,18 +8,18 @@ fn walk_around_planet_returns_to_start() {
     let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
     let tile_count = world.spec().tile_count() as u32;
     let pent = (0..tile_count).find(|&t| world.grid.is_pentagon(t)).unwrap();
-    let start = world.grid.centers[pent as usize];
+    let start = world.grid.center(pent);
     let mut p = Player::new(&world, start, 51.0001);
     // head toward another pentagon so the path crosses several of them
     let other = (0..tile_count)
         .filter(|&t| t != pent && world.grid.is_pentagon(t))
         .min_by(|&a, &b| {
-            let da = world.grid.centers[a as usize].angle_between(start);
-            let db = world.grid.centers[b as usize].angle_between(start);
+            let da = world.grid.center(a).angle_between(start);
+            let db = world.grid.center(b).angle_between(start);
             da.partial_cmp(&db).unwrap()
         })
         .unwrap();
-    let target = world.grid.centers[other as usize];
+    let target = world.grid.center(other);
     p.heading = target - start * target.dot(start);
     p.fix_heading();
     let input = Input { forward: 1.0, strafe: 0.0, jump: false, down: false, sprint: false };
@@ -122,13 +122,13 @@ fn pool_world(r: usize, water_top: i32, bank_top: i32) -> (World, u32) {
 }
 
 fn dist_from(p: &Player, world: &World, t: u32) -> f32 {
-    world.spec().blocks_between(p.up(), world.grid.centers[t as usize])
+    world.spec().blocks_between(p.up(), world.grid.center(t))
 }
 
 #[test]
 fn player_does_not_step_up_but_jumps_onto_a_ledge() {
     let (world, t0) = ledge_world(3, 51);
-    let start = world.grid.centers[t0 as usize];
+    let start = world.grid.center(t0);
     // walking into a one-block ledge without jumping stops at it
     let mut p = Player::new(&world, start, 51.0001);
     run(&mut p, &world, &walk(false, false), 300);
@@ -168,7 +168,7 @@ fn player_does_not_step_up_but_jumps_onto_a_ledge() {
 #[test]
 fn two_high_wall_blocks_the_player() {
     let (world, t0) = ledge_world(3, 52);
-    let mut p = Player::new(&world, world.grid.centers[t0 as usize], 51.0001);
+    let mut p = Player::new(&world, world.grid.center(t0), 51.0001);
     run(&mut p, &world, &walk(true, true), 400);
     assert!(p.body.y < 52.5, "climbed a two-block wall: layer {}", p.body.y);
     assert!(dist_from(&p, &world, t0) < 3.6);
@@ -177,7 +177,7 @@ fn two_high_wall_blocks_the_player() {
 #[test]
 fn creatures_still_step_over_a_ledge() {
     let (world, t0) = ledge_world(3, 51);
-    let mut b = Body::new(&world, world.grid.centers[t0 as usize], 51.0001, 0.35, 1.0);
+    let mut b = Body::new(&world, world.grid.center(t0), 51.0001, 0.35, 1.0);
     let heading = tangent_frame(b.dir).0;
     let mut h = heading;
     for _ in 0..300 {
@@ -207,7 +207,7 @@ fn eye_height_changes_smoothly_over_uneven_ground() {
         prev = disc;
     }
     for sprint in [false, true] {
-        let mut p = Player::new(&world, world.grid.centers[t0 as usize], 51.0001);
+        let mut p = Player::new(&world, world.grid.center(t0), 51.0001);
         let mut last = p.body.y;
         let mut max_dy = 0.0f32;
         for _ in 0..600 {
@@ -223,7 +223,7 @@ fn eye_height_changes_smoothly_over_uneven_ground() {
 /// Swim from the middle of a pool toward its edge holding forward and
 /// Space for `secs`; return the player.
 fn swim_out(world: &World, t0: u32, secs: f32) -> Player {
-    let mut p = Player::new(world, world.grid.centers[t0 as usize], 44.0);
+    let mut p = Player::new(world, world.grid.center(t0), 44.0);
     run_until(&mut p, world, &walk(true, false), (secs * 60.0) as usize, |p| p.body.on_ground && !p.body.swimming() && p.body.y > 49.9);
     p
 }
@@ -256,7 +256,7 @@ fn swimmer_cannot_climb_a_two_block_wall() {
 fn swimmer_rises_and_floats_at_the_surface_without_bouncing() {
     let (world, t0) = pool_world(12, 49, 49);
     let surface = 49.88;
-    let mut p = Player::new(&world, world.grid.centers[t0 as usize], 42.0);
+    let mut p = Player::new(&world, world.grid.center(t0), 42.0);
     let up = Input { forward: 0.0, strafe: 0.0, jump: true, down: false, sprint: false };
     run(&mut p, &world, &up, 240);
     let (mut lo, mut hi) = (f32::MAX, f32::MIN);
@@ -278,7 +278,7 @@ fn swimmer_rises_and_floats_at_the_surface_without_bouncing() {
 fn space_in_shallow_water_jumps() {
     // one block of water on the floor, land one block higher around it
     let (world, t0) = pool_world(4, 41, 41);
-    let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+    let mut p = Player::new(&world, world.grid.center(t0), 41.0001);
     run(&mut p, &world, &Input::none(), 30);
     assert!(p.body.on_ground && p.body.in_water);
     let up = Input { forward: 0.0, strafe: 0.0, jump: true, down: false, sprint: false };
@@ -289,7 +289,7 @@ fn space_in_shallow_water_jumps() {
     }
     assert!(top > 42.1, "jump from shallow water reached only {top}");
     // and walking out onto the bank with Space held works
-    let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+    let mut p = Player::new(&world, world.grid.center(t0), 41.0001);
     run_until(&mut p, &world, &walk(true, false), 300, on_top(42.0001));
     assert!((p.body.y - 42.0).abs() < 0.01 && p.body.on_ground, "layer {}", p.body.y);
 }
@@ -297,7 +297,7 @@ fn space_in_shallow_water_jumps() {
 fn tint_only_when_the_eye_is_under_the_surface() {
     use crate::world::{eye_fluid, water_flow, LAVA, WATER};
     let (mut world, t0) = pool_world(4, 41, 41);
-    let mut p = Player::new(&world, world.grid.centers[t0 as usize], 41.0001);
+    let mut p = Player::new(&world, world.grid.center(t0), 41.0001);
     let eye_of = |p: &Player| p.body.y + EYE;
     // toes to waist in water (one source block, surface at 41.88)
     run(&mut p, &world, &Input::none(), 10);
@@ -331,7 +331,7 @@ const STONE_T: crate::world::Block = crate::world::STONE;
 #[test]
 fn closed_rails_block_jump_and_step_but_open_gates_clear_the_column() {
     let mut w=World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()),50);
-    let dir=w.grid.centers[100];
+    let dir=w.grid.center(100);
     let b=Body::new(&w,dir,51.01,0.3,1.);
     for rail in [crate::world::FENCE,crate::world::GATE] {
         w.set_edit(100,51,rail);
@@ -346,7 +346,7 @@ fn closed_rails_block_jump_and_step_but_open_gates_clear_the_column() {
 fn pitch_and_sprint_control_swimming_and_drag_slows_idle_motion(){
     let (world,t)=pool_world(12,53,53);
     let swim=|pitch,sprint|{
-        let mut p=Player::new(&world,world.grid.centers[t as usize],46.);
+        let mut p=Player::new(&world,world.grid.center(t),46.);
         p.pitch=pitch;
         p.body.update_fluid(&world);
         run(&mut p,&world,&walk(false,sprint),60);

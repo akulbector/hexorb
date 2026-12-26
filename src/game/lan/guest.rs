@@ -212,7 +212,7 @@ impl Game {
         match m {
             Msg::Cells { cells } => {
                 for (i, b) in cells {
-                    self.world.set_synced(i, b);
+                    self.world.set_synced(i.into(), b);
                 }
             }
             Msg::ChunkData { id, cells } => self.guest_chunk_data(id, cells),
@@ -263,10 +263,10 @@ impl Game {
 
     fn guest_chunk_data(&mut self, id: u32, cells: Vec<world::Voxel>) {
         if (id as usize) < crate::mesh::chunk_count(&self.world) {
-            let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
+            let idx: Vec<world::Cell> = self.world.chunk_cells(id as usize).collect();
             if cells.len() == idx.len() {
                 for (i, v) in idx.into_iter().zip(cells) {
-                    self.world.set_synced(i as u32, v);
+                    self.world.set_synced(i, v);
                 }
             }
         }

@@ -165,24 +165,20 @@ pub struct GameOpts {
 
 /// Breadth-first search from `start` for a tile matching `ok`.
 fn bfs(world: &World, start: u32, limit: usize, ok: impl Fn(u32) -> bool) -> Option<u32> {
-    let mut seen = vec![0u64; world.spec().tile_count().div_ceil(64)];
-    let mut seen_count = 1usize;
+    // a set, not a bitmap of the planet: the search covers `limit` tiles at most
+    let mut seen = std::collections::HashSet::with_capacity(limit.min(1 << 16));
+    seen.insert(start);
     let mut queue = VecDeque::with_capacity(256);
     queue.push_back(start);
-    seen[start as usize >> 6] |= 1u64 << (start & 63);
     while let Some(t) = queue.pop_front() {
         if ok(t) {
             return Some(t);
         }
-        if seen_count > limit {
+        if seen.len() > limit {
             break;
         }
-        for &n in world.grid.neighbors(t) {
-            let word = &mut seen[n as usize >> 6];
-            let bit = 1u64 << (n & 63);
-            if *word & bit == 0 {
-                *word |= bit;
-                seen_count += 1;
+        for n in world.grid.neighbors(t) {
+            if seen.insert(n) {
                 queue.push_back(n);
             }
         }
@@ -199,8 +195,8 @@ fn is_dry_land(world: &World, t: u32) -> bool {
 fn find_spawn(world: &World, dir: Vec3) -> (Vec3, f32) {
     let start = world.grid.locate(dir);
     match bfs(world, start, 200_000, |t| is_dry_land(world, t)) {
-        Some(t) => (world.grid.centers[t as usize], world.surface_height(t) as f32 + 1.01),
-        None => (world.grid.centers[start as usize], world.spec().layers as f32),
+        Some(t) => (world.grid.center(t), world.surface_height(t) as f32 + 1.01),
+        None => (world.grid.center(start), world.spec().layers as f32),
     }
 }
 

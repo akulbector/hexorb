@@ -12,7 +12,7 @@ fn flat_world() -> World {
         w.set_raw(t, 100, world::GRASS);
         w.set_raw(t, 0, world::BEDROCK);
     }
-    w.compute_surface_floors();
+    w.compute_all_surface_floors();
     w
 }
 
@@ -100,15 +100,14 @@ fn host_and_guests_reach_the_same_world() {
     h.world.set_edit(ring[40], 100, world::AIR);
     // a guest whose generated world differs in one chunk gets it fixed
     let mut gw = flat_world();
-    let i = gw.cell_index(ring[50], 60);
-    gw.cells[i] = world::DIRT.into();
+    gw.set_raw(ring[50], 60, world::DIRT);
     let mut g1 = join(&mut h, &addr, "Alice", gw);
     match &g1.role {
         Role::Guest(g) => assert_eq!(g.mismatched_chunks, 1, "{}", g.world_check),
         _ => unreachable!(),
     }
     step_all(&mut [&mut h, &mut g1], 20);
-    assert_eq!(h.world.cells, g1.world.cells, "guest has the edited world after joining");
+    assert_eq!(h.world.all_cells(), g1.world.all_cells(), "guest has the edited world after joining");
     // host gives the guest a lamp to place and a wood axe (4 dmg) for combat
     let g1_id = match &h.role {
         Role::Host(x) => x.clients[0].id,
@@ -129,7 +128,7 @@ fn host_and_guests_reach_the_same_world() {
     h.change_block(ring[70], 101, world::WATER);
     h.change_block(ring[80], 101, world::LAVA);
     // a mob, damaged from both sides
-    let mdir = h.world.grid.centers[ring[90] as usize];
+    let mdir = h.world.grid.center(ring[90]);
     let mi = h.mobs.spawn(&h.world, Kind::Mossback, mdir, 101.01);
     let mid = h.mobs.list[mi].id;
     step_all(&mut [&mut h, &mut g1], 30);
@@ -149,7 +148,7 @@ fn host_and_guests_reach_the_same_world() {
     let wet = ring.iter().filter(|&&t| world::is_water(h.world.get(t, 101))).count();
     assert!(wet > 5, "water flowed on the host ({wet} cells)");
     for g in [&g1, &g2, &g3] {
-        assert_eq!(h.world.cells, g.world.cells, "{} sees the same blocks", g.name);
+        assert_eq!(h.world.all_cells(), g.world.all_cells(), "{} sees the same blocks", g.name);
         assert_eq!(g.world.get(ring[60], 101), world::LAMP);
         assert!(!g.world.get(ring[61], 100).is_solid(), "the dug cell is open (water may have run in)");
         let hh = mob_health(&h, mid);
@@ -168,7 +167,7 @@ fn host_and_guests_reach_the_same_world() {
     assert!((seen - hp).length() < 0.5);
     // a refused change is corrected (bedrock cannot be dug, and placing an item the guest lacks is refused)
     let bed = h.world.cell_index(ring[5], 0) as u32;
-    g1.world.set_synced(bed, world::AIR.into());
+    g1.world.set_synced(bed.into(), world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: bed,
@@ -178,7 +177,7 @@ fn host_and_guests_reach_the_same_world() {
         });
     }
     let fake_place = h.world.cell_index(ring[6], 101) as u32;
-    g1.world.set_synced(fake_place, world::LAMP.into());
+    g1.world.set_synced(fake_place.into(), world::LAMP.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: fake_place,
@@ -188,8 +187,8 @@ fn host_and_guests_reach_the_same_world() {
         });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
-    assert_eq!(g1.world.cells[bed as usize].block(), world::BEDROCK);
-    assert_eq!(g1.world.cells[fake_place as usize].block(), world::AIR, "host refused unowned block placement");
+    assert_eq!(g1.world.voxel_at(bed.into()).block(), world::BEDROCK);
+    assert_eq!(g1.world.voxel_at(fake_place.into()).block(), world::AIR, "host refused unowned block placement");
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);
@@ -204,7 +203,7 @@ fn rejoin_restores_player_state() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
     let mut g = join(&mut h, &addr, "Dana", flat_world());
-    let target = h.world.grid.centers[h.world.grid.ring(h.player.body.tile, 9)[200] as usize];
+    let target = h.world.grid.center(h.world.grid.ring(h.player.body.tile, 9)[200]);
     g.player = crate::player::Player::new(&g.world, target, 101.01);
     g.player.health = 13.0;
     let cid = match &h.role {
@@ -284,7 +283,7 @@ fn stalkers_near(g: &Game, dir: Vec3) -> usize {
 
 fn put_stalker_by(g: &mut Game, dir: Vec3, y: f32) {
     let ring = g.world.grid.ring(g.world.grid.locate(dir), 2);
-    let near = g.world.grid.centers[*ring.last().unwrap() as usize];
+    let near = g.world.grid.center(*ring.last().unwrap());
     g.mobs.spawn(&g.world, Kind::Gloomstalker, near, y + 0.01);
 }
 
@@ -422,7 +421,7 @@ fn mismatches_are_refused_clearly() {
 fn creatures_round_trip_as_entities() {
     let world = flat_world();
     let mut mobs = mobs::Mobs::new(3);
-    let i = mobs.spawn(&world, Kind::Gloomstalker, world.grid.centers[500], 101.01);
+    let i = mobs.spawn(&world, Kind::Gloomstalker, world.grid.center(500), 101.01);
     mobs.list[i].state.health = 6.5;
     mobs.list[i].state.hurt_flash = 0.25;
     mobs.list[i].state.charge = 0.5;
@@ -639,7 +638,7 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     assert!(!h.is_night() && !g.is_night(), "morning for everyone");
     assert!(!h.sleeping && !g.sleeping);
     // each comes back at their own bed
-    let top = |w: &World, (t, k): (u32, i32)| (w.grid.centers[t as usize], k as f32 + 1.01);
+    let top = |w: &World, (t, k): (u32, i32)| (w.grid.center(t), k as f32 + 1.01);
     assert_eq!(h.spawn, top(&h.world, hb));
     assert_eq!(g.spawn, top(&g.world, gb));
     h.respawn();

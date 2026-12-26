@@ -162,7 +162,7 @@ mod tests {
         let mut slots = [None; craft::SLOTS];
         slots[0] = craft::Stack::new(craft::IRON_PICK, 1);
         slots[5] = craft::Stack::new(craft::PLANKS, 24);
-        let old_pos = g.world.grid.centers[50] * g.world.spec().radius(10.0); // buried underground
+        let old_pos = g.world.grid.center(50) * g.world.spec().radius(10.0); // buried underground
         let st = world::SaveState {
             vitals:Default::default(),
             player: [old_pos.x, old_pos.y, old_pos.z, 0.0, 1.0, 0.0, 123.0, 14.0],

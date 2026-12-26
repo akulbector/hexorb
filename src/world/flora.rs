@@ -34,8 +34,8 @@ fn can_root_tree(world: &World, t: u32, h: i32, tall: i32, has_trunk: &[bool]) -
         return false;
     }
     // Keep trunks off steep cliffs and spaced apart from neighboring trunks.
-    for &nb in world.grid.neighbors(t) {
-        if (world.heights[nb as usize] as i32) < h - 2 {
+    for nb in world.grid.neighbors(t) {
+        if (world.height(nb) as i32) < h - 2 {
             return false;
         }
     }
@@ -57,6 +57,7 @@ fn fill_air<const EDIT: bool>(world: &mut World, t: u32, k: i32, b: Block) {
 pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, tall: i32, spec: &TreeSpec, seed: u64) {
     let r1 = world.grid.ring(t, 1);
     let r2 = world.grid.ring(t, 2);
+    let lt = world.grid.legacy(t) as i64;
     let top = h + tall;
     match spec.shape {
         CrownShape::Broad => {
@@ -98,9 +99,9 @@ pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, ta
             // Wide wetland canopy with hanging outer leaf curtains.
             for &n in &r2 {
                 fill_air::<EDIT>(world, n, top, spec.leaves);
-                if !r1.contains(&n) && hash01(n as i64, t as i64, 53, seed) < 0.65 {
+                if !r1.contains(&n) && hash01(world.grid.legacy(n) as i64, lt, 53, seed) < 0.65 {
                     fill_air::<EDIT>(world, n, top - 1, spec.leaves);
-                    if hash01(n as i64, t as i64, 59, seed) < 0.45 {
+                    if hash01(world.grid.legacy(n) as i64, lt, 59, seed) < 0.45 {
                         fill_air::<EDIT>(world, n, top - 2, spec.leaves);
                     }
                 }
@@ -116,7 +117,7 @@ pub(super) fn place_tree<const EDIT: bool>(world: &mut World, t: u32, h: i32, ta
                 fill_air::<EDIT>(world, n, top, spec.leaves);
             }
             for &n in &r2 {
-                if !r1.contains(&n) && hash01(n as i64, t as i64, 61, seed) < 0.45 {
+                if !r1.contains(&n) && hash01(world.grid.legacy(n) as i64, lt, 61, seed) < 0.45 {
                     fill_air::<EDIT>(world, n, top - 1, spec.leaves);
                 }
             }
@@ -159,22 +160,24 @@ fn pick_plant(world: &World, t: u32, h: i32, plants: &[PlantSpec], roll: f32) ->
 /// Populate biome trees and ground plants deterministically across the world.
 pub fn plant_flora(world: &mut World) {
     let seed = world.seed;
-    let (tile_count, sea_level, layers) = (world.spec().tile_count(), world.spec().sea_level, world.spec().layers);
-    let mut has_trunk = vec![false; tile_count];
+    let (sea_level, layers) = (world.spec().sea_level, world.spec().layers);
+    let mut has_trunk = vec![false; world.grid.id_space()];
+    let order: Vec<u32> = world.sweep_order().collect();
 
     // Pass 1: trees (in fixed tile order so canopies and spacing are deterministic).
-    for t in 0..tile_count as u32 {
+    for &t in &order {
+        let l = world.grid.legacy(t) as i64;
         let bdef = world.biome(t).def();
         if bdef.trees.is_empty() {
             continue;
         }
-        let roll = hash01(t as i64, 3, 5, seed ^ 77);
+        let roll = hash01(l, 3, 5, seed ^ 77);
         let Some(spec) = pick_tree(bdef.trees, roll) else {
             continue;
         };
-        let h = world.heights[t as usize] as i32;
+        let h = world.height(t) as i32;
         let span = (spec.max_height - spec.min_height + 1).max(1) as f32;
-        let tall = spec.min_height + (hash01(t as i64, 9, 1, seed ^ 99) * span) as i32;
+        let tall = spec.min_height + (hash01(l, 9, 1, seed ^ 99) * span) as i32;
         if !can_root_tree(world, t, h, tall, &has_trunk) {
             continue;
         }
@@ -183,11 +186,11 @@ pub fn plant_flora(world: &mut World) {
     }
 
     // Pass 2: ground plants on open eligible surface tiles.
-    for t in 0..tile_count as u32 {
+    for &t in &order {
         if has_trunk[t as usize] {
             continue;
         }
-        let h = world.heights[t as usize] as i32;
+        let h = world.height(t) as i32;
         if h < sea_level || h + 1 >= layers || world.get(t, h + 1) != AIR {
             continue;
         }
@@ -195,7 +198,7 @@ pub fn plant_flora(world: &mut World) {
         if bdef.plants.is_empty() {
             continue;
         }
-        let roll = hash01(t as i64, 17, 29, seed ^ 1337);
+        let roll = hash01(world.grid.legacy(t) as i64, 17, 29, seed ^ 1337);
         if let Some(plant) = pick_plant(world, t, h, bdef.plants, roll) {
             world.set_raw(t, h + 1, plant);
         }
@@ -214,8 +217,8 @@ mod tests {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         let mut tree_kinds = [false; 4]; // LOG, PINE_LOG, SCRUB_LOG, PRISM_CRYSTAL
         let mut plant_kinds = [false; 7];
-        for t in 0..w.spec().tile_count() as u32 {
-            let h = w.heights[t as usize] as i32;
+        for t in w.tiles() {
+            let h = w.height(t) as i32;
             let above = w.get(t, h + 1);
             if matches!(above, LOG | PINE_LOG | SCRUB_LOG) {
                 let under = w.get(t, h);
@@ -273,7 +276,7 @@ mod tests {
         }
         assert!(tree_kinds.iter().all(|&seen| seen), "missing tree kinds: {tree_kinds:?}");
         assert!(plant_kinds.iter().all(|&seen| seen), "missing plant kinds: {plant_kinds:?}");
-        assert!(w.cells.iter().any(|v| v.block() == FEN_LEAVES), "missing fen drooping trees");
+        assert!(w.all_cells().iter().any(|v| v.block() == FEN_LEAVES), "missing fen drooping trees");
         // Verify removing the block under a plant clears the plant too.
         let mut w2 = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         w2.set_raw(10, 50, GRASS);

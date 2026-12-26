@@ -21,7 +21,8 @@ type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
 fn spawn_worldgen(seed: u64, size: crate::planet::PlanetSize) -> WorldJob {
     std::thread::spawn(move || {
         let t = Instant::now();
-        let grid = Grid::new(size.spec());
+        let mut grid = Grid::new(size.spec());
+        grid.build_all_geometry(THREADS);
         let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
         let world = World::generate(grid, seed, THREADS);
@@ -174,7 +175,7 @@ impl App {
             self.grid_ms,
             self.gen_ms,
             renderer.loaded_chunks(),
-            game.world.grid.groups.len(),
+            game.world.grid.group_count(),
             game.world.chunks_y(),
             self.mesh_ms
         );

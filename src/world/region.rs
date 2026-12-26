@@ -1,0 +1,40 @@
+//! One region's blocks: a square block of tiles stored together.
+
+use super::*;
+use crate::planet::{GROUPS_PER_REGION, SLOTS};
+
+/// The cells and column data of one loaded region, by tile slot.
+pub struct Region {
+    /// `SLOTS * layers` cells, column by column
+    pub cells: Vec<Voxel>,
+    /// generated surface layer per slot
+    pub heights: Vec<u8>,
+    /// biome id per slot
+    pub biomes: Vec<u8>,
+    /// lowest surface (or edited air/fluid) layer among the tile and its neighbours
+    pub min_nbr_height: Vec<u8>,
+    /// lowest min_nbr_height across all tiles in each mesh group
+    pub group_min_surface: [u8; GROUPS_PER_REGION],
+    /// whether any block in or next to each mesh group has been edited
+    pub group_edited: [bool; GROUPS_PER_REGION],
+}
+
+impl Region {
+    pub fn blank(layers: usize) -> Region {
+        Region {
+            // block 0 is air, so zeroed memory is all air and comes from the system already zeroed
+            cells: bytemuck::zeroed_vec(SLOTS * layers),
+            heights: vec![0; SLOTS],
+            biomes: vec![biomes::MEADOW.0; SLOTS],
+            min_nbr_height: vec![0; SLOTS],
+            group_min_surface: [0; GROUPS_PER_REGION],
+            group_edited: [false; GROUPS_PER_REGION],
+        }
+    }
+}
+
+/// Slot of tile `t` within its region.
+#[inline]
+pub fn slot(t: u32) -> usize {
+    t as usize % SLOTS
+}

@@ -116,9 +116,9 @@ mod tests {
         let mut eq_temp_sum = 0.0f64;
         let mut eq_n = 0usize;
 
-        for t in 0..tile_count as u32 {
-            let d = grid.centers[t as usize];
-            let s = clim.sample(t, d);
+        for l in 0..tile_count as u32 {
+            let d = grid.center(grid.tile_of_legacy(l).unwrap());
+            let s = clim.sample(l, d);
             if d.y.abs() > 0.92 {
                 pole_temp_sum += s.climate.temp as f64;
                 pole_n += 1;
@@ -150,10 +150,12 @@ mod tests {
             );
         }
         // Every biome is reachable from the planet surface (BFS across tiles with <= 1-block land steps or swimming).
-        let heights: Vec<i32> = (0..tile_count as u32).map(|t| clim.sample(t, grid.centers[t as usize]).height).collect();
-        let biomes: Vec<Biome> = (0..tile_count as u32).map(|t| clim.sample(t, grid.centers[t as usize]).biome).collect();
-        let start = (0..tile_count as u32).find(|&t| heights[t as usize] > sea_level).unwrap();
-        let mut seen = vec![false; tile_count];
+        let ids = grid.id_space() as u32;
+        let sample = |t: u32| grid.is_tile(t).then(|| clim.sample(grid.legacy(t), grid.center(t)));
+        let heights: Vec<i32> = (0..ids).map(|t| sample(t).map_or(0, |s| s.height)).collect();
+        let biomes: Vec<Biome> = (0..ids).map(|t| sample(t).map_or(crate::defs::biomes::MEADOW, |s| s.biome)).collect();
+        let start = (0..ids).find(|&t| heights[t as usize] > sea_level).unwrap();
+        let mut seen = vec![false; ids as usize];
         let mut q = std::collections::VecDeque::new();
         seen[start as usize] = true;
         q.push_back(start);
@@ -164,7 +166,7 @@ mod tests {
                 reached[biomes[t as usize].0 as usize] = true;
             }
             let eff_h = h.max(sea_level);
-            for &nb in grid.neighbors(t) {
+            for nb in grid.neighbors(t) {
                 if !seen[nb as usize] && (heights[nb as usize].max(sea_level) - eff_h).abs() <= 2 {
                     seen[nb as usize] = true;
                     q.push_back(nb);

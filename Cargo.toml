@@ -7,7 +7,7 @@ edition = "2024"
 wgpu = "31.0.1"
 winit = "0.30.13"
 glam = { version = "0.34.4", features = ["bytemuck"] }
-bytemuck = { version = "1.25.2", features = ["derive"] }
+bytemuck = { version = "1.25.2", features = ["derive", "extern_crate_alloc"] }
 pollster = "1.0.3"
 png = "0.18.1"
 cpal = "0.18.2"

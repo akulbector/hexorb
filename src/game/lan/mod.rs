@@ -386,9 +386,9 @@ impl Game {
             if !(0..self.world.spec().layers).contains(&k) {
                 return;
             }
-            let i = self.world.cell_index(t, k) as u32;
+            let Ok(i) = u32::try_from(self.world.cell_index(t, k)) else { return };
             let old = self.world.voxel(t, k);
-            self.world.set_synced(i, b);
+            self.world.set_synced(i.into(), b);
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
             self.world.set_edit(t, k, b);
@@ -642,8 +642,9 @@ pub fn region_hash(world: &World, t: u32) -> u64 {
     tiles.sort_unstable();
     let mut h = net::Hasher64::new();
     for t in tiles {
-        let base = t as usize * world.spec().layers as usize;
-        h.voxels(&world.cells[base + 70..base + world.spec().layers as usize]);
+        if let Some(col) = world.column(t) {
+            h.voxels(&col[70..]);
+        }
     }
     h.finish()
 }

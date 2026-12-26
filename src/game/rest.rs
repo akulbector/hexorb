@@ -25,7 +25,7 @@ fn next_morning(time: f32, ups: &[Vec3]) -> Option<f32> {
 
 /// The spawn point on top of bed cell `(tile, k)`: direction and layer.
 fn above(world: &World, (tile, k): Cell) -> [f32; 4] {
-    let d = world.grid.centers[tile as usize];
+    let d = world.grid.center(tile);
     [d.x, d.y, d.z, k as f32 + 1.01]
 }
 
@@ -48,8 +48,8 @@ impl Game {
 
     /// The host checks a guest's bed is a bed and near them.
     pub(super) fn guest_bed(&mut self, id: u16, cell: u32) {
-        let (tile, k) = self.world.cell_of(cell);
-        if (tile as usize) >= self.world.grid.centers.len() || self.world.get(tile, k) != world::BED {
+        let (tile, k) = self.world.cell_of(cell.into());
+        if !self.world.is_cell(cell.into()) || self.world.get(tile, k) != world::BED {
             return;
         }
         let s = above(&self.world, (tile, k));

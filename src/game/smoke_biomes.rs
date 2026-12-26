@@ -25,12 +25,12 @@ impl Game {
         let Some(tile) = self.find_scenic_biome_tile(biome) else {
             panic!("no scenic tile found for biome {}", biome.name());
         };
-        let dir = self.world.grid.centers[tile as usize];
+        let dir = self.world.grid.center(tile);
         let y = self.world.surface_height(tile) as f32 + 1.01;
         self.player = Player::new(&self.world, dir, y);
         // Aim toward nearby flora or a dramatic crag so the biome's signature features fill the frame.
         if let Some(focus) = self.find_nearby_feature(tile, biome) {
-            let target_dir = self.world.grid.centers[focus as usize];
+            let target_dir = self.world.grid.center(focus);
             let fh = self.world.surface_height(focus) as f32;
             let target_y = if is_tree_crown(&self.world, focus, fh as i32, biome) {
                 fh - 1.5
@@ -230,7 +230,7 @@ impl Game {
         let w = &self.world;
         let mut found: Option<(u32, i32, u32, i32)> = None;
         'outer: for t in (0..self.world.spec().tile_count() as u32).step_by(7) {
-            let h = w.heights[t as usize] as i32;
+            let h = w.height(t) as i32;
             if h < self.world.spec().sea_level + 4 {
                 continue;
             }
@@ -249,8 +249,8 @@ impl Game {
                             && w.grid.neighbors(n).iter().any(|&nb| w.get(nb, ok) == AIR)
                         {
                             // Verify clear sightline from camera eye to ore block.
-                            let eye = w.grid.centers[t as usize] * self.world.spec().radius(k as f32 + player::EYE);
-                            let aim = w.grid.centers[n as usize] * self.world.spec().radius(ok as f32 + 0.5);
+                            let eye = w.grid.center(t) * self.world.spec().radius(k as f32 + player::EYE);
+                            let aim = w.grid.center(n) * self.world.spec().radius(ok as f32 + 0.5);
                             let dir = (aim - eye).normalize();
                             let dist = eye.distance(aim);
                             if (2.2..=5.5).contains(&dist)
@@ -265,9 +265,9 @@ impl Game {
             }
         }
         let (t, k, ore_t, ore_k) = found.expect("underground cave with visible ore vein");
-        let dir = self.world.grid.centers[t as usize];
+        let dir = self.world.grid.center(t);
         self.player = Player::new(&self.world, dir, k as f32 + 0.01);
-        let ore_pos = self.world.grid.centers[ore_t as usize] * self.world.spec().radius(ore_k as f32 + 0.5);
+        let ore_pos = self.world.grid.center(ore_t) * self.world.spec().radius(ore_k as f32 + 0.5);
         self.look_at(ore_pos);
 
         // Place a lamp beside the ore vein so the cave walls and ore gleam warmly.
@@ -310,9 +310,9 @@ impl Game {
         let top_cy = self.world.chunks_y() as i32 - 1;
         let center_cy = (y.floor() as i32 / mesh::CL).clamp(0, top_cy);
         let mut jobs = Vec::new();
-        for gi in 0..self.world.grid.groups.len() {
-            let dot = self.world.grid.group_dirs[gi].dot(dir);
-            if dot < far_cos && !self.world.group_edited[gi] {
+        for gi in 0..self.world.grid.group_count() {
+            let dot = self.world.grid.group_dir(gi as u32).dot(dir);
+            if dot < far_cos && !self.world.group_edited(gi as u32) {
                 for cy in 0..self.world.chunks_y() as u8 {
                     let key = ChunkKey { group: gi as u32, cy };
                     if self.chunk_mode[key.id()] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {

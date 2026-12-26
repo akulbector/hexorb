@@ -257,7 +257,8 @@ impl World {
         });
         put_section(&mut out, section::EDITS, |w| {
             // sorted so the file does not depend on hash map order
-            let mut edits: Vec<(u32, Voxel)> = self.edits.iter().map(|(&i, &v)| (i, v)).collect();
+            // cells are numbered as in the original whole-planet sweep
+            let mut edits: Vec<(u32, Voxel)> = self.edits.iter().filter_map(|(&i, &v)| Some((self.legacy_cell(i)?, v))).collect();
             edits.sort_unstable_by_key(|e| e.0);
             w.u16(0);
             w.u32(edits.len() as u32);
@@ -292,16 +293,31 @@ impl World {
         }
     }
 
+    /// A cell's number in saves: its tile's number in the original
+    /// whole-planet sweep times layers, plus layer.
+    pub fn legacy_cell(&self, i: Cell) -> Option<u32> {
+        let (t, k) = self.cell_of(i);
+        let l = self.grid.legacy(t);
+        u32::try_from(l as u64 * self.spec().layers as u64 + k as u64).ok().filter(|_| l != planet::NONE)
+    }
+
+    pub fn cell_from_legacy(&self, l: u32) -> Option<Cell> {
+        let lay = self.spec().layers as u32;
+        let t = self.grid.tile_of_legacy(l / lay)?;
+        Some(self.cell_index(t, (l % lay) as i32))
+    }
+
+    /// Apply edits numbered as in saves.
     pub fn apply_edits(&mut self, edits: &[(u32, Voxel)]) {
-        for &(i, v) in edits {
-            if (i as usize) < self.cells.len() {
-                self.cells[i as usize] = v;
+        for &(l, v) in edits {
+            let Some(i) = self.cell_from_legacy(l) else { continue };
+            let (t, k) = self.cell_of(i);
+            if self.set_raw(t, k, v) {
                 self.edits.insert(i, v);
                 self.schedule(i, v);
                 if let Some(d) = &mut self.net_dirty {
                     d.push(i);
                 }
-                let (t, k) = self.cell_of(i);
                 self.note_edit_visibility(t, k, v.block());
                 if is_fluid(v.block()) && !is_source(v) {
                     self.wake(t, k);
@@ -476,7 +492,7 @@ mod tests {
         assert_eq!(w2.get(77, 40), AIR);
         assert_eq!(w2.get(1000, 45), LAMP);
         assert_eq!(fluid_level(w2.voxel(2000, 41)), 5);
-        assert_eq!(w2.cells, w.cells);
+        assert_eq!(w2.all_cells(), w.all_cells());
     }
 
     /// A v3 save from before slot inventories (no `slots` section, only

@@ -40,15 +40,16 @@ impl CaveGen {
 
     /// Compute the highest layer `k` (inclusive) that caves may carve in each column,
     /// guaranteeing no cave cell ever touches ocean water vertically or horizontally.
-    pub fn cave_ceilings(grid: &planet::Grid, heights: &[u8]) -> Vec<u8> {
-        let tile_count = grid.spec.tile_count();
+    pub fn cave_ceilings(grid: &planet::Grid, heights: &[u8], tiles: impl Iterator<Item = u32> + Clone) -> Vec<u8> {
         let (sea_level, layers) = (grid.spec.sea_level, grid.spec.layers);
-        let mut r1_min = vec![0u8; tile_count];
-        let mut r1_max = vec![0u8; tile_count];
-        for t in 0..tile_count {
+        let ids = heights.len();
+        let mut r1_min = vec![0u8; ids];
+        let mut r1_max = vec![0u8; ids];
+        for t in tiles.clone() {
+            let t = t as usize;
             let mut mn = heights[t];
             let mut mx = heights[t];
-            for &nb in grid.neighbors(t as u32) {
+            for nb in grid.neighbors(t as u32) {
                 let nh = heights[nb as usize];
                 mn = mn.min(nh);
                 mx = mx.max(nh);
@@ -56,10 +57,11 @@ impl CaveGen {
             r1_min[t] = mn;
             r1_max[t] = mx;
         }
-        let mut ceil = vec![0u8; tile_count];
-        for t in 0..tile_count {
+        let mut ceil = vec![0u8; ids];
+        for t in tiles {
+            let t = t as usize;
             let mut r2_min = r1_min[t];
-            for &nb in grid.neighbors(t as u32) {
+            for nb in grid.neighbors(t as u32) {
                 r2_min = r2_min.min(r1_min[nb as usize]);
             }
             let h = heights[t] as i32;
@@ -171,14 +173,15 @@ pub fn open_cave_mouth_lips(world: &mut World) {
     // When a hillside tunnel breaks through `heights[t]`, pull `heights[t]` down by up
     // to 3 layers to expose the cave arch in surface-mode chunks without unsealing deep layers.
     let sea_level = world.spec().sea_level;
-    for t in 0..world.spec().tile_count() {
-        let h = world.heights[t] as i32;
-        if h > sea_level + 4 && world.get(t as u32, h) == AIR {
+    let tiles: Vec<u32> = world.tiles().collect();
+    for t in tiles {
+        let h = world.height(t) as i32;
+        if h > sea_level + 4 && world.get(t, h) == AIR {
             let mut nh = h;
-            while nh > h - 3 && nh > sea_level + 1 && world.get(t as u32, nh) == AIR {
+            while nh > h - 3 && nh > sea_level + 1 && world.get(t, nh) == AIR {
                 nh -= 1;
             }
-            world.heights[t] = nh as u8;
+            world.set_height(t, nh as u8);
         }
     }
 }
@@ -193,7 +196,7 @@ mod tests {
     #[test]
     fn caves_connect_have_chambers_entrances_pools_and_never_breach_ocean() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        let (tile_count, sea_level) = (w.spec().tile_count(), w.spec().sea_level);
+        let sea_level = w.spec().sea_level;
         assert_eq!(w.active_fluid_cells(), 0, "no fluid should wake on load");
 
         let mut deep_water = 0usize;
@@ -202,8 +205,8 @@ mod tests {
         let mut entrances = 0usize;
         let mut first_cave: Option<(u32, i32)> = None;
 
-        for t in 0..tile_count as u32 {
-            let h = w.heights[t as usize] as i32;
+        for t in w.tiles() {
+            let h = w.height(t) as i32;
             // Check no ocean water cell touches any underground cave air.
             if h < sea_level {
                 for k in (h + 1)..=sea_level {
@@ -211,8 +214,8 @@ mod tests {
                     if k > 0 {
                         assert_ne!(w.get(t, k - 1), AIR, "ocean water over cave air at ({t}, {k})");
                     }
-                    for &nb in w.grid.neighbors(t) {
-                        let nh = w.heights[nb as usize] as i32;
+                    for nb in w.grid.neighbors(t) {
+                        let nh = w.height(nb) as i32;
                         if k <= nh {
                             assert_ne!(w.get(nb, k), AIR, "ocean water at ({t}, {k}) touches cave air at ({nb}, {k})");
                         }
@@ -253,8 +256,9 @@ mod tests {
         // Verify cave connectivity: BFS from several cave seeds finds long connected systems.
         let mut best_comp = 0usize;
         let mut tested = 0usize;
-        for t in (0..tile_count as u32).step_by(97) {
-            let h = w.heights[t as usize] as i32;
+        let tiles: Vec<u32> = w.tiles().collect();
+        for &t in tiles.iter().step_by(97) {
+            let h = w.height(t) as i32;
             let Some(k) = (24..(h - 6).min(70)).find(|&k| w.get(t, k) == AIR) else { continue };
             let mut seen = HashSet::new();
             let mut q = VecDeque::new();
@@ -266,12 +270,12 @@ mod tests {
                 }
                 for dk in [-1, 1] {
                     let nk = ck + dk;
-                    if nk >= 4 && nk < w.heights[ct as usize] as i32 - 2 && w.get(ct, nk) == AIR && seen.insert((ct, nk)) {
+                    if nk >= 4 && nk < w.height(ct) as i32 - 2 && w.get(ct, nk) == AIR && seen.insert((ct, nk)) {
                         q.push_back((ct, nk));
                     }
                 }
-                for &nb in w.grid.neighbors(ct) {
-                    if ck < w.heights[nb as usize] as i32 - 2 && w.get(nb, ck) == AIR && seen.insert((nb, ck)) {
+                for nb in w.grid.neighbors(ct) {
+                    if ck < w.height(nb) as i32 - 2 && w.get(nb, ck) == AIR && seen.insert((nb, ck)) {
                         q.push_back((nb, ck));
                     }
                 }
@@ -285,9 +289,8 @@ mod tests {
         assert!(best_comp >= 200, "expected connected cave networks (>= 200 cells), max was {best_comp}");
 
         // Deep cave chunks remain sealed at startup for lazy meshing.
-        let sealed = (0..w.grid.groups.len() as u32)
-            .filter(|&g| chunk_is_sealed_deep(&w, ChunkKey { group: g, cy: 2 }))
-            .count();
-        assert_eq!(sealed, w.grid.groups.len(), "deep cave layer cy=2 must stay sealed at startup");
+        let groups: Vec<u32> = (0..w.grid.group_count() as u32).filter(|&g| !w.grid.group_tiles(g).is_empty()).collect();
+        let sealed = groups.iter().filter(|&&g| chunk_is_sealed_deep(&w, ChunkKey { group: g, cy: 2 })).count();
+        assert_eq!(sealed, groups.len(), "deep cave layer cy=2 must stay sealed at startup");
     }
 }

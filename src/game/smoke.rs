@@ -162,7 +162,7 @@ impl Game {
                 if let Some(t) = bfs(w, self.player.body.tile, 40_000, open) {
                     let h = self.world.surface_height(t) as f32 + 1.01;
                     let heading = self.player.heading;
-                    self.player = Player::new(&self.world, self.world.grid.centers[t as usize], h);
+                    self.player = Player::new(&self.world, self.world.grid.center(t), h);
                     self.player.heading = heading;
                     self.player.fix_heading();
                     self.smoke_state.log.push(format!("moved to open grass at tile {t}"));
@@ -239,8 +239,8 @@ impl Game {
             }
             341..=440 => {
                 if let Some((la, wa)) = self.smoke_state.fluid_test {
-                    let a = self.world.grid.centers[la as usize] * self.world.spec().radius(self.player.body.y);
-                    let b = self.world.grid.centers[wa as usize] * self.world.spec().radius(self.player.body.y);
+                    let a = self.world.grid.center(la) * self.world.spec().radius(self.player.body.y);
+                    let b = self.world.grid.center(wa) * self.world.spec().radius(self.player.body.y);
                     self.look_at(a * 0.55 + b * 0.45);
                     self.player.pitch = self.player.pitch.min(-0.45);
                 }
@@ -273,7 +273,7 @@ impl Game {
                 let start = self.player.body.tile;
                 let w = &self.world;
                 if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == self.world.spec().sea_level && w.get(t, self.world.spec().sea_level - 3) == world::WATER) {
-                    self.player = Player::new(&self.world, self.world.grid.centers[t as usize], self.world.spec().sea_level as f32 - 3.0);
+                    self.player = Player::new(&self.world, self.world.grid.center(t), self.world.spec().sea_level as f32 - 3.0);
                     self.player.health = MAX_HEALTH;
                     self.smoke_state.log.push(format!("swim test start: layer {:.2}", self.player.body.y));
                 }
@@ -297,7 +297,7 @@ impl Game {
                 self.smoke_state.log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
                 let pent = (0..self.world.spec().tile_count() as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t)).unwrap_or(0);
                 let h = self.world.surface_height(pent) as f32 + 1.01;
-                self.player = Player::new(&self.world, self.world.grid.centers[pent as usize], h);
+                self.player = Player::new(&self.world, self.world.grid.center(pent), h);
                 self.player.pitch = -0.3;
                 self.smoke_state.fluid_test = Some((pent, pent));
                 self.smoke_state.log.push(format!(
@@ -309,7 +309,7 @@ impl Game {
             560 => {
                 let p = &self.player;
                 let pent = self.smoke_state.fluid_test.map(|f| f.0).unwrap_or(0);
-                let d = p.up().angle_between(self.world.grid.centers[pent as usize]) * self.world.spec().r_sea;
+                let d = p.up().angle_between(self.world.grid.center(pent)) * self.world.spec().r_sea;
                 self.smoke_state.log.push(format!(
                     "pentagon test end: walked {:.1} blocks, tile {} sides {} layer {:.2} on ground {}",
                     d,

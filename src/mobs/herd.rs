@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn follow_pair_grow_and_graze() {
         let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let dir = w.grid.centers[300];
+        let dir = w.grid.center(300);
         let p = Body::new(
             &w,
             (dir + tangent_frame(dir).0 * 4. / w.spec().r_sea).normalize(),

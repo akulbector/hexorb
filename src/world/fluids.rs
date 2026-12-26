@@ -82,13 +82,13 @@ impl World {
         cells[1] = (t, k + 1);
         cells[2] = (t, k - 1);
         let mut len = 3usize;
-        for &n in self.grid.neighbors(t) {
+        for n in self.grid.neighbors(t) {
             cells[len] = (n, k);
             len += 1;
         }
         for &(c, kk) in &cells[..len] {
             if (0..self.spec().layers).contains(&kk) {
-                let i = self.cell_index(c, kk) as u32;
+                let i = self.cell_index(c, kk);
                 self.water_active.insert(i);
                 self.lava_active.insert(i);
             }
@@ -117,7 +117,7 @@ impl World {
     /// One flow step for water (lava = false) or lava.
     pub fn fluid_step(&mut self, lava: bool) {
         let set = if lava { &mut self.lava_active } else { &mut self.water_active };
-        let mut cells: Vec<u32> = Vec::with_capacity(set.len().min(MAX_FLUID_UPDATES));
+        let mut cells: Vec<Cell> = Vec::with_capacity(set.len().min(MAX_FLUID_UPDATES));
         for &c in set.iter() {
             if cells.len() >= MAX_FLUID_UPDATES {
                 break;
@@ -144,14 +144,16 @@ impl World {
             if b == STONE && is_lava(old) {
                 self.stone_made += 1;
             }
-            self.set_raw(t, k, v);
-            self.record_change(self.cell_index(t, k) as u32, v);
+            if !self.set_raw(t, k, v) {
+                continue;
+            }
+            self.record_change(self.cell_index(t, k), v);
             let mut around = [(0u32, 0i32); 9];
             around[0] = (t, k);
             around[1] = (t, k + 1);
             around[2] = (t, k - 1);
             let mut alen = 3usize;
-            for &n in self.grid.neighbors(t) {
+            for n in self.grid.neighbors(t) {
                 around[alen] = (n, k);
                 alen += 1;
             }
@@ -159,8 +161,8 @@ impl World {
                 if !(0..self.spec().layers).contains(&kk) {
                     continue;
                 }
-                let i = self.cell_index(c, kk) as u32;
-                let nb = self.cells[i as usize].block();
+                let i = self.cell_index(c, kk);
+                let nb = self.get(c, kk);
                 if is_water(b) || is_water(old) || is_water(nb) {
                     self.water_active.insert(i);
                 }
@@ -216,7 +218,7 @@ impl World {
             return max_flow;
         }
         let mut best = 0u8;
-        for &n in self.grid.neighbors(t) {
+        for n in self.grid.neighbors(t) {
             let v = self.voxel(n, k);
             if !same(v.block()) {
                 continue;

@@ -64,7 +64,7 @@ impl Game {
         let hit_reach = ATTACK_REACH * scale;
         self.target = if self.orbit { None } else { raycast(&self.world, eye, look, reach, self.player.body.tile) };
         let block_dist = self.target.map(|((t, k), _)| {
-            (self.world.grid.centers[t as usize] * self.world.spec().radius(k as f32 + 0.5) - eye).length()
+            (self.world.grid.center(t) * self.world.spec().radius(k as f32 + 0.5) - eye).length()
         });
         self.target_mob = if self.orbit {
             None
@@ -244,7 +244,7 @@ impl Game {
 
     /// A few small bits of block `b` flying out of cell `c` when it breaks.
     pub(super) fn burst(&mut self, c: Cell, b: world::Block) {
-        let up = self.world.grid.centers[c.0 as usize];
+        let up = self.world.grid.center(c.0);
         self.scatter(up * self.world.spec().radius(c.1 as f32 + 0.5), b.material(), 10, 1.0);
     }
 

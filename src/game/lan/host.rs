@@ -147,7 +147,7 @@ impl Game {
             players,
         })));
         // every change since the world was generated, sorted by cell
-        let mut edits: Vec<(u32, world::Voxel)> = self.world.edits.iter().map(|(&i, _)| (i, self.world.cells[i as usize])).collect();
+        let mut edits: Vec<(u32, world::Voxel)> = self.world.edits.keys().filter_map(|&i| Some((u32::try_from(i).ok()?, self.world.voxel_at(i)))).collect();
         edits.sort_unstable_by_key(|e| e.0);
         for part in edits.chunks(100_000) {
             c.send(&Msg::Cells { cells: part.to_vec() });
@@ -261,7 +261,10 @@ impl Game {
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
-                    let at = self.world.cell_of(cell);
+                    if !self.world.is_cell(cell.into()) {
+                        return;
+                    }
+                    let at = self.world.cell_of(cell.into());
                     crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,at);
                 }
             }
@@ -343,7 +346,7 @@ impl Game {
         let mut out = Vec::new();
         for cid in ids.into_iter().take(count) {
             if (cid as usize) < count {
-                let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.cells[i]).collect();
+                let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.voxel_at(i)).collect();
                 out.push(Msg::ChunkData { id: cid, cells });
             }
         }
@@ -374,8 +377,8 @@ impl Game {
         {
             d.sort_unstable();
             d.dedup();
-            cells = d.iter().map(|&i| (i, self.world.cells[i as usize])).collect();
-            d.clear();
+            let dirty = std::mem::take(d);
+            cells = dirty.iter().filter_map(|&i| Some((u32::try_from(i).ok()?, self.world.voxel_at(i)))).collect();
         }
         let me = self.net_player(0);
         let entities = self.entities(false);
@@ -401,10 +404,10 @@ impl Game {
     /// Validate and apply one guest block break or placement against the
     /// guest's authoritative slot inventory, then sync inventory back.
     fn host_set_cell(&mut self, id: u16, cell: u32, expect: world::Voxel, block: world::Voxel, slot: usize) {
-        if cell as usize >= self.world.cells.len() {
+        if !self.world.is_cell(cell.into()) {
             return;
         }
-        let (t, k) = self.world.cell_of(cell);
+        let (t, k) = self.world.cell_of(cell.into());
         let cur = self.world.voxel(t, k);
         let (cb, eb, bb) = (cur.block(), expect.block(), block.block());
         // fluid may have flowed in or out since the guest looked
@@ -420,7 +423,7 @@ impl Game {
                         apply = true;
                         let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
                         if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
-                            let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
+                            let miner = c.body.as_ref().map_or(self.world.grid.center(t), |b| b.dir);
                             self.drops.mined(&self.world, (t, k), item, miner);
                             self.drops.bonus(&self.world,(t,k),roll,miner);
                         }
@@ -442,7 +445,7 @@ impl Game {
             }
         } else if let Some(d) = &mut self.world.net_dirty {
             // tell the guest what is really there
-            d.push(cell);
+            d.push(cell.into());
         }
     }
 

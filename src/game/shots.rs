@@ -160,7 +160,7 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
     };
     let hint = world.grid.locate(s.pos);
     if let Some(((t, k), _)) = raycast(world, s.pos, dir, len, hint) {
-        let centre = world.grid.centers[t as usize] * world.spec().radius(k as f32 + 0.5);
+        let centre = world.grid.center(t) * world.spec().radius(k as f32 + 0.5);
         keep(((centre - s.pos).dot(dir) - 0.5 * block_size(world.spec(), centre)).max(0.0), Struck::Terrain);
     }
     for (i, m) in mobs.list.iter().enumerate() {

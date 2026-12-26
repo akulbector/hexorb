@@ -193,7 +193,7 @@ fn one_float_per_line_returns_a_local_fish_only_in_water(){
     assert_eq!(load(&mut g.inv,0),Some((Shot::Float,None)));
     let dir=g.player.up();
     for biome in [world::biomes::MIRE_FEN,world::biomes::BOREAL,world::biomes::SUN_DUNES] {
-        g.world.biomes[tile as usize]=biome.0;
+        g.world.set_biome(tile, biome);
         g.world.set_edit(tile,101,world::WATER);
         for _ in 0..2 {g.shots.fire(g.world.spec(), Shot::Float,dir*g.world.spec().radius(103.),-dir,1.,Owner::Player(0));}
         assert_eq!(g.shots.list.len(),1);

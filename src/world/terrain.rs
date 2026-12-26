@@ -1,4 +1,5 @@
 use super::*;
+use crate::planet::SLOTS;
 
 #[derive(Clone, Copy)]
 struct ColumnMeta {
@@ -58,89 +59,67 @@ impl Terrain {
     }
 }
 
-impl World {
-    pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
-        let mut w = World::empty(grid, seed);
-        let terrain = Terrain::new(seed, w.spec());
-        let tile_count = w.spec().tile_count();
-        let per = tile_count.div_ceil(threads.max(1));
-        let mut metas = vec![ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 }; tile_count];
-
-        // Pass 1: sample climate, biome and height for every column in parallel.
-        {
-            let grid_ref = &w.grid;
-            let clim_ref = &terrain.clim;
-            let mut iter = w
-                .heights
-                .chunks_mut(per)
-                .zip(w.biomes.chunks_mut(per))
-                .zip(metas.chunks_mut(per))
-                .enumerate();
-            let first = iter.next();
-            std::thread::scope(|s| {
-                for (ti, ((hchunk, bmchunk), mchunk)) in iter {
-                    s.spawn(move || {
-                        for i in 0..hchunk.len() {
-                            let t = (ti * per + i) as u32;
-                            let sample = clim_ref.sample(t, grid_ref.centers[t as usize]);
-                            hchunk[i] = sample.height as u8;
-                            bmchunk[i] = sample.biome.0;
-                            mchunk[i] = ColumnMeta { surface_biome: sample.surface_biome, temp: sample.climate.temp };
-                        }
-                    });
-                }
-                if let Some((ti, ((hchunk, bmchunk), mchunk))) = first {
-                    for i in 0..hchunk.len() {
-                        let t = (ti * per + i) as u32;
-                        let sample = clim_ref.sample(t, grid_ref.centers[t as usize]);
-                        hchunk[i] = sample.height as u8;
-                        bmchunk[i] = sample.biome.0;
-                        mchunk[i] = ColumnMeta { surface_biome: sample.surface_biome, temp: sample.climate.temp };
+/// Run `f` on every loaded region, split over `threads` threads, with the
+/// region's number and its entry of `extra`.
+fn each_region<E, F>(regions: &mut [Option<Box<Region>>], extra: &mut [E], threads: usize, f: F)
+where
+    E: Send,
+    F: Fn(usize, &mut Region, &mut E) + Sync,
+{
+    let per = regions.len().div_ceil(threads.max(1));
+    let f = &f;
+    std::thread::scope(|s| {
+        for (ci, (part, ex)) in regions.chunks_mut(per).zip(extra.chunks_mut(per)).enumerate() {
+            s.spawn(move || {
+                for (j, (r, e)) in part.iter_mut().zip(ex.iter_mut()).enumerate() {
+                    if let Some(r) = r {
+                        f(ci * per + j, r, e);
                     }
                 }
             });
         }
+    });
+}
 
-        // Compute ocean-safe cave ceilings using ring-2 minimum terrain height.
-        let cave_ceil = caves::CaveGen::cave_ceilings(&w.grid, &w.heights);
-
-        // Pass 2: fill rock/soil/water columns and carve caves in parallel.
+impl World {
+    pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
+        let mut w = World::empty(grid, seed);
+        let terrain = Terrain::new(seed, w.spec());
+        let ids = w.grid.id_space();
         let lay = w.spec().layers as usize;
-        let mut cave_samples = vec![0u8; tile_count];
+
+        // Pass 1: sample climate, biome and height for every column. Per-tile
+        // tables are indexed by tile id, so each region's part is one run of SLOTS.
+        let mut metas = vec![ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 }; ids];
         {
-            let grid_ref = &w.grid;
-            let terrain_ref = &terrain;
-            let heights_ref = &w.heights;
-            let ceil_ref = &cave_ceil;
-            let metas_ref = &metas;
-            let mut iter = w.cells.chunks_mut(per * lay).zip(cave_samples.chunks_mut(per)).enumerate();
-            let first = iter.next();
-            std::thread::scope(|s| {
-                for (ti, (bchunk, cschunk)) in iter {
-                    s.spawn(move || {
-                        for (i, col) in bchunk.chunks_mut(lay).enumerate() {
-                            let t = (ti * per + i) as u32;
-                            cschunk[i] = terrain_ref.fill_column(
-                                grid_ref.centers[t as usize],
-                                heights_ref[t as usize] as i32,
-                                ceil_ref[t as usize] as i32,
-                                &metas_ref[t as usize],
-                                col,
-                            );
-                        }
-                    });
+            let grid = &w.grid;
+            let clim = &terrain.clim;
+            let mut parts: Vec<&mut [ColumnMeta]> = metas.chunks_mut(SLOTS).collect();
+            each_region(&mut w.regions, &mut parts, threads, |r, reg, m| {
+                for &t in grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]) {
+                    let sample = clim.sample(grid.legacy(t), grid.center(t));
+                    reg.heights[slot(t)] = sample.height as u8;
+                    reg.biomes[slot(t)] = sample.biome.0;
+                    m[slot(t)] = ColumnMeta { surface_biome: sample.surface_biome, temp: sample.climate.temp };
                 }
-                if let Some((ti, (bchunk, cschunk))) = first {
-                    for (i, col) in bchunk.chunks_mut(lay).enumerate() {
-                        let t = (ti * per + i) as u32;
-                        cschunk[i] = terrain_ref.fill_column(
-                            grid_ref.centers[t as usize],
-                            heights_ref[t as usize] as i32,
-                            ceil_ref[t as usize] as i32,
-                            &metas_ref[t as usize],
-                            col,
-                        );
-                    }
+            });
+        }
+
+        // Ocean-safe cave ceilings from the ring-2 lowest terrain.
+        let heights: Vec<u8> = (0..ids as u32).map(|t| w.height(t)).collect();
+        let cave_ceil = caves::CaveGen::cave_ceilings(&w.grid, &heights, w.tiles());
+
+        // Pass 2: fill rock, soil and water and carve caves.
+        let mut cave_samples = vec![0u8; ids];
+        {
+            let grid = &w.grid;
+            let (terrain, ceil, metas) = (&terrain, &cave_ceil, &metas);
+            let mut parts: Vec<&mut [u8]> = cave_samples.chunks_mut(SLOTS).collect();
+            each_region(&mut w.regions, &mut parts, threads, |r, reg, samples| {
+                for &t in grid.region_geo(r).map(|g| g.tiles.as_slice()).unwrap_or(&[]) {
+                    let s = slot(t);
+                    let col = &mut reg.cells[s * lay..(s + 1) * lay];
+                    samples[s] = terrain.fill_column(grid.center(t), reg.heights[s] as i32, ceil[t as usize] as i32, &metas[t as usize], col);
                 }
             });
         }
@@ -148,8 +127,17 @@ impl World {
         ores::place_ore_veins(&mut w, &cave_samples);
         caves::open_cave_mouth_lips(&mut w);
         flora::plant_flora(&mut w);
-        w.compute_surface_floors();
+        let loaded: Vec<usize> = w.loaded_regions().collect();
+        for r in loaded {
+            w.compute_surface_floors(r);
+        }
         w
+    }
+
+    /// Tiles in the order of the original whole-planet sweep, which the
+    /// generation passes that depend on order follow.
+    pub fn sweep_order(&self) -> impl Iterator<Item = u32> + '_ {
+        (0..self.spec().tile_count() as u32).filter_map(|l| self.grid.tile_of_legacy(l))
     }
 }
 
@@ -157,15 +145,24 @@ impl World {
 mod tests {
     use super::*;
 
-    /// Hash of the block id in every cell, one byte per cell in cell index
-    /// order, and of the surface heights.
+    /// Hash of the block id in every cell, one byte per cell, and of the
+    /// surface heights, tile by tile in the original sweep order.
     fn world_hash(w: &World) -> u64 {
         let mut h = crate::net::Hasher64::new();
-        let ids: Vec<u8> = w.cells.iter().map(|v| v.block().0 as u8).collect();
-        assert!(w.cells.iter().all(|v| v.state() == 0 && v.block().0 < 256), "generated cells have no state");
+        let order: Vec<u32> = w.sweep_order().collect();
+        let mut ids = Vec::with_capacity(order.len() * w.spec().layers as usize);
+        for &t in &order {
+            let col = w.column(t).unwrap();
+            assert!(col.iter().all(|v| v.state() == 0 && v.block().0 < 256), "generated cells have no state");
+            ids.extend(col.iter().map(|v| v.block().0 as u8));
+        }
         h.bytes(&ids);
-        h.bytes(&w.heights);
+        h.bytes(&order.iter().map(|&t| w.height(t)).collect::<Vec<u8>>());
         h.finish()
+    }
+
+    fn count(w: &World, b: Block) -> usize {
+        w.tiles().map(|t| w.column(t).unwrap().iter().filter(|v| v.block() == b).count()).sum()
     }
 
     /// The default world must not change when the block storage changes:
@@ -181,14 +178,13 @@ mod tests {
         let a = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 1);
         let b = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         assert_eq!(world_hash(&a), world_hash(&b));
-        assert_eq!(a.biomes, b.biomes);
+        assert!(a.tiles().all(|t| a.biome(t) == b.biome(t)));
     }
 
     #[test]
     fn world_generates_iron_and_glimmer_ore_underground() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        let iron = w.cells.iter().filter(|v| v.block() == IRON_ORE).count();
-        let glimmer = w.cells.iter().filter(|v| v.block() == ORE).count();
+        let (iron, glimmer) = (count(&w, IRON_ORE), count(&w, ORE));
         assert!(iron > 10_000, "too little iron ore ({iron})");
         assert!(glimmer > 4_000, "too little glimmer ore ({glimmer})");
         assert!(iron > glimmer, "iron ({iron}) should be more common than glimmer ({glimmer})");
@@ -200,14 +196,14 @@ mod tests {
     fn texture(w: &World) -> (f64, f64) {
         let sea = w.spec().sea_level;
         let (mut steps, mut n, mut land) = (0.0f64, 0usize, 0usize);
-        for t in 0..w.spec().tile_count() as u32 {
-            let h = w.heights[t as usize] as i32;
+        for t in w.tiles() {
+            let h = w.height(t) as i32;
             if h <= sea {
                 continue;
             }
             land += 1;
-            for &nb in w.grid.neighbors(t) {
-                steps += (h - w.heights[nb as usize] as i32).abs() as f64;
+            for nb in w.grid.neighbors(t) {
+                steps += (h - w.height(nb) as i32).abs() as f64;
                 n += 1;
             }
         }
@@ -222,6 +218,6 @@ mod tests {
         let (step_d, land_d) = texture(&standard);
         assert!((step_s / step_d - 1.0).abs() < 0.35, "height steps {step_s:.3} vs {step_d:.3}");
         assert!(land_s > 0.15 && land_s < 0.85, "land share {land_s:.2} (standard {land_d:.2})");
-        assert!(small.cells.iter().any(|v| v.block() == IRON_ORE) && small.cells.iter().any(|v| v.block() == WATER));
+        assert!(count(&small, IRON_ORE) > 0 && count(&small, WATER) > 0);
     }
 }

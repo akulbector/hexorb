@@ -90,10 +90,10 @@ impl Mobs {
         // a group stands on the chosen tile and the level ones around it
         let (least, most) = kind.def().group;
         let n = (least + (self.rand() * (most - least + 1) as f32) as usize).min(cap - have);
-        let spots = std::iter::once(t).chain(world.grid.neighbors(t).iter().copied());
+        let spots = std::iter::once(t).chain(world.grid.neighbors(t));
         let level = spots.filter_map(|s| floor(s).filter(|f| (f - y).abs() < 1.5).map(|f| (s, f)));
         for (spot, at) in level.take(n).collect::<Vec<_>>() {
-            self.spawn(world, kind, world.grid.centers[spot as usize], at);
+            self.spawn(world, kind, world.grid.center(spot), at);
         }
     }
 }
@@ -198,7 +198,9 @@ mod tests {
         let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
         // Polar Cap daylight spawns Frosthare, never Cow or Dunestrider.
         let mut polar = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        polar.biomes.fill(POLAR_CAP.0);
+        for t in polar.tiles().collect::<Vec<_>>() {
+            polar.set_biome(t, POLAR_CAP);
+        }
         for t in 0..polar.spec().tile_count() as u32 {
             polar.set_raw(t, 50, world::SNOW);
         }
@@ -212,7 +214,9 @@ mod tests {
 
         // Sun Dunes daylight spawns Dunestrider, night spawns only desert-allowed hostiles.
         let mut dunes = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        dunes.biomes.fill(SUN_DUNES.0);
+        for t in dunes.tiles().collect::<Vec<_>>() {
+            dunes.set_biome(t, SUN_DUNES);
+        }
         for t in 0..dunes.spec().tile_count() as u32 {
             dunes.set_raw(t, 50, world::RED_SAND);
         }

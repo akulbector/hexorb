@@ -40,7 +40,7 @@ impl Drops {
     }
 
     pub fn mined(&mut self, w: &World, (tile, k): Cell, item: Item, miner: Vec3) {
-        let pos = w.grid.centers[tile as usize] * w.spec().radius(k as f32 + 0.62);
+        let pos = w.grid.center(tile) * w.spec().radius(k as f32 + 0.62);
         // Fragments spring out of the hole towards the tool. The arc still
         // collides with walls and pickup requires a player within reach.
         let d = self.spawn(w, pos, Stack::new(item, 1).unwrap());
@@ -102,7 +102,7 @@ impl Drops {
                 continue;
             }
             let tile = d.body.tile;
-            for &t in std::iter::once(&tile).chain(w.grid.neighbors(tile)) {
+            for t in std::iter::once(tile).chain(w.grid.neighbors(tile)) {
                 let Some(ids) = buckets.get(&(t, stack.item)) else { continue };
                 for &j in ids {
                     let other = &mut prev[j];
@@ -299,7 +299,7 @@ mod tests {
             "remaining distance {:?}",
             g.drops.list.first().map(|d| (distance2(r_sea, &g.player.body, &d.body).sqrt(), d.body.y))
         );
-        let dir = g.world.grid.centers[t as usize];
+        let dir = g.world.grid.center(t);
         g.world.set_edit(t, y - 1, world::WATER);
         let d = g
             .drops

@@ -91,7 +91,7 @@ impl Body {
     /// body moved only a little since the hint was found).
     pub fn new_at(world: &World, dir: Vec3, y: f32, half_w: f32, height: f32, hint: u32) -> Body {
         let mut b = Body::new_untiled(dir, y, half_w, height);
-        b.tile = if hint == planet::NONE || hint as usize >= world.grid.centers.len() { world.grid.locate(b.dir) } else { world.grid.locate_from(b.dir, hint) };
+        b.tile = if hint == planet::NONE || !world.grid.is_tile(hint) { world.grid.locate(b.dir) } else { world.grid.locate_from(b.dir, hint) };
         b
     }
 
@@ -139,16 +139,17 @@ impl Body {
         let g = &world.grid;
         let mut poly = [Vec2::ZERO; 6];
         let mut visit = |t: u32| -> bool {
-            let n = g.sides(t);
+            let geo = g.tile(t);
+            let n = geo.sides as usize;
             for (k, p) in poly.iter_mut().enumerate().take(n) {
-                *p = planet::project(g.spec.r_sea, dir, e1, e2, g.corners[t as usize][k]);
+                *p = planet::project(g.spec.r_sea, dir, e1, e2, geo.corners[k]);
             }
             f(t, &poly[..n])
         };
         if visit(tile) {
             return true;
         }
-        for &nb in g.neighbors(tile) {
+        for nb in g.neighbors(tile) {
             if visit(nb) {
                 return true;
             }

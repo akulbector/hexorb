@@ -39,13 +39,13 @@ impl Game {
         let mut broken = 0;
         for t in self.world.grid.ring(t0, 1) {
             for k in (k0 - 1).max(0)..=(k0 + 1).min(self.world.spec().layers - 1) {
-                let centre = self.world.grid.centers[t as usize] * self.world.spec().radius(k as f32 + 0.5);
+                let centre = self.world.grid.center(t) * self.world.spec().radius(k as f32 + 0.5);
                 let b = self.world.get(t, k);
                 let d = b.def();
                 if !d.solid || !d.breakable() || d.hardness > SOFT || (centre - pos).length() > BREAK_RADIUS {
                     continue;
                 }
-                let natural = !self.world.edits.contains_key(&(self.world.cell_index(t, k) as u32));
+                let natural = !self.world.edits.contains_key(&self.world.cell_index(t, k));
                 if !natural {
                     continue;
                 }

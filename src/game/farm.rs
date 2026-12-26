@@ -87,7 +87,7 @@ pub(super) fn use_cell(
     {
         return false;
     }
-    let target = w.grid.centers[t as usize] * w.spec().radius(k as f32 + 0.5);
+    let target = w.grid.center(t) * w.spec().radius(k as f32 + 0.5);
     if target.distance(body.world_at(w.spec(), 1.5))
         > 7. * (w.spec().radius(body.y + 1.) - w.spec().radius(body.y))
     {
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn compost_needs_wet_ground_for_pool_pods_and_stops_at_maturity() {
         let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let p = player::Body::new(&w, w.grid.center(100), 51., 0.3, 1.8);
         let mut inv = Inventory::new();
         inv.add(craft::COMPOST, 4);
         w.set_edit(100, 50, world::TILLED);
@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn buckets_exchange_sources_in_place_and_leave_flow_alone() {
         let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let p = player::Body::new(&w, w.grid.center(100), 51., 0.3, 1.8);
         let mut inv = Inventory::new();
         inv.add(craft::BUCKET, 1);
         w.set_edit(100, 51, world::water_flow(4));
