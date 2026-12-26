@@ -152,20 +152,7 @@ fn destination(w: &World, s: Site, slot: usize, light: f32, shelter: bool) -> u3
 }
 
 impl Courts {
-    pub fn step(
-        &mut self,
-        w: &mut World,
-        m: &mut Mobs,
-        players: &[&Body],
-        sun: Vec3,
-        wet: f32,
-        dt: f32,
-    ) {
-        self.timer -= dt;
-        if self.timer > 0. {
-            return;
-        }
-        self.timer = INTERVAL;
+    fn find_courts(&mut self, w: &World, players: &[&Body]) {
         self.nearby.clear();
         for p in players {
             let Some(region) = w.region(Grid::region_of(p.tile)) else {
@@ -188,6 +175,23 @@ impl Courts {
                 }
             }
         }
+    }
+
+    pub fn step(
+        &mut self,
+        w: &mut World,
+        m: &mut Mobs,
+        players: &[&Body],
+        sun: Vec3,
+        wet: f32,
+        dt: f32,
+    ) {
+        self.timer -= dt;
+        if self.timer > 0. {
+            return;
+        }
+        self.timer = INTERVAL;
+        self.find_courts(w, players);
         for m in &mut m.list {
             if m.state.kind.def().behaviour == crate::defs::creatures::Behaviour::Chase {
                 m.state.waypoint = None;
@@ -206,7 +210,19 @@ impl Courts {
                 .entry(id)
                 .or_insert_with(|| Court::settle(w, m, s));
             let light = w.grid.center(id).dot(sun);
-            let alarm = defend(w, m, s);
+            let target = town
+                .people
+                .iter()
+                .filter_map(|id| self.indices.get(id).copied())
+                .max_by(|&a, &b| {
+                    let center = w.grid.center(id);
+                    m.list[a]
+                        .body
+                        .dir
+                        .dot(center)
+                        .total_cmp(&m.list[b].body.dir.dot(center))
+                });
+            let alarm = defend(w, m, s, target);
             town.restock += INTERVAL;
             if town.restock >= 90. {
                 town.restock = 0.;
@@ -241,32 +257,77 @@ impl Courts {
     }
 }
 
-// The court lamp draws the charge of nearby attackers. A single pulse per
-// intruder also bounds the cost independently of the number of residents.
-fn defend(w: &World, m: &mut Mobs, s: Site) -> bool {
+// Pick one exposed resident per court. Threat handling is linear in the
+// intruders, with no per-attacker search through the population.
+fn defend(w: &World, m: &mut Mobs, s: Site, target: Option<usize>) -> bool {
     let t = s.tile(&w.grid.lat, (0, 0));
     let center = w.grid.center(t);
     let focused = w.get(t, s.floor + 8) == world::LAMP;
     let armed = w.get(t, s.floor + 3) == world::LAMP;
+    let victim = target
+        .and_then(|i| m.list.get(i))
+        .map(|m| (m.body.tile, m.body.dir, m.body.y));
     let mut alarm = false;
+    let mut hit = None;
     for intruder in m.list.iter_mut().filter(|m| m.state.kind.hostile()) {
         let d = w.spec().blocks_between(intruder.body.dir, center);
         if d > 13. || (intruder.body.y - s.floor as f32).abs() > 6. {
             continue;
         }
         alarm = true;
-        intruder.state.waypoint = Some(s.meeting(&w.grid.lat, 0));
+        if let Some((tile, dir, y)) = victim {
+            let reach = w.spec().blocks_between(intruder.body.dir, dir);
+            intruder.state.waypoint = Some(tile);
+            if reach < 1.3 && (y - intruder.body.y).abs() < 1.4 {
+                hit = Some(combat::Blow {
+                    damage: intruder.state.kind.def().attack.damage,
+                    knockback: 2.,
+                    from: intruder.body.dir,
+                });
+            }
+        }
         if armed && (focused || d < 10.) {
             intruder.state.health -= if focused { 3.2 } else { 1.6 };
             intruder.state.hurt_flash = 0.14;
         }
     }
+    if let (Some(i), Some(blow)) = (target, hit) {
+        m.strike(i, &blow);
+    }
     alarm
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn families_leave_through_the_door_and_return_in_rain() {
+        let mut w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let s = w
+            .loaded_regions()
+            .find_map(|r| w.region(r)?.sites.first().copied())
+            .unwrap();
+        let t = s.tile(&w.grid.lat, (0, 0));
+        let dir = w.grid.center(t);
+        let mut courts = Courts::default();
+        let p = Body::new(&w, dir, s.floor as f32 + 4., 0.3, 1.8);
+        let mut mobs = Mobs::new(17);
+        for wet in [0., 1.] {
+            let sun = planet::tangent_frame(dir).0 * 0.98 + dir * 0.2;
+            for _ in 0..720 {
+                courts.step(&mut w, &mut mobs, &[&p], sun, wet, 1. / 60.);
+                mobs.update_safe(&w, &[&p], &[0.], sun, &mobs::Spawning::OFF, 1. / 60.);
+            }
+            for (arm, &id) in courts.records[&t].people[..6].iter().enumerate() {
+                let m = &mobs.list[mobs.index_of(id).unwrap()];
+                let goal = destination(&w, s, arm, 0.2, wet > 0.);
+                assert_eq!(
+                    m.body.tile, goal,
+                    "spoke {arm}, wet {wet}, layer {}, target floor {}",
+                    m.body.y, s.floor
+                );
+            }
+        }
+    }
     #[test]
     fn court_routine_and_ward() {
         let w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
@@ -301,8 +362,14 @@ mod tests {
             w.grid.center(meet),
             (s.floor + 1) as f32,
         );
+        let exposed = m.index_of(town.people[0]).unwrap();
+        m.list[exposed].body = Body::new(&w,w.grid.center(meet),(s.floor+1) as f32,0.24,1.63);
+        let full = m.list[exposed].state.health;
+        assert!(defend(&w, &mut m, s, Some(exposed)));
+        assert!(m.list[exposed].state.health < full);
+        assert_eq!(m.list[i].state.waypoint, Some(meet));
         for _ in 0..12 {
-            assert!(defend(&w, &mut m, s));
+            assert!(defend(&w, &mut m, s, None));
         }
         assert!(m.list[i].state.health <= 0.);
     }

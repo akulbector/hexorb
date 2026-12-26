@@ -277,7 +277,14 @@ impl Game {
 }
 
 pub(super) fn raise_lens(w: &mut World, t: u32) {
-    let h = w.height(t) as i32;
+    let Some(h) = w.region(Grid::region_of(t)).and_then(|r| {
+        r.sites
+            .iter()
+            .find(|s| s.tile(&w.grid.lat, (0, 0)) == t)
+            .map(|s| s.floor)
+    }) else {
+        return;
+    };
     for k in 4..=8 {
         if w.get(t, h + k) == AIR {
             w.set_edit(
