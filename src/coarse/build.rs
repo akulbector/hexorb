@@ -36,7 +36,6 @@ pub struct BuiltPatch {
     pub edit_rev: u64,
     pub verts: Vec<CoarseVertex>,
     pub index_count: u32,
-    #[cfg(test)]
     pub bounds: PatchBounds,
     pub build_ms: f32,
 }
@@ -479,7 +478,6 @@ pub fn build_patch(
         edit_rev: edits.rev,
         verts,
         index_count,
-        #[cfg(test)]
         bounds,
         build_ms,
     }

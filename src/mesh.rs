@@ -518,18 +518,27 @@ fn emit_polygon_ccw(out: &mut Vec<Vertex>, v: &[Vertex], up: bool) {
     }
 }
 
-/// Mesh many chunks on a bounded number of worker threads with explicit modes.
-pub fn mesh_many_modes(world: &World, jobs: &[(ChunkKey, MeshMode)], threads: usize) -> Vec<(ChunkKey, MeshData)> {
+/// Mesh many chunks using the calling thread plus at most `extra_workers` scoped worker threads.
+pub fn mesh_many_modes(world: &World, jobs: &[(ChunkKey, MeshMode)], total_threads: usize) -> Vec<(ChunkKey, MeshData)> {
     if jobs.is_empty() {
         return Vec::new();
     }
-    let per = jobs.len().div_ceil(threads.max(1)).max(1);
+    let threads = total_threads.max(1).min(jobs.len());
+    if threads == 1 {
+        return jobs.iter().map(|&(k, m)| (k, mesh_chunk_mode(world, k, m))).collect();
+    }
+    let per = jobs.len().div_ceil(threads).max(1);
+    let mut parts = jobs.chunks(per);
+    let first = parts.next().unwrap_or(&[]);
     std::thread::scope(|s| {
-        let handles: Vec<_> = jobs
-            .chunks(per)
+        let handles: Vec<_> = parts
             .map(|part| s.spawn(move || part.iter().map(|&(k, m)| (k, mesh_chunk_mode(world, k, m))).collect::<Vec<_>>()))
             .collect();
-        handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        let mut out: Vec<(ChunkKey, MeshData)> = first.iter().map(|&(k, m)| (k, mesh_chunk_mode(world, k, m))).collect();
+        for h in handles {
+            out.extend(h.join().unwrap());
+        }
+        out
     })
 }
 

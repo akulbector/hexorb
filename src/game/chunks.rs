@@ -50,38 +50,42 @@ impl Game {
         self.last_detail_y = py;
         let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
         let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
-        let groups: Vec<usize> = self.world.loaded_regions().flat_map(|r| (0..planet::GROUPS_PER_REGION).map(move |q| r * planet::GROUPS_PER_REGION + q)).collect();
-        for gi in groups {
-            let d = self.world.grid.group_dir(gi as u32).dot(pdir);
-            let edited = self.world.group_edited(gi as u32);
-            if d >= near_cos {
-                for cy in 0..self.world.chunks_y() as u8 {
-                    let cy_bot = cy as i32 * mesh::CL;
-                    let cy_top = cy_bot + mesh::CL;
-                    if cy_top as f32 >= py - 36.0 && cy_bot as f32 <= py + 36.0 {
-                        let key = ChunkKey { group: gi as u32, cy };
-                        if self.chunk_mode[key.id()] != 2 {
-                            self.remesh_lazy.insert(key);
+        let chunks_y = self.world.chunks_y() as u8;
+        for r in self.world.loaded_regions() {
+            for q in 0..planet::GROUPS_PER_REGION {
+                let gi = r * planet::GROUPS_PER_REGION + q;
+                let d = self.world.grid.group_dir(gi as u32).dot(pdir);
+                let edited = self.world.group_edited(gi as u32);
+                if d >= near_cos {
+                    for cy in 0..chunks_y {
+                        let cy_bot = cy as i32 * mesh::CL;
+                        let cy_top = cy_bot + mesh::CL;
+                        if cy_top as f32 >= py - 36.0 && cy_bot as f32 <= py + 36.0 {
+                            let key = ChunkKey { group: gi as u32, cy };
+                            if self.chunk_mode[key.id()] != 2 {
+                                self.remesh_lazy.insert(key);
+                            }
                         }
                     }
-                }
-            } else if d < far_cos && !edited {
-                for cy in 0..self.world.chunks_y() as u8 {
-                    let key = ChunkKey { group: gi as u32, cy };
-                    let id = key.id();
-                    if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
-                        renderer.unload_chunk(key);
-                        self.chunk_mode[id] = 0;
+                } else if d < far_cos && !edited {
+                    for cy in 0..chunks_y {
+                        let key = ChunkKey { group: gi as u32, cy };
+                        let id = key.id();
+                        if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
+                            renderer.unload_chunk(key);
+                            self.chunk_mode[id] = 0;
+                        }
                     }
                 }
             }
         }
     }
 
-    /// Meshing threads: all of the game's threads, less those generating regions and coarse terrain.
+    /// Total threads for `mesh_many_modes`: the calling thread plus remaining worker slots
+    /// (`THREADS - background_workers`), keeping total worker threads strictly <= `THREADS`.
     fn mesh_threads(&self) -> usize {
         let bg = if self.stream.is_some() { world::stream::WORKERS } else { 0 } + usize::from(self.coarse.is_some());
-        THREADS.saturating_sub(bg).max(1)
+        1 + THREADS.saturating_sub(bg)
     }
 
     fn note_region_chunk_done(&mut self, key: ChunkKey) {

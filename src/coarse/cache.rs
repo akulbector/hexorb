@@ -2,7 +2,8 @@
 
 use super::build::{build_patch, BuiltPatch};
 use super::tree::{
-    frustum_planes, patch_dist, select_patches, use_full_detail, LoadedRegions, PatchKey, SelectInput, MAX_DEPTH,
+    frustum_planes, patch_dist, patch_in_cap, select_patches_into, use_full_detail, LoadedRegions, PatchBounds, PatchKey, SelectInput,
+    SelectScratch, MAX_DEPTH,
 };
 use super::{CoarseEdits, CoarseStats, CoarseVertex, ViewDistance};
 use crate::planet::{Lattice, PlanetSpec};
@@ -30,8 +31,7 @@ struct CachedPatch {
     index_count: u32,
     last_used: u64,
     edit_rev: u64,
-    #[cfg(test)]
-    bounds: super::tree::PatchBounds,
+    bounds: PatchBounds,
 }
 
 /// One draw item handed to the renderer for the current frame.
@@ -53,6 +53,8 @@ pub struct CoarseSystem {
     next_slot: u32,
     pending: HashSet<PatchKey>,
     prev_splits: HashSet<PatchKey>,
+    select_scratch: SelectScratch,
+    missing_scratch: Vec<(f32, PatchKey)>,
     jobs: Option<Sender<Job>>,
     done: Receiver<BuiltPatch>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -88,6 +90,8 @@ impl CoarseSystem {
             next_slot: 0,
             pending: HashSet::new(),
             prev_splits: HashSet::new(),
+            select_scratch: SelectScratch::default(),
+            missing_scratch: Vec::with_capacity(128),
             jobs: Some(jobs_tx),
             done: done_rx,
             worker: Some(worker),
@@ -109,24 +113,28 @@ impl CoarseSystem {
         threads: usize,
         mut upload: impl FnMut(u32, &[CoarseVertex]),
     ) {
-        let sel = select_patches(&SelectInput {
-            lat: &self.lat,
-            spec: &self.spec,
-            eye,
-            view_proj: None,
-            view_distance,
-            orbit: false,
-            loaded,
-            prev_splits: &self.prev_splits,
-        });
-        let mut keys: Vec<PatchKey> = Vec::with_capacity(120 + sel.draw.len());
+        let mut scratch = SelectScratch::default();
+        select_patches_into(
+            &SelectInput {
+                lat: &self.lat,
+                spec: &self.spec,
+                eye,
+                view_proj: None,
+                view_distance,
+                orbit: false,
+                loaded,
+                prev_splits: &self.prev_splits,
+            },
+            &mut scratch,
+        );
+        let mut keys: Vec<PatchKey> = Vec::with_capacity(120 + scratch.draw.len());
         // Keep all depth-0 roots and depth-1 patches warm so orbit views have an instant crisp fallback.
         for r in PatchKey::roots() {
             keys.push(r);
             keys.extend_from_slice(&r.children());
         }
         // Also prewarm ancestors of every initial leaf so atomic top-down traversal never stalls.
-        for (k, _) in &sel.draw {
+        for (k, _) in &scratch.draw {
             let mut cur = Some(*k);
             while let Some(p) = cur {
                 keys.push(p);
@@ -157,7 +165,7 @@ impl CoarseSystem {
         for b in built {
             self.install_built(b, &mut upload);
         }
-        self.prev_splits = sel.splits;
+        self.prev_splits = scratch.splits;
     }
 
     pub fn set_edits(&mut self, edits: Arc<CoarseEdits>) {
@@ -204,7 +212,6 @@ impl CoarseSystem {
                 index_count: b.index_count,
                 last_used: self.tick,
                 edit_rev: b.edit_rev,
-                #[cfg(test)]
                 bounds: b.bounds,
             },
         );
@@ -230,42 +237,51 @@ impl CoarseSystem {
             uploaded += 1;
         }
 
-        let sel = select_patches(&SelectInput {
-            lat: &self.lat,
-            spec: &self.spec,
-            eye,
-            view_proj: Some(view_proj),
-            view_distance,
-            orbit,
-            loaded,
-            prev_splits: &self.prev_splits,
-        });
-        self.prev_splits = sel.splits;
+        let mut scratch = std::mem::take(&mut self.select_scratch);
+        let cap_angle = select_patches_into(
+            &SelectInput {
+                lat: &self.lat,
+                spec: &self.spec,
+                eye,
+                view_proj: Some(view_proj),
+                view_distance,
+                orbit,
+                loaded,
+                prev_splits: &self.prev_splits,
+            },
+            &mut scratch,
+        );
+        std::mem::swap(&mut self.prev_splits, &mut scratch.splits);
         let full_detail = use_full_detail(&self.spec, eye.length(), orbit);
         let d_reg = PatchKey::region_depth(&self.lat);
         let planes = frustum_planes(view_proj);
         let cam_dir = eye.normalize_or(Vec3::Y);
 
         self.draw_list.clear();
-        let mut missing: Vec<(f32, PatchKey)> = Vec::new();
-        let ctx = WalkCtx { eye, cam_dir, cap_angle: sel.cap_angle, planes, full_detail, d_reg, loaded };
+        let mut missing = std::mem::take(&mut self.missing_scratch);
+        missing.clear();
+        let ctx = WalkCtx { eye, cam_dir, cap_angle, planes, full_detail, d_reg, loaded };
         for root in PatchKey::roots() {
             self.emit_atomic(root, &ctx, &mut missing);
         }
 
-        for key in &sel.prewarm {
+        for key in &scratch.prewarm {
             if let Some(entry) = self.cache.get_mut(key) {
                 entry.last_used = self.tick;
             } else if !self.pending.contains(key) {
                 missing.push((1e6, *key));
             }
         }
+        self.select_scratch = scratch;
+
+        // Group draws by GPU slot so the renderer binds each coarse slab at most once per frame.
+        self.draw_list.sort_unstable_by_key(|d| d.slot);
 
         // Request coarsest / nearest missing patches first so parent levels complete before children.
         missing.sort_by(|a, b| a.1.depth.cmp(&b.1.depth).then_with(|| a.0.total_cmp(&b.0)));
         missing.dedup_by_key(|e| e.1);
         if let Some(tx) = &self.jobs {
-            for (_, key) in missing {
+            for &(_, key) in &missing {
                 if self.pending.len() >= MAX_IN_FLIGHT {
                     break;
                 }
@@ -274,6 +290,7 @@ impl CoarseSystem {
                 }
             }
         }
+        self.missing_scratch = missing;
 
         // Update telemetry.
         let mut tris_by_depth = [0u64; MAX_DEPTH as usize + 1];
@@ -293,7 +310,7 @@ impl CoarseSystem {
             avg_build_ms: if self.build_count > 0 { (self.build_ms_sum / self.build_count as f64) as f32 } else { 0.0 },
             total_built: self.build_count,
             pending: self.pending.len(),
-            cap_angle: sel.cap_angle,
+            cap_angle,
         };
     }
 
@@ -320,8 +337,8 @@ impl CoarseSystem {
     /// once every visible uncovered child is cached, guaranteeing zero holes
     /// and zero ancestor/descendant overlap.
     fn emit_atomic(&mut self, key: PatchKey, ctx: &WalkCtx<'_>, missing: &mut Vec<(f32, PatchKey)>) {
-        let b = key.bounds(&self.lat, &self.spec);
-        if ctx.cam_dir.angle_between(b.dir) - b.ang_r > ctx.cap_angle {
+        let b = self.cache.get(&key).map_or_else(|| key.bounds(&self.lat, &self.spec), |e| e.bounds);
+        if !patch_in_cap(ctx.cam_dir, ctx.cap_angle, &b) {
             return;
         }
         if ctx.planes.iter().any(|p| p.truncate().dot(b.center) + p.w <= -b.radius) {
@@ -342,13 +359,16 @@ impl CoarseSystem {
             let children = key.children();
             let mut all_ready = true;
             for c in children {
-                let cb = c.bounds(&self.lat, &self.spec);
-                let visible = ctx.cam_dir.angle_between(cb.dir) - cb.ang_r <= ctx.cap_angle
+                let (cached, cb) = match self.cache.get(&c) {
+                    Some(e) => (true, e.bounds),
+                    None => (false, c.bounds(&self.lat, &self.spec)),
+                };
+                let visible = patch_in_cap(ctx.cam_dir, ctx.cap_angle, &cb)
                     && !ctx.planes.iter().any(|p| p.truncate().dot(cb.center) + p.w <= -cb.radius);
                 if !visible || (ctx.full_detail && c.depth >= ctx.d_reg && ctx.loaded.overlaps(c)) {
                     continue;
                 }
-                if !self.cache.contains_key(&c) {
+                if !cached {
                     all_ready = false;
                     if !self.pending.contains(&c) {
                         missing.push((patch_dist(ctx.eye, &cb), c));

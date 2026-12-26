@@ -256,15 +256,11 @@ pub struct SelectInput<'a> {
     pub prev_splits: &'a HashSet<PatchKey>,
 }
 
-/// Output of coarse patch selection for one frame.
+/// Output of coarse patch selection for tests.
+#[cfg(test)]
 pub struct SelectOutput {
     /// Visible coarse leaf patches to draw (excludes patches covered by loaded full-detail regions).
     pub draw: Vec<(PatchKey, PatchBounds)>,
-    /// Patches to pre-warm in the cache (e.g. patches under the player while climbing near handover).
-    pub prewarm: Vec<PatchKey>,
-    /// Internal split nodes kept for next-frame hysteresis.
-    pub splits: HashSet<PatchKey>,
-    pub cap_angle: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -305,17 +301,36 @@ pub(super) fn frustum_planes(m: Mat4) -> [Vec4; 5] {
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2].map(|p| p / p.truncate().length().max(1e-6))
 }
 
-/// Effective split threshold: slightly tighter in orbit so whole-planet views stay crisp.
+/// Fast cap visibility test using dot product instead of `acos`.
+#[inline]
+pub(super) fn patch_in_cap(cam_dir: Vec3, cap_angle: f32, b: &PatchBounds) -> bool {
+    let lim = cap_angle + b.ang_r;
+    if lim >= std::f32::consts::PI {
+        return true;
+    }
+    cam_dir.dot(b.dir) >= lim.cos()
+}
+
+/// Effective split threshold: tighter in orbit so whole-planet views stay crisp.
 pub fn effective_split_threshold(vd: ViewDistance, orbit: bool) -> f32 {
     if orbit {
-        (vd.split_threshold() * 0.62).max(0.11)
+        (vd.split_threshold() * 0.54).max(0.11)
     } else {
         vd.split_threshold()
     }
 }
 
-/// Priority-queue quadtree refinement enforcing a hard patch-count budget at every altitude.
-pub fn select_patches(inp: &SelectInput<'_>) -> SelectOutput {
+/// Reusable scratch buffers for `select_patches_into` so steady frames do zero heap allocations.
+#[derive(Default)]
+pub struct SelectScratch {
+    heap: BinaryHeap<HeapItem>,
+    pub draw: Vec<(PatchKey, PatchBounds)>,
+    pub prewarm: Vec<PatchKey>,
+    pub splits: HashSet<PatchKey>,
+}
+
+/// Priority-queue quadtree refinement into reusable scratch buffers.
+pub fn select_patches_into(inp: &SelectInput<'_>, out: &mut SelectScratch) -> f32 {
     let eye_r = inp.eye.length();
     let cam_dir = inp.eye / eye_r.max(1e-3);
     let cap_angle = effective_cap_angle(inp.spec, eye_r, inp.orbit, inp.view_distance);
@@ -326,12 +341,11 @@ pub fn select_patches(inp: &SelectInput<'_>) -> SelectOutput {
     let split_t = effective_split_threshold(inp.view_distance, inp.orbit);
     let max_patches = inp.view_distance.max_drawn_patches();
 
-    let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(max_patches + 64);
-    let mut leaves: Vec<(PatchKey, PatchBounds)> = Vec::with_capacity(max_patches);
-    let mut prewarm: Vec<PatchKey> = Vec::new();
-    let mut splits: HashSet<PatchKey> = HashSet::with_capacity(max_patches);
+    out.heap.clear();
+    out.draw.clear();
+    out.prewarm.clear();
+    out.splits.clear();
 
-    let in_cap = |b: &PatchBounds| cam_dir.angle_between(b.dir) - b.ang_r <= cap_angle;
     let in_frustum = |b: &PatchBounds| match &planes {
         Some(ps) => !ps.iter().any(|p| p.truncate().dot(b.center) + p.w <= -b.radius),
         None => true,
@@ -340,18 +354,15 @@ pub fn select_patches(inp: &SelectInput<'_>) -> SelectOutput {
     let alt = (eye_r - inp.spec.layer_radius(inp.spec.sea_level)).max(0.0);
     let want_prewarm = full_detail && alt >= PREWARM_ALT;
 
-    let push_node = |key: PatchKey, heap: &mut BinaryHeap<HeapItem>, leaves: &mut Vec<(PatchKey, PatchBounds)>, prewarm: &mut Vec<PatchKey>| {
+    let push_node = |key: PatchKey, out: &mut SelectScratch| {
         let b = key.bounds(inp.lat, inp.spec);
-        if !in_cap(&b) {
-            return;
-        }
-        if !in_frustum(&b) {
+        if !patch_in_cap(cam_dir, cap_angle, &b) || !in_frustum(&b) {
             return;
         }
         let overlaps_loaded = full_detail && inp.loaded.overlaps(key);
         if key.depth >= d_reg && overlaps_loaded {
             if want_prewarm {
-                prewarm.push(key);
+                out.prewarm.push(key);
             }
             return;
         }
@@ -360,30 +371,35 @@ pub fn select_patches(inp: &SelectInput<'_>) -> SelectOutput {
         let hysteresis = if inp.prev_splits.contains(&key) { 0.78 } else { 1.0 };
         let wants_split = key.depth < max_depth && (overlaps_loaded || metric > split_t * hysteresis);
         if wants_split {
-            heap.push(HeapItem { key, bounds: b, priority: metric, forced: overlaps_loaded });
+            out.heap.push(HeapItem { key, bounds: b, priority: metric, forced: overlaps_loaded });
         } else {
-            leaves.push((key, b));
+            out.draw.push((key, b));
         }
     };
 
     for root in PatchKey::roots() {
-        push_node(root, &mut heap, &mut leaves, &mut prewarm);
+        push_node(root, out);
     }
 
-    while let Some(top) = heap.pop() {
-        // Total visible patches if we stop now is leaves.len() + heap.len() + 1.
-        // Splitting adds at most 3 net patches; forced splits around loaded regions always proceed
-        // so loaded regions are never doubled with coarse ancestors.
-        let current_total = leaves.len() + heap.len() + 1;
+    while let Some(top) = out.heap.pop() {
+        let current_total = out.draw.len() + out.heap.len() + 1;
         if !top.forced && current_total + 3 > max_patches {
-            leaves.push((top.key, top.bounds));
+            out.draw.push((top.key, top.bounds));
             continue;
         }
-        splits.insert(top.key);
+        out.splits.insert(top.key);
         for child in top.key.children() {
-            push_node(child, &mut heap, &mut leaves, &mut prewarm);
+            push_node(child, out);
         }
     }
 
-    SelectOutput { draw: leaves, prewarm, splits, cap_angle }
+    cap_angle
+}
+
+/// Priority-queue quadtree refinement enforcing a hard patch-count budget at every altitude.
+#[cfg(test)]
+pub fn select_patches(inp: &SelectInput<'_>) -> SelectOutput {
+    let mut scratch = SelectScratch::default();
+    select_patches_into(inp, &mut scratch);
+    SelectOutput { draw: scratch.draw }
 }

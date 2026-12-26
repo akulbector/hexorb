@@ -72,11 +72,11 @@ impl Game {
             self.region_meshed[r] = true;
             self.loaded_dirty = true;
         }
-        // chunks across the border hid their faces toward this region
+        // chunks across the border hid their faces toward this region; only re-mesh ones already uploaded
         for g in border_groups {
             for cy in 0..self.world.chunks_y() as u8 {
                 let key = ChunkKey { group: g, cy };
-                if Self::desired_mesh_mode(&self.world, pdir, py, key).is_some() {
+                if self.chunk_mode[key.id()] != 0 {
                     self.remesh_new.push_back(key);
                 }
             }

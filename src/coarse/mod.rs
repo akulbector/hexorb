@@ -92,20 +92,20 @@ impl ViewDistance {
     /// Projected edge-to-distance ratio above which a coarse patch splits into 4 children.
     pub fn split_threshold(self) -> f32 {
         match self {
-            ViewDistance::Near => 0.34,
-            ViewDistance::Medium => 0.26,
-            ViewDistance::Far => 0.20,
-            ViewDistance::Horizon => 0.16,
+            ViewDistance::Near => 0.36,
+            ViewDistance::Medium => 0.29,
+            ViewDistance::Far => 0.24,
+            ViewDistance::Horizon => 0.18,
         }
     }
 
     /// Hard cap on visible coarse patches drawn in one frame.
     pub fn max_drawn_patches(self) -> usize {
         match self {
-            ViewDistance::Near => 160,
-            ViewDistance::Medium => 240,
-            ViewDistance::Far => 320,
-            ViewDistance::Horizon => 420,
+            ViewDistance::Near => 140,
+            ViewDistance::Medium => 200,
+            ViewDistance::Far => 260,
+            ViewDistance::Horizon => 380,
         }
     }
 
