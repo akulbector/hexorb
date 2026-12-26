@@ -61,6 +61,71 @@ fn shallow_caustic(seabed: vec3<f32>, t: f32) -> f32 {
     return c2 * c2;
 }
 
+// Fine capillary wavelets projected onto the tangent plane to break specular
+// reflections into tight sparkles instead of a broad flat sheet.
+fn water_capillary(wpos: vec3<f32>, up: vec3<f32>, t: f32) -> vec3<f32> {
+    let c0 = vec3<f32>(9.2, -5.4, 7.9);
+    let c1 = vec3<f32>(-7.1, 9.8, -6.2);
+    let q0 = dot(wpos, c0) + t * 3.4;
+    let q1 = dot(wpos, c1) - t * 2.9;
+    let g = c0 * (0.55 * cos(q0)) + c1 * (0.45 * cos(q1));
+    return g - up * dot(g, up);
+}
+
+fn glint_lobe(sn: vec3<f32>, v: vec3<f32>, ldir: vec3<f32>, power: f32) -> f32 {
+    let h_raw = v + ldir;
+    let h_len = length(h_raw);
+    if h_len < 1e-4 {
+        return 0.0;
+    }
+    let ndoth = max(dot(sn, h_raw / h_len), 0.0);
+    let lobe = pow(ndoth, power);
+    // Trim the faint wide tail so only crisp sparkle cores show.
+    return lobe * smoothstep(0.06, 0.55, lobe);
+}
+
+// Crisp sun and moon specular sparkles for both Full and Simple water.
+// Gated strictly above the horizon and face plane so twilight never casts
+// below-horizon glare, Fresnel-weighted so downward shallow views stay clear,
+// and kept within linear headroom so tone_map preserves hue without clipping.
+fn water_glint(
+    sn: vec3<f32>,
+    nn: vec3<f32>,
+    up: vec3<f32>,
+    v: vec3<f32>,
+    fresnel: f32,
+    sky_open: f32,
+    sh: f32,
+) -> vec3<f32> {
+    if under_vault() || sky_open <= 0.001 || sh <= 0.001 {
+        return vec3<f32>(0.0);
+    }
+    let clear = 1.0 - u.sky_fx.y * 0.85;
+    let fres_w = mix(0.35, 1.0, fresnel);
+    let glint_scale = fres_w * sky_open * sh * clear;
+    var glint = vec3<f32>(0.0);
+
+    let sun_up = dot(up, u.sun.xyz);
+    let sun_vis = smoothstep(0.0, 0.10, sun_up) * smoothstep(0.0, 0.08, dot(nn, u.sun.xyz));
+    if sun_vis > 0.001 {
+        let ls_x = (sun_up - 0.04) * 5.5;
+        let low_sun = exp(-ls_x * ls_x);
+        let sun_col = mix(vec3<f32>(1.08, 0.99, 0.82), vec3<f32>(1.25, 0.62, 0.22), low_sun * 0.85);
+        let spec_sun = glint_lobe(sn, v, u.sun.xyz, 3600.0) * 1.15 * sun_vis * glint_scale;
+        glint += sun_col * spec_sun;
+    }
+
+    let moon_up = dot(up, u.moon.xyz);
+    let moon_vis = smoothstep(0.0, 0.10, moon_up)
+        * smoothstep(0.0, 0.08, dot(nn, u.moon.xyz))
+        * (1.0 - smoothstep(0.0, 0.22, sun_up));
+    if moon_vis > 0.001 {
+        let spec_moon = glint_lobe(sn, v, u.moon.xyz, 1800.0) * 0.55 * moon_vis * glint_scale;
+        glint += vec3<f32>(0.42, 0.54, 0.76) * spec_moon;
+    }
+    return glint;
+}
+
 // Everything in the blended pass: water, and see-through blocks by pattern.
 @fragment
 fn fs_water(i: VOut) -> @location(0) vec4<f32> {
@@ -85,13 +150,16 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         sh = sample_shadow(wpos, nn, dist, i.clip.xy);
     }
 
-    // Simple water path (fast preset): cheap surface ripple + specular glint.
+    // Simple water path (fast preset): cheap surface ripple + crisp specular sparkles.
     if u.fx.w < 0.5 {
         let w = 0.5 + 0.5 * sin(i.uv.x * 6.28 + t * 1.5) * sin(i.uv.y * 6.28 + t * 1.1);
         let base = mix(vec3<f32>(0.14, 0.34, 0.68), vec3<f32>(0.20, 0.48, 0.80), w);
-        var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
-        let h_vec = normalize(v + u.sun.xyz);
-        col += vec3<f32>(1.15, 1.02, 0.82) * pow(max(dot(nn, h_vec), 0.0), 80.0) * 0.65 * day * sky_open * sh;
+        var col = shade_surface(wpos, n, base, 3.0, false, i.light, sh);
+        let cap_amp = mix(0.015, 0.005, clamp(dist / 90.0, 0.0, 1.0));
+        let sn = normalize(nn + water_capillary(wpos, up, t) * cap_amp);
+        let fres = 0.03 + 0.97 * pow(1.0 - max(dot(sn, v), 0.0), 4.2);
+        col += water_glint(sn, nn, up, v, fres, sky_open, sh);
+        col = apply_atmosphere(col, diff, dist, i.light.x);
         return vec4<f32>(tone_map(col), 0.68);
     }
 
@@ -136,7 +204,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         col += vec3<f32>(0.24, 0.42, 0.46) * caust * day * sky_open * sh;
     }
 
-    // Schlick Fresnel sky reflection + sun/moon specular glint.
+    // Schlick Fresnel sky reflection + crisp sun/moon sparkle glint.
     let ndotv = max(dot(wn, v), 0.0);
     let fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
     let refl_dir = reflect(-v, wn);
@@ -145,17 +213,12 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let refl_mix = select(fresnel * 0.80, fresnel * 0.35, u.params.y > 0.5);
     col = mix(col, refl_sky, refl_mix);
 
-    if day > 0.001 {
-        let h_sun = normalize(v + u.sun.xyz);
-        let spec_sun = pow(max(dot(wn, h_sun), 0.0), 220.0) * 1.85 * day * sky_open * sh;
-        col += vec3<f32>(1.25, 1.12, 0.90) * spec_sun;
+    var sn = wn;
+    if dist < 95.0 {
+        let cap_fade = smoothstep(95.0, 10.0, dist);
+        sn = normalize(wn + water_capillary(wpos, up, t) * (0.014 * cap_fade));
     }
-    let moon_vis = smoothstep(-0.08, 0.22, dot(up, u.moon.xyz)) * (1.0 - day);
-    if moon_vis > 0.001 {
-        let h_moon = normalize(v + u.moon.xyz);
-        let spec_moon = pow(max(dot(wn, h_moon), 0.0), 96.0) * 0.34 * moon_vis * sky_open * sh;
-        col += vec3<f32>(0.55, 0.70, 0.95) * spec_moon;
-    }
+    col += water_glint(sn, nn, up, v, fresnel, sky_open, sh);
 
     // Animated shoreline foam where water meets land or blocks.
     var alpha = mix(0.30, 0.90, clamp(1.0 - exp(-water_thick * 0.42), 0.0, 1.0));

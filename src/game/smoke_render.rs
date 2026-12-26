@@ -198,6 +198,23 @@ impl Game {
         let _ = ground;
     }
 
+    /// Shore glint variants: Simple water, dawn, twilight dusk, and moonlight.
+    fn render_shore_variants(&mut self, r: &mut Renderer, shore_dir: Vec3) {
+        let saved_time = self.time;
+        let saved_settings = self.settings;
+        self.settings = GraphicsSettings::fast();
+        self.render_shot(r, "render_shore_fast.png", false, false);
+        self.settings = saved_settings;
+        let noon = noon_at(shore_dir);
+        self.time = noon - DAY_LENGTH * 0.235;
+        self.render_shot(r, "render_shore_dawn.png", false, false);
+        self.time = dusk_at(shore_dir) - DAY_LENGTH * 0.015;
+        self.render_shot(r, "render_shore_dusk.png", false, false);
+        self.time = noon + DAY_LENGTH * 0.50;
+        self.render_shot(r, "render_shore_moon.png", false, false);
+        self.time = saved_time;
+    }
+
     /// Shore with shallow & deep water, underwater view, and window-over-water sorting.
     fn render_water_and_window(&mut self, r: &mut Renderer) {
         let sea = self.realm.world.spec().sea_level;
@@ -256,6 +273,7 @@ impl Game {
         self.stand_looking(beach, beach_h as f32 + 2.2, self.cell_point(sea_far, sea as f32 - 0.5));
         self.sync_viewpoint_chunks(r, self.player.up(), sea as f32 + 1.0, true);
         self.render_shot(r, "render_shore.png", false, false);
+        self.render_shore_variants(r, shore_dir);
 
         // 2. Underwater shot: camera submerged looking across sunlit sandy seabed & surface.
         let sub_t = self.tiles_toward(shore, toward_sea, 4);

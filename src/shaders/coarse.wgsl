@@ -91,12 +91,22 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
     }
 
     var col = base * light;
-    if i.flags.x > 0.5 {
-        let h_vec = normalize(to_cam + u.sun.xyz);
-        let exp_s = mix(64.0, 28.0, u.coarse.z);
-        let amp_s = mix(0.60, 0.22, u.coarse.z);
-        let spec = pow(max(dot(n, h_vec), 0.0), exp_s) * amp_s * day;
-        col += vec3<f32>(1.15, 1.02, 0.78) * spec;
+    if i.flags.x > 0.5 && !under_vault() {
+        let sun_vis = smoothstep(0.0, 0.14, sun_up) * smoothstep(0.0, 0.08, dot(n, u.sun.xyz)) * (1.0 - u.sky_fx.y * 0.85);
+        if sun_vis > 0.001 {
+            let h_raw = to_cam + u.sun.xyz;
+            let h_len = length(h_raw);
+            if h_len > 1e-4 {
+                let h_vec = h_raw / h_len;
+                let exp_s = mix(640.0, 56.0, u.coarse.z);
+                let amp_s = mix(0.42, 0.18, u.coarse.z);
+                let ls_x = (sun_up - 0.04) * 5.5;
+                let low_sun = exp(-ls_x * ls_x);
+                let sun_c = mix(vec3<f32>(1.08, 0.98, 0.82), vec3<f32>(1.25, 0.62, 0.22), low_sun * 0.85);
+                let spec = pow(max(dot(n, h_vec), 0.0), exp_s) * amp_s * sun_vis;
+                col += sun_c * spec;
+            }
+        }
     }
 
     // Thin atmospheric Fresnel rim across the sphere's lit limb from high altitude / orbit.
