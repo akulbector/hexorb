@@ -127,10 +127,12 @@ impl Game {
         }
     }
 
-    /// The centre of the well a journey to realm `to` arrives in and its
-    /// direction, once the land round `dir` is loaded there. The well is
+    /// Where a journey to realm `to` arrives, as a direction and a layer,
+    /// once the land round `dir` is loaded there: in or beside the partner
+    /// well, clear of the players already in that realm. The well is
     /// built, or repaired, and paired with the one at `from`.
-    pub(super) fn land(&mut self, from: Spot, to: RealmId, dir: Vec3, partner: Option<Spot>) -> Option<(Cell, Vec3)> {
+    pub(super) fn land(&mut self, from: Spot, to: RealmId, dir: Vec3, partner: Option<Spot>) -> Option<(Vec3, f32)> {
+        let others = self.players_in(to);
         let found = self.in_realm(to, |g| {
             let w = &g.realm.world;
             let t = w.grid.locate(dir);
@@ -142,19 +144,33 @@ impl Game {
                 None => wells::site_near(w, dir),
             };
             g.build_well(c);
-            Some((c, g.realm.world.grid.center(c.0)))
+            Some((c, wells::arrival_spot(&g.realm.world, c, &others)))
         });
-        let (c, at) = found.flatten()?;
+        let (c, spot) = found.flatten()?;
         self.wells.link(from, (to, c.0, c.1));
-        Some((c, at))
+        Some(spot)
+    }
+
+    /// The directions of the players standing in realm `id`: this one if
+    /// it is there and, on a host, the guests there who are not on a
+    /// journey.
+    fn players_in(&self, id: RealmId) -> Vec<Vec3> {
+        let mut out = Vec::new();
+        if self.realm.id == id && self.here() {
+            out.push(self.player.body.dir);
+        }
+        if let Role::Host(h) = &self.role {
+            out.extend(h.guests_standing_in(id));
+        }
+        out
     }
 
     /// Arrive in the far realm if the land round the arrival is loaded.
     fn arrive(&mut self) {
         let Some(tr) = &self.travel else { return };
         let (to, dir, partner, from) = (tr.to, tr.dir, tr.partner, tr.from);
-        let Some((c, at)) = self.land(from, to, dir, partner) else { return };
-        self.arrived(to, at, c.1 as f32 + 0.01);
+        let Some((at, y)) = self.land(from, to, dir, partner) else { return };
+        self.arrived(to, at, y);
     }
 
     /// The player stands in the arrival well in realm `to`; the rings open.

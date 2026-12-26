@@ -20,6 +20,9 @@ use crate::net::{Msg, R, W};
 pub(super) const SECTION: &str = "wells";
 /// Tiles searched round the matching direction for a safe place to arrive.
 const SEARCH_TILES: usize = 3000;
+/// Least distance in blocks between the middles of two players standing
+/// side by side; players are 0.6 blocks wide.
+const ARRIVAL_ROOM: f32 = 0.9;
 
 /// Where a well's centre is: its realm, tile and layer.
 pub(super) type Spot = (RealmId, u32, i32);
@@ -201,6 +204,28 @@ pub(super) fn well_cells(w: &World, c: Cell) -> Vec<(u32, i32, Block)> {
     }
     out.retain(|&(t, k, b)| w.get(t, k) != b);
     out
+}
+
+/// Where a traveller arriving at the well with centre `c` stands, as a
+/// direction and a layer: in the well light if no other player is there,
+/// else on the first free ring stone, else on free ground just outside the
+/// ring. `others` are the directions of the other players in that realm.
+pub(super) fn arrival_spot(w: &World, c: Cell, others: &[Vec3]) -> (Vec3, f32) {
+    let (t, k) = c;
+    let spec = w.spec();
+    let free = |n: u32| others.iter().all(|&o| spec.blocks_between(o, w.grid.center(n)) >= ARRIVAL_ROOM);
+    if free(t) {
+        return (w.grid.center(t), k as f32 + 0.01);
+    }
+    let ring = w.grid.neighbors(t);
+    let outer = ring.iter().flat_map(|&n| w.grid.neighbors(n).into_iter()).filter(|&m| m != t && !ring.contains(&m));
+    let standable = |n: u32, y: i32| w.get(n, y - 1).is_solid() && !w.get(n, y).is_solid() && !w.get(n, y + 1).is_solid();
+    for n in ring.iter().copied().chain(outer) {
+        if let Some(y) = (k - 1..=k + 2).find(|&y| free(n) && standable(n, y)) {
+            return (w.grid.center(n), y as f32 + 0.01);
+        }
+    }
+    (w.grid.center(t), k as f32 + 0.01)
 }
 
 /// The glow of lit wells: particles rising from those near `eye`.
@@ -401,5 +426,30 @@ mod tests {
                 assert!(!is_fluid(w.get(m, 51)), "lava left beside the ring");
             }
         }
+    }
+
+    #[test]
+    fn travellers_arriving_at_one_well_each_get_their_own_place() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+        let t = 500;
+        for (c, k, b) in well_cells(&w, (t, 51)) {
+            w.set_edit(c, k, b);
+        }
+        let mut others: Vec<Vec3> = Vec::new();
+        let mut spots = Vec::new();
+        for _ in 0..crate::net::MAX_PLAYERS {
+            let (dir, y) = arrival_spot(&w, (t, 51), &others);
+            for &o in &others {
+                assert!(w.spec().blocks_between(o, dir) >= ARRIVAL_ROOM, "an arrival inside another player");
+            }
+            let tile = w.grid.locate(dir);
+            let k = y.floor() as i32;
+            assert!(w.get(tile, k - 1).is_solid() && !w.get(tile, k).is_solid() && !w.get(tile, k + 1).is_solid(), "room to stand");
+            others.push(dir);
+            spots.push((tile, k));
+        }
+        assert_eq!(spots[0], (t, 51), "the first stands in the light");
+        let ring = w.grid.neighbors(t);
+        assert!(spots[1..=ring.len()].iter().all(|&(c, k)| ring.contains(&c) && k == 52), "then on the ring: {spots:?}");
     }
 }

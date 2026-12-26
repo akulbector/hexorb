@@ -29,6 +29,13 @@ impl HostNet {
     pub(in crate::game) fn guest_journeys_to(&self, id: RealmId) -> impl Iterator<Item = Vec3> + '_ {
         self.clients.iter().filter_map(|c| c.journey).filter(move |j| j.to == id).map(|j| j.dir)
     }
+
+    /// Where the guests in realm `id` stand, leaving out those on a
+    /// journey; a guest that just arrived stands where it was put.
+    pub(in crate::game) fn guests_standing_in(&self, id: RealmId) -> impl Iterator<Item = Vec3> + '_ {
+        let there = self.clients.iter().filter(move |c| c.realm == id && c.journey.is_none());
+        there.map(|c| c.body.as_ref().map_or(c.start_dir, |b| b.dir))
+    }
 }
 
 impl Game {
@@ -61,8 +68,7 @@ impl Game {
         let Role::Host(h) = &self.role else { return };
         let pending: Vec<(u16, Journey)> = h.clients.iter().filter_map(|c| c.journey.map(|j| (c.id, j))).collect();
         for (id, j) in pending {
-            let Some((c, at)) = self.land(j.from, j.to, j.dir, j.partner) else { continue };
-            let y = c.1 as f32 + 0.01;
+            let Some((at, y)) = self.land(j.from, j.to, j.dir, j.partner) else { continue };
             let Role::Host(h) = &mut self.role else { return };
             let Some(cl) = h.clients.iter_mut().find(|x| x.id == id) else { continue };
             cl.journey = None;

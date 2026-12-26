@@ -140,8 +140,10 @@ fn a_guest_lights_a_well_goes_through_it_and_the_host_follows() {
     // the host follows through the same well and arrives beside the guest
     h.player.flying = false;
     h.player.body = crate::player::Body::new(&h.realm.world, h.realm.world.grid.center(t), 41.0, h.player.body.half_w, h.player.body.height);
-    until(&mut h, &mut g, "the host never followed", |h, _| h.realm.id == RealmId::CORE && stands_in_light(h));
-    assert_eq!(h.player.body.tile, arrival.0, "the host arrives in the same partner well");
+    until(&mut h, &mut g, "the host never followed", |h, _| h.realm.id == RealmId::CORE && h.travel.is_none());
+    assert!(h.realm.world.grid.neighbors(arrival.0).contains(&h.player.body.tile), "the host stands on the ring of the partner well");
+    let apart = h.realm.world.spec().blocks_between(h.player.body.dir, g.player.body.dir);
+    assert!(apart >= 0.9, "the host is not inside the guest: {apart} blocks apart");
     assert!(h.away.iter().any(|r| r.id == RealmId::SURFACE), "the surface waits aside");
 }
 
