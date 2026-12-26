@@ -9,6 +9,8 @@ const READY: Color = [0.54, 0.82, 0.46, 1.];
 const READY_BG: Color = [0.14, 0.21, 0.22, 1.];
 const EDGE: Color = [0.24, 0.31, 0.40, 1.];
 const WHITE: Color = [1.; 4];
+/// a full output slot, or a pattern cell the player has nothing for
+const RED: Color = [1., 0.31, 0.22, 1.];
 
 pub(super) struct Layout {
     left: f32,
@@ -174,19 +176,30 @@ impl Game {
             }
             hud.rect(x - 3. * s, y, x + 6. * s, y + 14. * s, GOLD);
         }
+        let missing = self.missing_cells(free);
         for k in 0..=n {
             let (x, y, r) = lay.cell(k, n);
+            let lacking = missing.get(k).is_some_and(|&m| m != NOTHING);
             let edge = if k == n && blocked {
-                [1., 0.31, 0.22, 1.]
+                RED
             } else if ui.focus == Craft && ui.cursor == k {
                 BLUE
+            } else if lacking {
+                RED
             } else if k == n {
                 GOLD
             } else {
                 EDGE
             };
             hud.hex(x, y, r, edge);
-            hud.hex(x, y, r - 3. * s, if k == n { [0.18, 0.15, 0.10, 1.] } else { BASE });
+            let fill = if k == n {
+                [0.18, 0.15, 0.10, 1.]
+            } else if lacking {
+                [0.30, 0.08, 0.07, 1.]
+            } else {
+                BASE
+            };
+            hud.hex(x, y, r - 3. * s, fill);
             if k == n {
                 if let Some(id) = result {
                     let (item, amount) = RECIPES[id].output;

@@ -86,6 +86,23 @@ impl Game {
         }
         free
     }
+    /// The empty cells of the chosen pattern that `free` cannot fill.
+    fn missing_cells(&self, free: &Inventory) -> craft::Cells {
+        let mut missing = craft::EMPTY;
+        let Some(id) = self.inv_ui.ghost else { return missing };
+        let pattern = RECIPES[id].cells;
+        for k in 0..pattern.len() {
+            let item = pattern[k];
+            if item == NOTHING || self.inv_ui.cells[k] != NOTHING {
+                continue;
+            }
+            let earlier = (0..k).filter(|&j| pattern[j] == item && self.inv_ui.cells[j] == NOTHING).count() as u32;
+            if free.count(item) <= earlier {
+                missing[k] = item;
+            }
+        }
+        missing
+    }
     pub(super) fn choose_pattern(&mut self, id: usize) {
         let r = &RECIPES[id];
         self.inv_ui.held = None;
@@ -415,6 +432,21 @@ mod tests {
         g.choose_pattern(0);
         assert_eq!(g.inv_ui.ghost, Some(0));
         assert_eq!(g.inv_ui.cells, craft::EMPTY);
+    }
+    #[test]
+    fn a_pattern_marks_only_the_cells_the_player_cannot_fill() {
+        let mut g = game();
+        g.inv.add(craft::PLANKS, 2);
+        g.inv.add(craft::STICK, 1);
+        g.open_inventory(Craft);
+        let pick = RECIPES.iter().position(|r| r.output.0 == craft::WOOD_PICK).unwrap();
+        g.choose_pattern(pick);
+        let missing = g.missing_cells(&g.available());
+        let count = |item| missing.iter().filter(|&&m| m == item).count();
+        assert_eq!((count(craft::PLANKS), count(craft::STICK)), (1, 1));
+        g.inv.add(craft::PLANKS, 1);
+        g.inv.add(craft::STICK, 1);
+        assert_eq!(g.missing_cells(&g.available()), craft::EMPTY);
     }
     #[test]
     fn mouse_places_a_rotated_pick_and_takes_it() {
