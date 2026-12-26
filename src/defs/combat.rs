@@ -23,6 +23,11 @@ pub struct Rules {
     pub armour_most: f32,
     /// durability every worn piece loses per hit taken
     pub armour_wear: u16,
+    /// share of damage and knockback a raised sword takes from a hit in front
+    pub guard_share: f32,
+    /// a hit counts as in front when the cosine of the angle between
+    /// facing and the attacker is above this
+    pub guard_front: f32,
 }
 
 pub const RULES: Rules = Rules {
@@ -36,4 +41,6 @@ pub const RULES: Rules = Rules {
     armour_per_point: 0.04,
     armour_most: 0.8,
     armour_wear: 1,
+    guard_share: 0.6,
+    guard_front: 0.3,
 };

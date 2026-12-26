@@ -38,6 +38,17 @@ pub fn absorb(inv: &mut Inventory, damage: f32) -> (f32, Vec<Item>) {
     (damage * (1.0 - cut), broken)
 }
 
+/// A hit on a player at `dir` facing `heading` who may be guarding with a
+/// sword: from in front, the guard takes a share of damage and knockback.
+pub fn guard(blow: Blow, guarding: bool, dir: Vec3, heading: Vec3) -> Blow {
+    let facing = (heading - dir * heading.dot(dir)).normalize_or_zero();
+    if !guarding || crate::mobs::toward(dir, blow.from).dot(facing) <= RULES.guard_front {
+        return blow;
+    }
+    let keep = 1.0 - RULES.guard_share;
+    Blow { damage: blow.damage * keep, knockback: blow.knockback * keep, ..blow }
+}
+
 /// True when a body moving at `vy` counts as falling for `swing`.
 pub fn falling(on_ground: bool, vy: f32) -> bool {
     !on_ground && vy < RULES.falling_speed
@@ -174,5 +185,18 @@ mod tests {
         inv.equip(0);
         assert_eq!(absorb(&mut inv, 10.0).1, vec![craft::IRON_HELM]);
         assert_eq!(absorb(&mut inv, 10.0).0, 10.0);
+    }
+
+    #[test]
+    fn a_guard_takes_a_share_of_hits_from_in_front_only() {
+        let dir = Vec3::Y;
+        let heading = Vec3::X;
+        let at = |side: Vec3| Blow { damage: 10.0, knockback: 8.0, from: (dir + side * 0.01).normalize() };
+        let front = guard(at(Vec3::X), true, dir, heading);
+        assert!((front.damage - 10.0 * (1.0 - RULES.guard_share)).abs() < 1e-4);
+        assert!(front.knockback < 8.0);
+        assert_eq!(guard(at(-Vec3::X), true, dir, heading).damage, 10.0, "from behind");
+        assert_eq!(guard(at(Vec3::Z), true, dir, heading).damage, 10.0, "from the side");
+        assert_eq!(guard(at(Vec3::X), false, dir, heading).damage, 10.0, "not guarding");
     }
 }

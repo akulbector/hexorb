@@ -28,7 +28,7 @@ impl Game {
                 continue;
             }
             let feet = mobs::stance(&self.world, r.feet, r.tile, r.y);
-            let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour };
+            let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding };
             mobs::mesh_player_into(&mut self.mob_buf, feet, r.up, r.heading, r.pitch, r.walk, outfit);
         }
         for q in &self.particles {

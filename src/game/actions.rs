@@ -184,6 +184,10 @@ impl Game {
             if item.def().draw > 0.0 {
                 return;
             }
+            // and guards with a sword
+            if item.def().tool.is_some_and(|t| t.class == crate::defs::blocks::ToolClass::Sword) {
+                return;
+            }
             // and puts on armour
             if item.def().wear.is_some() {
                 if let Some(to) = self.inv.equip(self.hotbar) {

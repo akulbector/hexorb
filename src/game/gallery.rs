@@ -3,7 +3,7 @@
 use super::*;
 
 /// A player figure with no armour and the first cap colour.
-const PLAIN: mobs::Outfit = mobs::Outfit { cap: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS] };
+const PLAIN: mobs::Outfit = mobs::Outfit { cap: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false };
 
 impl Game {
     pub(super) fn gallery(&self, renderer: &mut Renderer) {

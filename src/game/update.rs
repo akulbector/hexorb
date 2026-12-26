@@ -14,6 +14,12 @@ impl Game {
         }
     }
 
+    /// Holding the right button with a sword raises it to guard.
+    pub(super) fn guarding(&self) -> bool {
+        let sword = self.held().def().tool.is_some_and(|t| t.class == crate::defs::blocks::ToolClass::Sword);
+        sword && self.mouse_right && !self.craft_open
+    }
+
     fn can_be_hurt(&self) -> bool {
         !(self.player.flying && !self.smoke || self.safe_hidden())
     }
@@ -43,6 +49,7 @@ impl Game {
         if !self.can_be_hurt() || !self.player.guard.admit(combat::RULES.player_invulnerable) {
             return false;
         }
+        let blow = combat::guard(blow, self.guarding(), self.player.up(), self.player.heading);
         let (damage, broken) = combat::absorb(&mut self.inv, blow.damage);
         self.hurt(damage, Some((blow.from, blow.knockback)));
         for b in broken {

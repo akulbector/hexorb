@@ -145,6 +145,8 @@ pub struct Outfit {
     pub hurt: bool,
     /// armour worn, in `ArmourSlot` order
     pub armour: [Item; 4],
+    /// both arms held up in front
+    pub guard: bool,
 }
 
 /// A LAN player as others see them: a stocky figure with a blue tunic,
@@ -152,12 +154,13 @@ pub struct Outfit {
 /// and the armour they wear; a helm replaces the cap. `feet` is the feet
 /// position, `walk` the swing phase input, `pitch` tilts the head.
 pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Vec3, pitch: f32, walk: f32, outfit: Outfit) {
-    let Outfit { cap, hurt, armour } = outfit;
+    let Outfit { cap, hurt, armour, guard } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let y = planet::layer_of_radius(feet.length());
     let s = planet::radius(y + 1.0) - planet::radius(y);
     let swing = walk.sin() * 0.35;
+    let arm = |sign: f32| if guard { 1.25 } else { -sign * swing };
     let cap_id = CAP + (cap % 4);
     let rig = Rig {
         base: feet,
@@ -169,7 +172,7 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
     };
     for sign in [-1., 1.] {
         rig.draw(out, [sign * 0.115, 0.40, 0.], [0.103, 0.40, 0.115], TROUSERS, sign * swing, 0.40);
-        rig.draw(out, [sign * 0.304, 1.12, 0.], [0.084, 0.305, 0.105], SHIRT, -sign * swing, 0.25);
+        rig.draw(out, [sign * 0.304, 1.12, 0.], [0.084, 0.305, 0.105], SHIRT, arm(sign), 0.25);
     }
     rig.draw(out, [0., 1.106, 0.], [0.23, 0.325, 0.145], SHIRT, 0., 0.);
     rig.draw(out, [0., 1.45, 0.], [0.12, 0.09, 0.105], SKIN, 0., 0.);
@@ -195,7 +198,7 @@ pub fn mesh_player_into(out: &mut Vec<Vertex>, feet: Vec3, up: Vec3, heading: Ve
                 Moves::Head => head.draw(out, c, h, wear.look, 0., pivot),
                 Moves::Legs | Moves::Arms => {
                     for sign in [-1., 1.] {
-                        let angle = if moves == Moves::Legs { sign * swing } else { -sign * swing };
+                        let angle = if moves == Moves::Legs { sign * swing } else { arm(sign) };
                         rig.draw(out, [sign * c[0], c[1], c[2]], h, wear.look, angle, pivot);
                     }
                 }

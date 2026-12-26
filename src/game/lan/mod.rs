@@ -147,6 +147,7 @@ pub struct RemoteView {
     pub tile: u32,
     pub health: f32,
     pub armour: [craft::Item; craft::ARMOUR_SLOTS],
+    pub guarding: bool,
 }
 
 impl RemoteView {
@@ -165,10 +166,11 @@ impl RemoteView {
         self.hurt = p.hurt > 0.05;
         self.health = p.health;
         self.armour = p.armour;
+        self.guarding = p.flags >> GUARD_BIT & 1 != 0;
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS] }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guarding: false }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)
@@ -184,6 +186,7 @@ pub enum Role {
 }
 
 /// Player flag bit set while falling fast enough for a stronger swing.
+const GUARD_BIT: u8 = 6;
 const FALLING_BIT: u8 = 7;
 
 /// Respawn safety a guest reports in its player flags, in the units of
@@ -308,6 +311,7 @@ impl Game {
             | ((self.player.hurt_timer > 0.15) as u8) << 2
             | (self.safe_hidden() as u8) << 3
             | ((self.safe > 0.0) as u8) << 4
+            | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
         NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour }
@@ -412,6 +416,10 @@ impl Game {
                 if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
                     return;
                 }
+                let blow = match (&c.last, &c.body) {
+                    (Some(p), Some(b)) => combat::guard(blow, p.flags >> GUARD_BIT & 1 != 0, b.dir, Vec3::from(p.heading)),
+                    _ => blow,
+                };
                 let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
                 c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
                 // worn armour lost durability
