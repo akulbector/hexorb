@@ -12,14 +12,25 @@ fn armour_shape(slot: ArmourSlot) -> &'static [[f32; 4]] {
     }
 }
 
-/// A square in the placed block's colour, with a fire opening for blocks
-/// that have one.
+/// The placed block's side face drawn pixel by pixel from its look, with
+/// a fire opening for blocks that have one.
 fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
     let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
     let u = size / 8.0;
-    let def = item.def().places.map(|b| b.def());
-    hud.rect(x, y, x + size, y + size, rgba(def.map_or([1.0, 0.0, 1.0], |d| d.icon)));
-    if let Some(fire) = def.and_then(|d| d.icon_fire) {
+    let Some(block) = item.def().places else {
+        hud.rect(x, y, x + size, y + size, [1.0, 0.0, 1.0, 1.0]);
+        return;
+    };
+    let def = block.def();
+    for py in 0..8 {
+        for px in 0..8 {
+            if let Some(c) = def.look.side_pixel(px, py, block.0 as u32) {
+                let (l, t) = (x + px as f32 * u, y + py as f32 * u);
+                hud.rect(l, t, l + u, t + u, rgba(c));
+            }
+        }
+    }
+    if let Some(fire) = def.icon_fire {
         hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);
         hud.rect(x + 2.5 * u, y + 5.0 * u, x + 5.5 * u, y + 7.0 * u, rgba(fire));
         hud.rect(x + 3.5 * u, y + 4.0 * u, x + 4.5 * u, y + 5.0 * u, rgba(fire));

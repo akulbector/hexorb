@@ -1,23 +1,67 @@
-//! Callstones carry a creature's colours between two gold prongs.
+//! Callstones: creative items that call a creature, pictured by it.
 use super::*;
 
+/// Most faces a callstone picture draws; every model has far fewer.
+const PICTURE_FACES: usize = 96;
+/// The turn of the three-quarter view, in radians.
+const PICTURE_TURN: f32 = 0.6;
+
+/// One face of a model box on a callstone picture: its depth toward the
+/// eye, its left, right, bottom and top in model units, and its colour.
+type Face = (f32, [f32; 4], [f32; 4]);
+
+/// The colour of figure material `mat`.
+fn figure_colour(mat: crate::defs::looks::Material) -> [f32; 3] {
+    crate::defs::looks::FIGURE_LOOKS.iter().find(|(m, _)| *m == mat).map_or([0.5; 3], |(_, look)| look.a)
+}
+
+/// The front and right faces of every box of creature `kind`'s model, seen
+/// from the front and a little to the right; the count is returned.
+fn picture_faces(kind: Kind, faces: &mut [Face; PICTURE_FACES]) -> usize {
+    let (sin, cos) = PICTURE_TURN.sin_cos();
+    let mut n = 0;
+    for p in kind.def().model {
+        let sides: &[f32] = if p.pair { &[1., -1.] } else { &[1.] };
+        for &side in sides {
+            let (c, h) = ([p.center[0] * side, p.center[1], p.center[2]], p.half);
+            let [r, g, b] = figure_colour(p.look);
+            let sx = c[0] * cos - c[2] * sin;
+            let depth = c[0] * sin + c[2] * cos;
+            let (front, right) = (sx - h[2] * sin, sx + h[0] * cos);
+            let (y0, y1) = (c[1] - h[1], c[1] + h[1]);
+            // the front of a box is drawn over its side
+            for face in [(right, h[2] * sin, 0.7, 0.0), (front, h[0] * cos, 1.0, 1e-4)] {
+                if n < PICTURE_FACES {
+                    let (mid, half, shade, nearer) = face;
+                    faces[n] = (depth + nearer, [mid - half, mid + half, y0, y1], [r * shade, g * shade, b * shade, 1.]);
+                    n += 1;
+                }
+            }
+        }
+    }
+    // far faces first; an unstable sort needs no buffer
+    faces[..n].sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    n
+}
+
+/// A callstone's picture: its creature in a gold hexagon, drawn from the
+/// boxes of its own model, so its shape, colours and costume show.
 pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
-    let u = size / 10.;
-    let (x, y) = (x + 5.*u, y + 5.*u);
-    let part = |i: usize| {
-        let mat = kind.def().model[i].look;
-        let [r,g,b] = crate::defs::looks::FIGURE_LOOKS.iter()
-            .find(|(m,_)| *m == mat).map_or([0.5;3], |(_, look)| look.a);
-        [r,g,b,1.]
-    };
-    let gold = [1., 0.74, 0.31, 1.];
-    hud.hex(x, y, 4.8*u, gold);
-    hud.hex(x, y, 4.1*u, part(0));
-    hud.hex(x, y+1.7*u, 1.8*u, part(1));
-    for side in [-1., 1.] {
-        hud.hex(x+side*3.5*u, y-3.5*u, 1.35*u, gold);
-        hud.hex(x+side*1.65*u, y-0.7*u, 1.2*u, [0.02,0.03,0.05,1.]);
-        hud.hex(x+side*1.65*u, y-0.7*u, 0.65*u, [0.68,1.,1.,1.]);
+    let (cx, cy) = (x + size * 0.5, y + size * 0.5);
+    hud.hex(cx, cy, size * 0.48, [1., 0.74, 0.31, 1.]);
+    hud.hex(cx, cy, size * 0.44, [0.07, 0.08, 0.11, 1.]);
+    let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
+    let n = picture_faces(kind, &mut faces);
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for (_, [l, r, b, t], _) in &faces[..n] {
+        (lo[0], hi[0], lo[1], hi[1]) = (lo[0].min(*l), hi[0].max(*r), lo[1].min(*b), hi[1].max(*t));
+    }
+    let scale = size * 0.72 / (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-3);
+    let (mx, my) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5);
+    for (_, [l, r, b, t], colour) in &faces[..n] {
+        let (sl, sr) = (cx + (l - mx) * scale, cx + (r - mx) * scale);
+        let (st, sb) = (cy - (t - my) * scale, cy - (b - my) * scale);
+        hud.rect(sl, st, sr.max(sl + 1.), sb.max(st + 1.), *colour);
     }
 }
 
@@ -64,6 +108,26 @@ impl realm::Realm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_callstone_picture_differs_and_shows_its_creature() {
+        let draw = |kind: Kind| {
+            let mut hud = Hud::from_buf(Vec::new(), 800., 600.);
+            picture(&mut hud, 0., 0., 48., kind);
+            hud.v.iter().map(|v| (v.pos.map(f32::to_bits), v.color.map(f32::to_bits))).collect::<Vec<_>>()
+        };
+        let pictures: Vec<_> = Kind::ALL.iter().map(|&k| draw(k)).collect();
+        for (i, p) in pictures.iter().enumerate() {
+            for (j, q) in pictures[..i].iter().enumerate() {
+                assert_ne!(p, q, "{:?} and {:?} look the same", Kind::ALL[i], Kind::ALL[j]);
+            }
+        }
+        // a resident's picture shows its job's cloth
+        let mut hud = Hud::from_buf(Vec::new(), 800., 600.);
+        picture(&mut hud, 0., 0., 48., Kind::CordSpinner);
+        let rose = figure_colour(crate::defs::looks::ROSE);
+        assert!(hud.v.iter().any(|v| v.color[..3] == rose), "the cord spinner wears rose");
+    }
 
     #[test]
     fn every_kind_has_a_creative_only_callstone_and_sellers_trade() {
