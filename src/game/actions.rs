@@ -112,8 +112,8 @@ impl Game {
         }
         if let Some(i) = self.target_mob {
             self.attack_cd = def.attack_cooldown;
-            let kind = self.mobs.list[i].kind;
-            let was = self.mobs.list[i].health;
+            let kind = self.mobs.list[i].state.kind;
+            let was = self.mobs.list[i].state.health;
             self.hit_mob_with(i, dmg, def.knockback);
             self.wear_held_tool(1);
             self.audio.play(Sfx::MobHurt);
@@ -329,13 +329,13 @@ mod tests {
         let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
         let near = g.ahead(2.0, 0.0);
         let mi = g.mobs.spawn(&g.world, Kind::Gloomstalker, near, 51.01);
-        g.mobs.list[mi].health = 100.0;
+        g.mobs.list[mi].state.health = 100.0;
         g.target_mob = Some(mi);
 
         // bare hand uses table damage
         g.pending_attack = true;
         g.attack(STEP);
-        assert_eq!(g.mobs.list[mi].health, 100.0 - NOTHING.def().damage);
+        assert_eq!(g.mobs.list[mi].state.health, 100.0 - NOTHING.def().damage);
         let hand_kb = g.mobs.list[mi].body.vel.length();
 
         // equip a 2-durability iron sword and hold left mouse for 15 frames (0.25 s < 0.45 s cooldown)
@@ -345,12 +345,12 @@ mod tests {
         assert!(g.inv.add_stack(sword).is_none());
         g.hotbar = 0;
         g.mouse_left = true;
-        let hp_before = g.mobs.list[mi].health;
+        let hp_before = g.mobs.list[mi].state.health;
         for _ in 0..15 {
             g.attack(STEP);
         }
         // holding the button must hit only once within the cooldown window
-        assert_eq!(g.mobs.list[mi].health, hp_before - craft::IRON_SWORD.def().damage);
+        assert_eq!(g.mobs.list[mi].state.health, hp_before - craft::IRON_SWORD.def().damage);
         assert_eq!(g.inv.slot(0).unwrap().durability, 1);
         let sword_kb = g.mobs.list[mi].body.vel.length();
         assert!(sword_kb > hand_kb, "sword knockback ({sword_kb}) should exceed bare hand ({hand_kb})");
@@ -359,7 +359,7 @@ mod tests {
         for _ in 0..20 {
             g.attack(STEP);
         }
-        assert_eq!(g.mobs.list[mi].health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
+        assert_eq!(g.mobs.list[mi].state.health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
         assert_eq!(g.inv.slot(0), None, "sword broke at 0 durability");
         assert!(g.message.0.contains("Iron sword broke"), "got: {}", g.message.0);
     }

@@ -75,10 +75,10 @@ pub struct Pose {
 /// speed.
 fn mob_entity(m: &Mob) -> NetEntity {
     let mut body = W::default();
-    body.f32(m.health);
-    body.f32(m.hurt_flash);
+    body.f32(m.state.health);
+    body.f32(m.state.hurt_flash);
     body.f32(m.body.vel.length());
-    NetEntity { id: m.id, kind: m.kind.net_kind(), pos: m.body.feet_world().into(), heading: m.heading.into(), body: body.0 }
+    NetEntity { id: m.id, kind: m.state.kind.net_kind(), pos: m.body.feet_world().into(), heading: m.state.heading.into(), body: body.0 }
 }
 
 /// The creature kind and pose in a snapshot entity, if it is a creature.
@@ -350,7 +350,7 @@ impl Game {
         let from = self.player.up();
         if let Role::Guest(g) = &mut self.role {
             let m = &mut self.mobs.list[i];
-            m.hurt_flash = 0.3;
+            m.state.hurt_flash = 0.3;
             g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: from.into() });
         } else {
             self.mobs.hit_with_knockback(i, dmg, from, knockback);
@@ -521,7 +521,7 @@ impl Game {
                     // keep a hit flash shown locally until the host confirms it
                     for m in &mut list {
                         if let Some(old) = self.mobs.list.iter().find(|o| o.id == m.id) {
-                            m.hurt_flash = m.hurt_flash.max(old.hurt_flash - 1.0 / 60.0);
+                            m.state.hurt_flash = m.state.hurt_flash.max(old.state.hurt_flash - 1.0 / 60.0);
                         }
                     }
                     self.mobs.list = list;

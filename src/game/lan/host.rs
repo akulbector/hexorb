@@ -264,7 +264,7 @@ impl Game {
                 if let (Some((damage, knockback)), Some(i)) = (hit, self.mobs.index_of(mid)) {
                     self.mobs.hit_with_knockback(i, damage, Vec3::from(from), knockback);
                     if self.smoke {
-                        self.net_log(format!("guest hit mob {mid} for {damage}: health {:.0}", self.mobs.list[i].health.max(0.0)));
+                        self.net_log(format!("guest hit mob {mid} for {damage}: health {:.0}", self.mobs.list[i].state.health.max(0.0)));
                     }
                     let Role::Host(h) = &mut self.role else { return };
                     if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {

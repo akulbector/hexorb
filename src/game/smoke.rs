@@ -142,7 +142,7 @@ impl Game {
                 }
             }
             290..=335 => {
-                if let Some(m) = self.mobs.list.iter().find(|m| m.kind == Kind::Gloomstalker) {
+                if let Some(m) = self.mobs.list.iter().find(|m| m.state.kind == Kind::Gloomstalker) {
                     let p = m.body.world_at(1.2);
                     self.look_at(p);
                 }

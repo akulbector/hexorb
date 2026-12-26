@@ -109,7 +109,7 @@ impl Game {
                     }
                 }
                 100..=130 => {
-                    if let Some(i) = self.mobs.list.iter().position(|m| m.kind == Kind::Mossback) {
+                    if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
                         let p = self.mobs.list[i].body.world_at(0.5);
                         self.look_at(p);
                         if j == 125 && self.target_mob == Some(i) {
@@ -122,7 +122,7 @@ impl Game {
                 }
                 190 => sn.shot = Some("smoke_net_host.png"),
                 200 => {
-                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.kind.name(), m.id, m.health)).collect();
+                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
                     self.net_log(format!("host mobs: {}", m.join(", ")));
                 }
                 _ => {}
@@ -158,7 +158,7 @@ impl Game {
                     self.net_log(format!("guest built a lamp pillar at tile {t} and dug tile {d} layer {h}"));
                 }
                 80..=120 => {
-                    if let Some(i) = self.mobs.list.iter().position(|m| m.kind == Kind::Mossback) {
+                    if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
                         let p = self.mobs.list[i].body.world_at(0.5);
                         self.look_at(p);
                         if j == 100 {
@@ -173,7 +173,7 @@ impl Game {
                 }
                 190 => sn.shot = Some("smoke_net_guest.png"),
                 205 => {
-                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.kind.name(), m.id, m.health)).collect();
+                    let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
                     self.net_log(format!("guest mobs: {}", m.join(", ")));
                     let t = self.player.body.tile;
                     let hash = format!("{:016x}", region_hash(&self.world, t));

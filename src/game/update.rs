@@ -6,10 +6,7 @@ impl Game {
         let d = (pos - self.player.eye_world()).length();
         let g = (1.0 - d / 30.0).max(0.0);
         if g > 0.0 {
-            self.audio.play(match kind {
-                Kind::Mossback => Sfx::MossbackCall(g),
-                Kind::Gloomstalker => Sfx::StalkerGrowl(g),
-            });
+            self.audio.play((kind.def().call)(g));
         }
     }
 

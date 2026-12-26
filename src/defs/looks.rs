@@ -70,23 +70,38 @@ impl Look {
     }
 }
 
+pub const SHELL: Material = 200;
+pub const MOSS: Material = 201;
+pub const BEAK: Material = 202;
+pub const HOOF: Material = 203;
+pub const EYE: Material = 204;
+pub const DUSK: Material = 205;
+pub const SPINE: Material = 206;
+pub const EMBER: Material = 207;
+pub const FLASH: Material = 208;
+pub const SHIRT: Material = 209;
+pub const TROUSERS: Material = 210;
+pub const SKIN: Material = 211;
+pub const VISOR: Material = 212;
+pub const CAP: Material = 213;
+
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
-    (200, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)),  // Mossback body
-    (201, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
-    (202, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
-    (203, Look::flat([0.40, 0.32, 0.22])),                // Mossback legs
-    (204, Look::flat([0.05, 0.05, 0.05])),                // eyes
-    (205, Look::speckle([0.20, 0.12, 0.28], 0.85, 0.25)), // Gloomstalker body and limbs
-    (206, Look::flat([0.70, 0.55, 0.95])),                // Gloomstalker spines
-    (207, Look::flat([1.0, 0.25, 0.15]).glowing()),       // Gloomstalker eyes
-    (208, Look::flat([0.95, 0.25, 0.2])),                 // any creature while hurt
-    (209, Look::flat([0.18, 0.36, 0.72])),                // player shirt
-    (210, Look::flat([0.36, 0.26, 0.18])),                // player trousers
-    (211, Look::flat([0.86, 0.68, 0.52])),                // player skin
-    (212, Look::flat([0.08, 0.08, 0.10])),                // player eye band
-    (213, Look::flat([0.90, 0.20, 0.20])),                // player caps, one per player id
+    (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)),  // Mossback body
+    (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
+    (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
+    (HOOF, Look::flat([0.40, 0.32, 0.22])),                // Mossback legs
+    (EYE, Look::flat([0.05, 0.05, 0.05])),                // eyes
+    (DUSK, Look::speckle([0.20, 0.12, 0.28], 0.85, 0.25)), // Gloomstalker body and limbs
+    (SPINE, Look::flat([0.70, 0.55, 0.95])),                // Gloomstalker spines
+    (EMBER, Look::flat([1.0, 0.25, 0.15]).glowing()),       // Gloomstalker eyes
+    (FLASH, Look::flat([0.95, 0.25, 0.2])),                 // any creature while hurt
+    (SHIRT, Look::flat([0.18, 0.36, 0.72])),                // player shirt
+    (TROUSERS, Look::flat([0.36, 0.26, 0.18])),                // player trousers
+    (SKIN, Look::flat([0.86, 0.68, 0.52])),                // player skin
+    (VISOR, Look::flat([0.08, 0.08, 0.10])),                // player eye band
+    (CAP, Look::flat([0.90, 0.20, 0.20])),                // player caps, one per player id
     (214, Look::flat([0.95, 0.80, 0.20])),
     (215, Look::flat([0.25, 0.80, 0.35])),
     (216, Look::flat([0.85, 0.40, 0.90])),

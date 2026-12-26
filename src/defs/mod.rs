@@ -28,6 +28,7 @@ macro_rules! ensure {
 }
 
 pub mod blocks;
+pub mod creatures;
 pub mod items;
 pub mod looks;
 pub mod recipes;
@@ -40,6 +41,7 @@ pub use blocks::*;
 pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
+    creatures::check()?;
     recipes::check()
 }
 

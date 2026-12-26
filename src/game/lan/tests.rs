@@ -81,7 +81,7 @@ fn join(hostg: &mut Game, addr: &str, name: &str, world: World) -> Game {
 }
 
 fn mob_health(g: &Game, id: u32) -> Option<f32> {
-    g.mobs.list.iter().find(|m| m.id == id).map(|m| m.health)
+    g.mobs.list.iter().find(|m| m.id == id).map(|m| m.state.health)
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn stalkers_near(g: &Game, dir: Vec3) -> usize {
     g.mobs
         .list
         .iter()
-        .filter(|m| m.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * planet::R_SEA < 32.0)
+        .filter(|m| m.state.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * planet::R_SEA < 32.0)
         .count()
 }
 
@@ -398,8 +398,8 @@ fn creatures_round_trip_as_entities() {
     let world = flat_world();
     let mut mobs = mobs::Mobs::new(3);
     let i = mobs.spawn(&world, Kind::Gloomstalker, world.grid.centers[500], 101.01);
-    mobs.list[i].health = 6.5;
-    mobs.list[i].hurt_flash = 0.25;
+    mobs.list[i].state.health = 6.5;
+    mobs.list[i].state.hurt_flash = 0.25;
     let e = mob_entity(&mobs.list[i]);
     let one = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: vec![e.clone()] }.encode();
     let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&one[4..]) else { panic!("snapshot did not decode") };
