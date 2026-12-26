@@ -97,7 +97,7 @@ impl App {
     fn new(cli: Cli, startup: Instant) -> App {
         let name = cli.name.clone();
         let mut menu = menu::Menu::new(name);
-        menu.view_distance = cli.view_distance;
+        menu.settings = cli.settings;
         App {
             cli,
             window: None,
@@ -250,7 +250,7 @@ impl App {
             let edits = Arc::new(coarse::CoarseEdits::from_world(&game.world, game.coarse_edit_rev));
             let mut cs = coarse::CoarseSystem::new(game.world.grid.lat.clone(), game.world.spec().clone(), game.world.seed, edits);
             let eye = game.player.eye_world(game.world.spec());
-            cs.prewarm(eye, game.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
+            cs.prewarm(eye, game.settings.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
             game.loaded_ready = loaded;
             game.loaded_dirty = false;
             game.coarse = Some(cs);
@@ -280,7 +280,7 @@ impl App {
             g.open_place(p);
         }
         g.smoke_state.size.on = self.cli.smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
-        g.view_distance = self.menu.view_distance;
+        g.settings = self.menu.settings;
         g.name = self.menu.name.clone();
         self.start_game(g);
     }
@@ -293,7 +293,7 @@ impl App {
         if let Some(p) = self.place.clone() {
             g.open_place(p);
         }
-        g.view_distance = self.menu.view_distance;
+        g.settings = self.menu.settings;
         g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
         g.start_hosting(listener, beacon, self.cli.pvp);
         if let Role::Host(h) = &g.role {
@@ -412,7 +412,7 @@ impl App {
                     let w = self.take_world_for(plan);
                     let opts = GameOpts { smoke: self.cli.any_smoke() };
                     let mut g = Game::new_guest(w, j, opts);
-                    g.view_distance = self.menu.view_distance;
+                    g.settings = self.menu.settings;
                     if self.cli.net_smoke == Some(NetSmoke::Guest) {
                         g.smoke_net = Some(lan::SmokeNet::new(false));
                     }

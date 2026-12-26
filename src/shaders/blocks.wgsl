@@ -1,0 +1,213 @@
+// ---------------------------------------------------------------- blocks
+
+struct VOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) wpos_ao: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) @interpolate(flat) data: u32,
+    // x sky light, y block light, both 0..1 for light 0..15
+    @location(3) light: vec2<f32>,
+};
+
+@vertex
+fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) light: u32) -> VOut {
+    var o: VOut;
+    o.clip = u.view_proj * vec4<f32>(pos, 1.0);
+    o.wpos_ao = vec4<f32>(pos, f32((data >> 10u) & 3u));
+    o.uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
+    o.data = data;
+    o.light = vec2<f32>(f32(light & 255u), f32((light >> 8u) & 255u)) / 255.0;
+    return o;
+}
+
+fn block_base(m: u32, kind: u32, uv: vec2<f32>) -> vec3<f32> {
+    let px = floor(uv * 8.0);
+    let n = hash2(px + vec2<f32>(f32(m) * 13.0, f32(kind) * 7.0));
+    let l = looks[m];
+    let speck = l.a.w + l.b.w * n;
+    var c = l.a.rgb * speck;
+    switch l.info.x {
+        case 1u: {
+            if kind == 2u && uv.y > 0.78 - 0.12 * hash2(vec2<f32>(px.x, 3.0)) {
+                c = l.b.rgb * speck;
+            } else if kind != 0u {
+                c = l.c.rgb * speck;
+            }
+        }
+        case 2u: {
+            if kind == 2u {
+                let stripe = 0.8 + 0.2 * step(0.5, fract(uv.x * 4.0 + 0.3 * n));
+                c = l.a.rgb * stripe;
+            } else {
+                let d = length(uv - vec2<f32>(0.5));
+                c = mix(l.b.rgb, l.c.rgb, step(0.5, fract(d * 6.0)));
+            }
+        }
+        case 3u: {
+            let line = step(0.92, fract(uv.y * 4.0));
+            c = l.a.rgb * speck * (1.0 - 0.35 * line);
+        }
+        case 4u: {
+            let row = floor(uv.y * 4.0);
+            let off = select(0.0, 0.5, (u32(row) & 1u) == 1u);
+            let mortar = max(step(0.85, fract(uv.y * 4.0)), step(0.9, fract(uv.x * 2.0 + off)));
+            c = mix(l.a.rgb * speck, l.b.rgb, mortar);
+        }
+        case 5u: {
+            if n > 0.78 { c = l.b.rgb; }
+        }
+        case 6u: {
+            let t = u.cam.w;
+            let w = 0.5 + 0.5 * sin(uv.x * 9.0 + t * 0.9 + n * 2.0) * sin(uv.y * 7.0 - t * 0.7);
+            c = mix(l.a.rgb, l.b.rgb, w * (0.7 + 0.3 * n));
+        }
+        default: {}
+    }
+    return c;
+}
+
+fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
+    let x = i32(floor(uv.x * 8.0));
+    let y = i32(floor(uv.y * 8.0));
+    let n = hash2(vec2<f32>(f32(x), f32(y)) + vec2<f32>(f32(m) * 11.0, 5.0));
+    let speck = l.a.w + l.b.w * n;
+    let variant = u32(round(l.c.r));
+    var keep = false;
+    var accent = false;
+    switch variant {
+        case 0u: {
+            // Tall grass: uneven tuft of swaying blades
+            let h = select(select(select(0, 5, x == 1 || x == 6), 7, x == 3 || x == 4), 6, x == 2 || x == 5);
+            keep = y < h && (y < 4 || ((x + y) & 1) == 0 || x == 3 || x == 5);
+            accent = y >= h - 2;
+        }
+        case 1u: {
+            // Flower: two slender green stems with colourful blossom heads
+            let stem = (x == 2 && y <= 4) || (x == 5 && y <= 5) || (y == 2 && (x == 1 || x == 6));
+            let bloom_a = (abs(x - 2) + abs(y - 5)) <= 1;
+            let bloom_b = (abs(x - 5) + abs(y - 6)) <= 1;
+            keep = stem || bloom_a || bloom_b;
+            accent = bloom_a || bloom_b;
+        }
+        case 2u: {
+            // Reeds: tall vertical stalks with feathery tips
+            let stalk = x == 1 || x == 4 || x == 6;
+            keep = stalk && y <= 7 || (y == 5 && (x == 2 || x == 5));
+            accent = stalk && y >= 6;
+        }
+        case 3u: {
+            // Thornbush: branching dry scrub twigs
+            let trunk = (x == 3 || x == 4) && y <= 2;
+            let branch = (y == 2 && (x == 2 || x == 5))
+                || (y == 3 && (x == 1 || x == 3 || x == 5 || x == 6))
+                || (y == 4 && (x == 1 || x == 4 || x == 6))
+                || (y == 5 && (x == 2 || x == 5));
+            keep = trunk || branch;
+            accent = y >= 4;
+        }
+        case 4u: {
+            // Frost tuft: low hardy frosted cushion rosette
+            let d = abs(x - 3) + abs(y - 1);
+            keep = (y == 0 && x >= 1 && x <= 6) || (y == 1 && x >= 1 && x <= 6) || (y == 2 && (x == 2 || x == 3 || x == 5)) || (y == 3 && (x == 3 || x == 4)) || d == 0;
+            accent = y >= 2;
+        }
+        case 6u: {
+            let h = select(6, 8, x == 4);
+            keep = (x == 1 || x == 4 || x == 6) && y < h || (y == 3 && x == 3);
+            accent = y >= h - 3;
+        }
+        case 7u: {
+            accent = abs(x - 3) + abs(y - 1) < 3;
+            keep = accent || (y >= 2 && abs(x - 3) <= 3 && (x == 3 || y == abs(x - 3) + 2));
+        }
+        case 8u: {
+            accent = (x == 2 || x == 5) && y >= 4 && y <= 6;
+            keep = accent || ((x == 3 || x == 4) && y <= 6) || (y == 2 && abs(x - 3) < 3);
+        }
+        case 9u: {
+            accent = abs(x - 5) + abs(y - 4) <= 2;
+            keep = accent || (x == 2 && y <= 6) || (y == 3 && x < 4);
+        }
+        case 10u: {
+            accent = abs(x - 3) + abs(y - 5) < 3 || (y == 3 && x >= 1 && x <= 6);
+            keep = accent || (x == 3 && y <= 4);
+        }
+        default: {
+            // Prism sprout: angled crystal shards rising from base
+            let s1 = x == 2 && y <= 4;
+            let s2 = (x == 3 || x == 4) && y <= 6;
+            let s3 = x == 5 && y <= 5;
+            keep = s1 || s2 || s3;
+            accent = (s1 && y >= 3) || (s2 && y >= 4) || (s3 && y >= 3);
+        }
+    }
+    let col = select(l.a.rgb * speck, l.b.rgb * speck, accent);
+    return vec4<f32>(col, select(0.0, 1.0, keep));
+}
+
+@fragment
+fn fs_block(i: VOut) -> @location(0) vec4<f32> {
+    let m = i.data & 255u;
+    let kind = (i.data >> 8u) & 3u;
+    let wpos = i.wpos_ao.xyz;
+    var base: vec3<f32>;
+    var n = normalize(cross(dpdx(wpos), dpdy(wpos)));
+    if looks[m].info.x == 7u {
+        let p = plant_pixel(looks[m], i.uv, m);
+        if p.a < 0.5 { discard; }
+        base = p.rgb;
+        // Blend card normal toward local up so crossed blades shade evenly from every angle.
+        n = normalize(mix(n, normalize(wpos), 0.75));
+    } else {
+        base = block_base(m, kind, i.uv);
+    }
+    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light);
+    return vec4<f32>(lin(col), 1.0);
+}
+
+// ---------------------------------------------------------------- dig damage
+
+// Cracks drawn over the faces of the block being dug. Block ids 240..249
+// are stages 0..9: the cracks spread out from the middle of each face and
+// the face darkens as the stage grows.
+@fragment
+fn fs_crack(i: VOut) -> @location(0) vec4<f32> {
+    let stage = f32((i.data & 255u) - 240u);
+    let amount = (stage + 1.0) / 10.0;
+    // pixelated like the block textures
+    let p = (floor(i.uv * 16.0) + 0.5) / 16.0;
+    // edges of a random cell pattern make the crack lines
+    let g = p * 3.0;
+    let cell = floor(g);
+    var f1 = 9.0;
+    var f2 = 9.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let o = cell + vec2<f32>(f32(x), f32(y));
+            let r = o + vec2<f32>(hash2(o), hash2(o + vec2<f32>(17.3, 5.1)));
+            let d = length(g - r);
+            if d < f1 {
+                f2 = f1;
+                f1 = d;
+            } else if d < f2 {
+                f2 = d;
+            }
+        }
+    }
+    let reach = length(p - vec2<f32>(0.5)) * 1.5;
+    let line = step(f2 - f1, 0.10 + 0.08 * amount) * step(reach, amount * 1.1);
+    let a = max(line * 0.9, 0.06 + 0.3 * amount);
+    return vec4<f32>(lin(vec3<f32>(0.04, 0.03, 0.03)), a);
+}
+
+// ---------------------------------------------------------------- lines (selection box)
+
+@vertex
+fn vs_line(@location(0) pos: vec3<f32>) -> @builtin(position) vec4<f32> {
+    return u.view_proj * vec4<f32>(pos, 1.0);
+}
+
+@fragment
+fn fs_line() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.05, 0.05, 0.05, 1.0);
+}

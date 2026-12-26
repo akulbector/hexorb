@@ -11,6 +11,7 @@ mod noise;
 mod planet;
 mod player;
 mod render;
+mod settings;
 mod sound;
 mod text;
 mod world;

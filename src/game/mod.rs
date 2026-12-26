@@ -90,6 +90,7 @@ struct Game {
     last: Instant,
     help: bool,
     settings_open: bool,
+    settings_sel: usize,
     debug: bool,
     frame_ms: f32,
     target: Option<(Cell, Option<Cell>)>,
@@ -170,7 +171,7 @@ struct Game {
     stream: Option<world::stream::Streamer>,
     /// distant coarse terrain for unloaded regions and orbit, on planets that stream
     coarse: Option<coarse::CoarseSystem>,
-    view_distance: coarse::ViewDistance,
+    settings: crate::settings::GraphicsSettings,
     /// true once every non-sealed chunk of region `r` is on the GPU
     region_meshed: Vec<bool>,
     /// non-sealed chunks of region `r` still waiting to be meshed
@@ -270,6 +271,7 @@ impl Game {
             last: Instant::now(),
             help: false,
             settings_open: false,
+            settings_sel: 0,
             debug: false,
             frame_ms: 0.,
             target: None,
@@ -328,7 +330,7 @@ impl Game {
             place: None,
             stream: None,
             coarse: None,
-            view_distance: coarse::ViewDistance::default(),
+            settings: crate::settings::GraphicsSettings::default(),
             region_meshed: vec![false; region_count],
             region_pending: HashMap::new(),
             loaded_ready,

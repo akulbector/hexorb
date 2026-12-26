@@ -1,0 +1,112 @@
+// ---------------------------------------------------------------- coarse distant terrain
+
+struct CoarseOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) wpos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) color: vec4<f32>,
+    @location(3) flags: vec4<f32>, // x water, y emissive, z skirt, w crown
+};
+
+@vertex
+fn vs_coarse(
+    @location(0) pos: vec3<f32>,
+    @location(1) normal_flags: u32,
+    @location(2) color: u32,
+    @location(3) morph_dr: f32,
+) -> CoarseOut {
+    let depth = f32((normal_flags >> 24u) & 15u);
+    let edge_blocks = u.coarse.y / exp2(depth);
+    let split_t = max(u.coarse.x, 0.05);
+    let dist = length(pos - u.cam.xyz);
+    let split_dist = edge_blocks / split_t;
+    let morph = select(smoothstep(split_dist * 1.35, split_dist * 2.05, dist), 0.0, depth < 0.5);
+    let up = normalize(pos);
+    let wpos = pos + up * (morph_dr * morph);
+
+    let nx = f32(bitcast<i32>(normal_flags << 24u) >> 24u) / 127.0;
+    let ny = f32(bitcast<i32>(normal_flags << 16u) >> 24u) / 127.0;
+    let nz = f32(bitcast<i32>(normal_flags << 8u) >> 24u) / 127.0;
+
+    let r = f32(color & 255u) / 255.0;
+    let g = f32((color >> 8u) & 255u) / 255.0;
+    let b = f32((color >> 16u) & 255u) / 255.0;
+    let ao = f32((color >> 24u) & 255u) / 255.0;
+
+    var o: CoarseOut;
+    o.clip = u.view_proj * vec4<f32>(wpos, 1.0);
+    o.wpos = wpos;
+    o.normal = normalize(vec3<f32>(nx, ny, nz));
+    o.color = vec4<f32>(r, g, b, ao);
+    o.flags = vec4<f32>(
+        f32((normal_flags >> 28u) & 1u),
+        f32((normal_flags >> 29u) & 1u),
+        f32((normal_flags >> 30u) & 1u),
+        f32((normal_flags >> 31u) & 1u),
+    );
+    return o;
+}
+
+@fragment
+fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
+    let wpos = i.wpos;
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let to_cam = -diff / max(dist, 1e-6);
+    let up = normalize(wpos);
+    let n = normalize(i.normal);
+
+    let sun_up = dot(up, u.sun.xyz);
+    let day = smoothstep(-0.12, 0.2, sun_up);
+
+    // Night hemisphere: readable from ground, darker deep indigo when seen from orbit.
+    let night_scale = mix(1.0, 0.18, u.coarse.z);
+
+    // Warm golden tint along the planet's twilight terminator when viewed from high up / orbit.
+    let dusk_band = exp(-pow((sun_up - 0.03) * 5.5, 2.0)) * u.coarse.z;
+    let terminator_tint = mix(vec3<f32>(1.0), vec3<f32>(1.28, 0.82, 0.62), dusk_band * 0.65);
+
+    var light = open_sky_light(n, up, night_scale) * terminator_tint * i.color.a;
+    if i.flags.y > 0.5 {
+        let glow_floor = mix(0.92, 0.30, u.coarse.z);
+        light = max(light, vec3<f32>(glow_floor));
+    }
+
+    var base = i.color.rgb;
+    if i.flags.x > 0.5 {
+        // Subtle wave variation and sun specular glint on distant ocean water.
+        let t = u.cam.w;
+        let wp = wpos * 0.18;
+        let wave = 0.5 + 0.5 * sin(wp.x + t * 1.1) * cos(wp.z - t * 0.85);
+        base = mix(base * 0.94, base * 1.08, wave);
+    }
+
+    var col = base * light;
+    if i.flags.x > 0.5 {
+        let h_vec = normalize(to_cam + u.sun.xyz);
+        let exp_s = mix(64.0, 28.0, u.coarse.z);
+        let amp_s = mix(0.45, 0.18, u.coarse.z);
+        let spec = pow(max(dot(n, h_vec), 0.0), exp_s) * amp_s * day;
+        col += vec3<f32>(1.0, 0.94, 0.80) * spec;
+    }
+
+    // Thin atmospheric Fresnel rim across the sphere's lit limb from high altitude / orbit.
+    if u.coarse.z > 0.01 {
+        let rim = pow(1.0 - max(dot(up, to_cam), 0.0), 3.0);
+        let lit_rim = smoothstep(-0.18, 0.35, sun_up);
+        let dusk_rim = exp(-pow(sun_up * 4.5, 2.0));
+        let atm_col = vec3<f32>(0.36, 0.66, 1.0) * lit_rim * 0.72 + vec3<f32>(1.0, 0.46, 0.20) * dusk_rim * 0.52;
+        col += atm_col * rim * u.coarse.z;
+    }
+
+    // Grazing-angle horizon haze at low-to-mid altitudes so the curved limb blends smoothly into sky.
+    if u.params.w > 0.0 && u.params.x < 0.85 {
+        let graze = pow(1.0 - max(dot(up, to_cam), 0.0), 3.2);
+        let limb_fog = graze * (1.0 - u.params.x) * 0.72 * smoothstep(140.0, 620.0, dist);
+        let sky_fog = sky_color(diff / max(dist, 1e-6));
+        col = mix(col, sky_fog, clamp(limb_fog, 0.0, 0.82));
+    }
+
+    col = apply_atmosphere(col, diff, dist, 1.0);
+    return vec4<f32>(lin(col), 1.0);
+}

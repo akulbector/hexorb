@@ -10,7 +10,8 @@ impl Game {
             (self.player.eye_world(self.world.spec()), self.player.look_dir(), self.player.up())
         };
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
-        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), aspect, 0.05);
+        let fov = (self.settings.fov_deg as f32).to_radians();
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
         let spec = self.world.spec();
         let alt = if spec.fits_whole() {
             let top = spec.radius(spec.layers as f32);
@@ -87,7 +88,7 @@ impl Game {
             let atm = (-eye_alt / 400.0).exp();
             let density = if self.orbit { 0.0 } else { 0.00145 * atm * (1.0 - alt * 0.65) };
             let geom_blocks = coarse::horizon_cap_angle(spec, eye_r) * spec.r_sea;
-            let fade = match self.view_distance.max_blocks() {
+            let fade = match self.settings.view_distance.max_blocks() {
                 Some(b) if !self.orbit && eye_alt < 200.0 && b < geom_blocks * 0.95 => b,
                 _ => 0.0,
             };
@@ -101,7 +102,7 @@ impl Game {
             sun: [sun.x, sun.y, sun.z, if self.orbit { 0.0 } else { self.held_light() }],
             params: [alt, under, spec.r_sea, fog_density],
             fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
-            coarse: [coarse::effective_split_threshold(self.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
+            coarse: [coarse::effective_split_threshold(self.settings.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
@@ -141,7 +142,7 @@ impl Game {
             }
         }
         if let Some(c) = &mut self.coarse {
-            c.update(eye, vp, self.view_distance, self.orbit, &self.loaded_ready, |slot, verts| {
+            c.update(eye, vp, self.settings.view_distance, self.orbit, &self.loaded_ready, |slot, verts| {
                 renderer.upload_coarse_patch(slot, verts);
             });
         }

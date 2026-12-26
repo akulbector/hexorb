@@ -2,9 +2,9 @@
 
 mod worlds;
 
-use crate::coarse::ViewDistance;
 use crate::game::Place;
 use crate::net::{self, Finder};
+use crate::settings::{GraphicsSettings, SettingRow};
 use crate::text::Hud;
 use winit::keyboard::KeyCode;
 
@@ -34,7 +34,7 @@ enum Btn {
     Host,
     JoinScreen,
     Settings,
-    ViewDistance,
+    Setting(SettingRow),
     Quit,
     Back,
     JoinAddr,
@@ -80,7 +80,7 @@ pub struct Menu {
     preset_games: Vec<net::Found>,
     buttons: Vec<([f32; 4], Btn)>,
     sel: usize,
-    pub view_distance: ViewDistance,
+    pub settings: GraphicsSettings,
     pub worlds: worlds::WorldsMenu,
 }
 
@@ -99,7 +99,7 @@ impl Menu {
             preset_games: Vec::new(),
             buttons: Vec::new(),
             sel: 0,
-            view_distance: ViewDistance::default(),
+            settings: GraphicsSettings::default(),
             worlds: Default::default(),
         }
     }
@@ -179,8 +179,8 @@ impl Menu {
                 self.focus = Field::None;
                 MenuAction::None
             }
-            Btn::ViewDistance => {
-                self.view_distance = self.view_distance.next();
+            Btn::Setting(row) => {
+                row.step(&mut self.settings, 1);
                 MenuAction::None
             }
             Btn::Quit => MenuAction::Quit,
@@ -298,10 +298,14 @@ impl Menu {
             KeyCode::ArrowDown | KeyCode::Tab => self.sel = (self.sel + 1) % n,
             KeyCode::ArrowUp => self.sel = (self.sel + n - 1) % n,
             KeyCode::ArrowLeft if self.screen == Screen::Settings => {
-                self.view_distance = self.view_distance.prev();
+                if let Some(&(_, Btn::Setting(row))) = self.buttons.get(self.sel) {
+                    row.step(&mut self.settings, -1);
+                }
             }
             KeyCode::ArrowRight if self.screen == Screen::Settings => {
-                self.view_distance = self.view_distance.next();
+                if let Some(&(_, Btn::Setting(row))) = self.buttons.get(self.sel) {
+                    row.step(&mut self.settings, 1);
+                }
             }
             KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
                 if let Some(&(_, b)) = self.buttons.get(self.sel) {
@@ -369,16 +373,20 @@ impl Menu {
         }
     }
 
-    fn draw_buttons(&self, hud: &mut Hud, bh: f32) {
+    fn draw_buttons(&self, hud: &mut Hud) {
         let s = hud.scale;
         let px = 2.0 * s;
         for (i, (r, b)) in self.buttons.iter().enumerate() {
+            if let Btn::Setting(row) = b {
+                crate::settings::draw_row(hud, *r, *row, &self.settings, i == self.sel);
+                continue;
+            }
             let label = match b {
                 Btn::Single => "Single player".to_string(),
                 Btn::Host => "Host LAN".into(),
                 Btn::JoinScreen => "Join LAN".into(),
                 Btn::Settings => "Settings".into(),
-                Btn::ViewDistance => format!("View: {}", self.view_distance.name()),
+                Btn::Setting(_) => String::new(),
                 Btn::Quit => "Quit".into(),
                 Btn::Back => "Back".into(),
                 Btn::JoinAddr => "Join".into(),
@@ -399,7 +407,7 @@ impl Menu {
             hud.rect(r[0], r[1], r[2], r[3], if dim { [0.15, 0.15, 0.17, 0.9] } else { [0.18, 0.22, 0.34, 0.95] });
             let lpx = Hud::fit_px(&label, px, r[2] - r[0] - 12.0 * s);
             let tw = Hud::text_width(&label, lpx);
-            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, &label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
+            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (r[3] - r[1] - 7.0 * lpx) * 0.5, &label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
         }
     }
 
@@ -435,16 +443,21 @@ impl Menu {
             }
             Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
             Screen::Settings => {
-                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::ViewDistance));
-                y += bh + 14.0 * s;
-                self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
+                let row_h = (27.0 * s).min((h - y - 56.0 * s) / (SettingRow::ALL.len() as f32 + 1.5));
+                let gap = (6.0 * s).min(row_h * 0.25);
+                for row in SettingRow::ALL {
+                    self.buttons.push(([x0, y, x0 + bw, y + row_h], Btn::Setting(row)));
+                    y += row_h + gap;
+                }
+                y += 6.0 * s;
+                self.buttons.push(([x0, y, x0 + bw, y + row_h], Btn::Back));
             }
             Screen::Worlds => self.draw_worlds_screen(hud, x0, y, bw, bh),
             Screen::Create => self.draw_create_screen(hud, x0, y, bw, bh),
             Screen::Rename => self.draw_rename_screen(hud, x0, y, bw, bh),
             Screen::Delete => self.draw_delete_screen(hud, x0, y, bw, bh),
         }
-        self.draw_buttons(hud, bh);
+        self.draw_buttons(hud);
         let fade = self.error_since.map_or(1., |at| ((2. - at.elapsed().as_secs_f32()) * 2.).clamp(0., 1.));
         if !self.status.is_empty() && fade > 0. {
             let y = self.buttons.last().map_or(h * 0.7, |b| b.0[3]) + 16. * s;

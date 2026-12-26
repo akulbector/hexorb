@@ -1,6 +1,7 @@
 use super::*;
 use crate::coarse::ViewDistance;
 use crate::planet::{PlanetSize, SIZES};
+use crate::settings::{GraphicsSettings, ParticleAmount, ShadowQuality, WaterQuality, parse_bool};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum NetSmoke {
@@ -21,7 +22,7 @@ pub(super) struct Cli {
     pub(super) port: u16,
     pub(super) pvp: bool,
     pub(super) size: PlanetSize,
-    pub(super) view_distance: ViewDistance,
+    pub(super) settings: GraphicsSettings,
     /// world to play, by name; created with `size` and `seed` if it does not exist
     pub(super) world: Option<String>,
     pub(super) seed: Option<u64>,
@@ -30,7 +31,22 @@ pub(super) struct Cli {
 impl Cli {
     pub(super) fn parse() -> Result<Cli, String> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false, size: PlanetSize::STANDARD, view_distance: ViewDistance::default(), world: None, seed: None };
+        let mut c = Cli {
+            smoke: false,
+            uncapped: false,
+            window: false,
+            net_smoke: None,
+            host: false,
+            join: None,
+            name: lan::default_name(),
+            port: net::DEFAULT_PORT,
+            pvp: false,
+            size: PlanetSize::STANDARD,
+            settings: GraphicsSettings::default(),
+            world: None,
+            seed: None,
+        };
+        let mut settings_explicit = false;
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_str();
@@ -50,7 +66,46 @@ impl Cli {
                 "--port" => c.port = value()?.parse().map_err(|_| "--port needs a number".to_string())?,
                 "--pvp" => c.pvp = true,
                 "--size" => c.size = parse_size(&value()?)?,
-                "--view-distance" => c.view_distance = parse_view_distance(&value()?)?,
+                "--view-distance" => {
+                    c.settings.view_distance = parse_view_distance(&value()?)?;
+                    settings_explicit = true;
+                }
+                "--preset" => {
+                    let p = value()?;
+                    if p.eq_ignore_ascii_case("fast") {
+                        c.settings = GraphicsSettings::fast();
+                    } else if p.eq_ignore_ascii_case("default") {
+                        c.settings = GraphicsSettings::default();
+                    } else {
+                        return Err(format!("unknown preset {p} (options: default, fast)"));
+                    }
+                    settings_explicit = true;
+                }
+                "--shadows" => {
+                    c.settings.shadows = parse_shadows(&value()?)?;
+                    settings_explicit = true;
+                }
+                "--water" => {
+                    c.settings.water = parse_water(&value()?)?;
+                    settings_explicit = true;
+                }
+                "--clouds" => {
+                    c.settings.clouds = parse_toggle("--clouds", &value()?)?;
+                    settings_explicit = true;
+                }
+                "--particles" => {
+                    c.settings.particles = parse_particles(&value()?)?;
+                    settings_explicit = true;
+                }
+                "--view-bob" => {
+                    c.settings.view_bob = parse_toggle("--view-bob", &value()?)?;
+                    settings_explicit = true;
+                }
+                "--fov" => {
+                    let n: u8 = value()?.parse().map_err(|_| "--fov needs a number (60..=100)".to_string())?;
+                    c.settings.fov_deg = GraphicsSettings::clamp_fov(n);
+                    settings_explicit = true;
+                }
                 "--world" => {
                     let name = world::clean_world_name(&value()?);
                     if name.is_empty() {
@@ -66,12 +121,16 @@ impl Cli {
                 "--help" | "-h" => {
                     println!("hexorb [--world NAME [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
+                    println!("       --preset default|fast --shadows off|low|high --water simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
                     println!("       hexorb --smoke-test | --smoke-test-net   (scripted tests; no window unless --window)");
                     std::process::exit(0);
                 }
                 _ => return Err(format!("unknown option {a} (try --help)")),
             }
             i += 1;
+        }
+        if !c.any_smoke() && !settings_explicit {
+            c.settings = GraphicsSettings::load_default();
         }
         Ok(c)
     }
@@ -111,6 +170,22 @@ fn parse_view_distance(name: &str) -> Result<ViewDistance, String> {
     ViewDistance::by_name(name).ok_or_else(|| format!("unknown view distance {name} (options: {})", view_distance_names()))
 }
 
+fn parse_shadows(name: &str) -> Result<ShadowQuality, String> {
+    ShadowQuality::by_name(name).ok_or_else(|| format!("unknown shadows {name} (options: off, low, high)"))
+}
+
+fn parse_water(name: &str) -> Result<WaterQuality, String> {
+    WaterQuality::by_name(name).ok_or_else(|| format!("unknown water {name} (options: simple, full)"))
+}
+
+fn parse_particles(name: &str) -> Result<ParticleAmount, String> {
+    ParticleAmount::by_name(name).ok_or_else(|| format!("unknown particles {name} (options: off, low, full)"))
+}
+
+fn parse_toggle(flag: &str, v: &str) -> Result<bool, String> {
+    parse_bool(v).ok_or_else(|| format!("{flag} expects on or off, got {v}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +199,13 @@ mod tests {
         assert_eq!(parse_view_distance("near"), Ok(ViewDistance::Near));
         assert_eq!(parse_view_distance("HORIZON"), Ok(ViewDistance::Horizon));
         assert!(parse_view_distance("infinite").unwrap_err().contains("Far"));
+        assert_eq!(parse_shadows("off"), Ok(ShadowQuality::Off));
+        assert_eq!(parse_shadows("HIGH"), Ok(ShadowQuality::High));
+        assert!(parse_shadows("ultra").is_err());
+        assert_eq!(parse_water("simple"), Ok(WaterQuality::Simple));
+        assert_eq!(parse_particles("low"), Ok(ParticleAmount::Low));
+        assert_eq!(parse_toggle("--clouds", "off"), Ok(false));
+        assert_eq!(parse_toggle("--clouds", "on"), Ok(true));
+        assert!(parse_toggle("--clouds", "maybe").is_err());
     }
 }

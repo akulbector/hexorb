@@ -40,6 +40,12 @@ const PANELS: &[(&str, &str)] = &[
     ("H / Esc", "Close help"),
 ];
 
+struct SettingsLayout {
+    scale: f32,
+    panel: [f32; 4],
+    rows: Vec<([f32; 4], Option<crate::settings::SettingRow>)>,
+}
+
 impl Game {
     pub(super) fn overlay_key(&mut self, key: KeyCode) -> bool {
         if key == KeyCode::KeyH || (self.help && key == KeyCode::Escape) {
@@ -64,14 +70,40 @@ impl Game {
             return true;
         }
         if self.settings_open {
+            let n = crate::settings::SettingRow::ALL.len() + 1;
             match key {
                 KeyCode::Escape => {
                     self.settings_open = false;
                     self.regrab = true;
                 }
-                KeyCode::ArrowLeft | KeyCode::KeyA => self.view_distance = self.view_distance.prev(),
-                KeyCode::ArrowRight | KeyCode::KeyD | KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
-                    self.view_distance = self.view_distance.next();
+                KeyCode::ArrowUp | KeyCode::KeyW => self.settings_sel = (self.settings_sel + n - 1) % n,
+                KeyCode::ArrowDown | KeyCode::KeyS | KeyCode::Tab => self.settings_sel = (self.settings_sel + 1) % n,
+                KeyCode::ArrowLeft | KeyCode::KeyA => {
+                    if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
+                        row.step(&mut self.settings, -1);
+                        if !self.smoke {
+                            self.settings.save_default();
+                        }
+                    }
+                }
+                KeyCode::ArrowRight | KeyCode::KeyD => {
+                    if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
+                        row.step(&mut self.settings, 1);
+                        if !self.smoke {
+                            self.settings.save_default();
+                        }
+                    }
+                }
+                KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
+                    if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
+                        row.step(&mut self.settings, 1);
+                        if !self.smoke {
+                            self.settings.save_default();
+                        }
+                    } else {
+                        self.settings_open = false;
+                        self.regrab = true;
+                    }
                 }
                 _ => {}
             }
@@ -84,21 +116,47 @@ impl Game {
         self.help
     }
 
-    pub(super) fn settings_buttons(w: f32, h: f32) -> [([f32; 4], bool); 2] {
-        let s = text::ui_scale(w, h);
-        let bw = (260. * s).min(w - 40. * s);
-        let bh = 34. * s;
+    fn settings_layout(w: f32, h: f32) -> SettingsLayout {
+        let s = text::ui_scale(w, h).min(h / 480.0);
+        let rows = crate::settings::SettingRow::ALL;
+        let bw = (350.0 * s).min(w - 40.0 * s);
+        let bh = 28.0 * s;
+        let gap = 7.0 * s;
+        let pw = (bw + 32.0 * s).min(w - 20.0 * s);
+        let top_pad = 46.0 * s;
+        let total_rows = rows.len() + 1;
+        let ph = top_pad + total_rows as f32 * bh + (total_rows - 1) as f32 * gap + 18.0 * s;
+        let left = (w - pw) * 0.5;
+        let top = (h - ph) * 0.5;
         let x0 = (w - bw) * 0.5;
-        let y0 = h * 0.5 - 24. * s;
-        [([x0, y0, x0 + bw, y0 + bh], true), ([x0, y0 + bh + 12. * s, x0 + bw, y0 + 2. * bh + 12. * s], false)]
+        let mut y = top + top_pad;
+        let mut rects = Vec::with_capacity(total_rows);
+        for row in rows {
+            rects.push(([x0, y, x0 + bw, y + bh], Some(row)));
+            y += bh + gap;
+        }
+        y += 4.0 * s;
+        rects.push(([x0, y, x0 + bw, y + bh], None));
+        SettingsLayout { scale: s, panel: [left, top, left + pw, top + ph], rows: rects }
     }
 
     pub(super) fn settings_click(&mut self, x: f32, y: f32) {
         let (w, h) = self.screen;
-        for ([l, t, r, b], is_view) in Self::settings_buttons(w, h) {
+        let layout = Self::settings_layout(w, h);
+        for (i, ([l, t, r, b], row)) in layout.rows.into_iter().enumerate() {
             if x >= l && x <= r && y >= t && y <= b {
-                if is_view {
-                    self.view_distance = self.view_distance.next();
+                self.settings_sel = i;
+                if let Some(row) = row {
+                    let frac = (x - l) / (r - l).max(1.0);
+                    if row == crate::settings::SettingRow::Fov {
+                        let bar_frac = ((frac - 0.34) / 0.38).clamp(0.0, 1.0);
+                        row.set_fraction(&mut self.settings, bar_frac);
+                    } else {
+                        row.step(&mut self.settings, 1);
+                    }
+                    if !self.smoke {
+                        self.settings.save_default();
+                    }
                 } else {
                     self.settings_open = false;
                     self.regrab = true;
@@ -109,23 +167,26 @@ impl Game {
     }
 
     pub(super) fn draw_settings(&self, hud: &mut Hud) {
-        let (w, h, s) = (hud.w, hud.h, hud.scale);
-        let pw = (310. * s).min(w - 24. * s);
-        let ph = 158. * s;
-        let left = (w - pw) * 0.5;
-        let top = (h - ph) * 0.5;
-        hud.rect(left, top, left + pw, top + ph, PANEL);
+        let layout = Self::settings_layout(hud.w, hud.h);
+        let s = layout.scale;
+        let [left, top, right, bottom] = layout.panel;
+        hud.rect(left, top, right, bottom, PANEL);
         let title = "Settings";
-        let tpx = Hud::fit_px(title, 2.4 * s, pw - 20. * s);
-        hud.text((w - Hud::text_width(title, tpx)) * 0.5, top + 14. * s, title, tpx, GOLD);
-        let view_label = format!("View: {}", self.view_distance.name());
-        for (i, ([l, t, r, b], is_view)) in Self::settings_buttons(w, h).into_iter().enumerate() {
-            let label = if is_view { view_label.as_str() } else { "Done" };
-            let fill = if i == 0 { [0.20, 0.28, 0.42, 0.96] } else { [0.16, 0.20, 0.30, 0.96] };
-            hud.rect(l, t, r, b, fill);
-            let px = Hud::fit_px(label, 2.0 * s, r - l - 14. * s);
-            let tw = Hud::text_width(label, px);
-            hud.text((l + r - tw) * 0.5, t + (b - t - 7. * px) * 0.5, label, px, WHITE);
+        let tpx = Hud::fit_px(title, 2.3 * s, right - left - 20.0 * s);
+        hud.text((hud.w - Hud::text_width(title, tpx)) * 0.5, top + 13.0 * s, title, tpx, GOLD);
+        for (i, (rect, row)) in layout.rows.into_iter().enumerate() {
+            let selected = i == self.settings_sel;
+            if let Some(row) = row {
+                crate::settings::draw_row(hud, rect, row, &self.settings, selected);
+            } else {
+                let [l, t, r, b] = rect;
+                let fill = if selected { [0.22, 0.31, 0.47, 0.96] } else { [0.16, 0.20, 0.30, 0.96] };
+                hud.rect(l, t, r, b, fill);
+                let label = "Done";
+                let px = Hud::fit_px(label, 1.9 * s, r - l - 14.0 * s);
+                let tw = Hud::text_width(label, px);
+                hud.text((l + r - tw) * 0.5, t + (b - t - 7.0 * px) * 0.5, label, px, WHITE);
+            }
         }
     }
 
@@ -180,7 +241,7 @@ impl Game {
             let st = c.stats;
             lines.push(format!(
                 "View {}   Coarse {} ({}k tris, {} cached)",
-                self.view_distance.name(),
+                self.settings.view_distance.name(),
                 st.patches_drawn,
                 st.total_tris / 1000,
                 st.patches_cached
@@ -215,5 +276,23 @@ mod tests {
         assert!(!g.help && g.craft_open);
         assert!(g.overlay_key(KeyCode::F3) && g.debug);
         assert!(g.overlay_key(KeyCode::F3) && !g.debug);
+    }
+
+    #[test]
+    fn settings_overlay_labels_fit_without_overlap() {
+        let g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        for (w, h) in [(1280.0, 720.0), (800.0, 600.0)] {
+            let mut hud = Hud::from_buf(Vec::new(), w, h);
+            hud.labels = Some(Vec::new());
+            g.draw_settings(&mut hud);
+            let labels = hud.labels.as_ref().unwrap();
+            assert!(labels.len() >= 10);
+            for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {
+                assert!(*l >= 6. && *t >= 6. && *r <= w - 6. && *b <= h - 6., "{lbl} out of bounds at {w}x{h}");
+                for ([x, y, u, v], other) in &labels[..i] {
+                    assert!(r <= x || u <= l || b <= y || v <= t, "{other} overlaps {lbl} at {w}x{h}");
+                }
+            }
+        }
     }
 }

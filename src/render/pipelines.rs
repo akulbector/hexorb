@@ -223,9 +223,22 @@ struct Pipelines {
 }
 
 fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+    let shader_src = concat!(
+        include_str!("../shaders/common.wgsl"),
+        "\n",
+        include_str!("../shaders/blocks.wgsl"),
+        "\n",
+        include_str!("../shaders/water.wgsl"),
+        "\n",
+        include_str!("../shaders/sky.wgsl"),
+        "\n",
+        include_str!("../shaders/coarse.wgsl"),
+        "\n",
+        include_str!("../shaders/hud.wgsl"),
+    );
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shader.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(shader_src.into()),
     });
     let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("uniforms"),
