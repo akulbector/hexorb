@@ -415,6 +415,8 @@ items! {
     209 CALL_CINDERMITE call("Cindermite callstone", Kind::Cindermite);
     210 CRATE block_item("Hex crate", blocks::CRATE);
     211 COFFER block_item("Iron coffer", blocks::COFFER);
+    212 LADDER block_item("Hex ladder", blocks::LADDER);
+    213 ROPE block_item("Climb rope", blocks::ROPE);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

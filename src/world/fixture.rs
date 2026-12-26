@@ -21,12 +21,77 @@ impl World {
         self.fixture_holder(t, k, state).is_some_and(|i| self.voxel_at(i).block().is_solid())
     }
 
-    /// True if `v` may be put in cell (t, k): a fixture needs a solid block
-    /// to hold it, and other blocks are placed in state 0.
+    /// True if a climbable block of `kind` in `state` has support at (t, k).
+    pub fn holds_climb(&self, t: u32, k: i32, kind: Climb, state: u8) -> bool {
+        if !(1..self.spec().layers).contains(&k) {
+            return false;
+        }
+        let nb = self.grid.neighbors(t);
+        let side_solid = |s: u8| s >= 1 && (s as usize) <= nb.len() && self.get(nb[s as usize - 1], k).is_solid();
+        match kind {
+            Climb::Wall => side_solid(state),
+            Climb::Hang => {
+                if state as usize > nb.len() {
+                    return false;
+                }
+                let above = k + 1 < self.spec().layers && {
+                    let b = self.get(t, k + 1);
+                    b.is_solid() || b.def().climb == Some(Climb::Hang)
+                };
+                if state == 0 {
+                    above
+                } else {
+                    side_solid(state) || above
+                }
+            }
+        }
+    }
+
+    /// True if `v` may be put in cell (t, k): fixtures and climbables need a
+    /// supporting block, and other blocks are placed in state 0.
     pub fn can_place(&self, t: u32, k: i32, v: Voxel) -> bool {
-        match v.block().def().fixture {
-            Some(_) => self.holds(t, k, v.state()),
-            None => v.state() == 0,
+        if v.block().def().fixture.is_some() {
+            self.holds(t, k, v.state())
+        } else if let Some(kind) = v.block().def().climb {
+            self.holds_climb(t, k, kind, v.state())
+        } else {
+            v.state() == 0
+        }
+    }
+
+    /// The state of a climbable block placed in cell `at` while looking at
+    /// `hit`: wall ladders attach to the aimed side (or extend an adjacent
+    /// ladder along the same wall); hanging ropes attach to a ceiling, rope
+    /// above, or cliff-side lip.
+    pub fn climb_state(&self, at: (u32, i32), hit: (u32, i32), kind: Climb) -> Option<u8> {
+        let (t, k) = at;
+        let nb = self.grid.neighbors(t);
+        let side = nb.iter().position(|&n| (n, k) == hit).map(|i| i as u8 + 1);
+        match kind {
+            Climb::Wall => {
+                let inherit = (hit.0 == t && (hit.1 == k - 1 || hit.1 == k + 1))
+                    .then(|| self.voxel(hit.0, hit.1))
+                    .filter(|v| v.block().def().climb == Some(Climb::Wall))
+                    .map(Voxel::state);
+                side.into_iter()
+                    .chain(inherit)
+                    .chain(1..=nb.len() as u8)
+                    .find(|&s| self.holds_climb(t, k, Climb::Wall, s))
+            }
+            Climb::Hang => {
+                let above = (hit == (t, k + 1)).then_some(0u8);
+                let inherit = (hit == (t, k + 1))
+                    .then(|| self.voxel(hit.0, hit.1))
+                    .filter(|v| v.block().def().climb == Some(Climb::Hang))
+                    .map(Voxel::state);
+                inherit
+                    .into_iter()
+                    .chain(side)
+                    .chain(above)
+                    .chain([0u8])
+                    .chain(1..=nb.len() as u8)
+                    .find(|&s| self.holds_climb(t, k, Climb::Hang, s))
+            }
         }
     }
 
@@ -39,8 +104,8 @@ impl World {
         side.into_iter().chain([0]).find(|&s| self.holds(t, k, s))
     }
 
-    /// Take away the fixtures that cell (t, k) was holding up, after it
-    /// stopped being solid.
+    /// Take away the fixtures and climbables that cell (t, k) was holding up,
+    /// after it stopped being solid (or after a hanging rope above broke).
     pub(super) fn drop_held_fixtures(&mut self, t: u32, k: i32) {
         let held = self.cell_index(t, k);
         let nb = self.grid.neighbors(t);
@@ -48,13 +113,30 @@ impl World {
         let mut gone = [None; 7];
         for (slot, (u, j)) in gone.iter_mut().zip(around) {
             let v = self.voxel(u, j);
-            if v.block().def().fixture.is_some() && self.fixture_holder(u, j, v.state()) == Some(held) {
+            let drop_fix = v.block().def().fixture.is_some() && self.fixture_holder(u, j, v.state()) == Some(held);
+            let drop_climb = v.block().def().climb.is_some_and(|c| !self.holds_climb(u, j, c, v.state()));
+            if drop_fix || drop_climb {
                 *slot = Some((u, j));
             }
         }
         for (u, j) in gone.into_iter().flatten() {
             if self.set_raw(u, j, AIR) {
                 self.record_change(self.cell_index(u, j), AIR.into());
+            }
+        }
+        // Cascade downward for hanging ropes whose support above vanished.
+        for col in std::iter::once(t).chain(nb.iter().copied()) {
+            let mut j = k - 1;
+            while j >= 1 {
+                let v = self.voxel(col, j);
+                if v.block().def().climb == Some(Climb::Hang) && !self.holds_climb(col, j, Climb::Hang, v.state()) {
+                    if self.set_raw(col, j, AIR) {
+                        self.record_change(self.cell_index(col, j), AIR.into());
+                    }
+                    j -= 1;
+                } else {
+                    break;
+                }
             }
         }
     }
@@ -90,5 +172,34 @@ mod tests {
         assert_eq!(w.get(t, 51), PITCH_TORCH, "leaves are solid enough");
         w.set_edit(t, 50, AIR);
         assert_eq!(w.get(t, 51), AIR);
+    }
+
+    #[test]
+    fn ladders_attach_to_hex_and_pentagon_walls_and_ropes_cascade_down() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+        // Find one pentagon tile (5 sides) and one hexagon tile (6 sides).
+        let pent = w.tiles().find(|&t| w.grid.sides(t) == 5).unwrap();
+        let hex = w.tiles().find(|&t| w.grid.sides(t) == 6).unwrap();
+        for t in [pent, hex] {
+            let n = w.grid.sides(t);
+            let last_nb = w.grid.neighbors(t)[n - 1];
+            w.set_edit(last_nb, 51, STONE);
+            assert_eq!(w.climb_state((t, 51), (last_nb, 51), Climb::Wall), Some(n as u8));
+            assert!(w.can_place(t, 51, Voxel::new(LADDER, n as u8)));
+            assert!(!w.can_place(t, 51, Voxel::new(LADDER, n as u8 + 1)));
+            assert!(!w.can_place(t, 51, Voxel::new(LADDER, 0)));
+            w.set_edit(t, 51, Voxel::new(LADDER, n as u8));
+            w.set_edit(last_nb, 51, AIR);
+            assert_eq!(w.get(t, 51), AIR, "ladder detaches when wall goes");
+        }
+        // Hanging rope anchors under a ceiling block and cascades down when broken.
+        w.set_edit(hex, 56, STONE);
+        assert_eq!(w.climb_state((hex, 55), (hex, 56), Climb::Hang), Some(0));
+        w.set_edit(hex, 55, Voxel::new(ROPE, 0));
+        assert!(w.can_place(hex, 54, Voxel::new(ROPE, 0)));
+        w.set_edit(hex, 54, Voxel::new(ROPE, 0));
+        w.set_edit(hex, 53, Voxel::new(ROPE, 0));
+        w.set_edit(hex, 56, AIR);
+        assert_eq!((w.get(hex, 55), w.get(hex, 54), w.get(hex, 53)), (AIR, AIR, AIR));
     }
 }

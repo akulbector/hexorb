@@ -61,6 +61,15 @@ pub enum Tick {
     Burnout(Block),
 }
 
+/// How a block can be climbed when the player touches its cell.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Climb {
+    /// Mounted on one side wall of the column (state 1..=sides).
+    Wall,
+    /// Hangs down from a ceiling, wall lip or another hanging rope (state 0..=sides).
+    Hang,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BlockDef {
     /// Earliest delay in simulation steps, random extra delay, operation.
@@ -112,6 +121,8 @@ pub struct BlockDef {
     pub icon_fire: Option<[f32; 3]>,
     /// storage slots when opened as a container (0 for non-containers)
     pub storage: u8,
+    /// climbable ladder or hanging rope
+    pub climb: Option<Climb>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -171,6 +182,7 @@ const SOLID: BlockDef = BlockDef {
     kindle: None,
     icon_fire: None,
     storage: 0,
+    climb: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -686,6 +698,27 @@ blocks! {
         sound: Sound::Stone,
         ..SOLID
     };
+    90 LADDER BlockDef {
+        name: "Hex ladder",
+        drop: Some(items::LADDER),
+        hardness: 0.5,
+        tool: ToolClass::Axe,
+        climb: Some(Climb::Wall),
+        look: Look::speckle([0.70, 0.50, 0.28], 0.88, 0.16).with(Pattern::Boards, [0.46, 0.30, 0.14], [0.0; 3]),
+        icon: [0.70, 0.50, 0.28],
+        sound: Sound::Wood,
+        ..FIXTURE
+    };
+    91 ROPE BlockDef {
+        name: "Climb rope",
+        drop: Some(items::ROPE),
+        hardness: 0.25,
+        climb: Some(Climb::Hang),
+        look: Look::speckle([0.64, 0.56, 0.36], 0.86, 0.18).with(Pattern::Rings, [0.50, 0.43, 0.26], [0.74, 0.66, 0.46]),
+        icon: [0.64, 0.56, 0.36],
+        sound: Sound::Soft,
+        ..FIXTURE
+    };
 }
 
 impl Block {
@@ -756,6 +789,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
         ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && d.storage.is_multiple_of(9)), "{n}: storage must be a solid block with 9..=36 slots");
+        ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

@@ -26,6 +26,7 @@ impl Game {
         }
         self.time = noon_at(dir);
         self.build_storage_shots(r, t, stand, north, k);
+        self.build_ladders_shots(r, t, stand, north, k);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
@@ -57,5 +58,37 @@ impl Game {
         self.render_shot_sized(r, "build_storage_coffer.png", 800, 600, true, false);
         self.close_craft();
         println!("Build storage gallery passed");
+    }
+
+    fn build_ladders_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let tower = self.tiles_toward(t, -north, 2);
+        let ladder_t = self.realm.world.grid.neighbors(tower).into_iter()
+            .min_by(|&a, &b| {
+                let da = self.realm.world.grid.center(a).distance_squared(self.realm.world.grid.center(stand));
+                let db = self.realm.world.grid.center(b).distance_squared(self.realm.world.grid.center(stand));
+                da.total_cmp(&db)
+            })
+            .unwrap();
+        let side = self.realm.world.grid.neighbors(ladder_t).iter().position(|&n| n == tower).unwrap() as u8 + 1;
+        for h in k..k + 5 {
+            self.realm.world.set_edit(tower, h, world::PLANKS);
+            self.realm.world.set_edit(ladder_t, h, world::Voxel::new(world::LADDER, side));
+        }
+        let overhang = self.tiles_toward(tower, north, 1);
+        self.realm.world.set_edit(overhang, k + 4, world::PLANKS);
+        for h in (k + 1..k + 4).rev() {
+            self.realm.world.set_edit(overhang, h, world::Voxel::new(world::ROPE, 0));
+        }
+        let y = k as f32;
+        self.stand_looking(stand, y + 1.0, self.cell_point(tower, y + 2.5));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "build_ladders.png", false, false);
+        // Verify survival climbing works on the built ladder.
+        self.player = Player::new(&self.realm.world, self.realm.world.grid.center(ladder_t), y + 0.05);
+        for _ in 0..60 {
+            self.player.update(&self.realm.world, &Input { jump: true, ..Input::none() }, STEP);
+        }
+        assert!(self.player.body.y > y + 2.5, "smoke ladder climb failed: y={}", self.player.body.y);
+        println!("Build ladders and rope gallery passed");
     }
 }

@@ -356,6 +356,13 @@ impl Body {
     pub fn swimming(&self) -> bool {
         self.fluid_depth > 0.4
     }
+
+    /// True when the body touches a climbable ladder or hanging rope.
+    pub fn on_climb(&self, world: &World) -> bool {
+        let k0 = self.y.floor() as i32;
+        let k1 = (self.y + 0.9).floor() as i32;
+        (k0..=k1).any(|k| world.get(self.tile, k).def().climb.is_some())
+    }
 }
 
 pub struct Input {
@@ -451,7 +458,8 @@ impl Player {
         };
         // a jump out of water ends at its highest point or on landing
         self.launched = self.launched && !self.flying && b.vy > 0.0 && !b.on_ground;
-        let swim = !self.flying && !self.launched && b.swimming();
+        let climbing = !self.flying && b.on_climb(world);
+        let swim = !self.flying && !climbing && !self.launched && b.swimming();
         let swim_speed=if b.in_lava {1.45} else if input.sprint {5.1} else {2.7};
         let mut dive=-0.56;
         if swim && b.in_water && input.forward!=0. && !input.jump {
@@ -462,6 +470,15 @@ impl Player {
         let (gravity, jump, over) = if self.flying {
             let v = (input.jump as i32 - input.down as i32) as f32;
             (0.0, None, Some(v * 10.0 * altitude_boost))
+        } else if climbing {
+            let vy = if input.jump || (input.forward > 0.1 && (self.pitch > 0.35 || b.blocked)) {
+                CLIMB_UP
+            } else if input.down || (input.forward > 0.1 && self.pitch < -0.35) {
+                -CLIMB_DOWN
+            } else {
+                0.0
+            };
+            (0.0, None, Some(vy))
         } else if swim {
             let launch = if !input.jump {
                 None
@@ -489,6 +506,8 @@ impl Player {
         let b = &self.body;
         let speed = if self.flying {
             11.0 * altitude_boost * if input.sprint { 2.5 } else { 1.0 }
+        } else if climbing {
+            2.8
         } else if swim {
             swim_speed
         } else if input.sprint {
@@ -496,7 +515,7 @@ impl Player {
         } else {
             4.3
         };
-        let accel = if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
+        let accel = if climbing { 12.0 } else if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
         // no automatic step-up for the player: a one-block ledge needs a jump
         self.body.step_up = false;
@@ -557,6 +576,8 @@ pub const JUMP_VY: f32 = 8.6;
 /// block above the surface.
 pub const FLOAT_DEPTH: f32 = 1.1;
 pub const SWIM_UP: f32 = 3.5;
+pub const CLIMB_UP: f32 = 3.8;
+pub const CLIMB_DOWN: f32 = 3.6;
 /// Standing in water shallower than this, Space is an ordinary jump.
 pub const SHALLOW_JUMP_DEPTH: f32 = 1.3;
 /// Highest ledge a swimmer can climb out onto, above the feet and above the

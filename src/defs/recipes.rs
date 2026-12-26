@@ -155,6 +155,8 @@ pub const RECIPES: &[Recipe] = &[
     mix([CORESTONE,STONE,STONE,GLIMMER,E,E,E],(WELLSTONE,2)),
     pattern([E,PLANKS,PLANKS,PLANKS,PLANKS,PLANKS,PLANKS],CRATE),
     pattern([CRATE,IRON_BAR,E,IRON_BAR,E,IRON_BAR,E],COFFER),
+    Recipe { output: (LADDER, 3), ..pattern([STICK,E,STICK,STICK,E,STICK,STICK],LADDER) },
+    Recipe { output: (ROPE, 4), ..pattern([WOOL,WOOL,E,E,WOOL,E,E],ROPE) },
 ];
 
 impl Recipe {

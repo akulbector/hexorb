@@ -198,6 +198,63 @@ fn emit_fixture(c: &CellMeshCtx<'_>, f: &crate::defs::blocks::Fixture, state: u8
     }
 }
 
+/// A wall ladder (aligned to edge `state - 1` of the hexagon or pentagon)
+/// or a hanging rope (centred or hugging an edge).
+fn emit_climb(c: &CellMeshCtx<'_>, kind: crate::defs::blocks::Climb, state: u8, out: &mut Vec<Vertex>) {
+    let first = out.len();
+    let up = c.world.grid.center(c.t);
+    let s = c.rt - c.rb;
+    let mid_r = (c.rb + c.rt) * 0.5;
+    match kind {
+        crate::defs::blocks::Climb::Wall => {
+            let i = state.saturating_sub(1) as usize % c.n;
+            let j = (i + 1) % c.n;
+            let ca = c.cs[i];
+            let cb = c.cs[j];
+            let edge_mid = ((ca + cb) * 0.5).normalize();
+            let inward = (up - edge_mid).normalize_or_zero();
+            let along = (cb - ca).normalize_or_zero();
+            let edge_len = (cb - ca).length() * mid_r;
+            let depth = inward * (s * 0.045);
+            let rail_w = along * (edge_len * 0.065);
+            let face_center = up.lerp(edge_mid, 0.90).normalize() * mid_r;
+            // Two vertical side rails along the wall edge.
+            for side in [-0.30, 0.30] {
+                let p = face_center + along * (edge_len * side);
+                push_cube(out, p, [rail_w, up * (s * 0.5), depth], crate::world::LOG.material());
+            }
+            // Four horizontal rungs spanning between the rails.
+            let rung_w = along * (edge_len * 0.34);
+            let rung_h = up * (s * 0.045);
+            for frac in [0.14, 0.38, 0.62, 0.86] {
+                let r = c.rb + s * frac;
+                let p = up.lerp(edge_mid, 0.90).normalize() * r;
+                push_cube(out, p, [rung_w, rung_h, depth * 1.15], c.m);
+            }
+        }
+        crate::defs::blocks::Climb::Hang => {
+            let (x, z) = planet::tangent_frame(up);
+            let axis_dir = if state >= 1 {
+                let i = (state as usize - 1) % c.n;
+                let j = (i + 1) % c.n;
+                let edge_mid = ((c.cs[i] + c.cs[j]) * 0.5).normalize();
+                up.lerp(edge_mid, 0.78).normalize()
+            } else {
+                up
+            };
+            push_cube(out, axis_dir * mid_r, [x * (s * 0.065), up * (s * 0.5), z * (s * 0.065)], c.m);
+            for frac in [0.22, 0.50, 0.78] {
+                let r = c.rb + s * frac;
+                push_cube(out, axis_dir * r, [x * (s * 0.105), up * (s * 0.055), z * (s * 0.105)], crate::world::LOG.material());
+            }
+        }
+    }
+    let light = c.own_light();
+    for v in &mut out[first..] {
+        v.light = light;
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -305,6 +362,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
+            } else if let Some(kind) = b.def().climb {
+                emit_climb(&ctx, kind, cell.state(), target);
             } else if let Some(display)=b.def().tray {
                 emit_bench(&ctx,display,target);
             } else if b.def().rail {

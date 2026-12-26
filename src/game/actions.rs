@@ -274,7 +274,7 @@ impl Game {
             }
             return false;
         }
-        let Some((hit, Some(cell))) = self.target else {
+        let Some((hit, maybe_cell)) = self.target else {
             self.smoke_note(|| "place: no target".into());
             return false;
         };
@@ -284,7 +284,31 @@ impl Game {
             }
             return item != NOTHING;
         };
-        let state = if block.def().fixture.is_some() { self.realm.world.fixture_state(cell, hit) } else { Some(0) };
+        // Right-clicking a hanging rope while holding rope extends it straight downward.
+        if block.def().climb == Some(world::Climb::Hang)
+            && self.realm.world.get(hit.0, hit.1).def().climb == Some(world::Climb::Hang)
+        {
+            let state = self.realm.world.voxel(hit.0, hit.1).state();
+            let mut down = hit.1 - 1;
+            while down >= 1 && self.realm.world.get(hit.0, down).def().climb == Some(world::Climb::Hang) {
+                down -= 1;
+            }
+            if down >= 1 && self.realm.world.get(hit.0, down) == AIR {
+                self.place_at((hit.0, down), world::Voxel::new(block, state), item);
+                return true;
+            }
+        }
+        let Some(cell) = maybe_cell else {
+            self.smoke_note(|| "place: no target".into());
+            return false;
+        };
+        let state = if block.def().fixture.is_some() {
+            self.realm.world.fixture_state(cell, hit)
+        } else if let Some(kind) = block.def().climb {
+            self.realm.world.climb_state(cell, hit, kind)
+        } else {
+            Some(0)
+        };
         let Some(state) = state else {
             self.say_failed("Cannot place here");
             return true;

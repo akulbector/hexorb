@@ -22,6 +22,24 @@ fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         return;
     };
     let def = block.def();
+    if let Some(kind) = def.climb {
+        match kind {
+            crate::defs::blocks::Climb::Wall => {
+                hud.rect(x + 1.2 * u, y + 0.5 * u, x + 2.4 * u, y + 7.5 * u, rgba(def.look.b));
+                hud.rect(x + 5.6 * u, y + 0.5 * u, x + 6.8 * u, y + 7.5 * u, rgba(def.look.b));
+                for r in [1.4, 3.1, 4.8, 6.4] {
+                    hud.rect(x + 1.8 * u, y + r * u, x + 6.2 * u, y + (r + 0.8) * u, rgba(def.look.a));
+                }
+            }
+            crate::defs::blocks::Climb::Hang => {
+                hud.rect(x + 3.4 * u, y + 0.4 * u, x + 4.6 * u, y + 7.6 * u, rgba(def.look.a));
+                for r in [1.6, 3.8, 6.0] {
+                    hud.rect(x + 2.7 * u, y + r * u, x + 5.3 * u, y + (r + 0.9) * u, rgba(def.look.b));
+                }
+            }
+        }
+        return;
+    }
     for py in 0..8 {
         for px in 0..8 {
             if let Some(c) = def.look.side_pixel(px, py, block.0 as u32) {

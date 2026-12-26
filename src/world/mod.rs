@@ -75,6 +75,11 @@ impl Voxel {
         let d = BLOCKS.get(self.block().0 as usize)?;
         if d.gate && self.state()>1 {return None;}
         if d.fixture.is_some() && self.state()>6 {return None;}
+        match d.climb {
+            Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,
+            Some(Climb::Hang) if self.state() > 6 => return None,
+            _ => {}
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,

@@ -361,3 +361,42 @@ fn pitch_and_sprint_control_swimming_and_drag_slows_idle_motion(){
     assert!(level.body.vel.length()<0.1);
     assert!((45. ..46.).contains(&level.body.y));
 }
+
+#[test]
+fn survival_player_climbs_up_holds_and_descends_ladders_and_ropes() {
+    use crate::world::{Climb, Voxel, LADDER, ROPE};
+    let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+    let t = w.grid.locate(Vec3::new(0.2, 0.8, 0.5).normalize());
+    let wall = w.grid.neighbors(t)[0];
+    for k in 51..=56 {
+        w.set_edit(wall, k, STONE_T);
+        w.set_edit(t, k, Voxel::new(LADDER, 1));
+    }
+    let mut p = Player::new(&w, w.grid.center(t), 51.01);
+    assert!(!p.flying && p.body.on_climb(&w));
+    // Space climbs up the ladder.
+    let up_in = Input { jump: true, ..Input::none() };
+    run(&mut p, &w, &up_in, 70);
+    assert!(p.body.y > 54.5, "did not climb ladder: y={}", p.body.y);
+    // Releasing keys holds position on the ladder without falling.
+    let held_y = p.body.y;
+    run(&mut p, &w, &Input::none(), 40);
+    assert!((p.body.y - held_y).abs() < 0.05, "slipped off ladder: {held_y} -> {}", p.body.y);
+    // Shift descends smoothly.
+    let down_in = Input { down: true, ..Input::none() };
+    run(&mut p, &w, &down_in, 40);
+    assert!(p.body.y < held_y - 1.5, "did not descend: {held_y} -> {}", p.body.y);
+    // Hanging rope works the same way and arrests a fall.
+    let rt = w.grid.neighbors(t)[2];
+    w.set_edit(rt, 58, STONE_T);
+    for k in (52..=57).rev() {
+        assert!(w.holds_climb(rt, k, Climb::Hang, 0));
+        w.set_edit(rt, k, Voxel::new(ROPE, 0));
+    }
+    let mut rp = Player::new(&w, w.grid.center(rt), 53.0);
+    rp.body.vy = -24.0;
+    run(&mut rp, &w, &Input::none(), 2);
+    assert!(rp.body.vy.abs() < 0.1, "rope must stop fall velocity, got {}", rp.body.vy);
+    run(&mut rp, &w, &up_in, 40);
+    assert!(rp.body.y > 55.0, "did not climb rope: y={}", rp.body.y);
+}
