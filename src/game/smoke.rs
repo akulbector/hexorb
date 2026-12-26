@@ -9,6 +9,13 @@ pub(super) struct SmokeState {
     pub ember_shot: bool,
     pub crowd_y: f32,
     pub fluid_test: Option<(u32, u32)>,
+    pub frame_times: Vec<f32>,
+    pub update_times: Vec<f32>,
+    pub acquire_times: Vec<f32>,
+    pub encode_times: Vec<f32>,
+    pub drawn_quads_hist: Vec<f32>,
+    pub fluid_times: Vec<f32>,
+    pub remesh_times: Vec<f32>,
 }
 
 #[cfg(target_os = "macos")]
@@ -405,8 +412,8 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
         s.sort_by(|a, b| a.partial_cmp(b).unwrap());
         (avg, s[(s.len() as f32 * 0.95) as usize], s[s.len() - 1])
     };
-    let (avg, p95, _) = stats(&game.frame_times);
-    let (uavg, up95, umax) = stats(&game.update_times);
+    let (avg, p95, _) = stats(&game.smoke_state.frame_times);
+    let (uavg, up95, umax) = stats(&game.smoke_state.update_times);
     println!("--- smoke test results ---");
     for l in &game.smoke_state.log {
         println!("{l}");
@@ -450,11 +457,11 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     );
     println!("frame time (incl. vsync wait) avg {avg:.2} ms, p95 {p95:.2} ms, frames {}", game.frame_no);
     println!("CPU update+HUD+mob mesh per frame avg {uavg:.2} ms, p95 {up95:.2} ms, max {umax:.2} ms");
-    let (eavg, ep95, _) = stats(&game.encode_times);
-    let (aavg, ap95, _) = stats(&game.acquire_times);
-    let (qavg, qp95, qmax) = stats(&game.drawn_quads_hist);
-    let (favg, _, fmax) = stats(&game.fluid_times);
-    let (ravg, _, rmax) = stats(&game.remesh_times);
+    let (eavg, ep95, _) = stats(&game.smoke_state.encode_times);
+    let (aavg, ap95, _) = stats(&game.smoke_state.acquire_times);
+    let (qavg, qp95, qmax) = stats(&game.smoke_state.drawn_quads_hist);
+    let (favg, _, fmax) = stats(&game.smoke_state.fluid_times);
+    let (ravg, _, rmax) = stats(&game.smoke_state.remesh_times);
     println!("render: encode+submit avg {eavg:.2} ms (p95 {ep95:.2}), waiting for the next swapchain image avg {aavg:.2} ms (p95 {ap95:.2})");
     println!("drawn quads per frame: avg {:.0}, p95 {:.0}, max {:.0}, last {}", qavg, qp95, qmax, renderer.drawn_quads);
     println!("update breakdown: fluids avg {favg:.3} ms (max {fmax:.2}), remesh avg {ravg:.3} ms (max {rmax:.2})");

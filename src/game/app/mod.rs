@@ -405,13 +405,17 @@ impl App {
         let (u, vp, eye) = game.frame_data(aspect);
         game.hud(renderer.config.width as f32, renderer.config.height as f32);
         game.mesh_figures();
-        game.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
+        if game.smoke {
+            game.smoke_state.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
+        }
         let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
         let presented = renderer.render(&frame);
-        game.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
-        game.acquire_times.push(renderer.last_acquire_ms);
-        game.encode_times.push(renderer.last_encode_ms);
-        game.drawn_quads_hist.push(renderer.drawn_quads as f32);
+        if game.smoke {
+            game.smoke_state.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
+            game.smoke_state.acquire_times.push(renderer.last_acquire_ms);
+            game.smoke_state.encode_times.push(renderer.last_encode_ms);
+            game.smoke_state.drawn_quads_hist.push(renderer.drawn_quads as f32);
+        }
 
         let frame_before = game.frame_no;
         game.frame_no += 1;
@@ -461,7 +465,7 @@ impl App {
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());
-        let frame_ms = game.frame_times.last().copied().unwrap_or(0.0);
+        let frame_ms = game.smoke_state.frame_times.last().copied().unwrap_or(0.0);
         if let Some(sn) = &mut game.smoke_net {
             // the frame without the screenshot work
             sn.frame_times.push(frame_ms);

@@ -124,10 +124,12 @@ impl Game {
 
     /// Once per frame after the simulation steps: rebuild changed meshes.
     pub(super) fn after_steps(&mut self, renderer: &mut Renderer) {
-        let tr = Instant::now();
+        let tr = self.smoke.then(Instant::now);
         self.update_chunk_detail(renderer);
         self.collect_changes();
         self.remesh_some(renderer, REMESH_PER_FRAME);
-        self.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
+        if let Some(tr) = tr {
+            self.smoke_state.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
+        }
     }
 }

@@ -106,9 +106,11 @@ impl Game {
         let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help { 40.0 } else { 1.0 };
         self.time += dt * speed;
         if !guest {
-            let tf = Instant::now();
+            let tf = self.smoke.then(Instant::now);
             self.world.tick_fluids(dt);
-            self.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
+            if let Some(tf) = tf {
+                self.smoke_state.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
+            }
         }
 
         self.update_mobs(dt, guest);

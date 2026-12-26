@@ -130,7 +130,7 @@ impl Game {
             println!("{l}");
         }
         let start = (SMOKE_FRAMES + TIMED.start) as usize;
-        let mut ms = self.frame_times.get(start..).unwrap_or(&[]).to_vec();
+        let mut ms = self.smoke_state.frame_times.get(start..).unwrap_or(&[]).to_vec();
         ms.sort_by(f32::total_cmp);
         let avg = ms.iter().sum::<f32>() / ms.len().max(1) as f32;
         let p95 = ms.get(ms.len() * 95 / 100).copied().unwrap_or(0.);

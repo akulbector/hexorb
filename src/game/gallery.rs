@@ -161,7 +161,7 @@ impl Game {
     pub(super) fn crowd_results(&self, renderer: &Renderer) {
         let counts = (self.mobs.list.len(), self.drops.list.len());
         assert_eq!(counts, (40, 100));
-        let mut ms = self.frame_times[660..].to_vec();
+        let mut ms = self.smoke_state.frame_times[660..].to_vec();
         ms.sort_by(f32::total_cmp);
         let avg = ms.iter().sum::<f32>() / ms.len() as f32;
         let p95 = ms[ms.len() * 95 / 100];
