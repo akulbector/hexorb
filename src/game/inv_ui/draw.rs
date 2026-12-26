@@ -102,6 +102,7 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
+        if let Some(d)=self.inv_ui.deal {self.draw_deal(hud,d);return}
         let lay = inv_layout(hud.w, hud.h);
         let (x, y) = lay.xy(1060., 388.);
         hud.rect(lay.left, lay.top, x, y, [0.025, 0.04, 0.07, 0.96]);
@@ -237,6 +238,38 @@ impl Game {
                     v.color = [0.55, 0.6, 0.68, v.color[3]];
                 }
             }
+        }
+    }
+}
+
+impl Game {
+    fn draw_deal(&self,hud:&mut Hud,d:barter::Deal){
+        let Some(t)=self.courts.merchant(d.id) else{return};
+        let Some(c)=self.courts.records.get(&t) else{return};
+        let Some(q)=c.quote(d) else{return};
+        let (x,y)=(hud.w*0.5,hud.h*0.5);
+        let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;
+        let tint=if fair {READY}else{[0.98,0.38,0.25,1.]};
+        hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
+        for row in 0..3{
+            let Some(r)=c.quote(barter::Deal{row,..d}) else{continue};
+            let a=x+100.*(row as f32-1.);
+            hud.hex(a,y-100.,40.,if d.row==row {GOLD}else{EDGE});
+            hud.hex(a,y-100.,37.,BASE);
+            icon(hud,a,y-100.,38.,r.want,false);
+            count(hud,a+24.,y-81.,r.need.into(),1.);
+        }
+        for (a,item,n) in [(x-130.,q.want,d.give),(x+130.,q.offer,1)]{
+            hud.hex(a,y+30.,63.,tint);
+            hud.hex(a,y+30.,59.,BASE);
+            icon(hud,a,y+30.,64.,item,false);
+            count(hud,a+34.,y+62.,n.into(),1.5);
+        }
+        for i in 0..4 {hud.hex(x+100.+20.*i as f32,y+112.,7.,if i<q.left{GOLD}else{EDGE});}
+        count(hud,x-116.,y+119.,self.inv.count(q.want) as u16,1.6);
+        for sign in [-1.,1.] {hud.hex(x+sign*12.,y+24.,5.,tint);}
+        for i in -3i32..=3{
+            hud.hex(x+i as f32*5.,y+45.+(if fair{-1.}else{1.})*(i*i) as f32*0.65,3.5,tint);
         }
     }
 }

@@ -286,7 +286,22 @@ items! {
     111 LANTERN block_item("Lantern", blocks::LANTERN);
     112 GLASS block_item("Glass", blocks::GLASS);
     113 WINDOW block_item("Window", blocks::WINDOW);
+    114 LOOP_LINE ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,icon:Icon::Sling([0.98,0.48,0.66]),..PLAIN};
+    115 SUN_CAKE ItemDef {name:"Sun cake",nutrition:66,icon:Icon::Chunk([0.98,0.73,0.15]),..PLAIN};
+    116 STAR_PICK tool("Star pick",Icon::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370);
+    117 FOG_ROLL ItemDef {name:"Mist roll",nutrition:72,icon:Icon::Chunk([0.45,0.88,0.72]),..PLAIN};
+    118 PETAL_CAP armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210);
+    119 FORK_AXE tool("Fork axe",Icon::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300);
 }
+
+pub const GOODS: [(Item, Item); 6] = [
+    (WOOL, LOOP_LINE),
+    (SEEDS, SUN_CAKE),
+    (GLASS, STAR_PICK),
+    (RAW_MEAT, FOG_ROLL),
+    (SUNPETAL, PETAL_CAP),
+    (RAW_COPPER, FORK_AXE),
+];
 
 impl Item {
     #[inline]

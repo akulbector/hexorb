@@ -263,6 +263,9 @@ mod tests {
                     progress = true;
                 }
             }
+            for (want,give) in GOODS {
+                if have.contains(&want) {progress |= have.insert(give);}
+            }
             if have.contains(&LINE) {
                 for b in crate::defs::biomes::BIOMES {progress|=have.insert(b.fish);}
             }

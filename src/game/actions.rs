@@ -208,6 +208,7 @@ impl Game {
     pub(super) fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
+            if self.open_deal(){return}
             if self.use_field() { return; }
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);

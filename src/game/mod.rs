@@ -1,6 +1,7 @@
 mod actions;
 mod farm;
 mod court;
+mod barter;
 mod blast;
 mod rest;
 mod shots;

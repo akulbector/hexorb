@@ -14,6 +14,9 @@ pub(super) struct Courts {
     indices: HashMap<u32, usize>,
 }
 pub(super) struct Court {
+    pub stock: [u8; 6],
+    pub restock: f32,
+    pub biome: world::Biome,
     pub people: [u32; 7],
     pub food: u8,
     pub growth: f32,
@@ -22,6 +25,9 @@ pub(super) struct Court {
 impl Court {
     fn settle(w: &World, m: &mut Mobs, s: Site) -> Self {
         let mut town = Self {
+            stock: [4; 6],
+            restock: 0.,
+            biome: s.biome,
             people: [0; 7],
             food: 3,
             growth: 0.,
@@ -197,6 +203,14 @@ impl Courts {
                 .or_insert_with(|| Court::settle(w, m, s));
             let light = w.grid.center(id).dot(sun);
             let alarm = defend(w, m, s);
+            town.restock += INTERVAL;
+            if town.restock >= 90. {
+                town.restock = 0.;
+                for left in &mut town.stock {
+                    *left = (*left + 1).min(4);
+                }
+                town.food = town.food.saturating_sub(1);
+            }
             town.grow(w, m, s);
             for (slot, id) in town.people.iter().enumerate() {
                 let Some(&i) = self.indices.get(id) else {

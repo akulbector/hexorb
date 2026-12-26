@@ -18,6 +18,7 @@ pub(super) enum InvFocus {
 use InvFocus::*;
 
 pub(super) struct InvUi {
+    pub deal:Option<barter::Deal>,
     pub focus: InvFocus,
     pub slot_cursor: usize,
     pub held: Option<(usize, bool)>,
@@ -30,9 +31,10 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { deal:None,focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     pub fn clear(&mut self) {
+        self.deal=None;
         self.held = None;
         self.cells = craft::EMPTY;
         self.ghost = None;
@@ -148,9 +150,10 @@ impl Game {
         true
     }
     pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
-        self.point(x, y);
+        if self.inv_ui.deal.is_none(){self.point(x, y);}
     }
     pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
+        if self.inv_ui.deal.is_some(){self.barter_click(x,y,right);return}
         if self.point(x, y) {
             self.activate(right);
         } else {
@@ -158,6 +161,7 @@ impl Game {
         }
     }
     pub(super) fn inv_scroll(&mut self, delta: f32) {
+        if self.inv_ui.deal.is_some(){return}
         let n = self.book().len();
         if n > 0 {
             let old = if self.inv_ui.focus == Book { self.inv_ui.book as i32 } else { 0 };
@@ -168,6 +172,7 @@ impl Game {
 
     pub(super) fn inv_key(&mut self, code: KeyCode) -> bool {
         use KeyCode::*;
+        if self.inv_ui.deal.is_some() && !matches!(code,KeyC|KeyE|Escape){return true}
         match code {
             KeyC | KeyE | Escape => {
                 self.close_craft();
