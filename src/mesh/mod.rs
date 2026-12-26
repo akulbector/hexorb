@@ -73,9 +73,6 @@ impl ChunkKey {
     pub fn id(&self) -> usize {
         self.group as usize * MAX_CHUNKS_Y + self.cy as usize
     }
-    pub fn from_id(id: usize) -> ChunkKey {
-        ChunkKey { group: (id / MAX_CHUNKS_Y) as u32, cy: (id % MAX_CHUNKS_Y) as u8 }
-    }
     pub fn of_cell(world: &World, t: u32, k: i32) -> Option<ChunkKey> {
         if !(0..world.spec().layers).contains(&k) || t == planet::NONE {
             return None;

@@ -18,7 +18,9 @@ pub mod trans;
 use buffers::{SlabAlloc, VertexArena};
 pub use shadows::{ShadowUniforms, ShadowView};
 
-const SLAB_QUADS: u32 = 65_536; // 4 MB per slab (262,144 x 16B vertices)
+const SLAB_QUADS: u32 = 65_536; // 5 MB per opaque slab (262,144 x 20B vertices)
+const CUTOUT_SLAB_QUADS: u32 = 16_384; // 1.25 MB per cutout slab
+const WATER_SLAB_QUADS: u32 = 32_768; // 2.5 MB per water slab
 const COARSE_SLAB_SLOTS: usize = 384; // 3.78 MB per coarse slab (4 slabs = 1536 slots = 15.1 MB max)
 const MAX_QUADS: u32 = SLAB_QUADS;
 const CRACK_QUADS: usize = 16;
@@ -80,7 +82,9 @@ pub struct Renderer {
     scene_depth_tex: wgpu::Texture,
     scene_depth_view: wgpu::TextureView,
     scene_depth_size: (u32, u32),
+    offscreen_tex: Option<wgpu::Texture>,
     offscreen_view: Option<wgpu::TextureView>,
+    shot_read_buf: Option<(u64, wgpu::Buffer)>,
     uniform_buf: wgpu::Buffer,
     shadow_uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,

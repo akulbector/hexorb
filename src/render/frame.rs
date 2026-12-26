@@ -740,49 +740,65 @@ impl Renderer {
     /// Render one frame offscreen and save it as a PNG.
     pub fn screenshot(&mut self, frame: &Frame, w: u32, h: u32, path: &str) -> Result<(), String> {
         let format = self.config.format;
-        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("shot"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
+        let reuse = self.offscreen_tex.is_some() && w == self.config.width && h == self.config.height;
+        let tmp = (!reuse).then(|| {
+            let t = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("shot"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            let v = t.create_view(&wgpu::TextureViewDescriptor::default());
+            let (dt, dv) = depth_texture(&self.device, w, h);
+            (t, v, dt, dv)
         });
-        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let (shot_depth_tex, depth) = depth_texture(&self.device, w, h);
         let bpr = (w * 4).div_ceil(256) * 256;
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("shot buf"),
-            size: (bpr * h) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let need = (bpr * h) as u64;
+        if self.shot_read_buf.as_ref().is_none_or(|(cap, _)| *cap < need) {
+            if let Some((_, old)) = self.shot_read_buf.take() {
+                old.destroy();
+            }
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("shot buf"),
+                size: need,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            self.shot_read_buf = Some((need, buf));
+        }
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &shot_depth_tex, depth: &depth, size: (w, h) }, frame, false);
+        let (tex, view, dtex, dview) = match &tmp {
+            Some((t, v, dt, dv)) => (t.clone(), v.clone(), dt.clone(), dv.clone()),
+            None => (
+                self.offscreen_tex.clone().unwrap(),
+                self.offscreen_view.clone().unwrap(),
+                self.depth_tex.clone(),
+                self.depth_view.clone(),
+            ),
+        };
+        self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &dtex, depth: &dview, size: (w, h) }, frame, false);
+        let (_, buf) = self.shot_read_buf.as_ref().unwrap();
         enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
+            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
+                buffer: buf,
                 layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) },
             },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
         self.queue.submit([enc.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
-        buf.map_async(wgpu::MapMode::Read, .., move |r| {
+        buf.slice(..need).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
         self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| format!("{e:?}"))?;
         rx.recv().map_err(|e| e.to_string())?.map_err(|e| format!("{e:?}"))?;
-        let data = buf.get_mapped_range(..).map_err(|e| format!("{e:?}"))?;
+        let data = buf.slice(..need).get_mapped_range().map_err(|e| format!("{e:?}"))?;
         let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h {
@@ -797,9 +813,10 @@ impl Renderer {
         }
         drop(data);
         buf.unmap();
-        buf.destroy();
-        tex.destroy();
-        shot_depth_tex.destroy();
+        if let Some((t, _, dt, _)) = tmp {
+            t.destroy();
+            dt.destroy();
+        }
         let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
         let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
         enc.set_color(png::ColorType::Rgba);

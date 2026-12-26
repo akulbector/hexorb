@@ -18,13 +18,14 @@ pub(super) struct Slab {
 pub(super) struct VertexArena {
     pub(super) slabs: Vec<Slab>,
     label: &'static str,
+    slab_quads: u32,
     bulk_verts: Vec<Vertex>,
     unflushed_slabs: usize,
 }
 
 impl VertexArena {
-    pub(super) fn new(label: &'static str) -> Self {
-        VertexArena { slabs: Vec::new(), label, bulk_verts: Vec::new(), unflushed_slabs: 0 }
+    pub(super) fn new(label: &'static str, slab_quads: u32) -> Self {
+        VertexArena { slabs: Vec::new(), label, slab_quads, bulk_verts: Vec::new(), unflushed_slabs: 0 }
     }
 
     fn flush_bulk_slab(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, exact_fit: bool) {
@@ -32,7 +33,7 @@ impl VertexArena {
             return;
         }
         let used_quads = (self.bulk_verts.len() / 4) as u32;
-        let cap = if exact_fit { used_quads.clamp(1024, SLAB_QUADS) } else { SLAB_QUADS };
+        let cap = if exact_fit { used_quads.clamp(1024, self.slab_quads) } else { self.slab_quads };
         let byte_size = cap as u64 * 4 * std::mem::size_of::<Vertex>() as u64;
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(self.label),
@@ -61,9 +62,9 @@ impl VertexArena {
         if quads == 0 {
             return None;
         }
-        let quads = quads.min(SLAB_QUADS);
+        let quads = quads.min(self.slab_quads);
         let cur_quads = (self.bulk_verts.len() / 4) as u32;
-        if cur_quads + quads > SLAB_QUADS {
+        if cur_quads + quads > self.slab_quads {
             self.flush_bulk_slab(device, queue, false);
         }
         let slab_idx = self.slabs.len();
@@ -87,7 +88,7 @@ impl VertexArena {
         if quads == 0 {
             return None;
         }
-        let quads = quads.min(SLAB_QUADS);
+        let quads = quads.min(self.slab_quads);
         // 1. Try free list: prefer lowest-index slab first (best-fit within that slab)
         // so live chunks pack toward front slabs and trailing slabs can empty and be freed.
         let mut best: Option<(usize, usize, u32)> = None;
@@ -121,7 +122,7 @@ impl VertexArena {
         {
             (si, start, quads)
         } else {
-            let cap = SLAB_QUADS;
+            let cap = self.slab_quads;
             let buf = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(self.label),
                 size: cap as u64 * 4 * std::mem::size_of::<Vertex>() as u64,
@@ -158,9 +159,18 @@ impl VertexArena {
             s.free.pop();
         }
         // Release trailing completely empty slabs so GPU memory stays bounded after streaming bursts.
-        while self.slabs.len() > 2 && self.slabs.last().is_some_and(|s| s.used == 0 && s.free.is_empty()) {
-            self.slabs.pop();
+        while self.slabs.len() > 1 && self.slabs.last().is_some_and(|s| s.used == 0 && s.free.is_empty()) {
+            if let Some(slab) = self.slabs.pop() {
+                slab.buf.destroy();
+            }
         }
+    }
+
+    pub(super) fn clear_all(&mut self) {
+        for slab in self.slabs.drain(..) {
+            slab.buf.destroy();
+        }
+        self.bulk_verts = Vec::new();
     }
 }
 
@@ -172,10 +182,15 @@ impl Renderer {
     }
 
     pub fn unload_all(&mut self) {
-        while let Some(&(id, _)) = self.chunks.last() {
-            self.unload_chunk(ChunkKey::from_id(id as usize));
+        self.chunks.clear();
+        self.chunk_pos.clear();
+        self.total_quads = 0;
+        self.opaque_arena.clear_all();
+        self.cutout_arena.clear_all();
+        self.water_arena.clear_all();
+        for buf in self.coarse_slabs.drain(..) {
+            buf.destroy();
         }
-        self.coarse_slabs.clear();
     }
 
     /// Write one coarse terrain patch's vertices into its fixed-stride GPU slot.

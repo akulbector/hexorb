@@ -103,7 +103,7 @@ fn init_device(window: Option<Arc<Window>>, headless_size: (u32, u32), smoke: bo
         } else {
             wgpu::Limits::default()
         },
-        memory_hints: wgpu::MemoryHints::Performance,
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
         ..Default::default()
     }))
     .expect("request device");
@@ -637,7 +637,7 @@ impl Renderer {
         let (depth_tex, depth_view) = depth_texture(&device, config.width, config.height);
         let (scene_depth_tex, scene_depth_view) = scene_depth_texture(&device, config.width, config.height);
         let scene_depth_size = (config.width.max(1), config.height.max(1));
-        let offscreen_view = uncapped.then(|| {
+        let (offscreen_tex, offscreen_view) = if uncapped {
             let t = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("offscreen"),
                 size: wgpu::Extent3d { width: config.width.max(1), height: config.height.max(1), depth_or_array_layers: 1 },
@@ -645,12 +645,15 @@ impl Renderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: config.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             });
-            t.create_view(&wgpu::TextureViewDescriptor::default())
-        });
+            let v = t.create_view(&wgpu::TextureViewDescriptor::default());
+            (Some(t), Some(v))
+        } else {
+            (None, None)
+        };
         let pipes = create_pipelines(&device, &queue, config.format, &scene_depth_view);
         let bufs = create_buffers(&device);
         let ts_cap = 600u32;
@@ -666,7 +669,9 @@ impl Renderer {
             scene_depth_tex,
             scene_depth_view,
             scene_depth_size,
+            offscreen_tex,
             offscreen_view,
+            shot_read_buf: None,
             uniform_buf: pipes.uniform_buf,
             shadow_uniform_buf: pipes.shadow_uniform_buf,
             bind_group: pipes.bind_group,
@@ -705,9 +710,9 @@ impl Renderer {
             chunks: Vec::with_capacity(2048),
             chunk_pos: std::collections::HashMap::new(),
             horizon_radii: [0.0; 3],
-            opaque_arena: VertexArena::new("opaque_slab"),
-            cutout_arena: VertexArena::new("cutout_slab"),
-            water_arena: VertexArena::new("water_slab"),
+            opaque_arena: VertexArena::new("opaque_slab", SLAB_QUADS),
+            cutout_arena: VertexArena::new("cutout_slab", CUTOUT_SLAB_QUADS),
+            water_arena: VertexArena::new("water_slab", WATER_SLAB_QUADS),
             opaque_runs: Vec::with_capacity(2048),
             cutout_runs: Vec::with_capacity(1024),
             water_runs: Vec::with_capacity(1024),
