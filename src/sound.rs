@@ -22,6 +22,7 @@ pub enum Sfx {
     StalkerGrowl(f32),
     /// Mirehulk: a low wet drone with bubbles
     MireDrone(f32),
+    ReedCall(f32),
     /// Mirehulk wind-up: a rising groan
     MireHeave(f32),
     /// Shardbloom wind-up: clicks that speed up and rise in pitch
@@ -304,6 +305,14 @@ impl Synth {
             Sfx::MossbackCall(_) | Sfx::StalkerGrowl(_) | Sfx::Moo(_) | Sfx::Bleat(_) | Sfx::Grunt(_) | Sfx::Cluck(_) => {
                 Self::creature_voice(v, s)
             }
+            Sfx::ReedCall(g) => {
+                for (delay,pitch) in [(0.,540.),(0.13,780.)] {
+                    let mut reed=Self::voice(Wave::Sine,pitch,pitch*0.68,0.18,g*0.14);
+                    reed.delay=delay;
+                    reed.vibrato=8.;
+                    v.push(reed);
+                }
+            }
             Sfx::MireDrone(_) | Sfx::MireHeave(_) | Sfx::ShardRattle(_) | Sfx::ShardBurst(_) | Sfx::StiltClack(_) | Sfx::StiltDraw(_) | Sfx::StiltSpit(_) => {
                 Self::night_voice(v, s)
             }
@@ -534,6 +543,7 @@ mod tests {
             Sfx::Cluck(1.),
             Sfx::MossbackCall(1.0),
             Sfx::StalkerGrowl(1.0),
+            Sfx::ReedCall(1.),
             Sfx::MireDrone(1.0),
             Sfx::MireHeave(1.0),
             Sfx::ShardRattle(1.0),

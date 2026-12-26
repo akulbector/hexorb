@@ -269,6 +269,10 @@ impl Game {
             hostile: self.time >= self.first_day_end,
             homes: &homes[..home_count],
         };
+        let daylight=self.sun_dir();
+        if !self.smoke {
+            self.courts.step(&mut self.world,&mut self.mobs,&bodies[..count],daylight,self.weather.wet,dt);
+        }
         let events = self
             .mobs
             .update_safe(&self.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);

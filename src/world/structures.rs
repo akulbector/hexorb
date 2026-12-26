@@ -34,6 +34,7 @@ impl Site {
     pub fn spoke(self, lat: &Lattice, arm: u8, q: i32, r: i32) -> u32 {
         self.tile(lat, rotate((self.span() + q, r), arm))
     }
+    pub fn meeting(self,lat:&Lattice,arm:u8)->u32 {self.tile(lat,rotate((1,0),arm))}
     fn span(self) -> i32 {
         6 + (self.origin.f % 3) as i32
     }

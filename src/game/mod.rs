@@ -1,5 +1,6 @@
 mod actions;
 mod farm;
+mod court;
 mod blast;
 mod rest;
 mod shots;
@@ -70,6 +71,7 @@ type Cell = (u32, i32);
 struct Game {
     world: World,
     player: Player,
+    courts:court::Courts,
     mobs: Mobs,
     drops: drops::Drops,
     inv: Inventory,
@@ -264,6 +266,7 @@ impl Game {
         let mut g = Game {
             world,
             player,
+            courts:Default::default(),
             mobs: Mobs::new(SEED),
             drops: drops::Drops::default(),
             inv: Inventory::new(),

@@ -30,6 +30,7 @@ pub struct Entity<T> {
 
 pub type Mob = Entity<Creature>;
 pub struct Creature {
+    pub waypoint:Option<u32>,
     pub herd:Herd,
     pub kind: Kind,
     pub heading: Vec3,
@@ -185,13 +186,22 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
-    let speed = match def.behaviour {
+    let speed = if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
+        m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
+        def.speed
+    } else {match def.behaviour {
+        Behaviour::Resident => {
+            if let Some(t)=m.state.waypoint.filter(|&t|t!=m.body.tile) {
+                m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
+                def.speed
+            } else {0.}
+        }
         Behaviour::Wander => m.follow(ctx).unwrap_or_else(||ai::wander(m,ctx.world,player,r)),
         Behaviour::Chase => ai::chase(ctx.world.spec(), m, ctx.players, prey, r, dt, events),
         Behaviour::Plod => plod::step(m, &s, events),
         Behaviour::Ambush => ambush::step(m, &s, events),
         Behaviour::Lob => lob::step(m, &s, events),
-    };
+    }};
     if m.state.call_timer <= 0. {
         m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
         if m.state.kind.def().call.is_some() {
@@ -305,6 +315,7 @@ impl Mobs {
             body,
             state: Creature {
                 herd:Default::default(),
+                waypoint:None,
                 kind,
                 heading,
                 health: kind.def().health,
@@ -333,6 +344,7 @@ impl Mobs {
             body,
             state: Creature {
                 herd:Default::default(),
+                waypoint:None,
                 kind: m.kind,
                 heading: m.heading,
                 health: m.health,

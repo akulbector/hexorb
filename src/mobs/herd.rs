@@ -50,7 +50,7 @@ impl Mob {
         self.body.height = d.height * h.scale();
     }
     pub(super) fn age(&mut self, w: &World, dt: f32) {
-        if self.state.kind.def().farm.is_none() {
+        if self.state.kind.def().farm.is_none() && self.state.kind.def().behaviour != Behaviour::Resident {
             return;
         }
         let mut h = self.state.herd;
