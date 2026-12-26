@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN** and **Join LAN**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE` and `--seed N` if given.
+The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Settings**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--size SIZE`, `--seed N`, and `--view-distance Near|Medium|Far|Horizon` if given.
 
 ## Controls
 
@@ -44,6 +44,7 @@ The start screen offers **Single player**, **Host LAN** and **Join LAN**. Single
 | C | Crafting grid. Tab cycles slots, grid and recipe book. Arrows or WASD move the selection. |
 | F | Fly mode |
 | O | Orbit view of the whole planet |
+| V | View distance settings (Near, Medium, Far, Horizon) |
 | M | Mute |
 | Hold T | Speed up time (single player and host) |
 | P | Save |
@@ -70,7 +71,7 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ## What is in the game
 
-- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move and drops land you have left far behind; your changes there are kept. LAN games work at every size.
+- **A round world.** The Standard planet has 256,002 columns, 128 layers deep, and is about 835 blocks around. Walking straight brings you back to where you started in about three minutes. `--size Small` makes a planet about 209 blocks around, `--size Large` about 3,350 and `--size Huge` about 13,400. Blocks, terrain, caves and ores are the same size on every planet. Small and Standard planets are kept in memory whole. On Large and Huge planets the game generates the land within about 190 blocks of you as you move, draws distant land out to the horizon and the whole planet from orbit with multi-level coarse terrain and atmospheric haze, and drops full-detail land you have left far behind; your changes there are kept and rough towers or pits show in the distance. LAN games work at every size, with coarse terrain built locally from the seed.
 - **Terrain.** Eight climate-driven biomes from poles to equator (Polar Cap, Boreal Pines, Hex Meadow, Mire Fen, Sun Dunes, Ochre Scrub, Crag Highlands, and luminous Prism Reach) with blended borders, oceans and beaches, five tree shapes, instant-break ground plants (tall grass that drops wild seeds, flowers, reeds, thornbushes, frost tufts, prism sprouts), connected caves with chambers, hillside entrances and underground water/lava pools, and five ore veins (Pitchcoal, Copper, Iron, Glimmer, and deep Corestone).
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, copper, iron, glimmer, corestone). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
 - **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory (a brief notice appears once). Items sink in water, burn in lava and expire after five minutes.
@@ -105,10 +106,10 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 167 tests
+cargo test                        # 174 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
-cargo run -- --smoke-test --size Huge   # short run on another size: pictures, a fast flight, the far side
+cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit
 ```
 
 Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. After those it fights on a meadow with a sling and iron armour, times 40 creatures with 20 projectiles, checks that flying projectiles save and load, saves wind-up views of the three night creatures, the player in each armour tier, each projectile in flight, midnight visibility views of each hostile creature at 6 blocks, noon views and frame times for all eight biomes, an orbit climate-band shot, and a lit cave interior with exposed ore. The final gallery times a 20 by 20 field with 40 animals and shows all crop stages, a pen, underwater air and a swim toward shore. The loopback run also checks host-timed eating, pickup by a guest, and that the host sees a guest's armour and takes the stone from a guest's sling throw.
