@@ -378,7 +378,7 @@ pub(super) fn read_shot(spec: &PlanetSpec, e: &NetEntity) -> Option<Flying> {
     let (pos, vel) = (Vec3::from(e.pos), Vec3::from(e.heading));
     let sane = pos.is_finite() && vel.is_finite() && (0.0..kind.def().lifetime).contains(&age);
     let y = spec.layer_of_radius(pos.length());
-    if !sane || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
+    if !sane || !(0.0..=spec.fly_ceiling() + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
         return None;
     }
     Some(Flying { id: e.id, kind, pos, vel, owner, damage, age })

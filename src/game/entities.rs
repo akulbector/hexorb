@@ -108,7 +108,7 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
     let y = world.spec().layer_of_radius(pos.length());
     if !(0.0..LIFETIME).contains(&age)
         || !(0.0..=1.).contains(&delay)
-        || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y)
+        || !(0.0..=world.spec().fly_ceiling() + 4.).contains(&y)
     {
         return None;
     }
@@ -145,7 +145,7 @@ impl super::realm::Realm {
                 self.shots.restore(s);
             } else if let Some((kind, p)) = mob_pose(e) {
                 let y = self.world.spec().layer_of_radius(p.pos.length());
-                if e.id >> 31 != 0 || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {
+                if e.id >> 31 != 0 || !(0.0..=self.world.spec().fly_ceiling() + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {
                     continue;
                 }
                 let mut m = Mobs::from_net(

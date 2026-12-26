@@ -257,7 +257,7 @@ impl Game {
         c.track.push(t as f64, Pose::of_player(&p));
         let pos = Vec3::from(p.pos);
         let y = self.realm.world.spec().layer_of_radius(pos.length());
-        if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
+        if pos.is_finite() && (0.0..=self.realm.world.spec().fly_ceiling() + 4.0).contains(&y) {
             let dir = pos.normalize();
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
             let mut body = Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint);

@@ -11,8 +11,6 @@ use crate::planet::{self, tangent_frame, PlanetSpec};
 use crate::world::{fluid_at, is_lava, World};
 use glam::{Quat, Vec2, Vec3};
 
-pub const MAX_FLY_LAYER: f32 = 430.0;
-
 pub struct Body {
     pub dir: Vec3,
     pub y: f32,
@@ -339,7 +337,7 @@ impl Body {
         if self.y < -2.0 {
             self.y = world.spec().layers as f32;
         }
-        self.y = self.y.min(MAX_FLY_LAYER);
+        self.y = self.y.min(world.spec().fly_ceiling());
         self.update_fluid(world);
         total
     }

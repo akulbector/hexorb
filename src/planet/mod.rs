@@ -96,7 +96,16 @@ pub struct PlanetSpec {
     radii: Vec<f32>,
     radii_half: Vec<f32>,
     orbit_distance: f32,
+    fly_ceiling: f32,
 }
+
+/// Highest layer a flying player reaches on planets small enough to hold
+/// whole.
+const FLY_CEILING: f32 = 430.0;
+/// On planets too big to hold whole, how far above the sea a flying player
+/// can go to see the far terrain. The smoke test's climb renders at this
+/// height on the Huge planet.
+const FLY_ABOVE_SEA: f32 = 2100.0;
 
 /// How far out the top layer is, in sea radii, on a planet of sea radius
 /// `r_sea` with `layers` layers and the sea at `sea_level`.
@@ -121,7 +130,19 @@ impl PlanetSpec {
         // all of the top layer.
         let top = top_ratio(r_sea, layers, sea_level) / top_ratio(DEFAULT_R_SEA, layers, sea_level);
         let orbit_distance = r_sea * ORBIT_RADII * top.max(1.0);
-        PlanetSpec { freq, layers, sea_level, r_sea, q, r0, radii, radii_half, orbit_distance }
+        let mut spec = PlanetSpec { freq, layers, sea_level, r_sea, q, r0, radii, radii_half, orbit_distance, fly_ceiling: FLY_CEILING };
+        if !spec.fits_whole() {
+            // never above the orbit view's camera
+            let r = (r_sea + FLY_ABOVE_SEA).min(orbit_distance);
+            spec.fly_ceiling = spec.layer_of_radius(r).max(FLY_CEILING);
+        }
+        spec
+    }
+
+    /// Highest layer a flying player can reach. Positions from saves and
+    /// the network above it (plus a little slack) are rejected.
+    pub fn fly_ceiling(&self) -> f32 {
+        self.fly_ceiling
     }
 
     /// The planet every world had before sizes could be chosen.
@@ -316,5 +337,19 @@ mod tests {
             let spec = s.spec();
             assert!(spec.orbit_distance() > spec.layer_radius(spec.layers) * 2.0, "{}", s.name);
         }
+    }
+
+    #[test]
+    fn flight_goes_about_two_thousand_blocks_up_on_big_planets() {
+        let up = |name| {
+            let spec = PlanetSize::by_name(name).unwrap().spec();
+            (spec.fly_ceiling(), spec.radius(spec.fly_ceiling()) - spec.r_sea, spec.orbit_distance() - spec.r_sea)
+        };
+        assert_eq!(up("Small").0, FLY_CEILING);
+        assert_eq!(up("Standard").0, FLY_CEILING);
+        let (layer, huge, _) = up("Huge");
+        assert!((2000.0..2200.0).contains(&huge) && layer > 1000.0, "Huge flies to layer {layer}, {huge} up");
+        let (_, large, orbit) = up("Large");
+        assert!((large - orbit).abs() < 1.0 && large > 1000.0, "Large stops at the orbit camera: {large} up");
     }
 }
