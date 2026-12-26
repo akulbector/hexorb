@@ -340,3 +340,23 @@ fn closed_rails_block_jump_and_step_but_open_gates_clear_the_column() {
     w.set_edit(100,51,crate::world::Voxel::new(crate::world::GATE,1));
     assert!(!b.overlaps(&w,dir,100,51.01));
 }
+
+#[test]
+fn pitch_and_sprint_control_swimming_and_drag_slows_idle_motion(){
+    let (world,t)=pool_world(12,53,53);
+    let swim=|pitch,sprint|{
+        let mut p=Player::new(&world,world.grid.centers[t as usize],46.);
+        p.pitch=pitch;
+        p.body.update_fluid(&world);
+        run(&mut p,&world,&walk(false,sprint),60);
+        p
+    };
+    let mut level=swim(0.,false);
+    assert!(level.body.vel.length()<4.3);
+    assert!(swim(0.,true).body.vel.length()>4.3);
+    assert!(swim(1.,false).body.y>47.);
+    assert!(swim(-1.,false).body.y<45.);
+    run(&mut level,&world,&Input::none(),60);
+    assert!(level.body.vel.length()<0.1);
+    assert!((45. ..46.).contains(&level.body.y));
+}

@@ -264,6 +264,11 @@ mod tests {
                     progress = true;
                 }
             }
+            if have.contains(&BUCKET) {
+                for (i,d) in ITEMS.iter().enumerate() {
+                    if d.bucket.is_some_and(crate::world::is_fluid) {progress |= have.insert(Item(i as u16));}
+                }
+            }
             for kind in crate::mobs::Kind::ALL {
                 if let Some((need,out))=kind.def().farm.as_ref().and_then(|f|f.collect) && have.contains(&need) {
                     progress |= have.insert(out);

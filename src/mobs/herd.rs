@@ -125,9 +125,11 @@ impl Mobs {
                 }
                 h.graze = 18.;
             } else {
-                inv.take_from_slot(slot, 1);
+                inv.replace_single(slot, out);
             }
-            inv.add(out, 1);
+            if need == NOTHING {
+                inv.add(out, 1);
+            }
             h.kept = true;
             return true;
         }

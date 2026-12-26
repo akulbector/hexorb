@@ -28,10 +28,28 @@ impl Game {
             }
             return true;
         }
-        let Some((cell, _)) = self.target else {
+        let cell = match self.held().def().bucket {
+            Some(AIR) => {
+                let b = &self.player.body;
+                let reach = 6. * (planet::radius(b.y + 1.) - planet::radius(b.y));
+                actions::trace(
+                    &self.world,
+                    self.player.eye_world(),
+                    self.player.look_dir(),
+                    reach,
+                    b.tile,
+                    true,
+                )
+                .map(|v| v.0)
+            }
+            Some(_) => self.target.and_then(|v| v.1),
+            None => self.target.map(|v| v.0),
+        };
+        let Some(cell) = cell else {
             return false;
         };
         if !self.world.get(cell.0, cell.1).def().gate
+            && self.held().def().bucket.is_none()
             && !hoe(self.held())
             && self.held().def().sows.is_none()
         {
@@ -76,6 +94,21 @@ pub(super) fn use_cell(
     }
     let item = inv.hotbar_item(slot);
     let soil = w.get(t, k);
+    if let Some(contents) = item.def().bucket {
+        let old = w.voxel(t, k);
+        let fill = if contents == AIR && world::is_source(old) {
+            soil
+        } else if contents != AIR && (soil == AIR || (is_fluid(soil) && !world::is_source(old))) {
+            AIR
+        } else {
+            return false;
+        };
+        let Some(i) = craft::ITEMS.iter().position(|d| d.bucket == Some(fill)) else {
+            return false;
+        };
+        inv.replace_single(slot, Item(i as u16));
+        return w.set_edit(t, k, contents);
+    }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
     }
@@ -109,6 +142,29 @@ impl drops::Drops {
     pub(super) fn bonus(&mut self, w: &World, cell: Cell, roll: f32, dir: Vec3) {
         if let Some(item) = world::farm::bonus(w.voxel(cell.0, cell.1), roll) {
             self.mined(w, cell, item, dir);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn buckets_exchange_sources_in_place_and_leave_flow_alone() {
+        let mut w = World::flat(Grid::new(), 50);
+        let p = player::Body::new(&w, w.grid.centers[100], 51., 0.3, 1.8);
+        let mut inv = Inventory::new();
+        inv.add(craft::BUCKET, 1);
+        w.set_edit(100, 51, world::water_flow(4));
+        assert!(!use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        for b in [world::WATER, world::LAVA] {
+            w.set_edit(100, 51, b);
+            assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+            assert_eq!(w.get(100, 51), AIR);
+            assert_eq!(inv.hotbar_item(0).def().bucket, Some(b));
+            assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+            assert!(world::is_source(w.voxel(100, 51)));
+            assert_eq!(inv.hotbar_item(0), craft::BUCKET);
         }
     }
 }

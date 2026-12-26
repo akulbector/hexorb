@@ -60,6 +60,11 @@ impl Default for Inventory {
 }
 
 impl Inventory {
+    pub fn replace_single(&mut self,slot:usize,item:Item){
+        if let Some(s)=self.slots.get_mut(slot) && s.is_some_and(|v|v.count==1) {
+            *s=Stack::new(item,1);
+        }
+    }
     pub fn new() -> Inventory {
         Inventory { slots: [None; SLOTS] }
     }

@@ -453,6 +453,13 @@ impl Player {
         // a jump out of water ends at its highest point or on landing
         self.launched = self.launched && !self.flying && b.vy > 0.0 && !b.on_ground;
         let swim = !self.flying && !self.launched && b.swimming();
+        let swim_speed=if b.in_lava {1.45} else if input.sprint {5.1} else {2.7};
+        let mut dive=-0.56;
+        if swim && b.in_water && input.forward!=0. && !input.jump {
+            let pitch=self.pitch;
+            dive=input.forward*pitch.sin()*swim_speed;
+            wish=(self.heading*(input.forward*pitch.cos())+self.right()*input.strafe).clamp_length_max(1.);
+        }
         let (gravity, jump, over) = if self.flying {
             let v = (input.jump as i32 - input.down as i32) as f32;
             (0.0, None, Some(v * 10.0 * altitude_boost))
@@ -471,10 +478,10 @@ impl Player {
             } else {
                 // Space swims up and then floats with the head out of the
                 // surface; without it the body sinks slowly
-                let target = if input.jump { ((b.fluid_depth - FLOAT_DEPTH) * 5.0).clamp(-1.5, SWIM_UP) } else { -3.0 };
+                let target = if input.jump { ((b.fluid_depth - FLOAT_DEPTH) * 5.0).clamp(-1.5, SWIM_UP) } else if b.in_lava {-2.} else { dive };
                 let rate = if input.jump { 16.0 } else { 9.0 } * dt;
                 let vy = b.vy + (target - b.vy).clamp(-rate, rate);
-                (0.0, None, Some(vy.max(-3.0)))
+                (0.0, None, Some(vy.max(-swim_speed)))
             }
         } else {
             let j = if input.jump && b.on_ground { Some(JUMP_VY) } else { None };
@@ -484,13 +491,13 @@ impl Player {
         let speed = if self.flying {
             11.0 * altitude_boost * if input.sprint { 2.5 } else { 1.0 }
         } else if swim {
-            2.5
+            swim_speed
         } else if input.sprint {
             6.0
         } else {
             4.3
         };
-        let accel = if b.on_ground || self.flying || swim || self.launched { 14.0 } else { 4.0 };
+        let accel = if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
         // no automatic step-up for the player: a one-block ledge needs a jump
         self.body.step_up = false;

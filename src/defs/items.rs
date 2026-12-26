@@ -74,6 +74,8 @@ pub enum Icon {
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDef {
     pub name: &'static str,
+    /// Air denotes an empty bucket.
+    pub bucket:Option<Block>,
     pub nutrition: u8,
     pub returns: Option<Item>,
     pub sows: Option<Block>,
@@ -100,7 +102,7 @@ pub struct ItemDef {
 
 const PLAIN: ItemDef = ItemDef {
     name: "",
-    nutrition:0, returns:None,
+    bucket:None, nutrition:0, returns:None,
     sows: None,
     places: None,
     tool: None,
@@ -263,7 +265,7 @@ items! {
     92 PRISM_SAPLING ItemDef {name:"Prism sapling",icon:Icon::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
     93 FENCE block_item("Rail fence",blocks::FENCE);
     94 GATE block_item("Swing gate",blocks::GATE);
-    95 BUCKET ItemDef {name:"Copper bucket",icon:Icon::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
+    95 BUCKET ItemDef {bucket:Some(blocks::AIR),name:"Copper bucket",icon:Icon::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
     96 MILK ItemDef { nutrition:14, returns:Some(BUCKET),name:"Milk",icon:Icon::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
     97 ROAST ItemDef {name:"Roast meat",nutrition:32,icon:Icon::Chunk([0.65,0.23,0.12]),..PLAIN};
     98 LOAF ItemDef {name:"Amber loaf",nutrition:21,icon:Icon::Chunk([0.92,0.61,0.18]),..PLAIN};
@@ -271,6 +273,8 @@ items! {
     100 CRISP ItemDef {name:"Pear crisp",nutrition:28,icon:Icon::Chunk([0.92,0.42,0.08]),..PLAIN};
     101 SALAD ItemDef {name:"Fen salad",nutrition:34,icon:Icon::Chunk([0.42,0.82,0.36]),..PLAIN};
     102 WRAP ItemDef {name:"Field wrap",nutrition:55,icon:Icon::Chunk([0.83,0.73,0.41]),..PLAIN};
+    103 WATER_PAIL ItemDef {name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,icon:Icon::Ingot([0.24,0.53,0.97]),..PLAIN};
+    104 LAVA_PAIL ItemDef {name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,icon:Icon::Ingot([1.,0.36,0.04]),..PLAIN};
 }
 
 impl Item {
@@ -301,6 +305,9 @@ impl Item {
 
 /// Checks that each row is consistent; the error names the first bad row.
 pub fn check() -> Result<(), String> {
+    for (item,fluid) in [(BUCKET,blocks::AIR),(WATER_PAIL,blocks::WATER),(LAVA_PAIL,blocks::LAVA)] {
+        ensure!(item.def().bucket==Some(fluid) && item.def().max_stack==1,"invalid bucket contents");
+    }
     ensure!(NOTHING.def().places.is_none() && NOTHING.def().tool.is_none(), "item 0 must be the empty hand");
     for (i, d) in ITEMS.iter().enumerate() {
         let n = d.name;

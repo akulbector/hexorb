@@ -15,6 +15,10 @@ fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f3
 
 /// March along a world-space ray through the block cells.
 pub(super) fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<(Cell, Option<Cell>)> {
+    trace(world,origin,dir,max,hint,false)
+}
+
+pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:bool)->Option<(Cell,Option<Cell>)>{
     let mut prev: Option<Cell> = None;
     let mut tile = hint;
     let mut t = 0.0;
@@ -25,7 +29,7 @@ pub(super) fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u3
         let cell = (tile, k);
         if Some(cell) != prev {
             let b = world.get(tile, k);
-            if b != AIR && !is_fluid(b) {
+            if b != AIR && (!is_fluid(b) || (sources && world::is_source(world.voxel(tile,k)))) {
                 return Some((cell, prev));
             }
             prev = Some(cell);

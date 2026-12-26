@@ -87,12 +87,14 @@ impl Needs {
             return false;
         }
         self.bite = 0.;
-        if !authority || inv.take_from_slot(slot, 1).is_none() {
+        if !authority {
             return false;
         }
         self.vitals.food = (self.vitals.food + food as f32).min(100.);
         if let Some(ret) = item.def().returns {
-            inv.add(ret, 1);
+            inv.replace_single(slot, ret);
+        } else {
+            inv.take_from_slot(slot, 1);
         }
         true
     }

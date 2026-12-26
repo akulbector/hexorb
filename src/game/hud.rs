@@ -23,6 +23,14 @@ impl Game {
                 hud.rect(fx, fy, fx + u, fy + u, [0.5, 0.36, 0.2, 1.0]);
             }
         };
+        if (item.def().bucket.is_some() || item.def().returns.is_some()) && let Icon::Ingot(colour)=item.def().icon {
+            hud.rect(x+u,y+2.*u,x+7.*u,y+6.*u,[0.69,0.36,0.15,1.]);
+            hud.rect(x+2.*u,y+6.*u,x+6.*u,y+7.*u,[0.47,0.24,0.11,1.]);
+            hud.rect(x+u,y+u,x+7.*u,y+2.*u,[1.,0.68,0.4,1.]);
+            let liquid=if item.def().bucket==Some(AIR){[0.28,0.16,0.12]}else{colour};
+            hud.rect(x+1.5*u,y+2.*u,x+6.5*u,y+4.*u,rgba(liquid));
+            return;
+        }
         match item.def().icon {
             Icon::Block => {
                 let c = item.def().places.map_or([1.0, 0.0, 1.0], |b| b.def().icon);
