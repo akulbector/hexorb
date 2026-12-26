@@ -46,27 +46,34 @@ impl CraftLayout {
 
 impl Game {
     fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
-        let c = craft::item_color(item);
-        let col = [c[0], c[1], c[2], 1.0];
-        if craft::is_tool(item) || item == craft::STICK {
-            let handle = [0.5, 0.36, 0.2, 1.0];
-            let u = size / 8.0;
+        let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
+        let u = size / 8.0;
+        let handle = |hud: &mut Hud| {
             for i in 0..6 {
                 let fx = x + (1.0 + i as f32) * u;
                 let fy = y + (6.0 - i as f32) * u;
-                hud.rect(fx, fy, fx + u, fy + u, handle);
+                hud.rect(fx, fy, fx + u, fy + u, [0.5, 0.36, 0.2, 1.0]);
             }
-            if item == craft::WOOD_SHOVEL {
-                hud.rect(x + 5.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.0 * u, col);
-            } else if item != craft::STICK {
-                hud.rect(x + 3.0 * u, y + 0.5 * u, x + 7.5 * u, y + 1.6 * u, col);
-                hud.rect(x + 6.4 * u, y + 0.5 * u, x + 7.5 * u, y + 4.5 * u, col);
+        };
+        match item.def().icon {
+            Icon::Block => {
+                let c = item.def().places.map_or([1.0, 0.0, 1.0], |b| b.def().icon);
+                hud.rect(x, y, x + size, y + size, rgba(c));
             }
-        } else if item == craft::GLIMMER {
-            hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, col);
-            hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, col);
-        } else {
-            hud.rect(x, y, x + size, y + size, col);
+            Icon::Stick => handle(hud),
+            Icon::Pick(c) => {
+                handle(hud);
+                hud.rect(x + 3.0 * u, y + 0.5 * u, x + 7.5 * u, y + 1.6 * u, rgba(c));
+                hud.rect(x + 6.4 * u, y + 0.5 * u, x + 7.5 * u, y + 4.5 * u, rgba(c));
+            }
+            Icon::Shovel(c) => {
+                handle(hud);
+                hud.rect(x + 5.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.0 * u, rgba(c));
+            }
+            Icon::Gem(c) => {
+                hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, rgba(c));
+                hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, rgba(c));
+            }
         }
     }
 
@@ -114,7 +121,7 @@ impl Game {
             if item != NOTHING {
                 Self::draw_item_icon(&mut hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, item);
                 let c = self.inv.count(item);
-                if !craft::is_tool(item) {
+                if !item.is_tool() {
                     let t = format!("{c}");
                     let tw = Hud::text_width(&t, s * 1.5);
                     hud.text(x + slot - tw - 2.0 * s, y0 + slot - 12.0 * s, &t, s * 1.5, white);
@@ -138,10 +145,10 @@ impl Game {
         let item = self.held();
         let sel = if item == NOTHING {
             "Empty hand".to_string()
-        } else if craft::is_tool(item) {
-            craft::item_name(item).to_string()
+        } else if item.is_tool() {
+            item.name().to_string()
         } else {
-            format!("{} x{}", craft::item_name(item), self.inv.count(item))
+            format!("{} x{}", item.name(), self.inv.count(item))
         };
         let tw = Hud::text_width(&sel, px);
         hud.text((w - tw) * 0.5, y0 - 26.0 * s, &sel, px, white);
@@ -269,7 +276,7 @@ impl Game {
         }
         let ix = lay.ix;
         let items = self.inv.items();
-        let lines: Vec<String> = items.iter().map(|(item, c)| format!("{} x{c}", craft::item_name(*item))).collect();
+        let lines: Vec<String> = items.iter().map(|(item, c)| format!("{} x{c}", item.name())).collect();
         let ipx = lay.inventory_px(w, &lines);
         hud.text(ix, lay.y0, "Inventory", ipx, [1.0, 0.9, 0.5, 1.0]);
         for (j, ((item, _), line)) in items.iter().zip(&lines).enumerate() {
@@ -297,8 +304,8 @@ mod tests {
     /// each other or the hotbar label, at any window at least 640 wide.
     #[test]
     fn crafting_screen_fits_every_window() {
-        let all: Vec<Item> = (1..=14).chain(100..=105).collect();
-        let lines: Vec<String> = all.iter().map(|&i| format!("{} x999", craft::item_name(i))).collect();
+        let all: Vec<Item> = (1..craft::ITEMS.len() as u16).map(Item).collect();
+        let lines: Vec<String> = all.iter().map(|&i| format!("{} x999", i.name())).collect();
         for w in (640..=3840).step_by(37) {
             for h in [480, 600, 720, 881, 1080, 1440, 2160] {
                 let (w, h) = (w as f32, h as f32);

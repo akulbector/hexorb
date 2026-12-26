@@ -13,6 +13,7 @@
 //! so the network never needs threads of its own and the game never waits
 //! on it. Only the first TCP connect runs on a short-lived thread.
 
+use crate::craft::Item;
 use crate::world::{Block, SaveState};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
@@ -95,7 +96,7 @@ pub enum Msg {
     PlayerJoined { id: u16, name: String },
     PlayerLeft { id: u16, reason: String },
     PlayerState { t: f32, p: NetPlayer },
-    Inventory { items: Vec<(u8, u32)>, hotbar: [u8; 9] },
+    Inventory { items: Vec<(Item, u32)>, hotbar: [Item; 9] },
     SetBlock { cell: u32, expect: Block, block: Block },
     HitMob { id: u32, damage: f32, from: [f32; 3] },
     HitPlayer { id: u16, damage: f32, from: [f32; 3] },

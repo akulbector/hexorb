@@ -172,7 +172,7 @@ fn rejoin_restores_player_state() {
     let target = h.world.grid.centers[h.world.grid.ring(h.player.body.tile, 9)[200] as usize];
     g.player = crate::player::Player::new(&g.world, target, 101.01);
     g.player.health = 13.0;
-    g.inv.add(world::BRICK.0, 7);
+    g.inv.add(craft::BRICK, 7);
     g.inv.add(craft::STONE_PICK, 1);
     step_all(&mut [&mut h, &mut g], 30);
     let pos = g.player.feet_world();
@@ -184,11 +184,11 @@ fn rejoin_restores_player_state() {
     let g = join(&mut h, &addr, "dana", flat_world());
     assert!((g.player.feet_world() - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
-    assert_eq!(g.inv.count(world::BRICK.0), 7);
+    assert_eq!(g.inv.count(craft::BRICK), 7);
     assert_eq!(g.inv.count(craft::STONE_PICK), 1);
     // losing the network (socket dropped without a goodbye)
     let mut g = g;
-    g.inv.add(world::SAND.0, 3);
+    g.inv.add(craft::SAND, 3);
     step_all(&mut [&mut h, &mut g], 10);
     drop(g);
     let t = Instant::now();
@@ -196,11 +196,11 @@ fn rejoin_restores_player_state() {
         step_all(&mut [&mut h], 1);
     }
     let g = join(&mut h, &addr, "Dana", flat_world());
-    assert_eq!(g.inv.count(world::SAND.0), 3);
-    assert_eq!(g.inv.count(world::BRICK.0), 7);
+    assert_eq!(g.inv.count(craft::SAND), 3);
+    assert_eq!(g.inv.count(craft::BRICK), 7);
     // the host's save holds the guest
     let saves = h.all_player_saves();
-    assert!(saves.iter().any(|(n, s)| n.eq_ignore_ascii_case("dana") && s.inventory.contains(&(world::SAND.0, 3))), "{saves:?}");
+    assert!(saves.iter().any(|(n, s)| n.eq_ignore_ascii_case("dana") && s.inventory.contains(&(craft::SAND, 3))), "{saves:?}");
 }
 
 /// Stalkers next to a body, for the respawn tests.

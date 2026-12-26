@@ -167,7 +167,7 @@ impl Game {
             in_world_at: None,
             lost: None,
             start: Instant::now(),
-            last_inv: (Vec::new(), [0; 9]),
+            last_inv: (Vec::new(), [craft::NOTHING; 9]),
             mismatched_chunks: chunks_wanted,
         }));
         for m in early {

@@ -1,8 +1,8 @@
 //! The block table: one row per block with everything the game asks about
 //! a block. See the module comment in `defs/mod.rs` for how to add one.
 
-use super::looks::{Look, Material, Pattern};
-use crate::craft::{self, Item};
+use super::looks::{Look, Material, Pattern, FIGURE_MATERIAL_BASE};
+use super::items::{self, Item};
 
 /// A block id. Ids are saved in world files, so a block keeps its id
 /// forever; new blocks take the next free id.
@@ -22,15 +22,6 @@ pub enum ToolClass {
     None,
     Pick,
     Shovel,
-}
-
-/// What breaking a block gives.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Drop {
-    Nothing,
-    /// the item that places this block
-    Itself,
-    Item(Item),
 }
 
 /// How a block sounds when stepped on or broken.
@@ -65,7 +56,8 @@ pub struct BlockDef {
     /// seconds to dig by hand; `UNBREAKABLE` for blocks that cannot be dug
     pub hardness: f32,
     pub tool: ToolClass,
-    pub drop: Drop,
+    /// what breaking it gives
+    pub drop: Option<Item>,
     /// light given off, 0 to 15; for now only blocks that give light are
     /// drawn at full brightness
     pub light: u8,
@@ -93,14 +85,14 @@ const SOLID: BlockDef = BlockDef {
     fluid: None,
     hardness: 1.0,
     tool: ToolClass::None,
-    drop: Drop::Itself,
+    drop: None,
     light: 0,
     look: Look::flat([1.0, 0.0, 1.0]),
     icon: [1.0, 0.0, 1.0],
     sound: Sound::Soft,
     spawn_on: true,
 };
-const FLUID: BlockDef = BlockDef { solid: false, opaque: false, drop: Drop::Nothing, spawn_on: false, ..SOLID };
+const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 
 /// Defines a constant per block and the `BLOCKS` table in id order. The
 /// ids are written out so that a row moved by mistake fails to compile
@@ -124,22 +116,23 @@ const STONE_GREY: [f32; 3] = [0.50, 0.50, 0.52];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 blocks! {
-    0 AIR BlockDef { name: "Air", solid: false, opaque: false, drop: Drop::Nothing, spawn_on: false, ..SOLID };
-    1 STONE BlockDef { name: "Stone", hardness: 3.0, tool: ToolClass::Pick, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
-    2 DIRT BlockDef { name: "Dirt", hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, ..SOLID };
+    0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
+    1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
+    2 DIRT BlockDef { name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, ..SOLID };
     3 GRASS BlockDef {
         name: "Grass",
         hardness: 0.75,
         tool: ToolClass::Shovel,
-        drop: Drop::Item(DIRT.0),
+        drop: Some(items::DIRT),
         look: Look::speckle([0.33, 0.62, 0.25], 0.85, 0.25).with(Pattern::Capped, [0.33, 0.60, 0.25], DIRT_BROWN),
         icon: [0.33, 0.62, 0.25],
         ..SOLID
     };
-    4 SAND BlockDef { name: "Sand", hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.86, 0.80, 0.55], 0.92, 0.12), icon: [0.86, 0.80, 0.55], sound: Sound::Sand, ..SOLID };
+    4 SAND BlockDef { name: "Sand", drop: Some(items::SAND), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.86, 0.80, 0.55], 0.92, 0.12), icon: [0.86, 0.80, 0.55], sound: Sound::Sand, ..SOLID };
     5 WATER BlockDef { name: "Water", fluid: Some(Fluid::Water), look: Look::flat([0.20, 0.40, 0.80]), icon: [0.20, 0.40, 0.80], ..FLUID };
     6 LOG BlockDef {
         name: "Log",
+        drop: Some(items::LOG),
         hardness: 1.5,
         look: Look::speckle([0.42, 0.30, 0.17], 1.0, 0.0).with(Pattern::Rings, [0.72, 0.56, 0.34], [0.55, 0.40, 0.22]),
         icon: [0.45, 0.32, 0.18],
@@ -147,11 +140,12 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    7 LEAVES BlockDef { name: "Leaves", hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
-    8 SNOW BlockDef { name: "Snow", hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.93, 0.95, 0.98], 0.95, 0.06), icon: [0.95, 0.96, 0.98], sound: Sound::Sand, ..SOLID };
-    9 BEDROCK BlockDef { name: "Bedrock", hardness: UNBREAKABLE, drop: Drop::Nothing, look: Look::speckle([0.15, 0.15, 0.16], 0.6, 0.6), icon: [0.15, 0.15, 0.16], sound: Sound::Stone, ..SOLID };
+    7 LEAVES BlockDef { name: "Leaves", drop: Some(items::LEAVES), hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
+    8 SNOW BlockDef { name: "Snow", drop: Some(items::SNOW), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.93, 0.95, 0.98], 0.95, 0.06), icon: [0.95, 0.96, 0.98], sound: Sound::Sand, ..SOLID };
+    9 BEDROCK BlockDef { name: "Bedrock", hardness: UNBREAKABLE, look: Look::speckle([0.15, 0.15, 0.16], 0.6, 0.6), icon: [0.15, 0.15, 0.16], sound: Sound::Stone, ..SOLID };
     10 PLANKS BlockDef {
         name: "Planks",
+        drop: Some(items::PLANKS),
         hardness: 1.5,
         look: Look::speckle([0.74, 0.58, 0.36], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]),
         icon: [0.74, 0.58, 0.36],
@@ -160,6 +154,7 @@ blocks! {
     };
     11 BRICK BlockDef {
         name: "Brick",
+        drop: Some(items::BRICK),
         hardness: 3.5,
         tool: ToolClass::Pick,
         look: Look::speckle([0.66, 0.28, 0.22], 0.9, 0.15).with(Pattern::Bricks, [0.75, 0.73, 0.68], [0.0; 3]),
@@ -171,7 +166,7 @@ blocks! {
         name: "Glimmer ore",
         hardness: 4.5,
         tool: ToolClass::Pick,
-        drop: Drop::Item(craft::GLIMMER),
+        drop: Some(items::GLIMMER),
         look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.45, 0.88, 0.98], [0.0; 3]),
         icon: [0.40, 0.55, 0.60],
         sound: Sound::Stone,
@@ -179,6 +174,7 @@ blocks! {
     };
     13 LAMP BlockDef {
         name: "Lamp",
+        drop: Some(items::LAMP),
         hardness: 0.8,
         tool: ToolClass::Pick,
         light: 15,
@@ -225,33 +221,23 @@ impl std::fmt::Display for Block {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::super::looks::FIGURE_MATERIAL_BASE;
-    use super::*;
-
-    #[test]
-    fn every_block_row_is_consistent() {
-        assert_eq!(BLOCKS[AIR.0 as usize].name, "Air");
-        for (i, d) in BLOCKS.iter().enumerate() {
-            assert!(!d.name.is_empty(), "block {i} has no name");
-            assert!(i < FIGURE_MATERIAL_BASE, "block {i} does not fit the shader palette");
-            assert!(d.light <= 15, "{}: light above 15", d.name);
-            assert!(d.hardness > 0.0, "{}: hardness must be positive", d.name);
-            if d.opaque {
-                assert!(d.solid, "{}: opaque blocks must be solid", d.name);
-            }
-            if d.fluid.is_some() {
-                assert!(!d.solid && !d.opaque && d.drop == Drop::Nothing, "{}: fluids are not solid and drop nothing", d.name);
-            }
-            if d.spawn_on {
-                assert!(d.solid, "{}: can only spawn on solid blocks", d.name);
-            }
-            if !d.breakable() {
-                assert_eq!(d.drop, Drop::Nothing, "{}: unbreakable blocks drop nothing", d.name);
-            }
-            let names = BLOCKS.iter().filter(|o| o.name == d.name).count();
-            assert_eq!(names, 1, "{}: block names must be unique", d.name);
+/// Checks that each row is consistent; the error names the first bad row.
+pub fn check() -> Result<(), String> {
+    ensure!(BLOCKS[AIR.0 as usize].name == "Air", "block 0 must be air");
+    for (i, d) in BLOCKS.iter().enumerate() {
+        let n = d.name;
+        ensure!(!n.is_empty(), "block {i} has no name");
+        ensure!(i < FIGURE_MATERIAL_BASE, "{n}: id {i} does not fit the shader palette");
+        ensure!(BLOCKS.iter().filter(|o| o.name == n).count() == 1, "{n}: block names must be unique");
+        ensure!(d.light <= 15, "{n}: light above 15");
+        ensure!(d.hardness > 0.0, "{n}: hardness must be positive");
+        ensure!(!d.opaque || d.solid, "{n}: opaque blocks must be solid");
+        ensure!(!d.spawn_on || d.solid, "{n}: spawning needs a solid block");
+        ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");
+        ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
+        if let Some(item) = d.drop {
+            ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }
     }
+    Ok(())
 }

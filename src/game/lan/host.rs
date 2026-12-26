@@ -151,7 +151,7 @@ impl Game {
         for o in &mut h.clients {
             o.conn.send(&Msg::PlayerJoined { id, name: name.clone() });
         }
-        let (inventory, hotbar) = saved.map(|s| (s.inventory, s.hotbar)).unwrap_or((Vec::new(), [0; 9]));
+        let (inventory, hotbar) = saved.map(|s| (s.inventory, s.hotbar)).unwrap_or((Vec::new(), [craft::NOTHING; 9]));
         h.clients.push(Client {
             id,
             name: name.clone(),
@@ -226,7 +226,7 @@ impl Game {
                 let k = (cell % planet::LAYERS as u32) as i32;
                 let cur = self.world.get(t, k);
                 let same = cur == expect || (world::is_fluid(cur) && world::is_fluid(expect)) || (cur == world::AIR && world::is_fluid(expect));
-                let legal = cur.def().breakable() && (block == world::AIR || craft::is_block_item(block.0));
+                let legal = cur.def().breakable() && (block == world::AIR || craft::Item::placing(block).is_some());
                 if same && legal {
                     if cur != block {
                         self.world.set_edit(t, k, block);

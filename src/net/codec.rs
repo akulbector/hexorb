@@ -1,4 +1,6 @@
 use super::*;
+use crate::craft::{Item, NOTHING};
+use crate::world::{item_from_legacy, legacy_item_id};
 
 #[derive(Default)]
 pub struct W(pub Vec<u8>);
@@ -104,16 +106,47 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
     Ok(NetPlayer { id: r.u16()?, pos: r.v3()?, heading: r.v3()?, pitch: r.f32()?, health: r.f32()?, flags: r.u8()? })
 }
 
+fn put_items(w: &mut W, items: &[Item; 9]) {
+    for &i in items {
+        w.u8(legacy_item_id(i));
+    }
+}
+
+fn get_items(r: &mut R) -> Result<[Item; 9], String> {
+    let mut out = [NOTHING; 9];
+    for (o, &id) in out.iter_mut().zip(r.take(9)?) {
+        *o = item_from_legacy(id).unwrap_or(NOTHING);
+    }
+    Ok(out)
+}
+
+fn put_inventory(w: &mut W, items: &[(Item, u32)]) {
+    w.u32(items.len() as u32);
+    for &(i, n) in items {
+        w.u8(legacy_item_id(i));
+        w.u32(n);
+    }
+}
+
+/// Items with ids that no item has are left out.
+fn get_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
+    let n = r.count(5)?;
+    let mut items = Vec::with_capacity(n);
+    for _ in 0..n {
+        let (id, count) = (r.u8()?, r.u32()?);
+        if let Some(i) = item_from_legacy(id) {
+            items.push((i, count));
+        }
+    }
+    Ok(items)
+}
+
 pub fn put_save(w: &mut W, s: &SaveState) {
     for v in s.player {
         w.f32(v);
     }
-    w.0.extend_from_slice(&s.hotbar);
-    w.u32(s.inventory.len() as u32);
-    for &(i, n) in &s.inventory {
-        w.u8(i);
-        w.u32(n);
-    }
+    put_items(w, &s.hotbar);
+    put_inventory(w, &s.inventory);
 }
 
 pub fn get_save(r: &mut R) -> Result<SaveState, String> {
@@ -121,12 +154,8 @@ pub fn get_save(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    let hotbar: [u8; 9] = r.take(9)?.try_into().unwrap();
-    let n = r.count(5)?;
-    let mut inventory = Vec::with_capacity(n);
-    for _ in 0..n {
-        inventory.push((r.u8()?, r.u32()?));
-    }
+    let hotbar = get_items(r)?;
+    let inventory = get_inventory(r)?;
     Ok(SaveState { player, inventory, hotbar })
 }
 
@@ -245,12 +274,8 @@ impl Msg {
                 put_player(&mut w, p);
             }
             Msg::Inventory { items, hotbar } => {
-                w.u32(items.len() as u32);
-                for &(i, n) in items {
-                    w.u8(i);
-                    w.u32(n);
-                }
-                w.0.extend_from_slice(hotbar);
+                put_inventory(&mut w, items);
+                put_items(&mut w, hotbar);
             }
             Msg::SetBlock { cell, expect, block } => {
                 w.u32(*cell);
@@ -376,15 +401,7 @@ impl Msg {
             9 => Msg::PlayerJoined { id: r.u16()?, name: r.str()? },
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
-            12 => {
-                let n = r.count(5)?;
-                let mut items = Vec::with_capacity(n);
-                for _ in 0..n {
-                    items.push((r.u8()?, r.u32()?));
-                }
-                let hotbar: [u8; 9] = r.take(9)?.try_into().unwrap();
-                Msg::Inventory { items, hotbar }
-            }
+            12 => Msg::Inventory { items: get_inventory(&mut r)?, hotbar: get_items(&mut r)? },
             13 => Msg::SetBlock { cell: r.u32()?, expect: Block(r.u8()?), block: Block(r.u8()?) },
             14 => Msg::HitMob { id: r.u32()?, damage: r.f32()?, from: r.v3()? },
             15 => Msg::HitPlayer { id: r.u16()?, damage: r.f32()?, from: r.v3()? },
@@ -408,10 +425,11 @@ impl Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::craft;
 
     fn every_message() -> Vec<Msg> {
         let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5 };
-        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], inventory: vec![(2, 7), (101, 1)], hotbar: [2, 101, 0, 0, 0, 0, 0, 0, 9] };
+        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], inventory: vec![(craft::DIRT, 7), (craft::WOOD_PICK, 1)], hotbar: [craft::DIRT, craft::WOOD_PICK, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, craft::GLIMMER] };
         vec![
             Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
             Msg::Refuse { reason: "Version mismatch".into() },
@@ -450,7 +468,7 @@ mod tests {
             Msg::PlayerJoined { id: 4, name: "Guest".into() },
             Msg::PlayerLeft { id: 4, reason: "quit".into() },
             Msg::PlayerState { t: 3.25, p },
-            Msg::Inventory { items: vec![(3, 64)], hotbar: [3, 0, 0, 0, 0, 0, 0, 0, 0] },
+            Msg::Inventory { items: vec![(craft::SAND, 64)], hotbar: [craft::SAND, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING] },
             Msg::SetBlock { cell: 77, expect: Block(3), block: Block(0) },
             Msg::HitMob { id: 9, damage: 4.0, from: [0.0, 1.0, 0.0] },
             Msg::HitPlayer { id: 1, damage: 2.0, from: [0.0, 0.0, 1.0] },

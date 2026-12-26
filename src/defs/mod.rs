@@ -1,14 +1,52 @@
-//! Definition tables for blocks, and how they are drawn.
+//! Definition tables for blocks, items and recipes, and how blocks are
+//! drawn.
 //!
 //! To add a block: add one row at the end of the `blocks!` table in
 //! `blocks.rs` with the next free id. Give it a name, its physical
 //! properties, what it drops, its sound and a `Look`. If none of the
 //! patterns in `looks.rs` fits, add a `Pattern` variant there and a case
-//! for it in `block_base` in shader.wgsl. Nothing else needs to change:
-//! meshing, collision, digging, the HUD and the shader palette all read
-//! the table.
+//! for it in `block_base` in shader.wgsl. Meshing, collision, digging, the
+//! HUD and the shader palette all read the table.
+//!
+//! To add an item: add one row at the end of the `items!` table in
+//! `items.rs` with the next free id. A placeable item names its block in
+//! `places`; a tool gives its class, tier and dig speeds. If breaking a
+//! block should give the new item, set the block's `drop`.
+//!
+//! To add a recipe: add one row to `RECIPES` in `recipes.rs`.
+//!
+//! Ids of blocks and items are stored in save files and sent over the
+//! network, so never renumber or remove a row.
+
+/// Return an error from a table check when a condition fails.
+macro_rules! ensure {
+    ($cond:expr, $($msg:tt)+) => {
+        if !$cond {
+            return Err(format!($($msg)+));
+        }
+    };
+}
 
 pub mod blocks;
+pub mod items;
 pub mod looks;
+pub mod recipes;
 
 pub use blocks::*;
+
+/// Checks that the rows of every table are consistent with each other. The
+/// game runs it at startup, so a bad row stops it at once with the row's
+/// name instead of showing up later as a wrong block or item.
+pub fn check_tables() -> Result<(), String> {
+    blocks::check()?;
+    items::check()?;
+    recipes::check()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_table_row_is_consistent() {
+        assert_eq!(super::check_tables(), Ok(()));
+    }
+}

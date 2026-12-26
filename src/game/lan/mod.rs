@@ -188,8 +188,8 @@ pub struct Client {
     pub view: Option<RemoteView>,
     pub body: Option<Body>,
     pub last: Option<NetPlayer>,
-    pub inventory: Vec<(u8, u32)>,
-    pub hotbar: [u8; 9],
+    pub inventory: Vec<(craft::Item, u32)>,
+    pub hotbar: [craft::Item; 9],
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
@@ -240,7 +240,7 @@ pub struct GuestNet {
     pub in_world_at: Option<Instant>,
     pub lost: Option<String>,
     start: Instant,
-    last_inv: (Vec<(u8, u32)>, [u8; 9]),
+    last_inv: (Vec<(craft::Item, u32)>, [craft::Item; 9]),
     pub mismatched_chunks: usize,
 }
 
@@ -259,7 +259,7 @@ pub fn default_name() -> String {
     clean_name(&std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "Player".into()))
 }
 
-fn save_of(p: &NetPlayer, inventory: &[(u8, u32)], hotbar: [u8; 9]) -> SaveState {
+fn save_of(p: &NetPlayer, inventory: &[(craft::Item, u32)], hotbar: [craft::Item; 9]) -> SaveState {
     SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], inventory: inventory.to_vec(), hotbar }
 }
 

@@ -12,7 +12,7 @@ mod update;
 pub(crate) use app::run;
 use crate::{craft, mesh, mobs, planet, player, render, sound, text, world};
 
-use craft::{Inventory, Item, NOTHING, RECIPES};
+use craft::{Icon, Inventory, Item, NOTHING, RECIPES};
 use glam::{Mat4, Vec3};
 use mesh::{ChunkKey, MeshMode, CHUNKS_Y};
 use mobs::{Kind, MobEvent, Mobs};

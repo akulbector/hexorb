@@ -71,18 +71,18 @@ impl Game {
             150 => self.mouse_left = true,
             215 => self.mouse_left = false,
             220 => {
-                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == world::DIRT.0) {
+                if let Some(slot) = self.inv.hotbar.iter().position(|&i| i == craft::DIRT) {
                     self.hotbar = slot;
-                    let before = self.inv.count(world::DIRT.0);
+                    let before = self.inv.count(craft::DIRT);
                     self.pending_place = true;
                     self.smoke_log.push(format!("place: holding Dirt x{before}"));
                 } else {
                     self.smoke_log.push("place: no dirt in hotbar".into());
                 }
             }
-            222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(world::DIRT.0))),
+            222 => self.smoke_log.push(format!("after place: Dirt x{}", self.inv.count(craft::DIRT))),
             230 => {
-                for (i, c) in [(world::LOG.0, 2), (world::STONE.0, 6), (craft::GLIMMER, 5), (world::SNOW.0, 4)] {
+                for (i, c) in [(craft::LOG, 2), (craft::STONE, 6), (craft::GLIMMER, 5), (craft::SNOW, 4)] {
                     self.inv.add(i, c);
                 }
                 self.craft_open = true;
@@ -94,7 +94,7 @@ impl Game {
             }
             245 => {
                 self.craft_open = false;
-                let inv: Vec<String> = self.inv.items().iter().map(|(i, c)| format!("{} x{c}", craft::item_name(*i))).collect();
+                let inv: Vec<String> = self.inv.items().iter().map(|(i, c)| format!("{} x{c}", i.name())).collect();
                 self.smoke_log.push(format!("inventory after crafting: {}", inv.join(", ")));
                 self.smoke_log.push(format!(
                     "dig time for stone: hand {:.2} s, wood pick {:.2} s, stone pick {:.2} s, glimmer pick {:.2} s",

@@ -1,12 +1,40 @@
 use super::*;
+use crate::craft::{self, Item};
 use std::io::{Read, Write};
 
 /// What a save file holds besides the world edits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveState {
     pub player: [f32; 8], // position xyz, heading xyz, time, health
-    pub inventory: Vec<(u8, u32)>,
-    pub hotbar: [u8; 9],
+    pub inventory: Vec<(Item, u32)>,
+    pub hotbar: [Item; 9],
+}
+
+/// Item ids as save formats 1 and 2 wrote them: a placeable item by the id
+/// of its block, the others from 100 up.
+const LEGACY_ITEMS: [(u8, Item); 6] = [
+    (100, craft::STICK),
+    (101, craft::WOOD_PICK),
+    (102, craft::STONE_PICK),
+    (103, craft::GLIMMER_PICK),
+    (104, craft::WOOD_SHOVEL),
+    (105, craft::GLIMMER),
+];
+
+pub fn legacy_item_id(i: Item) -> u8 {
+    match i.def().places {
+        Some(b) => b.0,
+        None => LEGACY_ITEMS.iter().find(|(_, it)| *it == i).map_or(0, |(id, _)| *id),
+    }
+}
+
+/// The item a format 1 or 2 id stands for; None for ids no item has.
+pub fn item_from_legacy(id: u8) -> Option<Item> {
+    match id {
+        0 => Some(craft::NOTHING),
+        1..64 => Item::placing(Block(id)),
+        _ => LEGACY_ITEMS.iter().find(|(l, _)| *l == id).map(|(_, i)| *i),
+    }
 }
 
 /// A save file: the world edits, the local player, and (from version 2 on)
@@ -108,6 +136,12 @@ impl World {
 mod tests {
     use super::*;
 
+    fn hotbar(first: &[Item]) -> [Item; 9] {
+        let mut h = [craft::NOTHING; 9];
+        h[..first.len()].copy_from_slice(first);
+        h
+    }
+
     #[test]
     fn save_and_load_round_trip() {
         let mut w = World::flat(Grid::new(), 40);
@@ -116,12 +150,12 @@ mod tests {
         w.set_edit(1000, 45, LAMP);
         let state = SaveState {
             player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
-            inventory: vec![(PLANKS.0, 12), (101, 1)],
-            hotbar: [10, 101, 0, 0, 0, 0, 0, 0, 3],
+            inventory: vec![(craft::PLANKS, 12), (craft::WOOD_PICK, 1)],
+            hotbar: hotbar(&[craft::PLANKS, craft::WOOD_PICK]),
         };
         let path = std::env::temp_dir().join("hexorb_save_test.bin");
         let path = path.to_str().unwrap();
-        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], inventory: vec![(3, 2)], hotbar: [3, 0, 0, 0, 0, 0, 0, 0, 0] })];
+        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], inventory: vec![(craft::SAND, 2)], hotbar: hotbar(&[craft::SAND]) })];
         w.save(path, &state, &others).unwrap();
         let f = World::read_save(path).unwrap();
         let _ = std::fs::remove_file(path);
@@ -157,8 +191,8 @@ mod tests {
         let f = World::parse_save(&data).unwrap();
         assert_eq!(f.seed, 77);
         assert_eq!(f.state.player[6], 55.0);
-        assert_eq!(f.state.inventory, vec![(10, 12)]);
-        assert_eq!(f.state.hotbar[1], 101);
+        assert_eq!(f.state.inventory, vec![(craft::PLANKS, 12)]);
+        assert_eq!(f.state.hotbar[1], craft::WOOD_PICK);
         assert_eq!(f.edits, vec![(5, BRICK), (900, AIR)]);
         assert!(f.players.is_empty());
         assert!(World::parse_save(&data[..data.len() - 1]).is_none());
@@ -171,8 +205,13 @@ mod tests {
         let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
         let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
         let edits: Vec<(u32, Block)> = vec![(5, BRICK), (900, AIR), (12_345, LAMP), (40_001, WATER), (40_002, Block(18)), (40_003, LAVA), (40_004, Block(25)), (2_000_000, PLANKS)];
-        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], inventory: vec![(10, 12), (14, 1), (100, 4), (101, 1), (105, 3)], hotbar: [10, 101, 105, 0, 0, 0, 0, 100, 14] };
-        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(2, 7), (102, 1)], hotbar: [2, 102, 0, 0, 0, 0, 0, 0, 0] };
+        use craft::{GLIMMER, NOTHING, STICK, STONE_PICK, WOOD_PICK};
+        let state = SaveState {
+            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
+            inventory: vec![(craft::PLANKS, 12), (craft::LAVA, 1), (STICK, 4), (WOOD_PICK, 1), (GLIMMER, 3)],
+            hotbar: [craft::PLANKS, WOOD_PICK, GLIMMER, NOTHING, NOTHING, NOTHING, NOTHING, STICK, craft::LAVA],
+        };
+        let guest = SaveState { player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], inventory: vec![(craft::DIRT, 7), (STONE_PICK, 1)], hotbar: hotbar(&[craft::DIRT, STONE_PICK]) };
         for f in [&v1, &v2] {
             assert_eq!(f.seed, 1);
             assert_eq!(f.edits, edits);
@@ -180,5 +219,20 @@ mod tests {
         }
         assert!(v1.players.is_empty());
         assert_eq!(v2.players, vec![("Guest".to_string(), guest)]);
+    }
+
+    /// Every item that formats 1 and 2 could hold maps to its old id and
+    /// back; ids no item ever had are refused.
+    #[test]
+    fn old_item_ids_map_both_ways() {
+        for i in 0..craft::ITEMS.len() as u16 {
+            let item = Item(i);
+            let old = legacy_item_id(item);
+            assert_eq!(item_from_legacy(old), Some(item), "{}", item.name());
+        }
+        assert_eq!(legacy_item_id(craft::GLIMMER), 105);
+        assert_eq!(legacy_item_id(craft::BRICK), BRICK.0);
+        assert_eq!(item_from_legacy(GRASS.0), None);
+        assert_eq!(item_from_legacy(106), None);
     }
 }

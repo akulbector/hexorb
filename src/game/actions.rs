@@ -37,7 +37,7 @@ impl Game {
         if ok {
             self.audio.play(Sfx::Craft);
             let (i, c) = RECIPES[r].output;
-            self.say(format!("Made {c} {}", craft::item_name(i)));
+            self.say(format!("Made {c} {}", i.name()));
         } else {
             self.say("Not enough materials");
         }
@@ -79,11 +79,7 @@ impl Game {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
         if self.pending_attack {
             self.pending_attack = false;
-            let dmg = match self.held() {
-                craft::GLIMMER_PICK => 5.0,
-                h if craft::is_tool(h) => 4.0,
-                _ => 2.0,
-            };
+            let dmg = self.held().def().damage;
             if let (None, Some(pid)) = (self.target_mob, self.target_player) {
                 if self.attack_cd <= 0.0 {
                     self.attack_cd = 0.3;
@@ -120,7 +116,7 @@ impl Game {
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(b.def().sound.brightness()));
                         self.burst(cell, b);
-                        if let Some(item) = craft::drop_of(b) {
+                        if let Some(item) = b.def().drop {
                             self.inv.add(item, 1);
                         }
                         self.dig = None;
@@ -128,8 +124,8 @@ impl Game {
                             self.smoke_log.push(format!(
                                 "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{}",
                                 b.name(),
-                                craft::drop_of(b).map(craft::item_name).unwrap_or("-"),
-                                craft::drop_of(b).map(|i| self.inv.count(i)).unwrap_or(0)
+                                b.def().drop.map(craft::Item::name).unwrap_or("-"),
+                                b.def().drop.map(|i| self.inv.count(i)).unwrap_or(0)
                             ));
                         }
                     } else {
@@ -146,11 +142,13 @@ impl Game {
             self.pending_place = false;
             let item = self.held();
             if let Some((_, Some(cell))) = self.target {
-                if !craft::is_block_item(item) {
+                let Some(block) = item.def().places else {
                     if item != NOTHING {
-                        self.say(format!("{} cannot be placed", craft::item_name(item)));
+                        self.say(format!("{} cannot be placed", item.name()));
                     }
-                } else if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
+                    return;
+                };
+                if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
                     if self.smoke {
                         self.smoke_log.push("place: cell overlaps player".into());
                     }
@@ -161,11 +159,11 @@ impl Game {
                 } else if self.lost_reason().is_some() {
                     self.say("Not connected to the host");
                 } else if self.inv.remove(item, 1) {
-                    self.change_block(cell.0, cell.1, world::Block(item));
+                    self.change_block(cell.0, cell.1, block);
                     self.audio.play(Sfx::Place);
                     if self.smoke {
                         let got = self.world.get(cell.0, cell.1);
-                        self.smoke_log.push(format!("placed {} at {cell:?}, world now has block {got}", craft::item_name(item)));
+                        self.smoke_log.push(format!("placed {} at {cell:?}, world now has block {got}", item.name()));
                     }
                 }
             } else if self.smoke {
