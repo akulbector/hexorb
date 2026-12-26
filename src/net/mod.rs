@@ -1,0 +1,106 @@
+//! LAN protocol and transport.
+//!
+//! Every message is a frame: a little-endian u32 length, then a one-byte tag,
+//! then the fields. All numbers are little-endian, floats are sent as their
+//! IEEE-754 bits, and strings are a u16 length plus UTF-8 bytes, so nothing
+//! depends on byte order, pointer size or the platform's float formatting.
+//!
+//! The first two messages (Hello, tag 1, and Refuse, tag 2) keep the same
+//! layout in every version, so two different versions can always tell each
+//! other that they do not match.
+//!
+//! Sockets are non-blocking and polled once per frame from the game thread,
+//! so the network never needs threads of its own and the game never waits
+//! on it. Only the first TCP connect runs on a short-lived thread.
+
+use crate::world::SaveState;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::time::{Duration, Instant};
+
+mod codec;
+mod discovery;
+mod socket;
+mod sync;
+
+pub use codec::{R, W, get_save, put_save};
+pub use discovery::*;
+pub use socket::*;
+pub use sync::*;
+
+pub const MAGIC: [u8; 4] = *b"HXRB";
+/// Bump when any message layout or game rule that both sides must share changes.
+pub const PROTOCOL: u32 = 1;
+pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const DEFAULT_PORT: u16 = 47800;
+pub const DISCOVERY_PORT: u16 = 47801;
+pub const DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 71, 80);
+pub const MAX_FRAME: usize = 32 << 20;
+pub const MAX_PLAYERS: usize = 8;
+/// A connection that has sent nothing for this long is treated as gone.
+pub const TIMEOUT: Duration = Duration::from_secs(15);
+/// Drop a client whose unsent data grows past this (it stopped reading).
+pub const MAX_BACKLOG: usize = 48 << 20;
+const BEACON_TAG: &[u8; 8] = b"HXRB-LAN";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetPlayer {
+    pub id: u16,
+    /// feet position in world space
+    pub pos: [f32; 3],
+    pub heading: [f32; 3],
+    pub pitch: f32,
+    pub health: f32,
+    /// bit 0 flying, bit 1 in water, bit 2 just hurt
+    pub flags: u8,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetMob {
+    pub id: u32,
+    pub kind: u8,
+    pub pos: [f32; 3],
+    pub heading: [f32; 3],
+    pub health: f32,
+    pub hurt: f32,
+    pub speed: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Welcome {
+    pub id: u16,
+    pub seed: u64,
+    pub time: f32,
+    /// spawn direction xyz and feet layer
+    pub spawn: [f32; 4],
+    /// this player's state from an earlier visit
+    pub saved: Option<SaveState>,
+    /// hash of every chunk of the freshly generated world, by chunk id
+    pub gen_hashes: Vec<u64>,
+    pub host_name: String,
+    pub pvp: bool,
+    pub players: Vec<(u16, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Msg {
+    Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
+    Refuse { reason: String },
+    Welcome(Box<Welcome>),
+    Blocks { cells: Vec<(u32, u8)> },
+    InitDone,
+    RequestChunks { ids: Vec<u32> },
+    ChunkData { id: u32, data: Vec<u8> },
+    Snapshot { host_t: f32, time: f32, players: Vec<NetPlayer>, mobs: Vec<NetMob> },
+    PlayerJoined { id: u16, name: String },
+    PlayerLeft { id: u16, reason: String },
+    PlayerState { t: f32, p: NetPlayer },
+    Inventory { items: Vec<(u8, u32)>, hotbar: [u8; 9] },
+    SetBlock { cell: u32, expect: u8, block: u8 },
+    HitMob { id: u32, damage: f32, from: [f32; 3] },
+    HitPlayer { id: u16, damage: f32, from: [f32; 3] },
+    Hurt { damage: f32, from: Option<[f32; 3]> },
+    MobSound { kind: u8, pos: [f32; 3] },
+    Notice { text: String },
+    Bye,
+}

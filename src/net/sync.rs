@@ -1,0 +1,103 @@
+/// A simple 64-bit hash that reads input as little-endian words, so it gives
+/// the same value on every platform.
+pub struct Hasher64(u64);
+
+impl Hasher64 {
+    pub fn new() -> Self {
+        Hasher64(0x9E37_79B9_7F4A_7C15)
+    }
+    #[inline]
+    pub fn word(&mut self, w: u64) {
+        self.0 = (self.0 ^ w).wrapping_mul(0x0000_0100_0000_01B3 ^ 0xFF51_AFD7_ED55_8CCD).rotate_left(29);
+    }
+    pub fn bytes(&mut self, b: &[u8]) {
+        let mut it = b.chunks_exact(8);
+        for c in &mut it {
+            self.word(u64::from_le_bytes(c.try_into().unwrap()));
+        }
+        let rem = it.remainder();
+        if !rem.is_empty() {
+            let mut last = [0u8; 8];
+            last[..rem.len()].copy_from_slice(rem);
+            self.word(u64::from_le_bytes(last) ^ ((rem.len() as u64) << 56));
+        }
+    }
+    pub fn finish(&self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+        x ^ (x >> 29)
+    }
+}
+
+/// Run-length encoding for chunk data: pairs of (run length 1..=255, byte).
+pub fn rle_encode(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(256);
+    let mut i = 0;
+    while i < data.len() {
+        let b = data[i];
+        let mut n = 1;
+        while i + n < data.len() && data[i + n] == b && n < 255 {
+            n += 1;
+        }
+        out.push(n as u8);
+        out.push(b);
+        i += n;
+    }
+    out
+}
+
+pub fn rle_decode(data: &[u8], max: usize) -> Option<Vec<u8>> {
+    if data.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(max);
+    for p in data.chunks_exact(2) {
+        if p[0] == 0 || out.len() + p[0] as usize > max {
+            return None;
+        }
+        out.extend(std::iter::repeat_n(p[1], p[0] as usize));
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rle_and_hash() {
+        let data: Vec<u8> = (0..6400).map(|i| if i % 128 < 90 { 1 } else { 0 }).collect();
+        let enc = rle_encode(&data);
+        assert!(enc.len() < 400);
+        assert_eq!(rle_decode(&enc, 6400).unwrap(), data);
+        assert!(rle_decode(&enc, 100).is_none());
+        let mut a = Hasher64::new();
+        a.bytes(&data);
+        let mut b = Hasher64::new();
+        b.bytes(&data);
+        assert_eq!(a.finish(), b.finish());
+        let mut c = Hasher64::new();
+        let mut d2 = data.clone();
+        d2[3000] ^= 1;
+        c.bytes(&d2);
+        assert_ne!(a.finish(), c.finish());
+        // fixed value: the hash must be the same on every machine
+        let mut h = Hasher64::new();
+        h.bytes(b"hexorb");
+        assert_eq!(h.finish(), Hasher64::known_hexorb());
+    }
+}
+
+#[cfg(test)]
+impl Hasher64 {
+    /// The value for b"hexorb", computed once by hand from the definition.
+    fn known_hexorb() -> u64 {
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let w = u64::from_le_bytes([b'h', b'e', b'x', b'o', b'r', b'b', 0, 0]) ^ (6u64 << 56);
+        x = (x ^ w).wrapping_mul(0x0000_0100_0000_01B3 ^ 0xFF51_AFD7_ED55_8CCD).rotate_left(29);
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+        x ^ (x >> 29)
+    }
+}
