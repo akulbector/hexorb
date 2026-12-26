@@ -65,6 +65,9 @@ pub struct SaveFile {
 
 /// Exact slot inventory: u16 slot count, then (u16 item, u16 count, u16 durability)
 /// per slot. Unknown item ids and broken tools become empty slots.
+/// One inventory's slots, as saved.
+type Slots = [Option<Stack>; SLOTS];
+
 pub fn put_slots(w: &mut W, slots: &[Option<Stack>; SLOTS]) {
     w.u16(SLOTS as u16);
     for s in slots {
@@ -88,10 +91,10 @@ pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; SLOTS], String> {
     let mut slots = [None; SLOTS];
     for i in 0..n {
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        if i < SLOTS {
-            if let Some(item) = Item::known(id) {
-                slots[i] = Stack::with_durability(item, count, dur);
-            }
+        if i < SLOTS
+            && let Some(item) = Item::known(id)
+        {
+            slots[i] = Stack::with_durability(item, count, dur);
         }
     }
     Ok(slots)
@@ -279,7 +282,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let (mut seed, mut state) = (None, None);
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut entities = Vec::new();
-    let mut saved_slots: Option<([Option<Stack>; SLOTS], Vec<(String, [Option<Stack>; SLOTS])>)> = None;
+    let mut saved_slots: Option<(Slots, Vec<(String, Slots)>)> = None;
     let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
     while !r.done() {
         let name = r.str().ok()?;

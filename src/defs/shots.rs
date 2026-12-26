@@ -43,7 +43,7 @@ shots! {
         name: "Ember", speed: 15., gravity: 0.45, lifetime: 5., damage: 4., knockback: 4.,
         size: 0.13, look: STILT_THROAT,
     };
-    2 CinderShot ShotDef {
+    2 Cinder ShotDef {
         name: "Cinder shot", speed: 28., gravity: 0.45, lifetime: 4., damage: 7., knockback: 6.,
         size: 0.075, look: CINDER_GLOW,
     };

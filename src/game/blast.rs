@@ -18,10 +18,11 @@ impl Game {
             let d = (at - pos).length();
             (d < radius).then(|| Blow { damage: damage * (1.0 - d / radius), knockback, from: pos.normalize() })
         };
-        if let Some(b) = blow(self.player.body.world_at(0.9)) {
-            if self.strike(b) && self.smoke {
-                self.smoke_log.push(format!("burst hit the player for {:.1}: health {:.0}", b.damage, self.player.health));
-            }
+        if let Some(b) = blow(self.player.body.world_at(0.9))
+            && self.strike(b)
+            && self.smoke
+        {
+            self.smoke_log.push(format!("burst hit the player for {:.1}: health {:.0}", b.damage, self.player.health));
         }
         let (bodies, ids, _) = self.guest_bodies();
         for (body, id) in bodies.iter().zip(ids) {

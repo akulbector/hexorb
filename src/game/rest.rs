@@ -87,13 +87,11 @@ impl Game {
             }
             Role::Single => {}
         }
-        if all {
-            if let Some(t) = next_morning(self.time, &ups) {
-                self.time = t;
-                self.sleeping = false;
-                if self.smoke {
-                    self.smoke_log.push(format!("everyone slept: night skipped to {t:.0}"));
-                }
+        if all && let Some(t) = next_morning(self.time, &ups) {
+            self.time = t;
+            self.sleeping = false;
+            if self.smoke {
+                self.smoke_log.push(format!("everyone slept: night skipped to {t:.0}"));
             }
         }
         Input::none()
@@ -120,7 +118,7 @@ mod tests {
         let t = next_morning(night, &ups).unwrap();
         assert!(t > night && t - night < DAY_LENGTH);
         assert!(ups.iter().all(|u| u.dot(sun_at(t)) > MORNING));
-        assert!(ups.iter().all(|u| u.dot(sun_at(t - 1.0)) > MORNING) == false, "the first such second");
+        assert!(!ups.iter().all(|u| u.dot(sun_at(t - 1.0)) > MORNING), "the first such second");
         assert_eq!(next_morning(night, &[-Vec3::Y]), None, "the sun never rises over the south pole");
     }
 }

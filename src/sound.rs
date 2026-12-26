@@ -292,6 +292,65 @@ impl Synth {
                 n.attack = 0.1;
                 v.push(n);
             }
+            Sfx::MireDrone(_) | Sfx::MireHeave(_) | Sfx::ShardRattle(_) | Sfx::ShardBurst(_) | Sfx::StiltClack(_) | Sfx::StiltDraw(_) | Sfx::StiltSpit(_) => {
+                Self::night_voice(v, s)
+            }
+            Sfx::Moo(g) => {
+                let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
+                low.attack = 0.17;
+                v.push(low);
+                v.push(Self::voice(Wave::Saw, 264., 174., 0.86, 0.055 * g));
+            }
+            Sfx::Bleat(g) => {
+                let mut call = Self::voice(Wave::Saw, 345., 235., 0.61, 0.13 * g);
+                call.vibrato = 32.;
+                call.attack = 0.06;
+                v.push(call);
+            }
+            Sfx::Grunt(g) => {
+                for delay in [0., 0.18] {
+                    let mut grunt = Self::voice(Wave::Square, 153., 79., 0.13, 0.09 * g);
+                    grunt.delay = delay;
+                    grunt.lp = 0.08;
+                    v.push(grunt);
+                }
+            }
+            Sfx::Cluck(g) => {
+                for (delay, pitch) in [(0., 640.), (0.125, 810.), (0.32, 555.)] {
+                    let mut cluck = Self::voice(Wave::Sine, pitch, 295., 0.09, 0.22 * g);
+                    cluck.delay = delay;
+                    v.push(cluck);
+                }
+            }
+            Sfx::Craft => {
+                v.push(Self::voice(Wave::Sine, 660.0, 660.0, 0.1, 0.2));
+                let mut b = Self::voice(Wave::Sine, 990.0, 990.0, 0.14, 0.2);
+                b.delay = 0.09;
+                v.push(b);
+            }
+            Sfx::Splash => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.35, 0.3);
+                n.lp = 0.25;
+                v.push(n);
+            }
+            Sfx::Sling => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.3);
+                n.lp = 0.4;
+                v.push(n);
+                v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
+            }
+            Sfx::ToolBreak => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
+                n.lp = 0.65;
+                v.push(n);
+                v.push(Self::voice(Wave::Square, 520.0, 110.0, 0.18, 0.18));
+            }
+        }
+    }
+
+    /// The voices of the Mirehulk, Shardbloom and Cinderstilt.
+    fn night_voice(v: &mut Vec<Voice>, s: Sfx) {
+        match s {
             Sfx::MireDrone(g) => {
                 let mut a = Self::voice(Wave::Sine, 62.0, 48.0, 0.9, 0.34 * g);
                 a.vibrato = 4.5;
@@ -359,56 +418,7 @@ impl Synth {
                 n.lp = 0.3;
                 v.push(n);
             }
-            Sfx::Moo(g) => {
-                let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
-                low.attack = 0.17;
-                v.push(low);
-                v.push(Self::voice(Wave::Saw, 264., 174., 0.86, 0.055 * g));
-            }
-            Sfx::Bleat(g) => {
-                let mut call = Self::voice(Wave::Saw, 345., 235., 0.61, 0.13 * g);
-                call.vibrato = 32.;
-                call.attack = 0.06;
-                v.push(call);
-            }
-            Sfx::Grunt(g) => {
-                for delay in [0., 0.18] {
-                    let mut grunt = Self::voice(Wave::Square, 153., 79., 0.13, 0.09 * g);
-                    grunt.delay = delay;
-                    grunt.lp = 0.08;
-                    v.push(grunt);
-                }
-            }
-            Sfx::Cluck(g) => {
-                for (delay, pitch) in [(0., 640.), (0.125, 810.), (0.32, 555.)] {
-                    let mut cluck = Self::voice(Wave::Sine, pitch, 295., 0.09, 0.22 * g);
-                    cluck.delay = delay;
-                    v.push(cluck);
-                }
-            }
-            Sfx::Craft => {
-                v.push(Self::voice(Wave::Sine, 660.0, 660.0, 0.1, 0.2));
-                let mut b = Self::voice(Wave::Sine, 990.0, 990.0, 0.14, 0.2);
-                b.delay = 0.09;
-                v.push(b);
-            }
-            Sfx::Splash => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.35, 0.3);
-                n.lp = 0.25;
-                v.push(n);
-            }
-            Sfx::Sling => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.3);
-                n.lp = 0.4;
-                v.push(n);
-                v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
-            }
-            Sfx::ToolBreak => {
-                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
-                n.lp = 0.65;
-                v.push(n);
-                v.push(Self::voice(Wave::Square, 520.0, 110.0, 0.18, 0.18));
-            }
+            _ => {}
         }
     }
 

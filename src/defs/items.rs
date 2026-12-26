@@ -201,7 +201,7 @@ items! {
     39 SLING ItemDef { name: "Sling", icon: Icon::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
     40 SLING_STONE ItemDef { name: "Sling stone", icon: Icon::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
     41 CINDER ItemDef { name: "Cinder", icon: Icon::Gem([0.95,0.45,0.12]), ..PLAIN };
-    42 CINDER_SHOT ItemDef { name: "Cinder shot", icon: Icon::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::CinderShot), ..PLAIN };
+    42 CINDER_SHOT ItemDef { name: "Cinder shot", icon: Icon::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::Cinder), ..PLAIN };
     43 LEATHER_HOOD armour("Leather hood", Head, LEATHER_COLOUR, looks::LEATHER_WORN, 1., 80);
     44 LEATHER_JERKIN armour("Leather jerkin", Body, LEATHER_COLOUR, looks::LEATHER_WORN, 3., 80);
     45 LEATHER_LEGGINGS armour("Leather leggings", Legs, LEATHER_COLOUR, looks::LEATHER_WORN, 2., 80);

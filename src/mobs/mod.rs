@@ -363,10 +363,10 @@ impl Mobs {
     pub fn ray_hit(&self, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
         for i in 0..self.list.len() {
-            if let Some(t) = self.ray_dist(i, origin, dir, max) {
-                if best.is_none_or(|(_, bt)| t < bt) {
-                    best = Some((i, t));
-                }
+            if let Some(t) = self.ray_dist(i, origin, dir, max)
+                && best.is_none_or(|(_, bt)| t < bt)
+            {
+                best = Some((i, t));
             }
         }
         best

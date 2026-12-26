@@ -89,40 +89,41 @@ impl Game {
         }
     }
 
-    fn host_accept(&mut self, mut c: Conn, _t: Instant, hello: Msg) {
-        let Msg::Hello { protocol, version, name, grid_hash } = hello else { return };
-        let refuse = |c: &mut Conn, reason: String| {
-            c.send(&Msg::Refuse { reason });
-            c.flush();
-            c.close();
-        };
+    /// Why a guest saying Hello cannot join, if it cannot.
+    fn refusal(&self, protocol: u32, version: &str, name: &str, grid_hash: u64) -> Option<String> {
+        // host_accept ignores the Hello when this is not a host
+        let Role::Host(h) = &self.role else { return None };
         if protocol != net::PROTOCOL || version != net::GAME_VERSION {
-            let r = format!(
+            return Some(format!(
                 "Version mismatch: the host runs Hexorb {} (protocol {}), you run {} (protocol {}). Build the same version on both computers.",
                 net::GAME_VERSION,
                 net::PROTOCOL,
                 version,
                 protocol
-            );
-            refuse(&mut c, r);
-            return;
+            ));
         }
-        let my_grid = self.grid_hash;
-        let name = clean_name(&name);
-        let Role::Host(h) = &mut self.role else { return };
-        if grid_hash != my_grid {
-            refuse(&mut c, "This computer builds a different planet grid than the host, so the worlds cannot match. Build the same code on both computers.".into());
-            return;
+        if grid_hash != self.grid_hash {
+            return Some("This computer builds a different planet grid than the host, so the worlds cannot match. Build the same code on both computers.".into());
         }
-        let taken = name.eq_ignore_ascii_case(&self.name) || h.clients.iter().any(|o| o.name.eq_ignore_ascii_case(&name));
-        if taken {
-            refuse(&mut c, format!("A player named {name} is already in this game. Pick another name."));
-            return;
+        if name.eq_ignore_ascii_case(&self.name) || h.clients.iter().any(|o| o.name.eq_ignore_ascii_case(name)) {
+            return Some(format!("A player named {name} is already in this game. Pick another name."));
         }
         if h.clients.len() + 1 >= net::MAX_PLAYERS {
-            refuse(&mut c, format!("The game is full ({} players).", net::MAX_PLAYERS));
+            return Some(format!("The game is full ({} players).", net::MAX_PLAYERS));
+        }
+        None
+    }
+
+    fn host_accept(&mut self, mut c: Conn, _t: Instant, hello: Msg) {
+        let Msg::Hello { protocol, version, name, grid_hash } = hello else { return };
+        let name = clean_name(&name);
+        if let Some(reason) = self.refusal(protocol, &version, &name, grid_hash) {
+            c.send(&Msg::Refuse { reason });
+            c.flush();
+            c.close();
             return;
         }
+        let Role::Host(h) = &mut self.role else { return };
         let id = h.next_id;
         h.next_id += 1;
         let saved = self.saved_players.get(&name.to_lowercase()).map(|s| s.1.clone());
