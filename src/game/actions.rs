@@ -95,6 +95,11 @@ impl Game {
     pub(super) fn attack(&mut self, dt: f32) {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
         let want = (self.pending_attack || self.mouse_left) && !self.craft_open && self.lost_reason().is_none();
+        if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
+            && let Some((cell, _)) = self.target
+        {
+            self.break_cell(cell);
+        }
         self.pending_attack = false;
         if !want || self.attack_cd > 0.0 {
             return;
@@ -137,31 +142,39 @@ impl Game {
         }
     }
 
+    fn break_cell(&mut self, cell @ (t, k): Cell) {
+        if !self.realm.world.is_loaded(t) || !(0..self.realm.world.spec().layers).contains(&k) { return; }
+        let b = self.realm.world.get(t, k);
+        if !self.role.is_guest() {
+            self.realm.courts.broken(&self.realm.world, cell, b, "");
+        }
+        self.change_block(t, k, AIR);
+        if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
+            self.well_stone_broken(cell);
+        }
+        self.audio.play(Sfx::Break(b.def().sound.brightness()));
+        self.burst(cell, b);
+    }
+
     pub(super) fn dig_block(&mut self, dt: f32) {
+        if self.creative { return; }
         let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);
-                if !self.creative && !b.def().breakable() {
+                if !b.def().breakable() {
                     self.dig = None;
                 } else {
                     let held = self.held();
                     let need = craft::dig_time(b, held);
                     let prog = dig_progress(self.dig, cell, dt, need);
-                    if self.creative || prog >= 1.0 {
-                        let def = b.def();
+                    if prog >= 1.0 {
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
-                        let drop = if self.creative { None } else { craft::block_drop_rolled(b, held, roll) };
+                        let drop = craft::block_drop_rolled(b, held, roll);
                         if !self.role.is_guest() {
-                            self.realm.courts.broken(&self.realm.world,cell,b,"");
-                            if !self.creative { self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up()); }
+                            self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
                         }
-                        self.change_block(cell.0, cell.1, AIR);
-                        if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
-                            self.well_stone_broken(cell);
-                        }
-                        self.audio.play(Sfx::Break(def.sound.brightness()));
-                        self.burst(cell, b);
+                        self.break_cell(cell);
                         self.wear_held_tool(1);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
@@ -316,8 +329,13 @@ mod tests {
         let t = g.player.body.tile;
         g.realm.world.set_edit(t, 50, world::STONE);
         g.target = Some(((t, 50), None));
+        g.pending_attack = true;
         g.mouse_left = true;
+        g.attack(STEP);
+        g.target = Some(((t, 49), None));
+        g.attack(STEP);
         g.dig_block(STEP);
+        assert_ne!(g.realm.world.get(t, 49), AIR);
         assert_eq!(g.realm.world.get(t, 50), AIR);
         assert!(g.realm.drops.list.is_empty());
         let near = g.ahead(1.5, 0.);

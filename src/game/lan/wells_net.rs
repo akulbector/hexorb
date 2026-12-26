@@ -95,7 +95,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let near = c.body.as_ref().is_some_and(|b| spec.blocks_between(b.dir, centre) < BELL_REACH);
-        if !near || c.inv.hotbar_item(slot) != craft::DELVING_BELL || c.inv.take_from_slot(slot, 1).is_none() {
+        if !near || c.inv.hotbar_item(slot) != craft::DELVING_BELL || (!self.creative && c.inv.take_from_slot(slot, 1).is_none()) {
             return;
         }
         c.sync_inventory();

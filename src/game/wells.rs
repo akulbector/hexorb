@@ -235,7 +235,7 @@ impl Game {
             self.audio.play(Sfx::WellBell);
             return true;
         }
-        if self.inv.take_from_slot(self.hotbar, 1).is_none() {
+        if !self.creative && self.inv.take_from_slot(self.hotbar, 1).is_none() {
             return true;
         }
         self.light_well(t, k);
