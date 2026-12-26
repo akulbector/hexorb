@@ -238,12 +238,15 @@ impl Game {
         }
         if let Role::Host(host) = &self.role {
             let id = self.realm.id;
-            for (dir, body) in near[n..].iter_mut().zip(host.clients.iter().filter(|c| c.realm == id).filter_map(|c| c.body.as_ref())) {
-                *dir = body.dir;
+            for body in host.clients.iter().filter(|c| c.realm == id).filter_map(|c| c.body.as_ref()) {
+                if n < near.len() {
+                    near[n] = body.dir;
+                    n += 1;
+                }
             }
         }
         let changed_before = self.realm.world.changed.len();
-        self.realm.world.tick_blocks(&near);
+        self.realm.world.tick_blocks(&near[..n]);
         if self.realm.world.changed.len() > changed_before && !self.orbit && self.here() {
             self.grow_sparkles(changed_before);
         }
@@ -254,13 +257,12 @@ impl Game {
     /// Sparkles on the crops near the player that grew this step.
     fn grow_sparkles(&mut self, changed_before: usize) {
         let p_eye = self.player.eye_world(self.realm.world.spec());
-        let new_cells: Vec<(u32, i32)> = self.realm.world.changed[changed_before..]
-            .iter()
-            .copied()
-            .filter(|&(t, k)| matches!(self.realm.world.get(t, k).def().tick, Some((_, _, crate::defs::Tick::Grow { .. }))))
-            .collect();
-        for (t, k) in new_cells {
-            let pos = self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.6);
+        let world = &self.realm.world;
+        for &(t, k) in &world.changed[changed_before..] {
+            if !matches!(world.get(t, k).def().tick, Some((_, _, crate::defs::Tick::Grow { .. }))) {
+                continue;
+            }
+            let pos = world.grid.center(t) * world.spec().radius(k as f32 + 0.6);
             if pos.distance_squared(p_eye) < 28.0 * 28.0 {
                 self.particles.emit(crate::particles::ParticleKind::CropGrow, pos, None, self.settings.particles, t);
             }

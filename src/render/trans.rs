@@ -18,18 +18,20 @@ pub const PANE_SORT_RADIUS: f32 = 128.0;
 /// Hard cap on per-quad sorted vertices per frame (32k quads = 2.6 MB).
 pub const MAX_SORTED_QUADS: usize = 32_768;
 
-/// Sort quads from `sources` strictly back-to-front relative to `cam`, writing
-/// vertices into `out`. Reuses `keys` and `out` to avoid per-frame allocations.
-pub fn sort_transparent_quads(
+/// Sort quads from `count` sources provided by `source(si)` strictly back-to-front
+/// relative to `cam`, writing vertices into `out` without per-frame heap allocations.
+pub fn sort_transparent_by<'a>(
     cam: Vec3,
-    sources: &[&[Vertex]],
+    count: usize,
+    source: impl Fn(usize) -> &'a [Vertex],
     keys: &mut Vec<(u32, u32, u32)>,
     out: &mut Vec<Vertex>,
     max_quads: usize,
 ) {
     keys.clear();
     out.clear();
-    for (si, verts) in sources.iter().enumerate() {
+    for si in 0..count {
+        let verts = source(si);
         let qn = verts.len() / 4;
         for qi in 0..qn {
             let b = qi * 4;
@@ -52,8 +54,21 @@ pub fn sort_transparent_quads(
     out.reserve((keys.len() - start) * 4);
     for &(_, si, qi) in &keys[start..] {
         let b = qi as usize * 4;
-        out.extend_from_slice(&sources[si as usize][b..b + 4]);
+        out.extend_from_slice(&source(si as usize)[b..b + 4]);
     }
+}
+
+/// Sort quads from `sources` strictly back-to-front relative to `cam`, writing
+/// vertices into `out`. Reuses `keys` and `out` to avoid per-frame allocations.
+#[cfg(test)]
+pub fn sort_transparent_quads(
+    cam: Vec3,
+    sources: &[&[Vertex]],
+    keys: &mut Vec<(u32, u32, u32)>,
+    out: &mut Vec<Vertex>,
+    max_quads: usize,
+) {
+    sort_transparent_by(cam, sources.len(), |si| sources[si], keys, out, max_quads);
 }
 
 #[cfg(test)]

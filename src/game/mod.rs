@@ -154,6 +154,8 @@ struct Game {
     remesh_light: BTreeSet<ChunkKey>,
     /// chunks of regions that just loaded, and of the chunks next to them
     remesh_new: VecDeque<ChunkKey>,
+    remesh_new_dirty: bool,
+    remesh_new_dir: Vec3,
     chunk_mode: Vec<u8>,
     last_detail_dir: Vec3,
     last_detail_y: f32,
@@ -341,6 +343,8 @@ impl Game {
             remesh_lazy: BTreeSet::new(),
             remesh_light: BTreeSet::new(),
             remesh_new: VecDeque::new(),
+            remesh_new_dirty: false,
+            remesh_new_dir: Vec3::ZERO,
             chunk_mode: vec![0; chunk_count],
             last_detail_dir: Vec3::ZERO,
             last_detail_y: -1000.0,

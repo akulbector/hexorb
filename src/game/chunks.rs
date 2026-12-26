@@ -136,13 +136,23 @@ impl Game {
         let (pdir, py) = (self.player.up(), self.player.body.y);
         // Drop queued chunks whose regions have already unloaded.
         self.remesh_new.retain(|k| self.realm.world.region(k.group as usize / planet::GROUPS_PER_REGION).is_some());
-        if self.remesh_new.len() > limit * 2 {
-            // Sort nearest-first so fast flight meshes regions right under the player before trailing ones.
+        let moved = pdir.dot(self.remesh_new_dir) < (16.0f32 / self.realm.world.spec().r_sea).cos();
+        if self.remesh_new.len() > limit * 2 && (self.remesh_new_dirty || moved) {
+            // Sort in place nearest-first only when new chunks arrive or the player moves,
+            // avoiding per-frame allocations and full re-sorts of large arrival queues.
             let grid = &self.realm.world.grid;
-            let mut tmp: Vec<ChunkKey> = self.remesh_new.drain(..).collect();
-            tmp.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
-            tmp.dedup();
-            self.remesh_new.extend(tmp);
+            let slice = self.remesh_new.make_contiguous();
+            slice.sort_unstable_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
+            let mut w = 0usize;
+            for r in 0..slice.len() {
+                if w == 0 || slice[r] != slice[w - 1] {
+                    slice[w] = slice[r];
+                    w += 1;
+                }
+            }
+            self.remesh_new.truncate(w);
+            self.remesh_new_dirty = false;
+            self.remesh_new_dir = pdir;
         }
         let mut jobs = Vec::new();
         while jobs.len() < limit {

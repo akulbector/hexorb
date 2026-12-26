@@ -77,6 +77,7 @@ impl Game {
                 let key = ChunkKey { group: g, cy };
                 if self.chunk_mode[key.id()] != 0 {
                     self.remesh_new.push_back(key);
+                    self.remesh_new_dirty = true;
                 }
             }
         }
@@ -89,6 +90,7 @@ impl Game {
         for key in mesh::region_chunk_keys(&self.realm.world, r) {
             if Self::desired_mesh_mode(&self.realm.world, pdir, py, key).is_some() {
                 self.remesh_new.push_back(key);
+                self.remesh_new_dirty = true;
                 pending += 1;
             }
         }

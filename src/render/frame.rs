@@ -290,8 +290,16 @@ impl Renderer {
             }
         }
         if !self.near_water_chunks.is_empty() {
-            let sources: Vec<&[Vertex]> = self.near_water_chunks.iter().map(|&i| self.chunks[i].1.water_cpu.as_slice()).collect();
-            trans::sort_transparent_quads(frame.cam, &sources, &mut self.sort_keys, &mut self.sorted_water_verts, trans::MAX_SORTED_QUADS);
+            let chunks = &self.chunks;
+            let near = &self.near_water_chunks;
+            trans::sort_transparent_by(
+                frame.cam,
+                near.len(),
+                |si| chunks[near[si]].1.water_cpu.as_slice(),
+                &mut self.sort_keys,
+                &mut self.sorted_water_verts,
+                trans::MAX_SORTED_QUADS,
+            );
             let n = self.sorted_water_verts.len();
             if n > self.sorted_water_cap {
                 self.sorted_water_buf.destroy();

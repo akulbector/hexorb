@@ -24,18 +24,17 @@ impl Game {
         }
         let i = self.away.iter().position(|r| r.id == id)?;
         std::mem::swap(&mut self.realm, &mut self.away[i]);
-        let quiet = self.elsewhere.take();
-        if let Some(q) = quiet {
-            let (audio, particles) = *q;
-            let audio = std::mem::replace(&mut self.audio, audio);
-            let particles = std::mem::replace(&mut self.particles, particles);
+        let mut quiet = self.elsewhere.take();
+        if let Some(q) = quiet.as_mut() {
+            std::mem::swap(&mut self.audio, &mut q.0);
+            std::mem::swap(&mut self.particles, &mut q.1);
             self.visiting = true;
             let out = f(self);
             self.visiting = false;
-            let silent = std::mem::replace(&mut self.audio, audio);
-            let mut unseen = std::mem::replace(&mut self.particles, particles);
-            unseen.clear();
-            self.elsewhere = Some(Box::new((silent, unseen)));
+            std::mem::swap(&mut self.audio, &mut q.0);
+            std::mem::swap(&mut self.particles, &mut q.1);
+            q.1.clear();
+            self.elsewhere = quiet;
             std::mem::swap(&mut self.realm, &mut self.away[i]);
             return Some(out);
         }
@@ -69,10 +68,13 @@ impl Game {
 
     /// Each step on a host: simulate the away realms that have a guest in them.
     pub(super) fn step_away(&mut self, dt: f32) {
-        let busy = self.guest_realms();
+        if !matches!(self.role, Role::Host(_)) {
+            return;
+        }
         for i in 0..self.away.len() {
             let id = self.away[i].id;
-            if busy.contains(&id) {
+            let busy = matches!(&self.role, Role::Host(h) if h.clients.iter().any(|c| c.realm == id));
+            if busy {
                 self.in_realm(id, |g| g.simulate_unseen(dt));
             }
         }
@@ -152,6 +154,8 @@ impl Game {
         self.remesh_lazy.clear();
         self.remesh_light.clear();
         self.remesh_new.clear();
+        self.remesh_new_dirty = false;
+        self.remesh_new_dir = Vec3::ZERO;
         self.loaded_ready = coarse::LoadedRegions::empty(&self.realm.world.grid.lat);
         self.loaded_dirty = true;
         self.coarse_edit_rev = 0;
