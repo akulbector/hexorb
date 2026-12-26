@@ -179,6 +179,11 @@ impl Recipe {
     }
 }
 
+/// Whether some recipe needs block `b` nearby, so using it opens its recipes.
+pub fn is_station(b: Block) -> bool {
+    RECIPES.iter().any(|r| r.station == Some(b))
+}
+
 pub fn matching(cells: Cells, station: Option<Block>) -> Option<usize> {
     RECIPES.iter().position(|r| r.station == station && r.matches(cells))
 }
@@ -222,6 +227,11 @@ mod tests {
                 assert!(RECIPES.iter().any(|r| r.inputs().any(|(i, _)| i == item)), "{} from {kind:?} is used in no recipe", item.name());
             }
         }
+    }
+    #[test]
+    fn the_furnace_is_the_only_station_and_workshop_tables_are_not() {
+        assert!(is_station(blocks::FURNACE));
+        assert!(!is_station(blocks::LOOM) && !is_station(blocks::STONE));
     }
     #[test]
     fn mixtures_ignore_position_but_count_duplicates_and_reject_extras() {

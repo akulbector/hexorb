@@ -218,13 +218,14 @@ impl Game {
             if self.use_field() { return; }
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
-                if !shift && self.realm.world.get(hit.0, hit.1) == world::BED {
+                let b = self.realm.world.get(hit.0, hit.1);
+                if !shift && b == world::BED {
                     self.use_bed(hit);
                     return;
                 }
-                if !shift && self.realm.world.get(hit.0, hit.1) == world::FURNACE {
+                if !shift && craft::is_station(b) {
                     self.open_inventory(inv_ui::InvFocus::Craft);
-                    self.inv_ui.station = Some(world::FURNACE);
+                    self.inv_ui.station = Some(b);
                     self.ungrab = true;
                     return;
                 }
