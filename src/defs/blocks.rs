@@ -22,6 +22,7 @@ pub enum ToolClass {
     None,
     Pick,
     Shovel,
+    Axe,
 }
 
 /// How a block sounds when stepped on or broken.
@@ -56,6 +57,8 @@ pub struct BlockDef {
     /// seconds to dig by hand; `UNBREAKABLE` for blocks that cannot be dug
     pub hardness: f32,
     pub tool: ToolClass,
+    /// minimum tier of `tool` needed to get `drop` (0 = anything, including bare hand)
+    pub min_tier: u8,
     /// what breaking it gives
     pub drop: Option<Item>,
     /// light given off, 0 to 15; for now only blocks that give light are
@@ -75,6 +78,13 @@ impl BlockDef {
     pub fn breakable(&self) -> bool {
         self.hardness.is_finite()
     }
+    /// True if breaking this block with `held` yields its drop.
+    pub fn can_harvest(&self, held: Item) -> bool {
+        if self.min_tier == 0 {
+            return true;
+        }
+        held.def().tool.is_some_and(|t| t.class == self.tool && t.tier >= self.min_tier)
+    }
 }
 
 /// Defaults for a row; rows override what differs.
@@ -85,6 +95,7 @@ const SOLID: BlockDef = BlockDef {
     fluid: None,
     hardness: 1.0,
     tool: ToolClass::None,
+    min_tier: 0,
     drop: None,
     light: 0,
     look: Look::flat([1.0, 0.0, 1.0]),
@@ -117,7 +128,7 @@ const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 blocks! {
     0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
-    1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
+    1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
     2 DIRT BlockDef { name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, ..SOLID };
     3 GRASS BlockDef {
         name: "Grass",
@@ -134,6 +145,7 @@ blocks! {
         name: "Log",
         drop: Some(items::LOG),
         hardness: 1.5,
+        tool: ToolClass::Axe,
         look: Look::speckle([0.42, 0.30, 0.17], 1.0, 0.0).with(Pattern::Rings, [0.72, 0.56, 0.34], [0.55, 0.40, 0.22]),
         icon: [0.45, 0.32, 0.18],
         sound: Sound::Wood,
@@ -147,6 +159,7 @@ blocks! {
         name: "Planks",
         drop: Some(items::PLANKS),
         hardness: 1.5,
+        tool: ToolClass::Axe,
         look: Look::speckle([0.74, 0.58, 0.36], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]),
         icon: [0.74, 0.58, 0.36],
         sound: Sound::Wood,
@@ -157,6 +170,7 @@ blocks! {
         drop: Some(items::BRICK),
         hardness: 3.5,
         tool: ToolClass::Pick,
+        min_tier: 1,
         look: Look::speckle([0.66, 0.28, 0.22], 0.9, 0.15).with(Pattern::Bricks, [0.75, 0.73, 0.68], [0.0; 3]),
         icon: [0.66, 0.28, 0.22],
         sound: Sound::Stone,
@@ -166,6 +180,7 @@ blocks! {
         name: "Glimmer ore",
         hardness: 4.5,
         tool: ToolClass::Pick,
+        min_tier: 3,
         drop: Some(items::GLIMMER),
         look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.45, 0.88, 0.98], [0.0; 3]),
         icon: [0.40, 0.55, 0.60],
@@ -190,6 +205,17 @@ blocks! {
         look: Look::flat([0.85, 0.22, 0.03]).with(Pattern::Molten, [1.0, 0.75, 0.2], [0.0; 3]),
         icon: [1.0, 0.45, 0.10],
         ..FLUID
+    };
+    15 IRON_ORE BlockDef {
+        name: "Iron ore",
+        hardness: 4.0,
+        tool: ToolClass::Pick,
+        min_tier: 2,
+        drop: Some(items::RAW_IRON),
+        look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.78, 0.56, 0.42], [0.0; 3]),
+        icon: [0.62, 0.50, 0.44],
+        sound: Sound::Stone,
+        ..SOLID
     };
 }
 
@@ -235,6 +261,7 @@ pub fn check() -> Result<(), String> {
         ensure!(!d.spawn_on || d.solid, "{n}: spawning needs a solid block");
         ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");
         ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
+        ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

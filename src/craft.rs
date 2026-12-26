@@ -290,6 +290,26 @@ impl Inventory {
         }
     }
 
+    /// Spend `amount` durability on the tool in `idx`. If durability reaches
+    /// zero the tool is removed and its item id is returned.
+    pub fn damage_slot(&mut self, idx: usize, amount: u16) -> Option<Item> {
+        if amount == 0 || idx >= INV_SLOTS {
+            return None;
+        }
+        let mut s = self.slots[idx]?;
+        if s.max_durability() == 0 {
+            return None;
+        }
+        s.durability = s.durability.saturating_sub(amount);
+        if s.durability == 0 {
+            self.slots[idx] = None;
+            Some(s.item)
+        } else {
+            self.slots[idx] = Some(s);
+            None
+        }
+    }
+
     pub fn can_craft(&self, r: &Recipe) -> bool {
         r.inputs.iter().all(|(i, n)| self.count(*i) >= *n)
     }
@@ -372,6 +392,12 @@ pub fn dig_time(b: Block, held: Item) -> f32 {
     def.hardness / held.dig_speed(def.tool)
 }
 
+/// What breaking block `b` with `held` drops, respecting the block's minimum tool tier.
+pub fn block_drop(b: Block, held: Item) -> Option<Item> {
+    let def = b.def();
+    if def.can_harvest(held) { def.drop } else { None }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,14 +442,64 @@ mod tests {
     }
 
     #[test]
-    fn tools_dig_faster() {
-        let hand = dig_time(crate::world::STONE, NOTHING);
-        assert!(dig_time(crate::world::STONE, WOOD_PICK) < hand);
+    fn tools_dig_faster_by_class_and_tier() {
+        let hand_stone = dig_time(crate::world::STONE, NOTHING);
+        assert!(dig_time(crate::world::STONE, WOOD_PICK) < hand_stone);
         assert!(dig_time(crate::world::STONE, STONE_PICK) < dig_time(crate::world::STONE, WOOD_PICK));
-        assert!(dig_time(crate::world::STONE, GLIMMER_PICK) < dig_time(crate::world::STONE, STONE_PICK));
-        assert!(dig_time(crate::world::DIRT, WOOD_SHOVEL) < dig_time(crate::world::DIRT, NOTHING));
-        // a pick does not help on dirt
-        assert_eq!(dig_time(crate::world::DIRT, WOOD_PICK), dig_time(crate::world::DIRT, NOTHING));
+        assert!(dig_time(crate::world::STONE, IRON_PICK) < dig_time(crate::world::STONE, STONE_PICK));
+        assert!(dig_time(crate::world::STONE, GLIMMER_PICK) < dig_time(crate::world::STONE, IRON_PICK));
+
+        let hand_dirt = dig_time(crate::world::DIRT, NOTHING);
+        assert!(dig_time(crate::world::DIRT, WOOD_SHOVEL) < hand_dirt);
+        assert!(dig_time(crate::world::DIRT, STONE_SHOVEL) < dig_time(crate::world::DIRT, WOOD_SHOVEL));
+        assert!(dig_time(crate::world::DIRT, IRON_SHOVEL) < dig_time(crate::world::DIRT, STONE_SHOVEL));
+        assert!(dig_time(crate::world::DIRT, GLIMMER_SHOVEL) < dig_time(crate::world::DIRT, IRON_SHOVEL));
+
+        let hand_log = dig_time(crate::world::LOG, NOTHING);
+        assert!(dig_time(crate::world::LOG, WOOD_AXE) < hand_log);
+        assert!(dig_time(crate::world::LOG, STONE_AXE) < dig_time(crate::world::LOG, WOOD_AXE));
+        assert!(dig_time(crate::world::LOG, IRON_AXE) < dig_time(crate::world::LOG, STONE_AXE));
+        assert!(dig_time(crate::world::LOG, GLIMMER_AXE) < dig_time(crate::world::LOG, IRON_AXE));
+
+        // wrong tool class does not speed up digging
+        assert_eq!(dig_time(crate::world::DIRT, WOOD_PICK), hand_dirt);
+        assert_eq!(dig_time(crate::world::LOG, STONE_PICK), hand_log);
+        assert_eq!(dig_time(crate::world::STONE, GLIMMER_AXE), hand_stone);
+    }
+
+    #[test]
+    fn minimum_tool_tier_gates_block_drops() {
+        use crate::world::{DIRT, IRON_ORE, LOG, ORE, STONE as B_STONE};
+        // tier 0 blocks drop even with bare hand
+        assert_eq!(block_drop(DIRT, NOTHING), Some(crate::craft::DIRT));
+        assert_eq!(block_drop(LOG, NOTHING), Some(crate::craft::LOG));
+        // stone needs at least a wood pick (tier 1), not bare hand or axe
+        assert_eq!(block_drop(B_STONE, NOTHING), None);
+        assert_eq!(block_drop(B_STONE, GLIMMER_AXE), None);
+        assert_eq!(block_drop(B_STONE, WOOD_PICK), Some(STONE));
+        // iron ore needs at least a stone pick (tier 2)
+        assert_eq!(block_drop(IRON_ORE, WOOD_PICK), None);
+        assert_eq!(block_drop(IRON_ORE, STONE_PICK), Some(RAW_IRON));
+        assert_eq!(block_drop(IRON_ORE, IRON_PICK), Some(RAW_IRON));
+        // glimmer ore needs at least an iron pick (tier 3)
+        assert_eq!(block_drop(ORE, STONE_PICK), None);
+        assert_eq!(block_drop(ORE, IRON_PICK), Some(GLIMMER));
+        assert_eq!(block_drop(ORE, GLIMMER_PICK), Some(GLIMMER));
+    }
+
+    #[test]
+    fn durability_reaches_zero_and_breaks_tool() {
+        let mut inv = Inventory::new();
+        let worn = Stack::with_durability(IRON_PICK, 1, 2).unwrap();
+        assert!(inv.add_stack(worn).is_none());
+        assert_eq!(inv.damage_slot(0, 1), None);
+        assert_eq!(inv.slot(0).unwrap().durability, 1);
+        assert_eq!(inv.damage_slot(0, 1), Some(IRON_PICK));
+        assert_eq!(inv.slot(0), None);
+        // non-tools do not wear out
+        inv.add(STONE, 4);
+        assert_eq!(inv.damage_slot(0, 10), None);
+        assert_eq!(inv.slot(0), Stack::new(STONE, 4));
     }
 
     #[test]

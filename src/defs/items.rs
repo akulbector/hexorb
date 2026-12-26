@@ -14,7 +14,7 @@ pub struct Item(pub u16);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tool {
     pub class: ToolClass,
-    /// 1 wood, 2 stone, 3 glimmer
+    /// 1 wood, 2 stone, 3 iron, 4 glimmer
     pub tier: u8,
     /// dig speed multiplier for blocks of each tool class; 1 for others
     pub speeds: &'static [(ToolClass, f32)],
@@ -31,8 +31,14 @@ pub enum Icon {
     Pick([f32; 3]),
     /// handle with a shovel blade of this colour
     Shovel([f32; 3]),
+    /// handle with an axe head of this colour
+    Axe([f32; 3]),
     /// a cross-shaped gem of this colour
     Gem([f32; 3]),
+    /// a rough lump of raw ore
+    Chunk([f32; 3]),
+    /// a smelted metal bar
+    Ingot([f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -42,9 +48,9 @@ pub struct ItemDef {
     pub tool: Option<Tool>,
     /// damage dealt when hitting with it
     pub damage: f32,
-    /// largest stack in one slot (not enforced yet)
+    /// largest stack in one slot
     pub max_stack: u16,
-    /// uses before it breaks, 0 if it never wears out (not enforced yet)
+    /// uses before it breaks, 0 if it never wears out
     pub durability: u16,
     pub icon: Icon,
 }
@@ -77,6 +83,8 @@ macro_rules! items {
 }
 
 const WOOD_COLOUR: [f32; 3] = [0.74, 0.58, 0.36];
+const STONE_COLOUR: [f32; 3] = [0.55, 0.55, 0.58];
+const IRON_COLOUR: [f32; 3] = [0.80, 0.82, 0.85];
 const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
 
 items! {
@@ -93,11 +101,21 @@ items! {
     10 LAMP block_item("Lamp", blocks::LAMP);
     11 LAVA block_item("Lava", blocks::LAVA);
     12 STICK ItemDef { name: "Stick", icon: Icon::Stick, ..PLAIN };
-    13 WOOD_PICK tool("Wood pick", Icon::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 4.0, 60);
-    14 STONE_PICK tool("Stone pick", Icon::Pick([0.55, 0.55, 0.58]), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 4.0, 130);
-    15 GLIMMER_PICK tool("Glimmer pick", Icon::Pick(GLIMMER_COLOUR), ToolClass::Pick, 3, &[(ToolClass::Pick, 6.0), (ToolClass::Shovel, 1.5)], 5.0, 250);
-    16 WOOD_SHOVEL tool("Wood shovel", Icon::Shovel(WOOD_COLOUR), ToolClass::Shovel, 1, &[(ToolClass::Shovel, 3.0)], 4.0, 60);
+    13 WOOD_PICK tool("Wood pick", Icon::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
+    14 STONE_PICK tool("Stone pick", Icon::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
+    15 GLIMMER_PICK tool("Glimmer pick", Icon::Pick(GLIMMER_COLOUR), ToolClass::Pick, 4, &[(ToolClass::Pick, 7.5), (ToolClass::Shovel, 1.5)], 5.0, 400);
+    16 WOOD_SHOVEL tool("Wood shovel", Icon::Shovel(WOOD_COLOUR), ToolClass::Shovel, 1, &[(ToolClass::Shovel, 2.5)], 2.5, 60);
     17 GLIMMER ItemDef { name: "Glimmer", icon: Icon::Gem(GLIMMER_COLOUR), ..PLAIN };
+    18 RAW_IRON ItemDef { name: "Raw iron", icon: Icon::Chunk([0.78, 0.56, 0.42]), ..PLAIN };
+    19 IRON_BAR ItemDef { name: "Iron bar", icon: Icon::Ingot(IRON_COLOUR), ..PLAIN };
+    20 IRON_PICK tool("Iron pick", Icon::Pick(IRON_COLOUR), ToolClass::Pick, 3, &[(ToolClass::Pick, 5.5)], 4.0, 250);
+    21 STONE_SHOVEL tool("Stone shovel", Icon::Shovel(STONE_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 4.0)], 3.0, 130);
+    22 IRON_SHOVEL tool("Iron shovel", Icon::Shovel(IRON_COLOUR), ToolClass::Shovel, 3, &[(ToolClass::Shovel, 6.0)], 3.5, 250);
+    23 GLIMMER_SHOVEL tool("Glimmer shovel", Icon::Shovel(GLIMMER_COLOUR), ToolClass::Shovel, 4, &[(ToolClass::Shovel, 8.0)], 4.0, 400);
+    24 WOOD_AXE tool("Wood axe", Icon::Axe(WOOD_COLOUR), ToolClass::Axe, 1, &[(ToolClass::Axe, 2.5)], 4.0, 60);
+    25 STONE_AXE tool("Stone axe", Icon::Axe(STONE_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 4.0)], 5.0, 130);
+    26 IRON_AXE tool("Iron axe", Icon::Axe(IRON_COLOUR), ToolClass::Axe, 3, &[(ToolClass::Axe, 6.0)], 6.0, 250);
+    27 GLIMMER_AXE tool("Glimmer axe", Icon::Axe(GLIMMER_COLOUR), ToolClass::Axe, 4, &[(ToolClass::Axe, 8.0)], 7.0, 400);
 }
 
 impl Item {

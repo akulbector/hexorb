@@ -58,8 +58,10 @@ impl Terrain {
             let b = if k <= 1 {
                 BEDROCK
             } else if k < h_sub3 {
-                if k < h_sub6 && hash01(t as i64, k as i64, 7, seed) < 0.015 {
+                if k < h_sub6 && k <= 64 && hash01(t as i64, k as i64, 7, seed) < 0.015 {
                     ORE
+                } else if k < h_sub6 && hash01(t as i64, k as i64, 11, seed) < 0.022 {
+                    IRON_ORE
                 } else {
                     STONE
                 }
@@ -194,6 +196,16 @@ mod tests {
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(), 20261225, 4);
-        assert_eq!(world_hash(&w), 0xd985_450d_fedc_9f39);
+        assert_eq!(world_hash(&w), 0x8875_fc01_8e3f_666a);
+    }
+
+    #[test]
+    fn world_generates_iron_and_glimmer_ore_underground() {
+        let w = World::generate(Grid::new(), 20261225, 4);
+        let iron = w.cells.iter().filter(|v| v.block() == IRON_ORE).count();
+        let glimmer = w.cells.iter().filter(|v| v.block() == ORE).count();
+        assert!(iron > 100_000, "too little iron ore ({iron})");
+        assert!(glimmer > 50_000, "too little glimmer ore ({glimmer})");
+        assert!(iron > glimmer, "iron ({iron}) should be more common than glimmer ({glimmer})");
     }
 }

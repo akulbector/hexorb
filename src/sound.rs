@@ -21,6 +21,7 @@ pub enum Sfx {
     StalkerGrowl(f32),
     Craft,
     Splash,
+    ToolBreak,
 }
 
 struct Shared {
@@ -282,6 +283,12 @@ impl Synth {
                 n.lp = 0.25;
                 v.push(n);
             }
+            Sfx::ToolBreak => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
+                n.lp = 0.65;
+                v.push(n);
+                v.push(Self::voice(Wave::Square, 520.0, 110.0, 0.18, 0.18));
+            }
         }
     }
 
@@ -380,6 +387,7 @@ mod tests {
             Sfx::StalkerGrowl(1.0),
             Sfx::Craft,
             Sfx::Splash,
+            Sfx::ToolBreak,
         ];
         for s in all {
             let (tx, rx) = channel();

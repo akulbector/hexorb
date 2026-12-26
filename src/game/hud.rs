@@ -29,9 +29,23 @@ impl Game {
                 handle(hud);
                 hud.rect(x + 5.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.0 * u, rgba(c));
             }
+            Icon::Axe(c) => {
+                handle(hud);
+                hud.rect(x + 4.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.5 * u, rgba(c));
+                hud.rect(x + 5.5 * u, y + 3.5 * u, x + 7.5 * u, y + 4.8 * u, rgba(c));
+            }
             Icon::Gem(c) => {
                 hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, rgba(c));
                 hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, rgba(c));
+            }
+            Icon::Chunk(c) => {
+                hud.rect(x + 2.0 * u, y + 2.0 * u, x + 6.5 * u, y + 6.0 * u, rgba(c));
+                hud.rect(x + 1.5 * u, y + 3.2 * u, x + 7.0 * u, y + 5.2 * u, rgba(c));
+            }
+            Icon::Ingot(c) => {
+                hud.rect(x + 1.2 * u, y + 3.0 * u, x + 6.8 * u, y + 5.6 * u, rgba(c));
+                let hi = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
+                hud.rect(x + 2.0 * u, y + 2.2 * u, x + 6.0 * u, y + 3.2 * u, hi);
             }
         }
     }

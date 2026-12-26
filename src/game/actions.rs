@@ -109,6 +109,13 @@ impl Game {
         }
     }
 
+    pub(super) fn wear_held_tool(&mut self, amount: u16) {
+        if let Some(broken) = self.inv.damage_slot(self.hotbar, amount) {
+            self.audio.play(Sfx::ToolBreak);
+            self.say(format!("{} broke", broken.name()));
+        }
+    }
+
     pub(super) fn dig_block(&mut self, dt: f32) {
         let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
         match (digging, self.target) {
@@ -117,10 +124,13 @@ impl Game {
                 if b == world::BEDROCK {
                     self.dig = None;
                 } else {
-                    let need = craft::dig_time(b, self.held());
+                    let held = self.held();
+                    let need = craft::dig_time(b, held);
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
-                        if let Some(item) = b.def().drop {
+                        let def = b.def();
+                        let drop = craft::block_drop(b, held);
+                        if let Some(item) = drop {
                             if !self.inv.can_add(item, 1) {
                                 self.say("Inventory full");
                                 self.dig = None;
@@ -128,18 +138,21 @@ impl Game {
                             }
                         }
                         self.change_block(cell.0, cell.1, AIR);
-                        self.audio.play(Sfx::Break(b.def().sound.brightness()));
+                        self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
-                        if let Some(item) = b.def().drop {
+                        if let Some(item) = drop {
                             self.inv.add(item, 1);
+                        } else if def.drop.is_some() {
+                            self.say(format!("Needs a tier {} tool", def.min_tier));
                         }
+                        self.wear_held_tool(1);
                         self.dig = None;
                         if self.smoke {
                             self.smoke_log.push(format!(
                                 "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{}",
                                 b.name(),
-                                b.def().drop.map(craft::Item::name).unwrap_or("-"),
-                                b.def().drop.map(|i| self.inv.count(i)).unwrap_or(0)
+                                drop.map(craft::Item::name).unwrap_or("-"),
+                                drop.map(|i| self.inv.count(i)).unwrap_or(0)
                             ));
                         }
                     } else {
@@ -246,5 +259,39 @@ mod tests {
         world.set_raw(world.grid.neighbors(t)[0], 50, AIR);
         mesh::cell_crack_into(&world, t, 50, 3, &mut v);
         assert_eq!(v.len(), 12);
+    }
+
+    #[test]
+    fn digging_respects_min_tier_durability_and_full_inventory() {
+        let mut world = World::flat(Grid::new(), 50);
+        let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        world.set_raw(t, 50, world::STONE);
+        let mut g = Game::new(world, GameOpts { smoke: true, load_save: false });
+        g.target = Some(((t, 50), None));
+        g.mouse_left = true;
+        // bare hand breaks stone but drops nothing and explains why
+        g.dig_block(5.0);
+        assert_eq!(g.world.get(t, 50), AIR);
+        assert_eq!(g.inv.count(craft::STONE), 0);
+        assert!(g.message.0.contains("tier 1"));
+        // with a 1-durability wood pick, stone drops and the pick breaks
+        g.world.set_edit(t, 50, world::STONE);
+        let worn = craft::Stack::with_durability(craft::WOOD_PICK, 1, 1).unwrap();
+        assert!(g.inv.add_stack(worn).is_none());
+        g.hotbar = 0;
+        g.dig_block(5.0);
+        assert_eq!(g.world.get(t, 50), AIR);
+        assert_eq!(g.inv.count(craft::STONE), 1);
+        assert_eq!(g.inv.slot(0), None, "pick broke at 0 durability");
+        assert!(g.message.0.contains("Wood pick broke"), "got: {}", g.message.0);
+        // full inventory refuses to break a block that would drop an unstackable/new item
+        g.inv = Inventory::new();
+        for _ in 0..craft::INV_SLOTS {
+            assert_eq!(g.inv.add(craft::SAND, 64), 0);
+        }
+        g.world.set_edit(t, 50, world::DIRT);
+        g.dig_block(5.0);
+        assert_eq!(g.world.get(t, 50), world::DIRT, "full inventory must not consume the block");
+        assert!(g.message.0.contains("Inventory full"));
     }
 }
