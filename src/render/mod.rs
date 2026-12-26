@@ -21,7 +21,7 @@ pub use shadows::{ShadowUniforms, ShadowView};
 const SLAB_QUADS: u32 = 65_536; // 5 MB per opaque slab (262,144 x 20B vertices)
 const CUTOUT_SLAB_QUADS: u32 = 16_384; // 1.25 MB per cutout slab
 const WATER_SLAB_QUADS: u32 = 32_768; // 2.5 MB per water slab
-const COARSE_SLAB_SLOTS: usize = 384; // 3.78 MB per coarse slab (4 slabs = 1536 slots = 15.1 MB max)
+const COARSE_SLAB_SLOTS: usize = 256; // 2.52 MB per coarse slab (4 slabs = 1024 slots = 10.1 MB max)
 const MAX_QUADS: u32 = SLAB_QUADS;
 const CRACK_QUADS: usize = 16;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -204,6 +204,29 @@ pub struct Frame<'a> {
     pub draw_chunks: bool,
     /// camera and sun/moon setup for cascaded shadows
     pub shadow: ShadowView,
+}
+
+/// Drain autoreleased Metal/Cocoa objects after a frame or screenshot so
+/// temporary GPU allocations do not pile up inside tight offscreen loops.
+#[cfg(target_os = "macos")]
+pub(crate) fn autorelease_pool<R>(f: impl FnOnce() -> R) -> R {
+    unsafe extern "C" {
+        fn objc_autoreleasePoolPush() -> *mut std::ffi::c_void;
+        fn objc_autoreleasePoolPop(pool: *mut std::ffi::c_void);
+    }
+    struct Guard(*mut std::ffi::c_void);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            unsafe { objc_autoreleasePoolPop(self.0) };
+        }
+    }
+    let _g = Guard(unsafe { objc_autoreleasePoolPush() });
+    f()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn autorelease_pool<R>(f: impl FnOnce() -> R) -> R {
+    f()
 }
 
 impl Renderer {

@@ -727,29 +727,6 @@ impl App {
     }
 }
 
-/// Drain autoreleased Metal/Cocoa objects after each headless frame so
-/// temporary GPU allocations do not pile up without a GUI run loop.
-#[cfg(target_os = "macos")]
-fn autorelease_frame<R>(f: impl FnOnce() -> R) -> R {
-    unsafe extern "C" {
-        fn objc_autoreleasePoolPush() -> *mut std::ffi::c_void;
-        fn objc_autoreleasePoolPop(pool: *mut std::ffi::c_void);
-    }
-    struct Guard(*mut std::ffi::c_void);
-    impl Drop for Guard {
-        fn drop(&mut self) {
-            unsafe { objc_autoreleasePoolPop(self.0); }
-        }
-    }
-    let _g = Guard(unsafe { objc_autoreleasePoolPush() });
-    f()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn autorelease_frame<R>(f: impl FnOnce() -> R) -> R {
-    f()
-}
-
 pub(crate) fn run() {
     let startup = Instant::now();
     let cli = match Cli::parse() {
@@ -765,7 +742,7 @@ pub(crate) fn run() {
         // Smoke tests: no window, no event loop, no audio device. Frames are
         // rendered into an offscreen texture.
         app.begin(None);
-        while autorelease_frame(|| app.tick()) {}
+        while crate::render::autorelease_pool(|| app.tick()) {}
         return;
     }
     let mut builder = EventLoop::builder();

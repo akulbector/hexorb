@@ -303,8 +303,10 @@ impl Renderer {
     }
 
     pub fn finish_transfers(&self) {
-        self.queue.submit([]);
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        autorelease_pool(|| {
+            self.queue.submit([]);
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        });
     }
 
     pub fn upload_chunk(&mut self, key: ChunkKey, mesh: MeshData) {

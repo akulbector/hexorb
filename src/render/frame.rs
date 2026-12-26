@@ -147,6 +147,7 @@ impl Renderer {
             self.queue.write_buffer(&self.line_buf, 0, bytemuck::cast_slice(&frame.outline[..line_count as usize]));
         }
         if frame.hud.len() > self.hud_cap {
+            self.hud_buf.destroy();
             self.hud_cap = frame.hud.len().next_power_of_two();
             self.hud_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("hud"),
@@ -160,6 +161,7 @@ impl Renderer {
             self.queue.write_buffer(&self.hud_buf, 0, bytemuck::cast_slice(frame.hud));
         }
         if frame.mobs.len() > self.mob_cap {
+            self.mob_buf.destroy();
             self.mob_cap = frame.mobs.len().next_power_of_two();
             self.mob_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("mobs"),
@@ -258,6 +260,7 @@ impl Renderer {
             trans::sort_transparent_quads(frame.cam, &sources, &mut self.sort_keys, &mut self.sorted_water_verts, trans::MAX_SORTED_QUADS);
             let n = self.sorted_water_verts.len();
             if n > self.sorted_water_cap {
+                self.sorted_water_buf.destroy();
                 self.sorted_water_cap = n.next_power_of_two();
                 self.sorted_water_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("sorted_water"),
@@ -681,6 +684,10 @@ impl Renderer {
 
     /// Render to the window (or offscreen when `uncapped` is set). Returns false if no frame was presented.
     pub fn render(&mut self, frame: &Frame) -> bool {
+        autorelease_pool(|| self.render_inner(frame))
+    }
+
+    fn render_inner(&mut self, frame: &Frame) -> bool {
         let size = (self.config.width.max(1), self.config.height.max(1));
         if let Some(view) = self.offscreen_view.clone() {
             self.last_acquire_ms = 0.0;
@@ -739,6 +746,10 @@ impl Renderer {
 
     /// Render one frame offscreen and save it as a PNG.
     pub fn screenshot(&mut self, frame: &Frame, w: u32, h: u32, path: &str) -> Result<(), String> {
+        autorelease_pool(|| self.screenshot_inner(frame, w, h, path))
+    }
+
+    fn screenshot_inner(&mut self, frame: &Frame, w: u32, h: u32, path: &str) -> Result<(), String> {
         let format = self.config.format;
         let reuse = self.offscreen_tex.is_some() && w == self.config.width && h == self.config.height;
         let tmp = (!reuse).then(|| {
