@@ -245,6 +245,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
+        InvAction::Stock { slot, item } => { w.u8(9); w.u8(slot); w.u16(item); }
         InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
         InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u64(cell); }
@@ -277,6 +278,11 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        9 => {
+            let (slot, item) = (hotbar(r)?, r.u16()?);
+            if crate::craft::Item::known(item).is_none() || item == 0 { return Err("Invalid palette item".into()); }
+            Ok(InvAction::Stock { slot, item })
+        }
         8 => {
             let (id,row,give)=(r.u32()?,r.u8()?,r.u8()?);
             if id==0 || row>3 || !(1..=32).contains(&give){return Err("Invalid barter".into())}

@@ -71,8 +71,24 @@ pub enum Icon {
     Armour(ArmourSlot, [f32; 3]),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Group {
+    #[default]
+    Blocks, Tools, Armour, Food, Farm, Folk, Realm,
+}
+
+const fn builder(group: Group, item: ItemDef) -> ItemDef {
+    ItemDef { creative_only: true, ..grouped(group, item) }
+}
+
+const fn grouped(group: Group, item: ItemDef) -> ItemDef {
+    ItemDef { group: Some(group), ..item }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDef {
+    group: Option<Group>,
+    pub creative_only: bool,
     pub name: &'static str,
     /// Air denotes an empty bucket.
     pub cast:Option<Shot>,
@@ -104,6 +120,8 @@ pub struct ItemDef {
 
 const PLAIN: ItemDef = ItemDef {
     name: "",
+    group: None,
+    creative_only: false,
     cast:None,compost:false,bucket:None, nutrition:0, returns:None,
     sows: None,
     places: None,
@@ -152,7 +170,7 @@ macro_rules! items {
         $(pub const $name: Item = Item($id);)*
         pub static ITEMS: &[ItemDef] = &[$($def),*];
         const _: () = {
-            let ids = [$($id),*];
+            let ids = [$($name.0),*];
             let mut i = 0;
             while i < ids.len() {
                 assert!(ids[i] as usize == i, "item ids must be 0, 1, 2, ... in table order");
@@ -287,29 +305,84 @@ items! {
     111 LANTERN block_item("Lantern", blocks::LANTERN);
     112 GLASS block_item("Glass", blocks::GLASS);
     113 WINDOW block_item("Window", blocks::WINDOW);
-    114 LOOP_LINE ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,icon:Icon::Sling([0.98,0.48,0.66]),..PLAIN};
-    115 SUN_CAKE ItemDef {name:"Sun cake",nutrition:66,icon:Icon::Chunk([0.98,0.73,0.15]),..PLAIN};
-    116 STAR_PICK tool("Star pick",Icon::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370);
-    117 FOG_ROLL ItemDef {name:"Mist roll",nutrition:72,icon:Icon::Chunk([0.45,0.88,0.72]),..PLAIN};
-    118 PETAL_CAP armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210);
-    119 FORK_AXE tool("Fork axe",Icon::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300);
+    114 LOOP_LINE grouped(Group::Folk, ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,icon:Icon::Sling([0.98,0.48,0.66]),..PLAIN});
+    115 SUN_CAKE grouped(Group::Folk, ItemDef {name:"Sun cake",nutrition:66,icon:Icon::Chunk([0.98,0.73,0.15]),..PLAIN});
+    116 STAR_PICK grouped(Group::Folk, tool("Star pick",Icon::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370));
+    117 FOG_ROLL grouped(Group::Folk, ItemDef {name:"Mist roll",nutrition:72,icon:Icon::Chunk([0.45,0.88,0.72]),..PLAIN});
+    118 PETAL_CAP grouped(Group::Folk, armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210));
+    119 FORK_AXE grouped(Group::Folk, tool("Fork axe",Icon::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300));
     // from the core realm, Cinderdeep
-    120 CINDER_ROCK block_item("Cinder rock", blocks::CINDER_ROCK);
-    121 ASH block_item("Ash", blocks::ASH);
-    122 HEARTSTONE ItemDef { name: "Heartstone", icon: Icon::Gem(HEART_COLOUR), ..PLAIN };
-    123 SEAM_CRYSTAL ItemDef { name: "Seam crystal", icon: Icon::Gem([1.0, 0.76, 0.34]), ..PLAIN };
-    124 SHARD_STALK block_item("Shard stalk", blocks::SHARD_STALK);
-    125 CINDER_PEARL ItemDef { name: "Cinder pearl", icon: Icon::Chunk([0.92, 0.86, 0.80]), ..PLAIN };
-    126 CINDER_BRICK block_item("Cinder brick", blocks::CINDER_BRICK);
-    127 SEAM_LAMP block_item("Seam lamp", blocks::SEAM_LAMP);
-    128 HEARTSTONE_PICK tool("Heartstone pick", Icon::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100);
-    129 HEARTSTONE_SWORD sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0);
-    130 HEARTSTONE_MANTLE armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700);
-    131 WAYGLASS ItemDef { name: "Wayglass", icon: Icon::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN };
-    132 WELLSTONE block_item("Wellstone", blocks::WELLSTONE);
+    120 CINDER_ROCK grouped(Group::Realm, block_item("Cinder rock", blocks::CINDER_ROCK));
+    121 ASH grouped(Group::Realm, block_item("Ash", blocks::ASH));
+    122 HEARTSTONE grouped(Group::Realm, ItemDef { name: "Heartstone", icon: Icon::Gem(HEART_COLOUR), ..PLAIN });
+    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { name: "Seam crystal", icon: Icon::Gem([1.0, 0.76, 0.34]), ..PLAIN });
+    124 SHARD_STALK grouped(Group::Realm, block_item("Shard stalk", blocks::SHARD_STALK));
+    125 CINDER_PEARL grouped(Group::Realm, ItemDef { name: "Cinder pearl", icon: Icon::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
+    126 CINDER_BRICK grouped(Group::Realm, block_item("Cinder brick", blocks::CINDER_BRICK));
+    127 SEAM_LAMP grouped(Group::Realm, block_item("Seam lamp", blocks::SEAM_LAMP));
+    128 HEARTSTONE_PICK grouped(Group::Realm, tool("Heartstone pick", Icon::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100));
+    129 HEARTSTONE_SWORD grouped(Group::Realm, sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0));
+    130 HEARTSTONE_MANTLE grouped(Group::Realm, armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700));
+    131 WAYGLASS grouped(Group::Realm, ItemDef { name: "Wayglass", icon: Icon::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
+    132 WELLSTONE grouped(Group::Realm, block_item("Wellstone", blocks::WELLSTONE));
     // rung at a ring of wellstone, a bell lights the well and is used up; only
     // the Hexfolk make them, once their lens is built
-    133 DELVING_BELL ItemDef { name: "Delving bell", icon: Icon::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN };
+    133 DELVING_BELL grouped(Group::Realm, ItemDef { name: "Delving bell", icon: Icon::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
+    134 PLACE_GRASS builder(Group::Blocks, block_item("Grass", blocks::GRASS));
+    135 PLACE_BEDROCK builder(Group::Blocks, block_item("Bedrock", blocks::BEDROCK));
+    136 PLACE_ORE builder(Group::Blocks, block_item("Glimmer ore", blocks::ORE));
+    137 PLACE_IRON_ORE builder(Group::Blocks, block_item("Iron ore", blocks::IRON_ORE));
+    138 PLACE_FROST_GRASS builder(Group::Blocks, block_item("Frost turf", blocks::FROST_GRASS));
+    139 PLACE_DRY_GRASS builder(Group::Blocks, block_item("Scrub turf", blocks::DRY_GRASS));
+    140 PLACE_PEAT_TURF builder(Group::Blocks, block_item("Fen turf", blocks::PEAT_TURF));
+    141 PLACE_FROST_ICE builder(Group::Blocks, block_item("Glacier ice", blocks::FROST_ICE));
+    142 PLACE_PRISM_TURF builder(Group::Blocks, block_item("Prism turf", blocks::PRISM_TURF));
+    143 PLACE_PINE_LOG builder(Group::Blocks, block_item("Frostpine log", blocks::PINE_LOG));
+    144 PLACE_PINE_NEEDLES builder(Group::Blocks, block_item("Frostpine needles", blocks::PINE_NEEDLES));
+    145 PLACE_SCRUB_LOG builder(Group::Blocks, block_item("Scrub log", blocks::SCRUB_LOG));
+    146 PLACE_SCRUB_LEAVES builder(Group::Blocks, block_item("Scrub leaves", blocks::SCRUB_LEAVES));
+    147 PLACE_FEN_LEAVES builder(Group::Blocks, block_item("Fen leaves", blocks::FEN_LEAVES));
+    148 PLACE_PRISM_CRYSTAL builder(Group::Blocks, block_item("Prism crystal", blocks::PRISM_CRYSTAL));
+    149 PLACE_TALL_GRASS builder(Group::Blocks, block_item("Tall grass", blocks::TALL_GRASS));
+    150 PLACE_THORNBUSH builder(Group::Blocks, block_item("Thornbush", blocks::THORNBUSH));
+    151 PLACE_FROST_TUFT builder(Group::Blocks, block_item("Frost tuft", blocks::FROST_TUFT));
+    152 PLACE_PRISM_SPROUT builder(Group::Blocks, block_item("Prism sprout", blocks::PRISM_SPROUT));
+    153 PLACE_COAL_ORE builder(Group::Blocks, block_item("Pitchcoal ore", blocks::COAL_ORE));
+    154 PLACE_COPPER_ORE builder(Group::Blocks, block_item("Copper ore", blocks::COPPER_ORE));
+    155 PLACE_ASTRAL_ORE builder(Group::Blocks, block_item("Corestone ore", blocks::ASTRAL_ORE));
+    156 PLACE_TILLED builder(Group::Farm, block_item("Dry furrow", blocks::TILLED));
+    157 PLACE_WET builder(Group::Farm, block_item("Wet furrow", blocks::WET));
+    158 PLACE_GRAIN builder(Group::Farm, block_item("Amber sheaf plant", blocks::GRAIN));
+    159 PLACE_ROOT builder(Group::Farm, block_item("Rose bulb plant", blocks::ROOT));
+    160 PLACE_POD builder(Group::Farm, block_item("Pool pod plant", blocks::POD));
+    161 PLACE_MELON builder(Group::Farm, block_item("Ember pear plant", blocks::MELON));
+    162 PLACE_BROAD_SAPLING builder(Group::Farm, block_item("Broad sapling plant", blocks::BROAD_SAPLING));
+    163 PLACE_PINE_SAPLING builder(Group::Farm, block_item("Pine sapling plant", blocks::PINE_SAPLING));
+    164 PLACE_SCRUB_SAPLING builder(Group::Farm, block_item("Scrub sapling plant", blocks::SCRUB_SAPLING));
+    165 PLACE_FEN_SAPLING builder(Group::Farm, block_item("Fen sapling plant", blocks::FEN_SAPLING));
+    166 PLACE_PRISM_SAPLING builder(Group::Farm, block_item("Prism sapling plant", blocks::PRISM_SAPLING));
+    167 PLACE_SHUTTER builder(Group::Folk, block_item("Fold door", blocks::SHUTTER));
+    168 PLACE_SUN_TILE builder(Group::Folk, block_item("Sun tile", blocks::SUN_TILE));
+    169 PLACE_TIDE_TILE builder(Group::Folk, block_item("Tide tile", blocks::TIDE_TILE));
+    170 PLACE_CACHE builder(Group::Folk, block_item("Food bin", blocks::CACHE));
+    171 PLACE_LOOM builder(Group::Folk, block_item("Cord wheel", blocks::LOOM));
+    172 PLACE_PRESS builder(Group::Folk, block_item("Oil press", blocks::PRESS));
+    173 PLACE_LENS builder(Group::Folk, block_item("Lens table", blocks::LENS));
+    174 PLACE_RACK builder(Group::Folk, block_item("Drying rack", blocks::RACK));
+    175 PLACE_DYE builder(Group::Folk, block_item("Dye bath", blocks::DYE));
+    176 PLACE_VENT_ROCK builder(Group::Realm, block_item("Vent rock", blocks::VENT_ROCK));
+    177 PLACE_HEARTSTONE_ORE builder(Group::Realm, block_item("Heartstone ore", blocks::HEARTSTONE_ORE));
+    178 PLACE_SEAM_ORE builder(Group::Realm, block_item("Seam ore", blocks::SEAM_ORE));
+    179 PLACE_SHARD_BLOOM builder(Group::Realm, block_item("Shard bloom", blocks::SHARD_BLOOM));
+    180 PLACE_EMBER_MOSS builder(Group::Realm, block_item("Ember moss", blocks::EMBER_MOSS));
+    181 PLACE_ASH_REED builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED));
+    182 PLACE_SCALD_VENT builder(Group::Realm, block_item("Scald vent", blocks::SCALD_VENT));
+    183 PLACE_WELL_LIGHT builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT));
+    184 PLACE_BRAZIER builder(Group::Realm, block_item("Brazier", blocks::BRAZIER));
+    185 PLACE_BRAZIER_LIT builder(Group::Realm, block_item("Lit brazier", blocks::BRAZIER_LIT));
+    186 PLACE_BRAZIER_KINDLED builder(Group::Realm, block_item("Kindled brazier", blocks::BRAZIER_KINDLED));
+    187 PLACE_HEARTH builder(Group::Realm, block_item("Cold hearth", blocks::HEARTH));
+    188 PLACE_HEARTH_LIT builder(Group::Realm, block_item("Kindled hearth", blocks::HEARTH_LIT));
 }
 
 pub const GOODS: [(Item, Item); 6] = [
@@ -320,6 +393,20 @@ pub const GOODS: [(Item, Item); 6] = [
     (SUNPETAL, PETAL_CAP),
     (RAW_COPPER, FORK_AXE),
 ];
+
+impl ItemDef {
+    pub fn group(&self) -> Group {
+        if let Some(g) = self.group { return g; }
+        if self.wear.is_some() { return Group::Armour; }
+        if self.nutrition > 0 { return Group::Food; }
+        if self.compost || self.sows.is_some() || self.bucket.is_some()
+            || self.tool.is_some_and(|t| t.class == ToolClass::Hoe) {
+            return Group::Farm;
+        }
+        if self.durability > 0 || self.ammo.is_some() { return Group::Tools; }
+        Group::Blocks
+    }
+}
 
 impl Item {
     #[inline]

@@ -142,7 +142,7 @@ impl Game {
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);
-                if b == world::BEDROCK {
+                if !self.creative && !b.def().breakable() {
                     self.dig = None;
                 } else {
                     let held = self.held();
@@ -213,6 +213,7 @@ impl Game {
     pub(super) fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
+            if !self.creative && self.held().def().creative_only { return; }
             if self.open_deal(){return}
             if self.ring_bell() { return; }
             if self.use_field() { return; }

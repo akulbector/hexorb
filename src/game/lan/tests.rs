@@ -616,3 +616,18 @@ fn the_host_applies_a_guests_armour_and_everyone_sees_it_worn() {
     assert_eq!(seen(&h, gid).unwrap()[1], craft::IRON_CUIRASS);
     assert_eq!(seen(&g1, 0).unwrap()[0], craft::GLIMMER_HELM);
 }
+
+#[test]
+fn only_a_creative_host_grants_palette_stacks() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for creative in [false, true] {
+        let (mut h, addr) = host();
+        h.creative = creative;
+        let mut g = join(&mut h, &addr, "Builder", flat_world());
+        assert_eq!(g.creative, creative);
+        settle(&mut [&mut h, &mut g]);
+        g.send_inv_action(net::InvAction::Stock { slot: 4, item: craft::BRICK.0 });
+        settle(&mut [&mut h, &mut g]);
+        assert_eq!(g.inv.slot(4).is_some(), creative);
+    }
+}

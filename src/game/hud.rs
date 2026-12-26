@@ -147,7 +147,7 @@ impl Game {
             return;
         }
         if self.craft_open {
-            self.draw_inv_screen(hud);
+            if self.inv_ui.palette.open { self.draw_palette(hud); } else { self.draw_inv_screen(hud); }
             return;
         }
         if !self.orbit {

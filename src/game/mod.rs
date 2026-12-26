@@ -1,3 +1,4 @@
+mod palette;
 mod actions;
 mod farm;
 mod court;

@@ -21,7 +21,7 @@ const LEGACY_ITEMS: [(u8, Item); 6] = [
 pub fn item_from_legacy(id: u8) -> Option<Item> {
     match id {
         0 => Some(craft::NOTHING),
-        1..64 => Item::placing(Block(id as u16)),
+        1..=2 | 4..=8 | 10..=11 | 13..=14 => Item::placing(Block(id as u16)),
         _ => LEGACY_ITEMS.iter().find(|(l, _)| *l == id).map(|(_, i)| *i),
     }
 }

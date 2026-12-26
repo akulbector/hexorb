@@ -60,6 +60,12 @@ impl Default for Inventory {
 }
 
 impl Inventory {
+    pub fn stock(&mut self, slot: usize, item: Item) {
+        if slot < HOTBAR_SLOTS {
+            self.slots[slot] = Stack::new(item, item.def().max_stack);
+        }
+    }
+
     pub fn replace_single(&mut self,slot:usize,item:Item){
         if let Some(s)=self.slots.get_mut(slot) && s.is_some_and(|v|v.count==1) {
             *s=Stack::new(item,1);

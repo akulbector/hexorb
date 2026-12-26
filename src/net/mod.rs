@@ -112,6 +112,7 @@ pub struct Welcome {
 /// An inventory or crafting request sent from a guest to the authoritative host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
+    Stock { slot: u8, item: u16 },
     Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},
     Use { slot:u8, cell:u64 },

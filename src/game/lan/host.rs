@@ -297,6 +297,11 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::Stock { slot, item } => {
+                if self.creative && let Some(item) = craft::Item::known(item) {
+                    c.inv.stock(slot as usize, item);
+                }
+            }
             net::InvAction::Barter{id,row,give}=>{
                 if let Some(body)=&c.body {
                     self.realm.courts.trade(&mut self.realm.world,&self.realm.mobs,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
@@ -519,7 +524,7 @@ impl Game {
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
             // the guest's own reach is 6 blocks; allow for movement since its last pose
             let near = c.body.as_ref().is_some_and(|b| self.realm.world.spec().blocks_between(b.dir, self.realm.world.grid.center(t)) < GUEST_EDIT_REACH);
-            if same && near && cb.def().breakable() {
+            if same && near && (self.creative || cb.def().breakable()) {
                 if bb == world::AIR {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
@@ -535,6 +540,7 @@ impl Game {
                     }
                 } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
                     && self.realm.world.can_place(t, k, block)
+                    && (self.creative || !c.inv.hotbar_item(slot).def().creative_only)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)
                     && (self.creative || c.inv.take_from_slot(slot, 1).is_some())
                 {

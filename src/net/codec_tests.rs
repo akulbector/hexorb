@@ -6,6 +6,9 @@ use crate::world::{self, Voxel};
 
 #[test]
 fn bad_use_slots_are_rejected() {
+    for bytes in [[9, 9, 1, 0], [9, 0, 255, 255], [9, 0, 0, 0]] {
+        assert!(get_inv_action(&mut R::new(&bytes)).is_err());
+    }
     // the host checks the cell against its own world
     for bytes in [[6,9,0,0,0,0], [6,200,255,255,255,255]] {
         assert!(get_inv_action(&mut R::new(&bytes)).is_err());

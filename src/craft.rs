@@ -335,7 +335,7 @@ mod tests {
         }
         for id in 1..ITEMS.len() as u16 {
             let item = Item(id);
-            assert!(have.contains(&item), "item {} is not reachable in survival play", item.name());
+            assert_eq!(have.contains(&item), !item.def().creative_only, "wrong survival availability for {}", item.name());
         }
     }
 }
