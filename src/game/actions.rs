@@ -32,16 +32,13 @@ fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Optio
 }
 
 impl Game {
-    pub(super) fn near_station(&self, station: world::Block) -> bool {
-        craft::has_station_near(&self.world, self.player.body.tile, self.player.body.y, station)
-    }
-
     pub(super) fn craft(&mut self, r: usize) -> bool {
         let world = &self.world;
         let (tile, y) = (self.player.body.tile, self.player.body.y);
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
                 self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
+                self.remember_result(RECIPES[r].output.0);
                 self.audio.play(Sfx::Craft);
                 true
             }
@@ -178,6 +175,7 @@ impl Game {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
                 if !shift && self.world.get(hit.0, hit.1) == world::FURNACE {
                     self.open_inventory(inv_ui::InvFocus::Craft);
+                    self.inv_ui.station = Some(world::FURNACE);
                     self.ungrab = true;
                     return;
                 }

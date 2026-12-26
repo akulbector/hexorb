@@ -1,199 +1,240 @@
-//! Unified inventory and crafting screen: layout, drawing, and mouse/keyboard
-//! slot operations (move, merge, swap, split, hotbar quick-swap, craft).
-
+//! Ingredients stay reserved in the backing inventory until a result is
+//! taken. Closing, taking damage or disconnecting can never strand a stack,
+//! even when every inventory slot is full.
 use super::*;
 use craft::{HOTBAR_SLOTS, INV_SLOTS, STORAGE_ROWS};
+mod draw;
+use draw::inv_layout;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum InvFocus {
     Craft,
     Slots,
+    Book,
 }
+use InvFocus::*;
 
 pub(super) struct InvUi {
     pub focus: InvFocus,
-    /// First visible recipe index in the scrollable recipe list.
-    pub craft_scroll: usize,
-    /// Highlighted inventory slot (0..INV_SLOTS) for keyboard navigation.
     pub slot_cursor: usize,
-    /// Currently grabbed source slot and whether we are splitting half.
     pub held: Option<(usize, bool)>,
+    pub cells: craft::Cells,
+    pub station: Option<world::Block>,
+    cursor: usize,
+    book: usize,
+    ghost: Option<usize>,
+    known: BTreeSet<Item>,
 }
 
 impl InvUi {
-    pub fn new() -> InvUi {
-        InvUi { focus: InvFocus::Slots, craft_scroll: 0, slot_cursor: 0, held: None }
+    pub fn new() -> Self {
+        Self { focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None, known: BTreeSet::new() }
     }
-}
-
-/// Grid row (0..=3, storage top then hotbar bottom) and column (0..9) -> slot index.
-pub(super) fn slot_of_grid(row: usize, col: usize) -> usize {
-    if row < STORAGE_ROWS { HOTBAR_SLOTS + row * HOTBAR_SLOTS + col } else { col }
-}
-
-/// Slot index -> grid (row, col), with storage rows 0..3 above hotbar row 3.
-pub(super) fn grid_of_slot(slot: usize) -> (usize, usize) {
-    if slot < HOTBAR_SLOTS {
-        (STORAGE_ROWS, slot)
-    } else {
-        let s = slot - HOTBAR_SLOTS;
-        (s / HOTBAR_SLOTS, s % HOTBAR_SLOTS)
+    pub fn clear(&mut self) {
+        self.held = None;
+        self.cells = craft::EMPTY;
+        self.ghost = None;
+        self.station = None;
+        self.cursor = 0;
+        self.book = 0;
     }
-}
-
-pub(super) struct InvLayout {
-    pub px0: f32,
-    pub py0: f32,
-    pub px1: f32,
-    pub bottom: f32,
-    pub msg_y: f32,
-    pub body_y0: f32,
-    pub body_y1: f32,
-    pub header_h: f32,
-    // left column: crafting
-    pub craft_x: f32,
-    pub craft_w: f32,
-    pub scroll_w: f32,
-    pub list_y0: f32,
-    pub row_h: f32,
-    pub vis_rows: usize,
-    // right column: 4x9 inventory grid + details
-    pub inv_x: f32,
-    pub inv_w: f32,
-    pub grid_x: f32,
-    pub grid_y: f32,
-    pub cell: f32,
-    pub gap: f32,
-    pub hotbar_gap: f32,
-    pub detail_y: f32,
-}
-
-pub(super) fn inv_layout(w: f32, h: f32) -> InvLayout {
-    let s = text::ui_scale(w, h);
-    let panel_w = (w * 0.92).min(1024. * s);
-    let px0 = (w - panel_w) * 0.5;
-    let px1 = px0 + panel_w;
-    let py0 = (h * 0.12).max((h - 548. * s) * 0.5);
-    let bottom = h - py0;
-    let msg_y = bottom + 12. * s;
-    let pad = (18. * s).min(panel_w * 0.025);
-    let body_y0 = py0 + pad;
-    let body_y1 = bottom - pad;
-    let body_h = (body_y1 - body_y0).max(1.0);
-    let header_h = (32.0 * s).min(body_h * 0.12);
-    let col_gap = (16.0 * s).min(panel_w * 0.03);
-    let inner_w = panel_w - 2.0 * pad;
-    let inv_w = (inner_w - col_gap) * 0.52;
-    let craft_w = inner_w - col_gap - inv_w;
-    let craft_x = px0 + pad;
-    let inv_x = craft_x + craft_w + col_gap;
-
-    // crafting rows
-    let scroll_w = 8.0 * s;
-    let list_y0 = body_y0 + header_h;
-    let list_h = (body_y1 - list_y0).max(1.0);
-    let min_row = (32.0 * s).min(list_h / 4.0);
-    let vis_rows = ((list_h / min_row).floor() as usize).clamp(1, RECIPES.len().max(1));
-    let row_h = (list_h / vis_rows as f32).min(40.0 * s);
-
-    // inventory 4x9 grid
-    let detail_h = (52.0 * s).min(body_h * 0.30);
-    let grid_avail_h = (body_h - header_h - detail_h).max(1.0);
-    let gap = (4.0 * s).min(inv_w * 0.012);
-    let hotbar_gap = gap * 2.5;
-    let cell_w = (inv_w - 8.0 * gap) / HOTBAR_SLOTS as f32;
-    let cell_h = (grid_avail_h - (STORAGE_ROWS - 1) as f32 * gap - hotbar_gap) / (STORAGE_ROWS + 1) as f32;
-    let cell = cell_w.min(cell_h).min(52.0 * s).max(16.0);
-    let grid_w = HOTBAR_SLOTS as f32 * cell + 8.0 * gap;
-    let grid_x = inv_x + (inv_w - grid_w) * 0.5;
-    let grid_y = body_y0 + header_h;
-    let grid_h = (STORAGE_ROWS + 1) as f32 * cell + (STORAGE_ROWS - 1) as f32 * gap + hotbar_gap;
-    let detail_y = grid_y + grid_h + (8.0 * s).min(detail_h * 0.2);
-
-    InvLayout {
-        px0,
-        py0,
-        px1,
-        bottom,
-        msg_y,
-        body_y0,
-        body_y1,
-        header_h,
-        craft_x,
-        craft_w,
-        scroll_w,
-        list_y0,
-        row_h,
-        vis_rows,
-        inv_x,
-        inv_w,
-        grid_x,
-        grid_y,
-        cell,
-        gap,
-        hotbar_gap,
-        detail_y,
+    fn count(&self) -> usize {
+        if self.station.is_some() { 2 } else { 7 }
     }
-}
-
-impl InvLayout {
-    /// Pixel rect `(x0, y0, x1, y1)` of slot `idx` in the 4x9 inventory grid.
-    pub fn slot_rect(&self, idx: usize) -> (f32, f32, f32, f32) {
-        let (row, col) = grid_of_slot(idx);
-        let x0 = self.grid_x + col as f32 * (self.cell + self.gap);
-        let y0 = if row < STORAGE_ROWS {
-            self.grid_y + row as f32 * (self.cell + self.gap)
-        } else {
-            self.grid_y + STORAGE_ROWS as f32 * self.cell + (STORAGE_ROWS - 1) as f32 * self.gap + self.hotbar_gap
-        };
-        (x0, y0, x0 + self.cell, y0 + self.cell)
-    }
-
-    pub fn slot_at(&self, x: f32, y: f32) -> Option<usize> {
-        for idx in 0..INV_SLOTS {
-            let (x0, y0, x1, y1) = self.slot_rect(idx);
-            if x >= x0 && x <= x1 && y >= y0 && y <= y1 {
-                return Some(idx);
-            }
-        }
-        None
-    }
-
-    pub fn craft_row_at(&self, x: f32, y: f32, scroll: usize) -> Option<usize> {
-        if x < self.craft_x - 4.0 || x > self.craft_x + self.craft_w - self.scroll_w {
-            return None;
-        }
-        if y < self.list_y0 || y >= self.list_y0 + self.vis_rows as f32 * self.row_h {
-            return None;
-        }
-        let rel = ((y - self.list_y0) / self.row_h).floor() as usize;
-        let idx = scroll + rel;
-        (idx < RECIPES.len()).then_some(idx)
-    }
-
-    /// Keep `sel` visible within `[scroll, scroll + vis_rows)`.
-    pub fn clamp_scroll(&self, sel: usize, scroll: usize) -> usize {
-        let max_scroll = RECIPES.len().saturating_sub(self.vis_rows);
-        let mut sc = scroll.min(max_scroll);
-        if sel < sc {
-            sc = sel;
-        } else if sel >= sc + self.vis_rows {
-            sc = sel + 1 - self.vis_rows;
-        }
-        sc.min(max_scroll)
+    fn result(&self) -> Option<usize> {
+        craft::matching(self.cells, self.station)
     }
 }
 
 impl Game {
     pub(super) fn open_inventory(&mut self, focus: InvFocus) {
         self.craft_open = true;
+        self.inv_ui.clear();
         self.inv_ui.focus = focus;
-        self.inv_ui.held = None;
         self.inv_ui.slot_cursor = self.hotbar;
-        let lay = inv_layout(self.screen.0, self.screen.1);
-        self.inv_ui.craft_scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
     }
 
+    fn book_path(&self) -> String {
+        format!("hexorb_book_{}.txt", lan::clean_name(&self.name).to_ascii_lowercase())
+    }
+
+    // Local discoveries are cosmetic. Never send them as authority for a craft.
+    pub(super) fn load_book(&mut self) {
+        if self.no_disk {
+            return;
+        }
+        if let Ok(ids) = std::fs::read_to_string(self.book_path()) {
+            for id in ids.lines().filter_map(|s| s.parse::<u16>().ok()) {
+                if RECIPES.iter().any(|r| r.output.0 == Item(id)) {
+                    self.inv_ui.known.insert(Item(id));
+                }
+            }
+        }
+    }
+    pub(super) fn remember_result(&mut self, item: Item) {
+        if self.inv_ui.known.insert(item) && !self.no_disk {
+            let ids = self.inv_ui.known.iter().map(|i| i.0.to_string()).collect::<Vec<_>>().join("\n");
+            if let Err(e) = std::fs::write(self.book_path(), ids) {
+                eprintln!("Recipe book: {e}");
+            }
+        }
+    }
+
+    fn book(&self) -> Vec<usize> {
+        RECIPES
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| {
+                (r.station == self.inv_ui.station && (self.inv_ui.known.contains(&r.output.0) || self.inv.can_craft_with(r, |_| true))).then_some(i)
+            })
+            .collect()
+    }
+    pub(super) fn reconcile_grid(&mut self) {
+        let mut free = self.inv.clone();
+        for item in &mut self.inv_ui.cells {
+            if *item != NOTHING && !free.remove(*item, 1) {
+                *item = NOTHING;
+            }
+        }
+        if self.inv_ui.held.is_some_and(|(src, _)| free.slot(src).is_none()) {
+            self.inv_ui.held = None;
+        }
+    }
+
+    fn available(&self) -> Inventory {
+        let mut free = self.inv.clone();
+        for item in self.inv_ui.cells {
+            if item != NOTHING {
+                free.remove(item, 1);
+            }
+        }
+        free
+    }
+    pub(super) fn choose_pattern(&mut self, id: usize) {
+        let r = &RECIPES[id];
+        self.inv_ui.held = None;
+        self.inv_ui.ghost = Some(id);
+        self.inv_ui.cells = if self.inv.can_craft_with(r, |_| true) { r.cells } else { craft::EMPTY };
+        self.inv_ui.focus = Craft;
+        self.inv_ui.cursor = if self.inv_ui.result().is_some() { self.inv_ui.count() } else { 0 };
+    }
+
+    fn activate_cell(&mut self, clear: bool) {
+        let k = self.inv_ui.cursor;
+        if k == self.inv_ui.count() {
+            if clear {
+                return;
+            }
+            if let Some(id) = self.inv_ui.result() {
+                if self.craft(id) {
+                    self.inv_ui.held = None;
+                    self.inv_ui.cells = craft::EMPTY;
+                    self.inv_ui.ghost = Some(id);
+                }
+            }
+            return;
+        }
+        if let Some((slot, _)) = self.inv_ui.held.filter(|_| !clear) {
+            if let Some(stack) = self.available().slot(slot) {
+                self.inv_ui.cells[k] = stack.item;
+                self.inv_ui.held = None;
+            }
+        } else {
+            self.inv_ui.cells[k] = NOTHING;
+            self.inv_ui.held = None;
+        }
+    }
+
+    fn activate(&mut self, right: bool) {
+        match self.inv_ui.focus {
+            Slots => self.inv_activate_slot(self.inv_ui.slot_cursor, right),
+            Craft => self.activate_cell(right),
+            Book => {
+                if let Some(&id) = self.book().get(self.inv_ui.book) {
+                    self.choose_pattern(id);
+                }
+            }
+        }
+    }
+
+    fn point(&mut self, x: f32, y: f32) -> bool {
+        let lay = inv_layout(self.screen.0, self.screen.1);
+        if let Some(slot) = lay.slot_at(x, y) {
+            self.inv_ui.focus = Slots;
+            self.inv_ui.slot_cursor = slot;
+        } else if let Some(k) = lay.cell_at(x, y, self.inv_ui.count()) {
+            self.inv_ui.focus = Craft;
+            self.inv_ui.cursor = k;
+        } else if let Some(k) = lay.book_at(x, y, self.book().len()) {
+            self.inv_ui.focus = Book;
+            self.inv_ui.book = k;
+        } else {
+            return false;
+        }
+        true
+    }
+    pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
+        self.point(x, y);
+    }
+    pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
+        if self.point(x, y) {
+            self.activate(right);
+        } else {
+            self.inv_ui.held = None;
+        }
+    }
+    pub(super) fn inv_scroll(&mut self, delta: f32) {
+        let n = self.book().len();
+        if n > 0 {
+            let old = if self.inv_ui.focus == Book { self.inv_ui.book as i32 } else { 0 };
+            self.inv_ui.book = (old - delta.signum() as i32).rem_euclid(n as i32) as usize;
+            self.inv_ui.focus = Book;
+        }
+    }
+
+    pub(super) fn inv_key(&mut self, code: KeyCode) -> bool {
+        use KeyCode::*;
+        match code {
+            KeyC | KeyE | Escape => {
+                self.close_craft();
+                return true;
+            }
+            Tab => {
+                self.inv_ui.focus = match self.inv_ui.focus {
+                    Slots => Craft,
+                    Craft if self.inv_ui.held.is_none() && !self.book().is_empty() => Book,
+                    _ => Slots,
+                };
+            }
+            Enter | Space | NumpadEnter | KeyX => self.activate(code == KeyX),
+            ArrowUp | KeyW | ArrowLeft | KeyA | ArrowDown | KeyS | ArrowRight | KeyD => {
+                let prev = matches!(code, ArrowUp | KeyW | ArrowLeft | KeyA);
+                let step = if prev { -1 } else { 1 };
+                let cycle = |i: usize, n: usize| (i as i32 + step).rem_euclid(n as i32) as usize;
+                match self.inv_ui.focus {
+                    Slots => {
+                        let (row, col) = grid_of_slot(self.inv_ui.slot_cursor);
+                        self.inv_ui.slot_cursor = if matches!(code, ArrowUp | KeyW | ArrowDown | KeyS) {
+                            slot_of_grid(cycle(row, STORAGE_ROWS + 1), col)
+                        } else {
+                            slot_of_grid(row, cycle(col, HOTBAR_SLOTS))
+                        };
+                    }
+                    Craft => self.inv_ui.cursor = cycle(self.inv_ui.cursor, self.inv_ui.count() + 1),
+                    Book => self.inv_scroll(-step as f32),
+                }
+            }
+            _ => {
+                if let Some(hb) = digit_to_hotbar(code) {
+                    if self.inv_ui.focus == Slots {
+                        self.inv_ui.held = None;
+                        self.inv_swap(self.inv_ui.slot_cursor, hb);
+                    }
+                }
+            }
+        }
+        false
+    }
     pub(super) fn inv_swap(&mut self, a: usize, b: usize) -> bool {
         let ok = self.inv.swap(a, b);
         if ok {
@@ -218,45 +259,10 @@ impl Game {
         ok
     }
 
-    pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
-        let lay = inv_layout(self.screen.0, self.screen.1);
-        let scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-        if let Some(r) = lay.craft_row_at(x, y, scroll) {
-            self.inv_ui.focus = InvFocus::Craft;
-            self.craft_sel = r;
-            self.inv_ui.craft_scroll = lay.clamp_scroll(r, scroll);
-        } else if let Some(s) = lay.slot_at(x, y) {
-            self.inv_ui.focus = InvFocus::Slots;
-            self.inv_ui.slot_cursor = s;
-        }
-    }
-
-    pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
-        let lay = inv_layout(self.screen.0, self.screen.1);
-        let scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-        if !right {
-            if let Some(r) = lay.craft_row_at(x, y, scroll) {
-                self.inv_ui.focus = InvFocus::Craft;
-                self.inv_ui.held = None;
-                self.craft_sel = r;
-                self.inv_ui.craft_scroll = lay.clamp_scroll(r, scroll);
-                self.craft(r);
-                return;
-            }
-        }
-        if let Some(slot) = lay.slot_at(x, y) {
-            self.inv_ui.focus = InvFocus::Slots;
-            self.inv_ui.slot_cursor = slot;
-            self.inv_activate_slot(slot, right);
-        } else {
-            self.inv_ui.held = None;
-        }
-    }
-
     pub(super) fn inv_activate_slot(&mut self, slot: usize, split_click: bool) {
         match self.inv_ui.held {
             None => {
-                if let Some(st) = self.inv.slot(slot) {
+                if let Some(st) = self.available().slot(slot) {
                     if !split_click {
                         self.inv_ui.held = Some((slot, false));
                     } else if st.count >= 2 && st.item.def().max_stack > 1 {
@@ -277,230 +283,19 @@ impl Game {
             }
         }
     }
+}
+/// Grid row (0..=3, storage top then hotbar bottom) and column (0..9) -> slot index.
+pub(super) fn slot_of_grid(row: usize, col: usize) -> usize {
+    if row < STORAGE_ROWS { HOTBAR_SLOTS + row * HOTBAR_SLOTS + col } else { col }
+}
 
-    pub(super) fn inv_scroll(&mut self, delta: f32) {
-        let lay = inv_layout(self.screen.0, self.screen.1);
-        let n = RECIPES.len() as i32;
-        if n > 0 {
-            self.craft_sel = ((self.craft_sel as i32 - delta.signum() as i32).rem_euclid(n)) as usize;
-            self.inv_ui.craft_scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-        }
-    }
-
-    /// Handle a key while the inventory/crafting screen is open. Returns true
-    /// when the screen should close and regrab the mouse.
-    pub(super) fn inv_key(&mut self, code: KeyCode) -> bool {
-        match code {
-            KeyCode::KeyC | KeyCode::KeyE | KeyCode::Escape => {
-                self.inv_ui.held = None;
-                self.craft_open = false;
-                return true;
-            }
-            KeyCode::Tab => {
-                self.inv_ui.held = None;
-                self.inv_ui.focus = match self.inv_ui.focus {
-                    InvFocus::Craft => InvFocus::Slots,
-                    InvFocus::Slots => InvFocus::Craft,
-                };
-                return false;
-            }
-            _ => {}
-        }
-        if let Some(hb) = digit_to_hotbar(code) {
-            if self.inv_ui.focus == InvFocus::Slots {
-                let cur = self.inv_ui.slot_cursor;
-                self.inv_ui.held = None;
-                self.inv_swap(cur, hb);
-                return false;
-            }
-        }
-        match self.inv_ui.focus {
-            InvFocus::Craft => {
-                let lay = inv_layout(self.screen.0, self.screen.1);
-                match code {
-                    KeyCode::ArrowUp | KeyCode::KeyW => {
-                        self.craft_sel = (self.craft_sel + RECIPES.len() - 1) % RECIPES.len();
-                        self.inv_ui.craft_scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-                    }
-                    KeyCode::ArrowDown | KeyCode::KeyS => {
-                        self.craft_sel = (self.craft_sel + 1) % RECIPES.len();
-                        self.inv_ui.craft_scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-                    }
-                    KeyCode::ArrowRight | KeyCode::KeyD => {
-                        self.inv_ui.focus = InvFocus::Slots;
-                    }
-                    KeyCode::Enter | KeyCode::Space | KeyCode::NumpadEnter => {
-                        let r = self.craft_sel;
-                        self.craft(r);
-                    }
-                    _ => {}
-                }
-            }
-            InvFocus::Slots => {
-                let (row, col) = grid_of_slot(self.inv_ui.slot_cursor);
-                match code {
-                    KeyCode::ArrowUp | KeyCode::KeyW => {
-                        self.inv_ui.slot_cursor = slot_of_grid((row + STORAGE_ROWS) % (STORAGE_ROWS + 1), col);
-                    }
-                    KeyCode::ArrowDown | KeyCode::KeyS => {
-                        self.inv_ui.slot_cursor = slot_of_grid((row + 1) % (STORAGE_ROWS + 1), col);
-                    }
-                    KeyCode::ArrowLeft | KeyCode::KeyA => {
-                        self.inv_ui.slot_cursor = slot_of_grid(row, (col + HOTBAR_SLOTS - 1) % HOTBAR_SLOTS);
-                    }
-                    KeyCode::ArrowRight | KeyCode::KeyD => {
-                        self.inv_ui.slot_cursor = slot_of_grid(row, (col + 1) % HOTBAR_SLOTS);
-                    }
-                    KeyCode::Enter | KeyCode::Space | KeyCode::NumpadEnter => {
-                        let cur = self.inv_ui.slot_cursor;
-                        self.inv_activate_slot(cur, false);
-                    }
-                    KeyCode::KeyX => {
-                        let cur = self.inv_ui.slot_cursor;
-                        self.inv_activate_slot(cur, true);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        false
-    }
-
-    pub(super) fn draw_inv_screen(&self, hud: &mut Hud) {
-        let lay = inv_layout(hud.w, hud.h);
-        let s = hud.scale;
-        let gold = [1.0, 0.9, 0.5, 1.0];
-        let white = [1.0, 1.0, 1.0, 1.0];
-
-        hud.rect(lay.px0, lay.py0, lay.px1, lay.bottom, [0.05, 0.05, 0.08, 0.90]);
-        self.draw_craft_column(hud, &lay, s, gold);
-        self.draw_slots_column(hud, &lay, s, gold, white);
-    }
-
-    fn draw_craft_column(&self, hud: &mut Hud, lay: &InvLayout, s: f32, gold: [f32; 4]) {
-        let hpx = (2.1 * s).min(lay.header_h * 0.11).max(1.0);
-        let has_furnace = self.near_station(world::FURNACE);
-        let hdr_col = if self.inv_ui.focus == InvFocus::Craft { gold } else { [0.75, 0.75, 0.8, 1.0] };
-        hud.text(lay.craft_x, lay.body_y0, "Craft", hpx, hdr_col);
-
-        let scroll = lay.clamp_scroll(self.craft_sel, self.inv_ui.craft_scroll);
-        let row_w = lay.craft_w - lay.scroll_w - 4.0 * s;
-        for k in 0..lay.vis_rows {
-            let i = scroll + k;
-            if i >= RECIPES.len() {
-                break;
-            }
-            let r = &RECIPES[i];
-            let y = lay.list_y0 + k as f32 * lay.row_h;
-            if i == self.craft_sel {
-                let bg = if self.inv_ui.focus == InvFocus::Craft { [0.28, 0.30, 0.48, 0.95] } else { [0.20, 0.20, 0.30, 0.8] };
-                hud.rect(lay.craft_x - 3.0 * s, y, lay.craft_x + row_w, y + lay.row_h - 2.0 * s, bg);
-            }
-            let icon_sz = (lay.row_h * 0.65).min(18.0 * s);
-            let iy = y + (lay.row_h - 2.0 * s - icon_sz) * 0.5;
-            Self::draw_item_icon(hud, lay.craft_x + 2.0 * s, iy, icon_sz, r.output.0);
-            let text_x = lay.craft_x + icon_sz + 7.0 * s;
-            let step = (46. * s).min(row_w * 0.43 / r.inputs.len().max(1) as f32);
-            let inputs_x = lay.craft_x + row_w - step * r.inputs.len() as f32;
-            let text_max_w = (inputs_x - text_x - 5.0 * s).max(10.0);
-            let line = format!("{} {}", r.output.1, r.output.0.name());
-            let rpx = Hud::fit_px(&line, (1.65 * s).min(lay.row_h * 0.105).max(1.0), text_max_w);
-            let ty = y + (lay.row_h - 2.0 * s - 7.0 * rpx) * 0.5;
-            let col = if self.inv.can_craft_with(r, |b| b == world::FURNACE && has_furnace) { [0.6, 1.0, 0.6, 1.0] } else { [0.6, 0.6, 0.64, 1.0] };
-            hud.text(text_x, ty, &line, rpx, col);
-            for (j, &(item, count)) in r.inputs.iter().enumerate() {
-                let x = inputs_x + j as f32 * step;
-                let size = icon_sz.min(step * 0.4);
-                Self::draw_item_icon(hud, x, iy + (icon_sz - size) * 0.5, size, item);
-                let tint = if self.inv.count(item) >= count { [0.88, 0.95, 1., 1.] } else { [1., 0.58, 0.46, 1.] };
-                let label = count.to_string();
-                let px = Hud::fit_px(&label, 1.45 * s, step - size - 6. * s);
-                hud.text(x + size + 3. * s, iy + (icon_sz - 7. * px) * 0.5, &label, px, tint);
-            }
-        }
-
-        // slim scrollbar when recipes overflow visible rows
-        if RECIPES.len() > lay.vis_rows {
-            let track_x = lay.craft_x + lay.craft_w - lay.scroll_w;
-            let track_h = lay.vis_rows as f32 * lay.row_h;
-            hud.rect(track_x, lay.list_y0, track_x + lay.scroll_w * 0.6, lay.list_y0 + track_h, [0.15, 0.15, 0.2, 0.8]);
-            let thumb_h = (track_h * lay.vis_rows as f32 / RECIPES.len() as f32).max(12.0 * s);
-            let max_scroll = (RECIPES.len() - lay.vis_rows) as f32;
-            let thumb_y = lay.list_y0 + (track_h - thumb_h) * (scroll as f32 / max_scroll);
-            hud.rect(track_x, thumb_y, track_x + lay.scroll_w * 0.6, thumb_y + thumb_h, [0.55, 0.58, 0.72, 0.95]);
-        }
-    }
-
-    fn draw_slots_column(&self, hud: &mut Hud, lay: &InvLayout, s: f32, gold: [f32; 4], white: [f32; 4]) {
-        let hpx = (2.1 * s).min(lay.header_h * 0.11).max(1.0);
-        let hdr_col = if self.inv_ui.focus == InvFocus::Slots { gold } else { [0.75, 0.75, 0.8, 1.0] };
-        hud.text(lay.grid_x, lay.body_y0, "Inventory", hpx, hdr_col);
-
-        for idx in 0..INV_SLOTS {
-            let (x0, y0, x1, y1) = lay.slot_rect(idx);
-            let is_cursor = idx == self.inv_ui.slot_cursor;
-            let is_held = self.inv_ui.held.is_some_and(|(src, _)| src == idx);
-            let border = if is_held {
-                Some([1.0, 0.85, 0.25, 1.0])
-            } else if is_cursor && self.inv_ui.focus == InvFocus::Slots {
-                Some([0.45, 0.85, 1.0, 1.0])
-            } else if is_cursor {
-                Some([0.65, 0.65, 0.75, 0.8])
-            } else if idx == self.hotbar {
-                Some([0.55, 0.55, 0.6, 0.7])
-            } else {
-                None
-            };
-            if let Some(bc) = border {
-                let b = (2.0 * s).max(1.5);
-                hud.rect(x0 - b, y0 - b, x1 + b, y1 + b, bc);
-            }
-            let bg = if is_held { [0.22, 0.20, 0.14, 0.95] } else { [0.13, 0.13, 0.17, 0.95] };
-            hud.rect(x0, y0, x1, y1, bg);
-
-            if let Some(st) = self.inv.slot(idx) {
-                let inset = lay.cell * 0.15;
-                Self::draw_item_icon(hud, x0 + inset, y0 + inset, lay.cell - 2.0 * inset, st.item);
-                if st.item.is_tool() {
-                    let bh = (3.0 * s).min(lay.cell * 0.12).max(2.0);
-                    Self::draw_durability_bar(hud, x0 + 2.5 * s, y1 - bh - 2.0 * s, lay.cell - 5.0 * s, bh, st.durability, st.max_durability());
-                } else {
-                    let shown = match self.inv_ui.held {
-                        Some((src, true)) if src == idx => st.count - st.count.div_ceil(2),
-                        _ => st.count,
-                    };
-                    let t = format!("{shown}");
-                    let cpx = (lay.cell * 0.036).clamp(1.0, 1.5 * s);
-                    let tw = Hud::text_width(&t, cpx);
-                    hud.text(x1 - tw - 2.0, y1 - 7.0 * cpx - 2.0, &t, cpx, white);
-                }
-            }
-        }
-        let width = lay.inv_x + lay.inv_w - lay.grid_x;
-        let px = (1.7 * s).min((lay.body_y1 - lay.detail_y) / 10.);
-        let x = lay.grid_x;
-        let y = lay.detail_y + 3. * s;
-        if let Some((src, split)) = self.inv_ui.held {
-            if let Some(st) = self.inv.slot(src) {
-                let count = if split { st.count.div_ceil(2) } else { st.count };
-                Self::draw_item_icon(hud, x, y, 12. * px, st.item);
-                let label = format!("{} {}", count, st.item.name());
-                hud.text(x + 16. * px, y + 2. * px, &label, Hud::fit_px(&label, px, width - 16. * px), gold);
-            }
-        } else if self.inv_ui.focus == InvFocus::Craft {
-            if let Some(station) = RECIPES[self.craft_sel].station {
-                let tint = if self.near_station(station) { gold } else { [1., 0.58, 0.46, 1.] };
-                hud.text(x, y, station.name(), px, tint);
-            }
-        } else if let Some(st) = self.inv.slot(self.inv_ui.slot_cursor) {
-            let label = match st.item.def().tool {
-                Some(tool) => {
-                    format!("{}   Tier {}   {}/{}   Damage {:.0}", st.item.name(), tool.tier, st.durability, st.max_durability(), st.item.def().damage)
-                }
-                None => st.item.name().to_string(),
-            };
-            hud.text(x, y, &label, Hud::fit_px(&label, px, width), white);
-        }
+/// Slot index -> grid (row, col), with storage rows 0..3 above hotbar row 3.
+pub(super) fn grid_of_slot(slot: usize) -> (usize, usize) {
+    if slot < HOTBAR_SLOTS {
+        (STORAGE_ROWS, slot)
+    } else {
+        let s = slot - HOTBAR_SLOTS;
+        (s / HOTBAR_SLOTS, s % HOTBAR_SLOTS)
     }
 }
 
@@ -522,39 +317,6 @@ pub(super) fn digit_to_hotbar(code: KeyCode) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The unified inventory and crafting screen fits cleanly with no overlaps
-    /// or cut-off text at every window size from 640x480 to 4K, including 800x600.
-    #[test]
-    fn inventory_screen_fits_every_window() {
-        for w in (640..=3840).step_by(37).chain([800, 706, 1280]) {
-            for h in [480, 600, 720, 881, 1080, 1440, 2160] {
-                let (w, h) = (w as f32, h as f32);
-                let s = text::ui_scale(w, h);
-                let lay = inv_layout(w, h);
-                assert!(lay.msg_y >= lay.bottom, "{w}x{h}: message overlaps panel");
-                assert!(lay.msg_y + 16. * s < h, "{w}x{h}: message clipped");
-                // left crafting column and right inventory column do not overlap
-                assert!(lay.craft_x + lay.craft_w < lay.inv_x, "{w}x{h}: columns overlap");
-                // visible crafting rows stay inside panel
-                let list_bottom = lay.list_y0 + lay.vis_rows as f32 * lay.row_h;
-                assert!(list_bottom <= lay.body_y1 + 0.5, "{w}x{h}: recipes overflow bottom");
-                // all 36 inventory slots stay inside the inventory column and panel, with no overlap
-                let mut rects = Vec::with_capacity(INV_SLOTS);
-                for idx in 0..INV_SLOTS {
-                    let r = lay.slot_rect(idx);
-                    assert!(r.0 >= lay.inv_x - 0.5 && r.2 <= lay.inv_x + lay.inv_w + 0.5, "{w}x{h}: slot {idx} overflows X");
-                    assert!(r.1 >= lay.body_y0 && r.3 <= lay.body_y1 + 0.5, "{w}x{h}: slot {idx} overflows Y");
-                    for &(ox0, oy0, ox1, oy1) in &rects {
-                        let sep = r.2 <= ox0 || ox1 <= r.0 || r.3 <= oy0 || oy1 <= r.1;
-                        assert!(sep, "{w}x{h}: slot {idx} overlaps another slot");
-                    }
-                    rects.push(r);
-                }
-                assert!(lay.detail_y + 7.0 <= lay.body_y1 + 1.0, "{w}x{h}: detail text cut off");
-            }
-        }
-    }
 
     #[test]
     fn grid_slot_mapping_is_bijective() {
@@ -603,5 +365,117 @@ mod tests {
         assert_eq!(g.inv_ui.focus, InvFocus::Craft);
         assert!(g.inv_key(KeyCode::Escape));
         assert!(!g.craft_open);
+    }
+    fn game() -> Game {
+        Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false })
+    }
+
+    #[test]
+    fn inventory_screen_fits_every_window() {
+        for w in (640..=3840).step_by(37).chain([800, 706, 1280]) {
+            for h in [480, 600, 720, 881, 1080, 1440, 2160] {
+                let (w, h) = (w as f32, h as f32);
+                let lay = inv_layout(w, h);
+                for n in [2, 7] {
+                    for k in 0..=n {
+                        let (x, y, r) = lay.cell(k, n);
+                        assert_eq!(lay.cell_at(x, y, n), Some(k));
+                        assert!(x > r && y > r && x + r < lay.slot_rect(0).0 && y + r < h);
+                        assert!(lay.book_at(x, y, RECIPES.len()).is_none());
+                    }
+                }
+                for i in 0..INV_SLOTS {
+                    let (l, t, r, b) = lay.slot_rect(i);
+                    assert!(l > 0. && r < w && t > 0. && b < h);
+                    assert_eq!(lay.slot_at((l + r) / 2., (t + b) / 2.), Some(i));
+                    for j in 0..i {
+                        let (x, y, u, v) = lay.slot_rect(j);
+                        assert!(r <= x || u <= l || b <= y || v <= t);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn keyboard_reservations_return_on_close_and_result_consumes_once() {
+        let mut g = game();
+        g.inv.add(craft::LOG, 2);
+        let before = g.inv.clone();
+        g.open_inventory(Slots);
+        for key in [KeyCode::Enter, KeyCode::Tab, KeyCode::Enter] {
+            g.inv_key(key);
+        }
+        assert_eq!(g.available().count(craft::LOG), 1);
+        assert_eq!(g.inv_ui.result(), Some(0));
+        g.inv_key(KeyCode::Escape);
+        assert_eq!(g.inv_ui.cells, craft::EMPTY);
+        assert_eq!(g.available(), before);
+        g.open_inventory(Craft);
+        g.inv_key(KeyCode::Tab);
+        assert_eq!(g.inv_ui.focus, Book);
+        g.inv_key(KeyCode::Enter);
+        assert_eq!(g.inv_ui.result(), Some(0));
+        g.inv_key(KeyCode::Enter);
+        g.inv_key(KeyCode::Enter);
+        assert_eq!(g.inv.count(craft::LOG), 1);
+        assert_eq!(g.inv.count(craft::PLANKS), 4);
+        g.inv.remove(craft::LOG, 1);
+        g.close_craft();
+        g.open_inventory(Craft);
+        assert!(g.book().contains(&0));
+        g.choose_pattern(0);
+        assert_eq!(g.inv_ui.ghost, Some(0));
+        assert_eq!(g.inv_ui.cells, craft::EMPTY);
+    }
+    #[test]
+    fn mouse_places_a_rotated_pick_and_takes_it() {
+        let mut g = game();
+        g.inv.add(craft::PLANKS, 4);
+        g.inv.add(craft::STICK, 3);
+        g.open_inventory(Slots);
+        let mut cells = RECIPES[2].cells;
+        cells[1..].rotate_left(2);
+        let lay = inv_layout(g.screen.0, g.screen.1);
+        for (k, item) in cells.into_iter().enumerate() {
+            if item == NOTHING {
+                continue;
+            }
+            let (l, t, r, b) = lay.slot_rect(if item == craft::PLANKS { 0 } else { 1 });
+            g.inv_click((l + r) / 2., (t + b) / 2., false);
+            let (x, y, _) = lay.cell(k, 7);
+            g.inv_click(x, y, false);
+        }
+        assert_eq!(g.inv_ui.result(), Some(2));
+        let (x, y, _) = lay.cell(7, 7);
+        g.inv_click(x, y, false);
+        assert_eq!(g.inv.count(craft::WOOD_PICK), 1);
+        assert_eq!(g.inv.count(craft::PLANKS), 1);
+        assert_eq!(g.inv.count(craft::STICK), 1);
+        assert_eq!(g.inv_ui.cells, craft::EMPTY);
+    }
+    #[test]
+    fn furnace_and_full_inventory_preserve_inputs_until_take() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        let k = 41;
+        g.player.body.y = 41.01;
+        assert!(g.world.set_raw(t, k, world::FURNACE));
+        g.target = Some(((t, k), None));
+        g.pending_place = true;
+        g.place_block();
+        assert_eq!(g.inv_ui.count(), 2);
+        g.inv.add(craft::RAW_IRON, 2);
+        g.inv.add(craft::PLANKS, 2);
+        g.inv.add(craft::STONE, 10000);
+        let before = g.inv.clone();
+        g.choose_pattern(16);
+        g.inv_key(KeyCode::Enter);
+        assert_eq!(g.inv, before);
+        assert_eq!(g.inv_ui.result(), Some(16));
+        g.inv.remove(craft::STONE, 64);
+        g.inv_key(KeyCode::Enter);
+        assert_eq!(g.inv.count(craft::RAW_IRON), 1);
+        assert_eq!(g.inv.count(craft::PLANKS), 1);
+        assert_eq!(g.inv.count(craft::IRON_BAR), 1);
     }
 }

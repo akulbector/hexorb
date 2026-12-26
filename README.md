@@ -40,12 +40,18 @@ The start screen offers **Single player**, **Host LAN** and **Join LAN**.
 | 1–9 or wheel | Select a hotbar slot |
 | Q / Shift+Q | Toss one held item / the entire stack |
 | E | Inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
-| C | Inventory and crafting (focus on recipes; Up/Down or mouse to choose, Enter or click to make) |
+| C | Crafting grid. Tab cycles slots, grid and recipe book. Arrows or WASD move the selection. |
 | F | Fly mode |
 | O | Orbit view of the whole planet |
 | M | Mute |
 | Hold T | Speed up time (single player and host) |
 | P | Save |
+
+### Crafting by picture
+
+Click a stack and then a hex to place one item. Right-click a hex to clear it. With the keyboard, use Tab between panes, Enter to pick, place or take, and X to clear. The seven cells accept any rotation of a pattern. Mixtures such as planks and sticks work in any arrangement. Take the result beside the grid to spend the ingredients. A red result border means the inventory is full. Closing releases unused items to their original stacks.
+
+The strip above the grid shows available and previously made results. Click an icon or scroll and hit Enter to fill its pattern. Dim icons show missing materials. Discoveries are local to the player name in `hexorb_book_<name>.txt`. A furnace uses six stone around an empty centre. Right-click the placed furnace for ore above the flame, plank fuel below and the result on the right.
 
 ## What is in the game
 
@@ -83,7 +89,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 76 tests
+cargo test                        # 82 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

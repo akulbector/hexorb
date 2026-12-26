@@ -94,7 +94,6 @@ impl Game {
         let s = hud.scale;
         if self.craft_open {
             self.draw_inv_screen(hud);
-            self.draw_notice(hud, inv_ui::inv_layout(w, h).msg_y);
             return;
         }
         let white = [1.0, 1.0, 1.0, 1.0];

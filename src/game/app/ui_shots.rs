@@ -17,6 +17,9 @@ fn check(hud: &Hud, name: &str) -> String {
     if matches!(name, "play" | "released" | "orbit" | "host" | "guest") {
         assert_eq!(words, 0, "unexpected text in {name}: {labels:?}");
     }
+    if matches!(name, "inventory" | "craft" | "split" | "grid" | "furnace" | "full" | "ghost") {
+        assert!(labels.iter().filter(|(_, label)| label.chars().any(|c| c.is_alphabetic())).count() <= 1);
+    }
     for (i, ([l, t, r, b], label)) in labels.iter().enumerate() {
         assert!(*l >= 6. && *t >= 6. && *r <= hud.w - 6. && *b <= hud.h - 6., "{name}: {label} near edge");
         for ([x, y, u, v], other) in &labels[..i] {
@@ -85,18 +88,36 @@ impl Game {
         self.orbit = true;
         self.ui_pair(r, "orbit");
         self.orbit = false;
-        self.craft_sel = 0;
         self.open_inventory(inv_ui::InvFocus::Slots);
         self.ui_pair(r, "inventory");
         self.inv_ui.held = Some((4, true));
         self.cursor = (480., 250.);
         self.ui_pair(r, "split");
         self.open_inventory(inv_ui::InvFocus::Craft);
-        self.craft_sel = 16;
+        self.remember_result(craft::PLANKS);
+        self.choose_pattern(0);
+        self.ui_pair(r, "ghost");
+        self.choose_pattern(17);
+        assert_eq!(craft::matching(self.inv_ui.cells, None), Some(17));
         self.ui_pair(r, "craft");
-        self.say("Inventory full");
+        self.ui_pair(r, "grid");
+        self.open_inventory(inv_ui::InvFocus::Craft);
+        let tile = self.world.grid.neighbors(self.player.body.tile)[0];
+        let layer = self.player.body.y.floor() as i32;
+        let old = self.world.voxel(tile, layer);
+        assert!(self.world.set_raw(tile, layer, world::FURNACE));
+        self.inv_ui.station = Some(world::FURNACE);
+        self.choose_pattern(16);
+        assert_eq!(craft::matching(self.inv_ui.cells, self.inv_ui.station), Some(16));
+        self.ui_pair(r, "furnace");
+        let previous = self.inv.clone();
+        self.inv.add(craft::IRON_BAR, 64 * 36);
+        self.inv_key(KeyCode::Enter);
+        assert_eq!(self.message.0, "Inventory full");
         assert!(self.message.1 > 0. && self.message.1 <= 2.);
         self.ui_pair(r, "full");
+        self.inv = previous;
+        self.world.set_raw(tile, layer, old);
         self.respawn();
         self.ui_pair(r, "death");
         let mut m = menu::Menu::new("Player".into());

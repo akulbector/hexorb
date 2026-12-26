@@ -90,10 +90,10 @@ impl Game {
                     let ok = self.craft(r);
                     self.smoke_log.push(format!("craft '{}': {}", craft::recipe_text(&RECIPES[r]), if ok { "ok" } else { "FAILED" }));
                 }
-                self.craft_sel = 3;
+                self.choose_pattern(2);
             }
             245 => {
-                self.craft_open = false;
+                self.close_craft();
                 let inv: Vec<String> = self.inv.items().iter().map(|(i, c)| format!("{} x{c}", i.name())).collect();
                 self.smoke_log.push(format!("inventory after crafting: {}", inv.join(", ")));
                 self.smoke_log.push(format!(
@@ -306,7 +306,7 @@ impl Game {
                     self.inv.slot(15)
                 ));
             }
-            602 => self.craft_open = false,
+            602 => self.close_craft(),
             ROUTE_FRAMES => self.smoke_drops(),
             634 => self.smoke_shot = Some("smoke_drops.png"),
             640 => self.smoke_crowd(),

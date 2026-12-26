@@ -279,11 +279,7 @@ impl Game {
             }
             Msg::Inventory { slots } => {
                 self.inv.set_slots(*slots);
-                if let Some((src, _)) = self.inv_ui.held {
-                    if self.inv.slot(src).is_none() {
-                        self.inv_ui.held = None;
-                    }
-                }
+                self.reconcile_grid();
             }
             Msg::Hurt { damage, from } => self.damage(damage, from.map(Vec3::from)),
             Msg::EntitySound { kind, pos } => {

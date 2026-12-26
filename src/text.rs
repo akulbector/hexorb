@@ -150,6 +150,17 @@ impl Hud {
         lines.len() as f32 * line_h
     }
 
+    pub fn hex(&mut self, x: f32, y: f32, r: f32, color: [f32; 4]) {
+        let point = |a: f32, b: f32| [(x + r * a) * 2. / self.w - 1., 1. - (y + r * b) * 2. / self.h];
+        let h = 0.8660254;
+        let corners = [(1., 0.), (0.5, h), (-0.5, h), (-1., 0.), (-0.5, -h), (0.5, -h)];
+        for i in 1..5 {
+            for (a, b) in [corners[0], corners[i], corners[i + 1]] {
+                self.v.push(HudVertex { pos: point(a, b), color });
+            }
+        }
+    }
+
     pub fn rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, c: [f32; 4]) {
         let (w, h) = (self.w, self.h);
         let to = |x: f32, y: f32| [x / w * 2.0 - 1.0, 1.0 - y / h * 2.0];

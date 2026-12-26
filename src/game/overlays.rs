@@ -24,9 +24,9 @@ const WORLD: &[(&str, &str)] = &[
 ];
 const PANELS: &[(&str, &str)] = &[
     ("Arrows / WASD", "Navigate"),
-    ("Tab", "Switch pane"),
-    ("Click / Enter", "Pick / swap / craft"),
-    ("Right click / X", "Split"),
+    ("Tab", "Slots / grid / book"),
+    ("Click / Enter", "Pick / place / take"),
+    ("Right click / X", "Split / clear"),
     ("1-9", "Swap hotbar"),
     ("Wheel", "Recipes"),
     ("E / C / Esc", "Close"),

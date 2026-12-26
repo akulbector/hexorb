@@ -1,0 +1,217 @@
+//! Drawing and hit testing share one coordinate system. The outer six
+//! flat-topped cells follow the same clockwise order as recipe patterns.
+use super::*;
+type Color = [f32; 4];
+const GOLD: Color = [1., 0.81, 0.35, 1.];
+const BLUE: Color = [0.39, 0.82, 1., 1.];
+const BASE: Color = [0.10, 0.14, 0.21, 1.];
+const EDGE: Color = [0.24, 0.31, 0.40, 1.];
+const WHITE: Color = [1.; 4];
+
+pub(super) struct Layout {
+    left: f32,
+    top: f32,
+    s: f32,
+}
+pub(super) fn inv_layout(w: f32, h: f32) -> Layout {
+    let s = text::ui_scale(w, h).min(w / 1040.).min(h / 430.);
+    Layout { left: w / 2. - 500. * s, top: h / 2. - 194. * s, s }
+}
+
+impl Layout {
+    fn xy(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.left + x * self.s, self.top + y * self.s)
+    }
+    pub(super) fn slot_rect(&self, i: usize) -> (f32, f32, f32, f32) {
+        let (row, col) = grid_of_slot(i);
+        let (x, y) = self.xy(492. + 53. * col as f32, 105. + 53. * row as f32 + if row == 3 { 12. } else { 0. });
+        (x, y, x + 48. * self.s, y + 48. * self.s)
+    }
+    pub(super) fn slot_at(&self, x: f32, y: f32) -> Option<usize> {
+        (0..INV_SLOTS).find(|&i| {
+            let (a, b, c, d) = self.slot_rect(i);
+            x >= a && x <= c && y >= b && y <= d
+        })
+    }
+    pub(super) fn cell(&self, k: usize, n: usize) -> (f32, f32, f32) {
+        let (x, y, r) = if k == n {
+            (389., 211., 52.)
+        } else if n == 2 {
+            (165., if k == 0 { 151. } else { 271. }, 45.)
+        } else if k == 0 {
+            (165., 211., 44.)
+        } else {
+            let a = (k - 1) as f32 * std::f32::consts::FRAC_PI_3;
+            (165. + 82. * a.sin(), 211. - 82. * a.cos(), 44.)
+        };
+        let (x, y) = self.xy(x, y);
+        (x, y, r * self.s)
+    }
+    pub(super) fn cell_at(&self, x: f32, y: f32, n: usize) -> Option<usize> {
+        (0..=n).find(|&i| {
+            let (cx, cy, r) = self.cell(i, n);
+            let (dx, dy) = ((cx - x).abs(), (cy - y).abs());
+            dy <= 0.8660254 * r && dx + dy / 1.7320508 <= r
+        })
+    }
+    fn book_slot(&self, k: usize, n: usize) -> (f32, f32, f32) {
+        let step = (936. / n.max(1) as f32).min(51.);
+        let (x, y) = self.xy(500. + (k as f32 + 0.5 - n as f32 * 0.5) * step, 42.);
+        (x, y, (step - 4.) * self.s)
+    }
+    pub(super) fn book_at(&self, x: f32, y: f32, n: usize) -> Option<usize> {
+        (0..n).find(|&i| {
+            let (cx, cy, size) = self.book_slot(i, n);
+            (x - cx).abs().max((y - cy).abs()) <= size / 2.
+        })
+    }
+}
+
+fn square(hud: &mut Hud, x: f32, y: f32, r: f32, color: Color) {
+    hud.rect(x - r, y - r, x + r, y + r, color);
+}
+fn icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item, dim: bool) {
+    let start = hud.v.len();
+    Game::draw_item_icon(hud, x - size / 2., y - size / 2., size, item);
+    if dim {
+        for v in &mut hud.v[start..] {
+            v.color[3] *= 0.36;
+        }
+    }
+}
+fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
+    let label = value.to_string();
+    let px = 1.65 * s;
+    hud.text(x - Hud::text_width(&label, px), y - 7. * px, &label, px, WHITE);
+}
+
+impl Game {
+    pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
+        let lay = inv_layout(hud.w, hud.h);
+        let (x, y) = lay.xy(1000., 388.);
+        hud.rect(lay.left, lay.top, x, y, [0.025, 0.04, 0.07, 0.96]);
+        hud.rect(lay.left + 24. * lay.s, lay.top + 78. * lay.s, x - 24. * lay.s, lay.top + 80. * lay.s, EDGE);
+        let ui = &self.inv_ui;
+        let book = self.book();
+        for (k, &id) in book.iter().enumerate() {
+            let (x, y, size) = lay.book_slot(k, book.len());
+            let edge = if ui.focus == Book && ui.book == k {
+                BLUE
+            } else if ui.ghost == Some(id) {
+                GOLD
+            } else {
+                EDGE
+            };
+            square(hud, x, y, size / 2., edge);
+            square(hud, x, y, size / 2. - 2. * lay.s, BASE);
+            let r = &RECIPES[id];
+            icon(hud, x, y, size * 0.75, r.output.0, !self.inv.can_craft_with(r, |_| true));
+        }
+        let free = self.available();
+        self.draw_cells(hud, &lay, &free);
+        self.draw_slots(hud, &lay, &free);
+        let selected = match ui.focus {
+            Slots => free.slot(ui.slot_cursor).map(|st| st.item),
+            Book => book.get(ui.book).map(|&id| RECIPES[id].output.0),
+            Craft if ui.cursor == ui.count() => ui.result().map(|id| RECIPES[id].output.0),
+            Craft => Some(if ui.cells[ui.cursor] != NOTHING { ui.cells[ui.cursor] } else { ui.ghost.map_or(NOTHING, |id| RECIPES[id].cells[ui.cursor]) }),
+        };
+        if let Some(item) = selected.filter(|&i| i != NOTHING) {
+            let (x, y) = lay.xy(500., 351.);
+            let px = Hud::fit_px(item.name(), 2.1 * lay.s, 490. * lay.s);
+            hud.text(x - Hud::text_width(item.name(), px) / 2., y, item.name(), px, WHITE);
+        }
+        if let Some((slot, split)) = ui.held {
+            if let Some(st) = free.slot(slot) {
+                let (x, y) = lay.xy(909., 356.);
+                icon(hud, x, y, 32. * lay.s, st.item, false);
+                count(hud, x + 48. * lay.s, y + 7. * lay.s, if split { st.count.div_ceil(2) } else { st.count }, lay.s);
+            }
+        }
+    }
+
+    fn draw_cells(&self, hud: &mut Hud, lay: &Layout, free: &Inventory) {
+        let ui = &self.inv_ui;
+        let s = lay.s;
+        let n = ui.count();
+        let result = ui.result();
+        let blocked = result.is_some_and(|id| {
+            let (item, n) = RECIPES[id].output;
+            !free.can_add(item, n)
+        });
+        let (x, y) = lay.xy(299., 211.);
+        let arrow = if result.is_some() { GOLD } else { EDGE };
+        hud.rect(x - 16. * s, y - 3. * s, x + 13. * s, y + 3. * s, arrow);
+        for i in 0..5 {
+            let d = i as f32 * 3. * s;
+            hud.rect(x + 11. * s - d, y - d - 2. * s, x + 16. * s - d, y - d + 2. * s, arrow);
+            hud.rect(x + 11. * s - d, y + d - 2. * s, x + 16. * s - d, y + d + 2. * s, arrow);
+        }
+        if n == 2 {
+            // Flames between the ore and the fuel identify the station.
+            let (x, y) = lay.xy(165., 211.);
+            for (dx, h) in [(-9., 17.), (-3., 28.), (3., 22.), (9., 13.)] {
+                hud.rect(x + dx * s, y + (14. - h) * s, x + (dx + 6.) * s, y + 14. * s, [1., 0.41, 0.09, 1.]);
+            }
+            hud.rect(x - 3. * s, y, x + 6. * s, y + 14. * s, GOLD);
+        }
+        for k in 0..=n {
+            let (x, y, r) = lay.cell(k, n);
+            let edge = if k == n && blocked {
+                [1., 0.31, 0.22, 1.]
+            } else if ui.focus == Craft && ui.cursor == k {
+                BLUE
+            } else if k == n {
+                GOLD
+            } else {
+                EDGE
+            };
+            hud.hex(x, y, r, edge);
+            hud.hex(x, y, r - 3. * s, if k == n { [0.18, 0.15, 0.10, 1.] } else { BASE });
+            if k == n {
+                if let Some(id) = result {
+                    let (item, amount) = RECIPES[id].output;
+                    icon(hud, x, y, r, item, false);
+                    count(hud, x + 0.51 * r, y + 0.68 * r, amount as u16, s);
+                }
+            } else if ui.cells[k] != NOTHING {
+                icon(hud, x, y, r, ui.cells[k], false);
+            } else if let Some(id) = ui.ghost {
+                let item = RECIPES[id].cells[k];
+                if item != NOTHING {
+                    icon(hud, x, y, r, item, true);
+                }
+            }
+        }
+    }
+
+    fn draw_slots(&self, hud: &mut Hud, lay: &Layout, free: &Inventory) {
+        let ui = &self.inv_ui;
+        let s = lay.s;
+        for idx in 0..INV_SLOTS {
+            let (l, t, r, b) = lay.slot_rect(idx);
+            let (x, y) = ((l + r) / 2., (t + b) / 2.);
+            let held = ui.held.is_some_and(|(src, _)| src == idx);
+            let edge = if held {
+                GOLD
+            } else if ui.focus == Slots && ui.slot_cursor == idx {
+                BLUE
+            } else if idx == self.hotbar {
+                WHITE
+            } else {
+                EDGE
+            };
+            square(hud, x, y, 24. * s, edge);
+            square(hud, x, y, 22. * s, if idx < HOTBAR_SLOTS { BASE } else { [0.065, 0.085, 0.13, 1.] });
+            if let Some(st) = free.slot(idx) {
+                icon(hud, x, y, 32. * s, st.item, false);
+                if st.item.is_tool() {
+                    Self::draw_durability_bar(hud, l + 4. * s, b - 7. * s, 40. * s, 3. * s, st.durability, st.max_durability());
+                } else {
+                    let amount = if ui.held == Some((idx, true)) { st.count / 2 } else { st.count };
+                    count(hud, r - 4. * s, b - 4. * s, amount, s);
+                }
+            }
+        }
+    }
+}

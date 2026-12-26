@@ -14,7 +14,7 @@ pub const STORAGE_ROWS: usize = 3;
 pub const INV_SLOTS: usize = HOTBAR_SLOTS + STORAGE_ROWS * HOTBAR_SLOTS;
 
 pub fn recipe_text(r: &Recipe) -> String {
-    let ins: Vec<String> = r.inputs.iter().map(|(i, n)| format!("{n} {}", i.name())).collect();
+    let ins: Vec<String> = r.inputs().map(|(i, n)| format!("{n} {}", i.name())).collect();
     match r.station {
         Some(st) => format!("{} {} <- {} [{}]", r.output.1, r.output.0.name(), ins.join(" + "), st.name()),
         None => format!("{} {} <- {}", r.output.1, r.output.0.name(), ins.join(" + ")),
@@ -141,7 +141,6 @@ impl Inventory {
     }
 
     /// True if `n` of `item` can all fit without overflowing the inventory.
-    #[cfg(test)]
     pub fn can_add(&self, item: Item, n: u32) -> bool {
         if item == NOTHING || n == 0 {
             return true;
@@ -348,7 +347,7 @@ impl Inventory {
                 return false;
             }
         }
-        r.inputs.iter().all(|(i, n)| self.count(*i) >= *n)
+        r.inputs().all(|(i, n)| self.count(i) >= n)
     }
 
     /// Craft recipe `r` atomically: if a required station is absent, materials
@@ -360,11 +359,11 @@ impl Inventory {
                 return Err(CraftError::MissingStation(st));
             }
         }
-        if !r.inputs.iter().all(|(i, n)| self.count(*i) >= *n) {
+        if !r.inputs().all(|(i, n)| self.count(i) >= n) {
             return Err(CraftError::MissingMaterials);
         }
         let mut next = self.clone();
-        for &(i, n) in r.inputs {
+        for (i, n) in r.inputs() {
             if !next.remove(i, n) {
                 return Err(CraftError::MissingMaterials);
             }
@@ -447,19 +446,19 @@ mod tests {
         for r in RECIPES {
             let mut inv = Inventory::new();
             assert_eq!(inv.craft_with(r, |_| true), Err(CraftError::MissingMaterials), "crafted {} from nothing", recipe_text(r));
-            for (i, n) in r.inputs {
-                assert_eq!(inv.add(*i, *n), 0);
+            for (i, n) in r.inputs() {
+                assert_eq!(inv.add(i, n), 0);
             }
             // one input short: must fail
-            let (i0, _) = r.inputs[0];
+            let (i0, _) = r.inputs().next().unwrap();
             assert!(inv.remove(i0, 1));
             assert!(!inv.can_craft_with(r, |_| true));
             assert_eq!(inv.add(i0, 1), 0);
             assert_eq!(inv.craft_with(r, |_| true), Ok(()), "could not craft {}", recipe_text(r));
             assert_eq!(inv.count(r.output.0), r.output.1);
-            for (i, _) in r.inputs {
-                if *i != r.output.0 {
-                    assert_eq!(inv.count(*i), 0, "inputs used up for {}", recipe_text(r));
+            for (i, _) in r.inputs() {
+                if i != r.output.0 {
+                    assert_eq!(inv.count(i), 0, "inputs used up for {}", recipe_text(r));
                 }
             }
             assert!(inv.find_in_hotbar(r.output.0).is_some());
@@ -687,7 +686,7 @@ mod tests {
                     continue;
                 }
                 let ok_station = r.station.is_none_or(|st| stations.contains(&st));
-                let ok_inputs = r.inputs.iter().all(|&(i, _)| have.contains(&i));
+                let ok_inputs = r.inputs().all(|(i, _)| have.contains(&i));
                 if ok_station && ok_inputs {
                     reached[idx] = true;
                     have.insert(r.output.0);

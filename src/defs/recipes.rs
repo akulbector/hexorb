@@ -1,61 +1,139 @@
-//! Crafting recipes, by item. See `defs/mod.rs` for how to add one.
-
+//! Add a row like pattern([STICK, STONE, E, E, STICK, E, E], STONE_SHOVEL).
+//! Centre first, then clockwise from north. E is empty. mix() ignores
+//! positions. Kiln cells are input then fuel. Keep indices stable for LAN.
 use super::blocks::{self, Block};
-use super::items::{self, Item};
+use super::items::*;
+
+pub type Cells = [Item; 7];
+const E: Item = NOTHING;
+pub const EMPTY: Cells = [E; 7];
 
 pub struct Recipe {
-    pub inputs: &'static [(Item, u32)],
+    pub cells: Cells,
     pub output: (Item, u32),
-    /// Block that must be placed near the player to use this recipe, if any.
     pub station: Option<Block>,
+    shapeless: bool,
 }
 
-const fn hand(inputs: &'static [(Item, u32)], output: (Item, u32)) -> Recipe {
-    Recipe { inputs, output, station: None }
+const fn pattern(cells: Cells, item: Item) -> Recipe {
+    Recipe { cells, output: (item, 1), station: None, shapeless: false }
+}
+const fn mix(cells: Cells, output: (Item, u32)) -> Recipe {
+    Recipe { cells, output, station: None, shapeless: true }
+}
+const fn kiln(input: Item, fuel: Item, item: Item) -> Recipe {
+    Recipe { station: Some(blocks::FURNACE), ..pattern([input, fuel, E, E, E, E, E], item) }
+}
+const fn pick(m: Item, out: Item) -> Recipe {
+    pattern([STICK, m, m, E, STICK, E, m], out)
+}
+const fn shovel(m: Item, out: Item) -> Recipe {
+    pattern([STICK, m, E, E, STICK, E, E], out)
+}
+const fn axe(m: Item, out: Item) -> Recipe {
+    pattern([STICK, m, m, m, STICK, E, E], out)
+}
+const fn sword(m: Item, out: Item) -> Recipe {
+    pattern([m, m, E, E, STICK, E, E], out)
 }
 
-const fn at(station: Block, inputs: &'static [(Item, u32)], output: (Item, u32)) -> Recipe {
-    Recipe { inputs, output, station: Some(station) }
-}
-
-/// In the order the crafting screen lists them. Indices 0..10 stay fixed for
-/// the smoke script.
 pub const RECIPES: &[Recipe] = &[
-    hand(&[(items::LOG, 1)], (items::PLANKS, 4)),
-    hand(&[(items::PLANKS, 2)], (items::STICK, 4)),
-    hand(&[(items::PLANKS, 3), (items::STICK, 2)], (items::WOOD_PICK, 1)),
-    hand(&[(items::PLANKS, 1), (items::STICK, 2)], (items::WOOD_SHOVEL, 1)),
-    hand(&[(items::STONE, 3), (items::STICK, 2)], (items::STONE_PICK, 1)),
-    hand(&[(items::GLIMMER, 3), (items::STICK, 2)], (items::GLIMMER_PICK, 1)),
-    hand(&[(items::DIRT, 2), (items::SAND, 2)], (items::BRICK, 2)),
-    hand(&[(items::GLIMMER, 1), (items::PLANKS, 1)], (items::LAMP, 2)),
-    hand(&[(items::SNOW, 4)], (items::WATER, 1)),
-    hand(&[(items::STONE, 4), (items::GLIMMER, 1)], (items::LAVA, 1)),
-    hand(&[(items::PLANKS, 3), (items::STICK, 2)], (items::WOOD_AXE, 1)),
-    hand(&[(items::PLANKS, 2), (items::STICK, 1)], (items::WOOD_SWORD, 1)),
-    hand(&[(items::STONE, 1), (items::STICK, 2)], (items::STONE_SHOVEL, 1)),
-    hand(&[(items::STONE, 3), (items::STICK, 2)], (items::STONE_AXE, 1)),
-    hand(&[(items::STONE, 2), (items::STICK, 1)], (items::STONE_SWORD, 1)),
-    hand(&[(items::STONE, 8)], (items::FURNACE, 1)),
-    at(blocks::FURNACE, &[(items::RAW_IRON, 1), (items::PLANKS, 1)], (items::IRON_BAR, 1)),
-    hand(&[(items::IRON_BAR, 3), (items::STICK, 2)], (items::IRON_PICK, 1)),
-    hand(&[(items::IRON_BAR, 1), (items::STICK, 2)], (items::IRON_SHOVEL, 1)),
-    hand(&[(items::IRON_BAR, 3), (items::STICK, 2)], (items::IRON_AXE, 1)),
-    hand(&[(items::IRON_BAR, 2), (items::STICK, 1)], (items::IRON_SWORD, 1)),
-    hand(&[(items::GLIMMER, 1), (items::STICK, 2)], (items::GLIMMER_SHOVEL, 1)),
-    hand(&[(items::GLIMMER, 3), (items::STICK, 2)], (items::GLIMMER_AXE, 1)),
-    hand(&[(items::GLIMMER, 2), (items::STICK, 1)], (items::GLIMMER_SWORD, 1)),
+    mix([LOG, E, E, E, E, E, E], (PLANKS, 4)),
+    mix([PLANKS, PLANKS, E, E, E, E, E], (STICK, 4)),
+    pick(PLANKS, WOOD_PICK),
+    shovel(PLANKS, WOOD_SHOVEL),
+    pick(STONE, STONE_PICK),
+    pick(GLIMMER, GLIMMER_PICK),
+    mix([DIRT, SAND, E, DIRT, SAND, E, E], (BRICK, 2)),
+    mix([GLIMMER, E, E, E, PLANKS, E, E], (LAMP, 2)),
+    mix([SNOW, E, SNOW, E, SNOW, E, SNOW], (WATER, 1)),
+    mix([GLIMMER, E, STONE, STONE, E, STONE, STONE], (LAVA, 1)),
+    axe(PLANKS, WOOD_AXE),
+    sword(PLANKS, WOOD_SWORD),
+    shovel(STONE, STONE_SHOVEL),
+    axe(STONE, STONE_AXE),
+    sword(STONE, STONE_SWORD),
+    pattern([E, STONE, STONE, STONE, STONE, STONE, STONE], FURNACE),
+    kiln(RAW_IRON, PLANKS, IRON_BAR),
+    pick(IRON_BAR, IRON_PICK),
+    shovel(IRON_BAR, IRON_SHOVEL),
+    axe(IRON_BAR, IRON_AXE),
+    sword(IRON_BAR, IRON_SWORD),
+    shovel(GLIMMER, GLIMMER_SHOVEL),
+    axe(GLIMMER, GLIMMER_AXE),
+    sword(GLIMMER, GLIMMER_SWORD),
 ];
 
-/// Checks that each recipe uses and makes real items and valid stations.
+impl Recipe {
+    // Derive quantities from the drawing so host and preview cannot drift.
+    pub fn inputs(&self) -> impl Iterator<Item = (Item, u32)> + '_ {
+        self.cells.iter().enumerate().filter_map(|(k, &item)| {
+            if item == E || self.cells[..k].contains(&item) {
+                return None;
+            }
+            Some((item, self.cells[k..].iter().filter(|&&i| i == item).count() as u32))
+        })
+    }
+    fn matches(&self, mut cells: Cells) -> bool {
+        if self.station.is_some() {
+            return cells == self.cells;
+        }
+        if self.shapeless {
+            let mut wanted = self.cells;
+            wanted.sort_unstable();
+            cells.sort_unstable();
+            return cells == wanted;
+        }
+        self.cells[0] == cells[0] && (0..6).any(|turn| (0..6).all(|i| cells[i + 1] == self.cells[1 + (i + turn) % 6]))
+    }
+}
+
+pub fn matching(cells: Cells, station: Option<Block>) -> Option<usize> {
+    RECIPES.iter().position(|r| r.station == station && r.matches(cells))
+}
+
 pub fn check() -> Result<(), String> {
     for (n, r) in RECIPES.iter().enumerate() {
-        let real = |i: Item| i != items::NOTHING && (i.0 as usize) < items::ITEMS.len();
-        ensure!(!r.inputs.is_empty() && r.output.1 > 0 && real(r.output.0), "recipe {n} makes nothing");
-        ensure!(r.inputs.iter().all(|&(i, c)| c > 0 && real(i)), "recipe {n} has an empty input");
-        if let Some(st) = r.station {
-            ensure!((st.0 as usize) < blocks::BLOCKS.len() && st.is_solid(), "recipe {n} uses an invalid station");
+        let real = |i: Item| i != E && (i.0 as usize) < ITEMS.len();
+        ensure!(r.cells != EMPTY && r.output.1 > 0 && real(r.output.0), "recipe {n} makes nothing");
+        ensure!(r.inputs().all(|(i, _)| real(i)), "recipe {n} has an invalid input");
+        if r.station.is_some() {
+            ensure!(real(r.cells[0]) && real(r.cells[1]) && r.cells[2..] == [E; 5], "invalid furnace recipe {n}");
+        }
+        // Checking both directions also catches shapeless vs shaped overlap.
+        for other in &RECIPES[..n] {
+            ensure!(other.station != r.station || !(other.matches(r.cells) || r.matches(other.cells)), "ambiguous recipe {n}");
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn each_orientation_has_exactly_one_result() {
+        for (id, r) in RECIPES.iter().enumerate() {
+            let mut cells = r.cells;
+            for _ in 0..6 {
+                assert_eq!(matching(cells, r.station), Some(id));
+                assert_eq!(RECIPES.iter().filter(|other| other.station == r.station && other.matches(cells)).count(), 1);
+                if r.station.is_none() {
+                    cells[1..].rotate_right(1);
+                }
+            }
+        }
+    }
+    #[test]
+    fn mixtures_ignore_position_but_count_duplicates_and_reject_extras() {
+        let mut cells = [E, SAND, DIRT, E, SAND, E, DIRT];
+        assert_eq!(matching(cells, None), Some(6));
+        cells[0] = STONE;
+        assert_eq!(matching(cells, None), None);
+        cells[0] = E;
+        cells[1] = DIRT;
+        assert_eq!(matching(cells, None), None);
+        assert_eq!(matching(RECIPES[16].cells, None), None);
+        assert_eq!(matching([PLANKS, RAW_IRON, E, E, E, E, E], Some(blocks::FURNACE)), None);
+    }
 }

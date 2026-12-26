@@ -477,3 +477,32 @@ fn guests_see_tosses_and_the_host_awards_each_stack_once() {
     assert_eq!(h.inv.count(craft::WOOL), 2);
     assert!(h.drops.list.is_empty());
 }
+
+#[test]
+fn host_checks_recipe_id_materials_and_furnace_before_crafting() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Tess", flat_world());
+    let id = match &h.role {
+        Role::Host(host) => host.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(id, craft::RAW_IRON, 1);
+    h.give_guest_item(id, craft::PLANKS, 1);
+    h.give_guest_item(id, craft::LOG, 1);
+    settle(&mut [&mut h, &mut g]);
+    let before = g.inv.clone();
+    for recipe in [u16::MAX, 2, 16] {
+        g.send_inv_action(net::InvAction::Craft { recipe });
+    }
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv, before);
+    g.open_inventory(crate::game::inv_ui::InvFocus::Craft);
+    g.choose_pattern(0);
+    g.inv_key(winit::keyboard::KeyCode::Enter);
+    settle(&mut [&mut h, &mut g]);
+    let Role::Host(host) = &h.role else { unreachable!() };
+    assert_eq!(host.clients[0].inv, g.inv);
+    assert_eq!(g.inv.count(craft::LOG), 0);
+    assert_eq!(g.inv.count(craft::PLANKS), 5);
+}
