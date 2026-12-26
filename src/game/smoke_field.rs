@@ -3,14 +3,14 @@ use super::*;
 impl Game {
     pub(super) fn field_gallery(&mut self, renderer: &mut Renderer) {
         self.frame_no = 0;
-        let dir = self.world.grid.center(self.world.grid.tile_of_legacy(158408).unwrap_or(0));
-        self.player = Player::new(&self.world, dir, 120.);
+        let dir = self.realm.world.grid.center(self.realm.world.grid.tile_of_legacy(158408).unwrap_or(0));
+        self.player = Player::new(&self.realm.world, dir, 120.);
         self.player.flying = true;
         self.player.pitch = -0.6;
         self.time = noon_at(dir);
-        let center = self.world.grid.locate(self.ahead(10., 0.));
-        let tiles = self.world.grid.ring(center, 20);
-        let coord = |t: u32, axis: Vec3| self.world.grid.center(t).dot(axis) * self.world.spec().r_sea;
+        let center = self.realm.world.grid.locate(self.ahead(10., 0.));
+        let tiles = self.realm.world.grid.ring(center, 20);
+        let coord = |t: u32, axis: Vec3| self.realm.world.grid.center(t).dot(axis) * self.realm.world.spec().r_sea;
 
         let mut rows = std::collections::BTreeMap::<i32, Vec<u32>>::new();
         for t in tiles {
@@ -25,17 +25,17 @@ impl Game {
             .take(20)
         {
             row.sort_by_key(|&t| {
-                (self.world.grid.center(t).dot(self.player.right()) * self.world.spec().r_sea.abs() * 1000.)
+                (self.realm.world.grid.center(t).dot(self.player.right()) * self.realm.world.spec().r_sea.abs() * 1000.)
                     as i32
             });
             for t in row.into_iter().take(20) {
-                self.world.set_edit(t, 112, world::TILLED);
-                self.world.set_edit(t, 113, world::GRAIN);
+                self.realm.world.set_edit(t, 112, world::TILLED);
+                self.realm.world.set_edit(t, 113, world::GRAIN);
                 if count % 10 == 0 {
-                    self.mobs.spawn(
-                        &self.world,
+                    self.realm.mobs.spawn(
+                        &self.realm.world,
                         Kind::Cow,
-                        self.world.grid.center(t),
+                        self.realm.world.grid.center(t),
                         113.01,
                     );
                 }
@@ -73,11 +73,11 @@ impl Game {
             "field {:.3} ms, {} calls, {} animals",
             start.elapsed().as_secs_f64() * 1000. / 360.,
             renderer.draw_calls,
-            self.mobs.list.len()
+            self.realm.mobs.list.len()
         );
-        assert_eq!(self.mobs.list.len(), 40);
+        assert_eq!(self.realm.mobs.list.len(), 40);
         assert!(
-            self.world
+            self.realm.world
                 .edits
                 .values()
                 .any(|v| v.block() == world::GRAIN && v.state() > 0)
@@ -116,8 +116,8 @@ impl Game {
     }
 
     fn crops_and_pen(&mut self, r: &mut Renderer) {
-        self.mobs.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.shots.list.clear();
         self.inv = Inventory::new();
         self.message.1 = 0.;
         self.hotbar = 0;
@@ -134,65 +134,65 @@ impl Game {
         ] {
             self.inv.add(i, 1);
         }
-        let center = self.world.grid.locate(self.ahead(6., 0.));
-        let up = self.world.grid.center(center);
+        let center = self.realm.world.grid.locate(self.ahead(6., 0.));
+        let up = self.realm.world.grid.center(center);
         self.player.body.y = 117.;
-        self.look_at(up * self.world.spec().radius(113.2));
-        let tiles = self.world.grid.ring(center, 12);
+        self.look_at(up * self.realm.world.spec().radius(113.2));
+        let tiles = self.realm.world.grid.ring(center, 12);
         for &t in &tiles {
-            self.world.set_edit(t, 112, world::GRASS);
-            self.world.set_edit(t, 113, AIR);
+            self.realm.world.set_edit(t, 112, world::GRASS);
+            self.realm.world.set_edit(t, 113, AIR);
         }
         let right = mobs::toward(
             up,
-            self.world.grid.center(self.world.grid.neighbors(center)[0]),
+            self.realm.world.grid.center(self.realm.world.grid.neighbors(center)[0]),
         );
         let forward = up.cross(right);
-        self.player = Player::new(&self.world, (up - forward * 5. / self.world.spec().r_sea).normalize(), 118.);
-        self.look_at(up * self.world.spec().radius(113.3));
+        self.player = Player::new(&self.realm.world, (up - forward * 5. / self.realm.world.spec().r_sea).normalize(), 118.);
+        self.look_at(up * self.realm.world.spec().radius(113.3));
         let mut used = HashSet::new();
         for (y, b) in [world::GRAIN, world::ROOT, world::POD, world::MELON]
             .into_iter()
             .enumerate()
         {
-            let aim = (up + forward * (y as f32 - 1.5) * 1.8 / self.world.spec().r_sea).normalize();
-            let middle = self.world.grid.locate_from(aim, center);
+            let aim = (up + forward * (y as f32 - 1.5) * 1.8 / self.realm.world.spec().r_sea).normalize();
+            let middle = self.realm.world.grid.locate_from(aim, center);
             for x in 0..8 {
                 let side = if x < 4 { -right } else { right };
                 let mut t = middle;
                 for _ in 0..if x < 4 { 4 - x } else { x - 3 } {
                     t = *self
-                        .world
+                        .realm.world
                         .grid
                         .neighbors(t)
                         .iter()
                         .max_by(|a, b| {
-                            let along = |u: u32| self.world.grid.center(u).dot(side);
+                            let along = |u: u32| self.realm.world.grid.center(u).dot(side);
                             along(**a).total_cmp(&along(**b))
                         })
                         .unwrap();
                 }
                 assert!(used.insert(t));
-                self.world
+                self.realm.world
                     .set_edit(t, 112, if x < 4 { world::TILLED } else { world::WET });
-                self.world.set_edit(t, 113, world::Voxel::new(b, x % 4));
+                self.realm.world.set_edit(t, 113, world::Voxel::new(b, x % 4));
             }
         }
         self.field_shot(r, "smoke_field.png");
         for t in used {
-            self.world.set_edit(t, 112, world::GRASS);
-            self.world.set_edit(t, 113, AIR);
+            self.realm.world.set_edit(t, 112, world::GRASS);
+            self.realm.world.set_edit(t, 113, AIR);
         }
-        self.player = Player::new(&self.world, (up - forward * 6.7 / self.world.spec().r_sea).normalize(), 116.);
+        self.player = Player::new(&self.realm.world, (up - forward * 6.7 / self.realm.world.spec().r_sea).normalize(), 116.);
         self.pen_shot(r, center, up);
     }
 
     fn pen_shot(&mut self, r: &mut Renderer, center: u32, up: Vec3) {
-        let interior = self.world.grid.ring(center, 3);
-        let fence = self.world.grid.ring(center, 4);
+        let interior = self.realm.world.grid.ring(center, 3);
+        let fence = self.realm.world.grid.ring(center, 4);
         for &t in &fence {
-            self.world.set_edit(t, 112, world::GRASS);
-            self.world.set_edit(
+            self.realm.world.set_edit(t, 112, world::GRASS);
+            self.realm.world.set_edit(
                 t,
                 113,
                 if interior.contains(&t) {
@@ -205,16 +205,16 @@ impl Game {
         let front = *fence
             .iter()
             .min_by(|a, b| {
-                self.world.grid.center(**a)
+                self.realm.world.grid.center(**a)
                     .distance_squared(self.player.up())
                     .total_cmp(
-                        &self.world.grid.center(**b).distance_squared(self.player.up()),
+                        &self.realm.world.grid.center(**b).distance_squared(self.player.up()),
                     )
             })
             .unwrap();
-        self.world.set_edit(front, 113, world::GATE);
+        self.realm.world.set_edit(front, 113, world::GATE);
         self.player.body.y = 116.3;
-        self.look_at(up * self.world.spec().radius(113.7));
+        self.look_at(up * self.realm.world.spec().radius(113.7));
         for (kind, d, x) in [
             (Kind::Cow, 7.85, -1.55),
             (Kind::Sheep, 7.7, 0.6),
@@ -223,8 +223,8 @@ impl Game {
         ] {
             for offset in [0., 1.] {
                 let dir = self.ahead(d - offset * 0.65, x + offset * 0.82);
-                let i = self.mobs.spawn(&self.world, kind, dir, 113.01);
-                let m = &mut self.mobs.list[i];
+                let i = self.realm.mobs.spawn(&self.realm.world, kind, dir, 113.01);
+                let m = &mut self.realm.mobs.list[i];
                 m.state.heading = mobs::toward(dir, self.player.up());
                 let mut herd = m.state.herd;
                 herd.young = offset * 120.;
@@ -235,22 +235,22 @@ impl Game {
     }
 
     fn dive_shots(&mut self, r: &mut Renderer) {
-        self.mobs.list.clear();
-        let sea = self.world.spec().sea_level;
-        let t = (0..self.world.spec().tile_count() as u32)
+        self.realm.mobs.list.clear();
+        let sea = self.realm.world.spec().sea_level;
+        let t = (0..self.realm.world.spec().tile_count() as u32)
             .find(|&t| {
-                self.world.get(t, sea - 5) == world::WATER
-                    && self.world.get(t, sea - 6).is_solid()
-                    && self.world.get(t, sea) == world::WATER
+                self.realm.world.get(t, sea - 5) == world::WATER
+                    && self.realm.world.get(t, sea - 6).is_solid()
+                    && self.realm.world.get(t, sea) == world::WATER
             })
             .expect("deep coast");
-        let dir = self.world.grid.center(t);
+        let dir = self.realm.world.grid.center(t);
         self.time = noon_at(dir);
-        self.player = Player::new(&self.world, dir, (sea - 5) as f32 + 0.15);
+        self.player = Player::new(&self.realm.world, dir, (sea - 5) as f32 + 0.15);
         self.player.pitch = -0.12;
         self.needs.vitals.food = 64.;
         self.needs.vitals.air = 8.;
-        self.player.body.update_fluid(&self.world);
+        self.player.body.update_fluid(&self.realm.world);
         self.field_shot(r, "smoke_breath.png");
         assert_eq!(self.eye_fluid, Some(false));
         self.player.pitch = 0.7;
@@ -259,7 +259,7 @@ impl Game {
         input.sprint = true;
         let start = self.player.body.y;
         for _ in 0..36 {
-            self.player.update(&self.world, &input, STEP);
+            self.player.update(&self.realm.world, &input, STEP);
         }
         assert!(self.player.body.y > start + 0.8);
         self.player.pitch = 0.08;

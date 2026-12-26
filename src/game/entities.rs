@@ -123,7 +123,8 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
     })
 }
 
-impl Game {
+impl super::realm::Realm {
+    /// Everything in this realm as entities, for a save (`saving`) or a snapshot.
     pub(super) fn entities(&self, saving: bool) -> Vec<NetEntity> {
         let spec = self.world.spec();
         let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
@@ -131,6 +132,7 @@ impl Game {
         creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).collect()
     }
 
+    /// Put saved or parked entities back; malformed and repeated ones are skipped.
     pub(super) fn restore_entities(&mut self, entities: &[NetEntity]) {
         let mut ids = HashSet::new();
         for e in entities {
@@ -178,36 +180,36 @@ mod tests {
     fn v3_entities_survive_reload_with_ids_age_motion_and_tool_wear() {
         let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
         let up = g.player.up();
-        let i = g.mobs.spawn(&g.world, Kind::Cow, up, 101.01);
-        g.mobs.hit(i, 3., up);
-        g.mobs.list[i].state.herd.cooldown=45.;
-        g.mobs.list[i].state.herd.young=77.;
-        let snapshot=mob_entity(g.world.spec(),&g.mobs.list[i],false);
+        let i = g.realm.mobs.spawn(&g.realm.world, Kind::Cow, up, 101.01);
+        g.realm.mobs.hit(i, 3., up);
+        g.realm.mobs.list[i].state.herd.cooldown=45.;
+        g.realm.mobs.list[i].state.herd.young=77.;
+        let snapshot=mob_entity(g.realm.world.spec(),&g.realm.mobs.list[i],false);
         assert_eq!(mob_pose(&snapshot).unwrap().1.herd.young,77.);
         let stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
-        let d = g.drops.spawn(&g.world, up * g.world.spec().radius(103.), stack);
+        let d = g.realm.drops.spawn(&g.realm.world, up * g.realm.world.spec().radius(103.), stack);
         d.body.vy = -2.;
         d.state.age = 175.;
-        let saved = g.entities(true);
+        let saved = g.realm.entities(true);
         let path = std::env::temp_dir().join(format!("hexorb-entities-{}.bin", std::process::id()));
         let path = path.to_str().unwrap();
-        g.world.save(path, &g.save_state(), &[], &saved).unwrap();
+        g.realm.world.save(path, &g.save_state(), &[], &saved).unwrap();
         let file = World::read_save(path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(file.entities, saved);
-        g.drops = drops::Drops::default();
-        g.mobs = Mobs::new(1);
-        g.restore_entities(&file.entities);
-        assert_eq!(g.mobs.list[0].state.health, 9.);
-        assert_eq!(g.mobs.list[0].state.herd.cooldown,45.);
-        assert_eq!(g.mobs.list[0].state.herd.young,77.);
-        assert_eq!(g.mobs.list[0].body.vy, 5.);
-        let item = &g.drops.list[0];
+        g.realm.drops = drops::Drops::default();
+        g.realm.mobs = Mobs::new(1);
+        g.realm.restore_entities(&file.entities);
+        assert_eq!(g.realm.mobs.list[0].state.health, 9.);
+        assert_eq!(g.realm.mobs.list[0].state.herd.cooldown,45.);
+        assert_eq!(g.realm.mobs.list[0].state.herd.young,77.);
+        assert_eq!(g.realm.mobs.list[0].body.vy, 5.);
+        let item = &g.realm.drops.list[0];
         assert_eq!((item.state.stack, item.state.age, item.body.vy), (stack, 175., -2.));
         assert_eq!(item.id, saved[1].id);
-        assert_ne!(g.drops.spawn(&g.world, g.player.feet_world(g.world.spec()), stack).id, saved[1].id);
-        let j = g.mobs.spawn(&g.world, Kind::Pig, up, 101.);
-        assert_ne!(g.mobs.list[j].id, saved[0].id);
+        assert_ne!(g.realm.drops.spawn(&g.realm.world, g.player.feet_world(g.realm.world.spec()), stack).id, saved[1].id);
+        let j = g.realm.mobs.spawn(&g.realm.world, Kind::Pig, up, 101.);
+        assert_ne!(g.realm.mobs.list[j].id, saved[0].id);
     }
 
     #[test]
@@ -220,9 +222,9 @@ mod tests {
             NetEntity { id: 3 << 30 | 4, kind: shots::SHOT_KIND, pos: [f32::NAN; 3], heading: [0.0; 3], body: vec![0; 20] },
             NetEntity { id: 5, kind: 999, pos: [0.0, 140.0, 0.0], heading: [1.0, 0.0, 0.0], body: vec![1, 2, 3] },
         ];
-        g.restore_entities(&bad);
-        assert!(g.mobs.list.is_empty());
-        assert!(g.drops.list.is_empty());
-        assert!(g.shots.list.is_empty());
+        g.realm.restore_entities(&bad);
+        assert!(g.realm.mobs.list.is_empty());
+        assert!(g.realm.drops.list.is_empty());
+        assert!(g.realm.shots.list.is_empty());
     }
 }

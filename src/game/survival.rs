@@ -131,7 +131,7 @@ impl Game {
             self.eat_crumb_cd -= dt;
             if self.eat_crumb_cd <= 0.0 {
                 self.eat_crumb_cd = 0.14;
-                let eye = self.player.eye_world(self.world.spec());
+                let eye = self.player.eye_world(self.realm.world.spec());
                 let pos = eye + self.player.look_dir() * 0.55 - self.player.up() * 0.22;
                 let col = crate::particles::item_color(self.held());
                 self.particles.emit(
@@ -149,20 +149,26 @@ impl Game {
             let damage = self
                 .needs
                 .drain(dt, a, self.player.body.in_water, self.player.health)
-                + self.needs.breathe(dt, &self.world, &self.player.body);
+                + self.needs.breathe(dt, &self.realm.world, &self.player.body);
             if damage > 0. {
                 self.hurt(damage, None);
             }
         }
+        self.guest_needs(dt);
+    }
+
+    /// On a host: hunger, air and eating of the guests in the realm in place.
+    pub(super) fn guest_needs(&mut self, dt: f32) {
+        let here = self.realm.id;
         if let Role::Host(h) = &mut self.role {
-            for c in &mut h.clients {
+            for c in h.clients.iter_mut().filter(|c| c.realm == here) {
                 let (Some(p), Some(body)) = (&c.last, &c.body) else {
                     continue;
                 };
-                let swim = world::fluid_at(&self.world, body.tile, body.y + 0.75)
+                let swim = world::fluid_at(&self.realm.world, body.tile, body.y + 0.75)
                     .is_some_and(|(lava, _)| !lava);
                 let damage = c.needs.drain(dt, p.activity, swim, p.health)
-                    + c.needs.breathe(dt, &self.world, body);
+                    + c.needs.breathe(dt, &self.realm.world, body);
                 if damage > 0. {
                     c.conn.send(&crate::net::Msg::Hurt {
                         damage,

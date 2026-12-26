@@ -1,0 +1,233 @@
+//! The realms of one game. `Game::realm` is the realm the local player is
+//! in; `Game::away` holds the others this game has opened. A host also
+//! simulates an away realm while a guest stands in it, by putting it in
+//! place of the player's realm for the length of one step (`in_realm`).
+//! While it is in place, `visiting` is set: the local player is not in
+//! that realm, so nothing there can hurt them, and its sounds and
+//! particles go to `elsewhere` instead of the speakers and the screen.
+
+use super::*;
+use crate::defs::realms::RealmId;
+use realm::Realm;
+
+impl Game {
+    /// Whether the local player is in the realm in place.
+    pub(super) fn here(&self) -> bool {
+        !self.visiting
+    }
+
+    /// Run `f` with realm `id` in place of the player's realm; None when
+    /// this game has not opened realm `id`.
+    pub(super) fn in_realm<T>(&mut self, id: RealmId, f: impl FnOnce(&mut Game) -> T) -> Option<T> {
+        if id == self.realm.id {
+            return Some(f(self));
+        }
+        let i = self.away.iter().position(|r| r.id == id)?;
+        std::mem::swap(&mut self.realm, &mut self.away[i]);
+        let quiet = self.elsewhere.take();
+        if let Some(q) = quiet {
+            let (audio, particles) = *q;
+            let audio = std::mem::replace(&mut self.audio, audio);
+            let particles = std::mem::replace(&mut self.particles, particles);
+            self.visiting = true;
+            let out = f(self);
+            self.visiting = false;
+            let silent = std::mem::replace(&mut self.audio, audio);
+            let mut unseen = std::mem::replace(&mut self.particles, particles);
+            unseen.clear();
+            self.elsewhere = Some(Box::new((silent, unseen)));
+            std::mem::swap(&mut self.realm, &mut self.away[i]);
+            return Some(out);
+        }
+        // a nested visit: the quiet sound and particles are already in place
+        let out = f(self);
+        std::mem::swap(&mut self.realm, &mut self.away[i]);
+        Some(out)
+    }
+
+    /// Open realm `id` if this game has not been there yet.
+    pub(super) fn ensure_realm(&mut self, id: RealmId) {
+        if id != self.realm.id && !self.away.iter().any(|r| r.id == id) {
+            let mut r = Realm::open(id, self.world_seed, self.surface_freq);
+            if matches!(self.role, Role::Host(_)) {
+                r.world.net_dirty = Some(Vec::new());
+            }
+            if let Some(p) = &self.place {
+                Game::load_realm(&mut r, &p.dir);
+            }
+            self.away.push(r);
+        }
+    }
+
+    /// The realm each guest is in, on a host.
+    pub(super) fn guest_realms(&self) -> Vec<RealmId> {
+        match &self.role {
+            Role::Host(h) => h.clients.iter().map(|c| c.realm).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Each step on a host: simulate the away realms that have a guest in them.
+    pub(super) fn step_away(&mut self, dt: f32) {
+        let busy = self.guest_realms();
+        for i in 0..self.away.len() {
+            let id = self.away[i].id;
+            if busy.contains(&id) {
+                self.in_realm(id, |g| g.simulate_unseen(dt));
+            }
+        }
+    }
+
+    /// One step of the realm in place, which only guests are in.
+    fn simulate_unseen(&mut self, dt: f32) {
+        self.realm_weather(false, dt);
+        self.tick_realm(dt);
+        self.update_mobs(dt, false);
+        self.update_drops(dt);
+        self.update_shots(dt);
+        self.guest_needs(dt);
+        self.realm.world.update_light(world::light::STEP_BUDGET);
+        // nothing here draws this realm, so no chunk needs meshing
+        self.realm.world.changed.clear();
+    }
+
+    /// Each frame: stream every away realm around the players in it. A
+    /// realm nobody is in unloads all its regions and stops its workers;
+    /// its edits and set-aside creatures stay in memory until it is saved.
+    pub(super) fn stream_away(&mut self) {
+        for i in 0..self.away.len() {
+            let id = self.away[i].id;
+            let dirs = self.in_realm(id, |g| g.player_dirs()).unwrap_or_default();
+            let r = &mut self.away[i];
+            if dirs.is_empty() && r.world.loaded_count() == 0 {
+                r.stream = None;
+                continue;
+            }
+            if r.stream.is_none() {
+                r.stream = Some(world::stream::Streamer::new(&r.world));
+            }
+            r.stream_unseen(&dirs);
+        }
+    }
+
+    /// Move the local player to realm `id`, standing at direction `dir` and
+    /// layer `y`. The renderer drops every chunk of the old realm at the
+    /// end of the frame (see `realm_changed`).
+    pub(super) fn enter_realm(&mut self, id: RealmId, dir: Vec3, y: f32) {
+        if id != self.realm.id {
+            self.ensure_realm(id);
+            let Some(i) = self.away.iter().position(|r| r.id == id) else { return };
+            std::mem::swap(&mut self.realm, &mut self.away[i]);
+            if self.realm.stream.is_none() && !self.realm.world.spec().fits_whole() || self.realm.id.def().always_streams {
+                self.realm.stream.get_or_insert_with(|| world::stream::Streamer::new(&self.realm.world));
+            }
+            self.reset_view();
+        }
+        let body = &mut self.player.body;
+        *body = player::Body::new(&self.realm.world, dir, y, body.half_w, body.height);
+        self.target = None;
+        self.target_mob = None;
+        self.dig = None;
+        self.particles.clear();
+    }
+
+    /// Forget every chunk drawn of the realm the player left.
+    fn reset_view(&mut self) {
+        let chunks = mesh::chunk_count(&self.realm.world);
+        let regions = self.realm.world.grid.region_count();
+        self.chunk_mode = vec![0; chunks];
+        self.region_meshed = vec![false; regions];
+        self.region_pending.clear();
+        self.remesh.clear();
+        self.remesh_lazy.clear();
+        self.remesh_light.clear();
+        self.remesh_new.clear();
+        self.loaded_ready = coarse::LoadedRegions::empty(&self.realm.world.grid.lat);
+        self.loaded_dirty = true;
+        self.coarse_edit_rev = 0;
+        self.last_detail_dir = Vec3::ZERO;
+        self.last_detail_y = -1000.0;
+        self.realm.world.changed.clear();
+        self.realm_changed = true;
+        // the regions the new realm already holds need meshes again
+        let loaded: Vec<usize> = self.realm.world.loaded_regions().collect();
+        for r in loaded {
+            self.queue_region_meshes(r);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game() -> Game {
+        let spec = crate::planet::PlanetSpec::new(40);
+        Game::new(World::flat(Grid::new(spec), 50), GameOpts { smoke: true })
+    }
+
+    #[test]
+    fn realms_keep_their_own_blocks_and_creatures() {
+        let mut g = game();
+        g.ensure_realm(RealmId::CORE);
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 60, world::STONE);
+        let seen = g.in_realm(RealmId::CORE, |g| (g.realm.id, g.here(), g.realm.world.region(Grid::region_of(t)).is_some()));
+        assert_eq!(seen, Some((RealmId::CORE, false, false)), "the core starts with nothing loaded");
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert!(g.here());
+        assert_eq!(g.realm.world.get(t, 60), world::STONE);
+        assert!(g.in_realm(RealmId(9), |_| ()).is_none());
+    }
+
+    #[test]
+    fn nothing_in_an_away_realm_can_hurt_the_player_or_be_heard() {
+        let mut g = game();
+        g.safe = 0.0;
+        g.ensure_realm(RealmId::CORE);
+        let hp = g.player.health;
+        g.in_realm(RealmId::CORE, |g| g.hurt(5.0, None));
+        assert_eq!(g.player.health, hp);
+        g.in_realm(RealmId::CORE, |g| {
+            let at = g.player.eye_world(g.realm.world.spec());
+            g.particles.emit(crate::particles::ParticleKind::Splash, at, None, crate::settings::ParticleAmount::Full, 0);
+        });
+        assert_eq!(g.particles.len(), 0, "particles of an away realm are dropped");
+        g.hurt(5.0, None);
+        assert!(g.player.health < hp);
+    }
+
+    #[test]
+    fn entering_a_realm_moves_the_player_and_keeps_the_old_one() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 60, world::STONE);
+        let dir = g.player.up();
+        g.enter_realm(RealmId::CORE, dir, 70.0);
+        assert_eq!(g.realm.id, RealmId::CORE);
+        assert!(g.realm_changed);
+        assert!(g.realm.stream.is_some(), "the core always streams");
+        assert_eq!(g.chunk_mode.len(), mesh::chunk_count(&g.realm.world));
+        assert_eq!(g.away.len(), 1);
+        g.enter_realm(RealmId::SURFACE, dir, 60.0);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert_eq!(g.realm.world.get(t, 60), world::STONE, "the surface kept its edit");
+    }
+
+    #[test]
+    fn an_empty_away_realm_unloads_and_stops_its_workers() {
+        let mut g = game();
+        let dir = g.player.up();
+        g.enter_realm(RealmId::CORE, dir, 70.0);
+        let map = world::stream::RegionMap::new(&g.realm.world.grid);
+        g.realm.world.load_near(&map, &[dir], 40.0, 2);
+        assert!(g.realm.world.loaded_count() > 0);
+        g.enter_realm(RealmId::SURFACE, dir, 60.0);
+        for _ in 0..3 {
+            g.stream_away();
+        }
+        let core = &g.away[0];
+        assert_eq!(core.world.loaded_count(), 0);
+        assert!(core.stream.is_none());
+    }
+}

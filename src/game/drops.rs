@@ -182,24 +182,24 @@ impl Game {
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Drop { slot: self.hotbar as u8, all });
         } else {
-            self.drops
-                .toss(&self.world, &self.player.body, self.player.heading, &mut self.inv, self.hotbar, all);
+            self.realm.drops
+                .toss(&self.realm.world, &self.player.body, self.player.heading, &mut self.inv, self.hotbar, all);
         }
     }
 
     pub(super) fn update_drops(&mut self, dt: f32) {
-        let r_sea = self.world.spec().r_sea;
-        if self.role.is_guest() || self.drops.list.is_empty() {
+        let r_sea = self.realm.world.spec().r_sea;
+        if self.role.is_guest() || self.realm.drops.list.is_empty() {
             return;
         }
-        self.drops.tick(&self.world, dt);
+        self.realm.drops.tick(&self.realm.world, dt);
         if matches!(self.role, Role::Single) {
             let body = &self.player.body;
-            let spec = self.world.spec();
+            let spec = self.realm.world.spec();
             let inv = &mut self.inv;
             let particles = &mut self.particles;
             let p_amt = self.settings.particles;
-            self.drops.list.retain_mut(|d| {
+            self.realm.drops.list.retain_mut(|d| {
                 if d.state.delay > 0. || distance2(r_sea, body, &d.body) > 2.55 * 2.55 {
                     return true;
                 }
@@ -215,16 +215,20 @@ impl Game {
             });
             return;
         }
-        let mut players = vec![(0, &self.player.body, &mut self.inv, false)];
+        let mut players = Vec::new();
+        if !self.visiting {
+            players.push((0, &self.player.body, &mut self.inv, false));
+        }
+        let here = self.realm.id;
         if let Role::Host(h) = &mut self.role {
-            for c in &mut h.clients {
+            for c in h.clients.iter_mut().filter(|c| c.realm == here) {
                 if let Some(b) = &c.body {
                     players.push((c.id, b, &mut c.inv, false));
                 }
             }
         }
         let multi = players.len() > 1;
-        self.drops.list.retain_mut(|d| {
+        self.realm.drops.list.retain_mut(|d| {
             if d.state.delay > 0. {
                 return true;
             }
@@ -262,62 +266,63 @@ mod tests {
     use super::*;
     fn game() -> Game {
         let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
-        g.player = Player::new(&g.world, g.player.up(), 101.01);
+        g.player = Player::new(&g.realm.world, g.player.up(), 101.01);
         g
     }
 
     #[test]
     fn merge_caps_pickup_keeps_overflow_and_despawns() {
         let mut g = game();
-        let pos = g.player.body.world_at(g.world.spec(), 0.6);
+        let pos = g.player.body.world_at(g.realm.world.spec(), 0.6);
         g.inv = Inventory::new();
         g.inv.add(craft::STONE, 64 * craft::INV_SLOTS as u32);
         for count in [60, 12] {
-            g.drops.spawn(&g.world, pos, Stack::new(craft::DIRT, count).unwrap());
+            g.realm.drops.spawn(&g.realm.world, pos, Stack::new(craft::DIRT, count).unwrap());
         }
         for _ in 0..30 {
             g.update_drops(STEP);
         }
-        assert_eq!(g.drops.list.len(), 2);
-        assert_eq!(g.drops.list[0].state.stack.count, 64);
-        assert_eq!(g.drops.list[1].state.stack.count, 8);
-        assert!(g.drops.list[0].body.on_ground);
+        assert_eq!(g.realm.drops.list.len(), 2);
+        assert_eq!(g.realm.drops.list[0].state.stack.count, 64);
+        assert_eq!(g.realm.drops.list[1].state.stack.count, 8);
+        assert!(g.realm.drops.list[0].body.on_ground);
         g.inv.take_from_slot(0, 64);
         g.update_drops(STEP);
         assert_eq!(g.inv.count(craft::DIRT), 64);
-        assert_eq!(g.drops.list.len(), 1);
-        g.drops.list[0].state.age = LIFETIME;
+        assert_eq!(g.realm.drops.list.len(), 1);
+        g.realm.drops.list[0].state.age = LIFETIME;
         g.update_drops(STEP);
-        assert!(g.drops.list.is_empty());
+        assert!(g.realm.drops.list.is_empty());
     }
 
     #[test]
     fn mined_blocks_arc_towards_the_tool_and_water_does_not_destroy_them() {
         let mut g = game();
-        let t = g.world.grid.locate(g.ahead(3.6, 0.));
+        let t = g.realm.world.grid.locate(g.ahead(3.6, 0.));
         let y = g.player.body.y.floor() as i32;
-        g.world.set_edit(t, y - 1, AIR);
-        g.drops.mined(&g.world, (t, y - 1), craft::DIRT, g.player.up());
+        g.realm.world.set_edit(t, y - 1, AIR);
+        g.realm.drops.mined(&g.realm.world, (t, y - 1), craft::DIRT, g.player.up());
         for _ in 0..30 {
             g.update_drops(STEP);
         }
-        let r_sea = g.world.spec().r_sea;
+        let r_sea = g.realm.world.spec().r_sea;
         assert_eq!(
             g.inv.count(craft::DIRT),
             1,
             "remaining distance {:?}",
-            g.drops.list.first().map(|d| (distance2(r_sea, &g.player.body, &d.body).sqrt(), d.body.y))
+            g.realm.drops.list.first().map(|d| (distance2(r_sea, &g.player.body, &d.body).sqrt(), d.body.y))
         );
-        let dir = g.world.grid.center(t);
-        g.world.set_edit(t, y - 1, world::WATER);
+        let dir = g.realm.world.grid.center(t);
+        g.realm.world.set_edit(t, y - 1, world::WATER);
         let d = g
+            .realm
             .drops
-            .spawn(&g.world, dir * g.world.spec().radius(y as f32 + 0.5), Stack::new(craft::WOOL, 1).unwrap());
+            .spawn(&g.realm.world, dir * g.realm.world.spec().radius(y as f32 + 0.5), Stack::new(craft::WOOL, 1).unwrap());
         d.state.delay = 1.;
         for _ in 0..55 {
             g.update_drops(STEP);
         }
-        let b = &g.drops.list[0].body;
+        let b = &g.realm.drops.list[0].body;
         assert!(b.on_ground && b.in_water);
     }
 
@@ -329,8 +334,8 @@ mod tests {
         for _ in 0..100 {
             g.update_drops(STEP);
         }
-        assert_eq!(g.drops.list.len(), 1);
-        assert!(g.drops.list[0].body.on_ground);
+        assert_eq!(g.realm.drops.list.len(), 1);
+        assert!(g.realm.drops.list[0].body.on_ground);
     }
 
     #[test]
@@ -344,20 +349,20 @@ mod tests {
         g.inv.add_stack(tool);
         g.drop_held(false);
         g.update_drops(STEP);
-        let d = &g.drops.list;
+        let d = &g.realm.drops.list;
         assert_eq!((d[0].state.stack.count, d[1].state.stack.count, d[2].state.stack), (1, 4, tool));
-        g.world.set_edit(d[0].body.tile, d[0].body.y.floor() as i32, world::LAVA);
+        g.realm.world.set_edit(d[0].body.tile, d[0].body.y.floor() as i32, world::LAVA);
         g.update_drops(STEP);
-        assert!(g.drops.list.is_empty());
+        assert!(g.realm.drops.list.is_empty());
     }
 
     #[test]
     fn death_rolls_once_per_row_and_honours_chances() {
         let mut g = game();
-        let n = (0..1000).filter(|_| g.mobs.loot(Kind::Gloomstalker).next().is_some()).count();
+        let n = (0..1000).filter(|_| g.realm.mobs.loot(Kind::Gloomstalker).next().is_some()).count();
         assert!((190..310).contains(&n));
-        let i = g.mobs.spawn(&g.world, Kind::Sheep, g.player.up(), g.player.body.y);
-        g.mobs.hit(i, 100., g.player.up());
+        let i = g.realm.mobs.spawn(&g.realm.world, Kind::Sheep, g.player.up(), g.player.body.y);
+        g.realm.mobs.hit(i, 100., g.player.up());
         g.update(STEP);
         g.update(STEP);
         assert_eq!(g.inv.count(craft::WOOL), 2);

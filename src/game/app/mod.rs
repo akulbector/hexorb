@@ -198,19 +198,23 @@ impl App {
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
         let Some(renderer) = &mut self.renderer else { return };
-        renderer.set_planet(game.world.spec());
+        renderer.set_planet(game.realm.world.spec());
+        // this meshes the realm the game starts in from scratch
+        game.realm_changed = false;
+        game.remesh_new.clear();
+        game.region_pending.clear();
         let t = Instant::now();
         let pdir = game.player.up();
         let py = game.player.body.y;
         game.last_detail_dir = pdir;
         game.last_detail_y = py;
-        let jobs: Vec<(ChunkKey, MeshMode)> = mesh::chunk_keys(&game.world)
-            .filter_map(|k| Game::desired_mesh_mode(&game.world, pdir, py, k).map(|m| (k, m)))
+        let jobs: Vec<(ChunkKey, MeshMode)> = mesh::chunk_keys(&game.realm.world)
+            .filter_map(|k| Game::desired_mesh_mode(&game.realm.world, pdir, py, k).map(|m| (k, m)))
             .collect();
         // Mesh on 4 worker threads and pack directly into mapped_at_creation GPU slabs
         // (zero staging copies, bounded in-flight memory, single thread spawn).
         {
-            let world_ref = &game.world;
+            let world_ref = &game.realm.world;
             let jobs_ref = &jobs;
             let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<(ChunkKey, MeshMode, mesh::MeshData)>>(4);
             std::thread::scope(|s| {
@@ -239,22 +243,12 @@ impl App {
             });
             renderer.finish_bulk_upload();
         }
-        game.world.changed.clear();
-        for r in game.world.loaded_regions().collect::<Vec<_>>() {
+        game.realm.world.changed.clear();
+        for r in game.realm.world.loaded_regions().collect::<Vec<_>>() {
             game.region_meshed[r] = true;
         }
         game.loaded_dirty = true;
-        if !game.world.spec().fits_whole() {
-            let loaded = coarse::LoadedRegions::from_regions(&game.world.grid.lat, game.world.loaded_regions());
-            game.coarse_edit_rev = game.world.edit_rev;
-            let edits = Arc::new(coarse::CoarseEdits::from_world(&game.world, game.coarse_edit_rev));
-            let mut cs = coarse::CoarseSystem::new(game.world.grid.lat.clone(), game.world.spec().clone(), game.world.seed, edits);
-            let eye = game.player.eye_world(game.world.spec());
-            cs.prewarm(eye, game.settings.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
-            game.loaded_ready = loaded;
-            game.loaded_dirty = false;
-            game.coarse = Some(cs);
-        }
+        game.start_coarse(renderer);
         self.mesh_ms = t.elapsed().as_secs_f64() * 1000.0;
         self.startup_ms = self.startup.elapsed().as_secs_f64() * 1000.0;
         println!(
@@ -263,8 +257,8 @@ impl App {
             self.grid_ms,
             self.gen_ms,
             renderer.loaded_chunks(),
-            game.world.grid.group_count(),
-            game.world.chunks_y(),
+            game.realm.world.grid.group_count(),
+            game.realm.world.chunks_y(),
             self.mesh_ms
         );
         game.start_audio();
@@ -303,8 +297,8 @@ impl App {
             g.smoke_net = Some(lan::SmokeNet::new(true));
             // the guest appears 4 blocks in front of the host, facing it
             let d = g.ahead(4.0, 0.0);
-            let t = g.world.grid.locate(d);
-            let y = g.world.surface_height(t) as f32 + 1.01;
+            let t = g.realm.world.grid.locate(d);
+            let y = g.realm.world.surface_height(t) as f32 + 1.01;
             if let Role::Host(h) = &mut g.role {
                 h.spawn_override = Some([d.x, d.y, d.z, y]);
             }
@@ -633,7 +627,7 @@ impl App {
             let cslabs = renderer.coarse_slab_count();
             println!(
                 "{name}: {} regions loaded, {} chunks on the GPU in {opaque}+{water}+{cslabs} slabs, coarse {} tris",
-                game.world.loaded_count(),
+                game.realm.world.loaded_count(),
                 renderer.loaded_chunks(),
                 renderer.drawn_coarse_tris
             );
@@ -643,11 +637,11 @@ impl App {
             game.bench_ground_frames(renderer, "size ground");
             game.huge_distance_gallery(renderer);
             println!("--- size run results ---");
-            println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.world.spec().tile_count(), game.world.grid.region_count());
+            println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.realm.world.spec().tile_count(), game.realm.world.grid.region_count());
             for l in &game.smoke_state.log {
                 println!("{l}");
             }
-            if let Some(c) = &game.coarse {
+            if let Some(c) = &game.realm.coarse {
                 let st = c.stats;
                 let levels: Vec<String> = st
                     .tris_by_depth

@@ -244,8 +244,8 @@ impl Game {
 
 impl Game {
     fn draw_deal(&self,hud:&mut Hud,d:barter::Deal){
-        let Some(t)=self.courts.merchant(d.id) else{return};
-        let Some(c)=self.courts.records.get(&t) else{return};
+        let Some(t)=self.realm.courts.merchant(d.id) else{return};
+        let Some(c)=self.realm.courts.records.get(&t) else{return};
         let Some(q)=c.quote(d,"") else{return};
         let (x,y)=(hud.w*0.5,hud.h*0.5);
         let fair=q.fair(d.give)&&self.inv.count(q.want)>=d.give as u32;

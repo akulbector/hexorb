@@ -36,11 +36,11 @@ impl SmokeNet {
 impl Game {
     /// Positions `blocks` ahead and `side` to the right of the player.
     fn tile_beside(&self, ahead: f32, side: f32) -> u32 {
-        self.world.grid.locate(self.ahead(ahead, side))
+        self.realm.world.grid.locate(self.ahead(ahead, side))
     }
 
     fn remote_head(&self) -> Option<Vec3> {
-        self.remotes.first().map(|r| r.up * self.world.spec().radius(r.y + 1.5))
+        self.remotes.first().map(|r| r.up * self.realm.world.spec().radius(r.y + 1.5))
     }
 
     /// One step of the network smoke script.
@@ -110,7 +110,7 @@ impl Game {
                     self.change_block(t, k, world::BRICK);
                 }
                 let w = self.tile_beside(3.0, -2.5);
-                let h = self.world.surface_height(w);
+                let h = self.realm.world.surface_height(w);
                 self.change_block(w, h + 1, world::WATER);
                 self.net_log(format!("host built a brick pillar at tile {t} and poured water at tile {w}"));
             }
@@ -118,17 +118,17 @@ impl Game {
                 // a mossback between the two players
                 if let Some(r) = self.remotes.first() {
                     let mid = (self.player.up() + r.up).normalize();
-                    let t = self.world.grid.locate(mid);
-                    let y = self.world.surface_height(t) as f32 + 1.01;
-                    let i = self.mobs.spawn(&self.world, Kind::Mossback, self.world.grid.center(t), y);
-                    let id = self.mobs.list[i].id;
+                    let t = self.realm.world.grid.locate(mid);
+                    let y = self.realm.world.surface_height(t) as f32 + 1.01;
+                    let i = self.realm.mobs.spawn(&self.realm.world, Kind::Mossback, self.realm.world.grid.center(t), y);
+                    let id = self.realm.mobs.list[i].id;
                     sn.mob_id = Some(id);
                     self.net_log(format!("host spawned mossback {id}"));
                 }
             }
             100..=130 => {
-                if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
-                    let p = self.mobs.list[i].body.world_at(self.world.spec(), 0.5);
+                if let Some(i) = self.realm.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
+                    let p = self.realm.mobs.list[i].body.world_at(self.realm.world.spec(), 0.5);
                     self.look_at(p);
                     if j == 125 && self.target_mob == Some(i) {
                         self.pending_attack = true;
@@ -140,15 +140,15 @@ impl Game {
             }
             190 => sn.shot = Some("smoke_net_host.png"),
             200 => {
-                let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
+                let m: Vec<String> = self.realm.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
                 self.net_log(format!("host mobs: {}", m.join(", ")));
             }
             224 => {
                 let r = self.remotes.first().expect("guest view");
-                let dir = (r.up - r.heading.cross(r.up) * 2.75 / self.world.spec().r_sea).normalize();
-                let tile = self.world.grid.locate(dir);
-                let pos = dir * self.world.spec().radius(self.world.surface_height(tile) as f32 + 1.4);
-                self.drops.spawn(&self.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
+                let dir = (r.up - r.heading.cross(r.up) * 2.75 / self.realm.world.spec().r_sea).normalize();
+                let tile = self.realm.world.grid.locate(dir);
+                let pos = dir * self.realm.world.spec().radius(self.realm.world.surface_height(tile) as f32 + 1.4);
+                self.realm.drops.spawn(&self.realm.world, pos, craft::Stack::new(craft::FEATHER, 3).unwrap()).state.delay = 1.;
             }
             458 => {
                 if let Role::Host(h)=&mut self.role && let Some(c)=h.clients.first_mut() {
@@ -194,13 +194,13 @@ impl Game {
                     self.change_block(t, k, world::LAMP);
                 }
                 let d = self.tile_beside(1.5, -1.5);
-                let h = self.world.surface_height(d);
+                let h = self.realm.world.surface_height(d);
                 self.change_block(d, h, world::AIR);
                 self.net_log(format!("guest built a lamp pillar at tile {t} and dug tile {d} layer {h}"));
             }
             80..=120 => {
-                if let Some(i) = self.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
-                    let p = self.mobs.list[i].body.world_at(self.world.spec(), 0.5);
+                if let Some(i) = self.realm.mobs.list.iter().position(|m| m.state.kind == Kind::Mossback) {
+                    let p = self.realm.mobs.list[i].body.world_at(self.realm.world.spec(), 0.5);
                     self.look_at(p);
                     if j == 100 {
                         if self.target_mob == Some(i) {
@@ -208,35 +208,35 @@ impl Game {
                         } else {
                             self.strike_mob(i, crate::combat::swing(craft::NOTHING, false, self.player.up()));
                         }
-                        self.net_log(format!("guest hit mob {}", self.mobs.list[i].id));
+                        self.net_log(format!("guest hit mob {}", self.realm.mobs.list[i].id));
                     }
                 }
             }
             190 => sn.shot = Some("smoke_net_guest.png"),
             205 => {
-                let m: Vec<String> = self.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
+                let m: Vec<String> = self.realm.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
                 self.net_log(format!("guest mobs: {}", m.join(", ")));
                 let t = self.player.body.tile;
-                let hash = format!("{:016x}", region_hash(&self.world, t));
+                let hash = format!("{:016x}", region_hash(&self.realm.world, t));
                 if let Role::Guest(g) = &mut self.role {
                     g.conn.send(&Msg::Notice { text: format!("check {hash} {t}") });
                 }
             }
             245..=270 => {
-                if let Some(d) = self.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER) {
-                    self.look_at(d.body.world_at(self.world.spec(), 0.2));
+                if let Some(d) = self.realm.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER) {
+                    self.look_at(d.body.world_at(self.realm.world.spec(), 0.2));
                     if j == 265 {
                         sn.shot = Some("smoke_net_drop.png");
                     }
                 }
             }
             275 => {
-                let d = self.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER).expect("guest sees dropped feathers");
-                self.player = crate::player::Player::new(&self.world, d.body.dir, d.body.y + 0.1);
+                let d = self.realm.drops.list.iter().find(|d| d.state.stack.item == craft::FEATHER).expect("guest sees dropped feathers");
+                self.player = crate::player::Player::new(&self.realm.world, d.body.dir, d.body.y + 0.1);
             }
             330 => {
                 assert_eq!(self.inv.count(craft::FEATHER), 3);
-                assert!(!self.drops.list.iter().any(|d| d.state.stack.item == craft::FEATHER));
+                assert!(!self.realm.drops.list.iter().any(|d| d.state.stack.item == craft::FEATHER));
                 self.net_log("guest received all three feathers and the stack disappeared".into());
                 self.hotbar = self.inv.find_in_hotbar(craft::IRON_CUIRASS).expect("cuirass from the host");
                 self.pending_place = true;

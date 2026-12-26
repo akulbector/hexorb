@@ -9,7 +9,7 @@ impl Game {
     fn settle_coarse(&mut self, renderer: &mut Renderer, vp: Mat4, eye: Vec3) {
         for _ in 0..80 {
             self.update_coarse(renderer, vp, eye);
-            if self.coarse.as_ref().is_none_or(|c| c.is_idle()) {
+            if self.realm.coarse.as_ref().is_none_or(|c| c.is_idle()) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));
@@ -43,7 +43,7 @@ impl Game {
     }
 
     fn coarse_level_summary(&self) -> String {
-        let Some(c) = &self.coarse else { return "no coarse".into() };
+        let Some(c) = &self.realm.coarse else { return "no coarse".into() };
         let st = c.stats;
         let parts: Vec<String> = st
             .tris_by_depth
@@ -58,7 +58,7 @@ impl Game {
     /// Find an elevated dry tile with an open downhill vista toward the horizon
     /// and no tree trunks or foliage blocking the camera view.
     fn find_vista_spot(&self, want_peak: bool) -> (Vec3, f32, Vec3) {
-        let w = &self.world;
+        let w = &self.realm.world;
         let sea = w.spec().sea_level;
         let clear_above = |t: u32, h: i32| -> bool {
             ((h + 1)..=(h + 6).min(w.spec().layers - 1)).all(|k| !w.get(t, k).is_solid())
@@ -119,18 +119,18 @@ impl Game {
 
     /// Run the Huge distance gallery and climb-to-orbit benchmark after `size_*_far.png`.
     pub(super) fn huge_distance_gallery(&mut self, renderer: &mut Renderer) {
-        if self.world.spec().fits_whole() {
+        if self.realm.world.spec().fits_whole() {
             return;
         }
-        self.mobs.list.clear();
-        self.drops.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
         self.message.1 = 0.0;
         self.orbit = false;
         self.player.flying = true;
 
         // 1. Ground at noon looking across a valley to the horizon.
         let (vdir, vy, vhead) = self.find_vista_spot(false);
-        self.player = Player::new(&self.world, vdir, vy);
+        self.player = Player::new(&self.realm.world, vdir, vy);
         self.player.flying = false;
         self.player.heading = vhead;
         self.player.fix_heading();
@@ -140,7 +140,7 @@ impl Game {
 
         // 2. Mountain top overlooking the landscape to the horizon.
         let (mdir, my, mhead) = self.find_vista_spot(true);
-        self.player = Player::new(&self.world, mdir, my);
+        self.player = Player::new(&self.realm.world, mdir, my);
         self.player.flying = true;
         self.player.heading = mhead;
         self.player.fix_heading();
@@ -156,12 +156,12 @@ impl Game {
     }
 
     fn shoot_handover_pair(&mut self, renderer: &mut Renderer, origin: Vec3, heading: Vec3) {
-        let spec = self.world.spec().clone();
+        let spec = self.realm.world.spec().clone();
         let axis = origin.cross(heading).normalize();
         // Stand ~95 blocks toward the edge of the loaded disc so the loaded-to-coarse seam (~192 blocks from origin)
         // lies ~95 blocks ahead in the middle of the frame.
         let pos_a = glam::Quat::from_axis_angle(axis, spec.angle(95.0)) * origin;
-        self.player = Player::new(&self.world, pos_a, spec.sea_level as f32 + 46.0);
+        self.player = Player::new(&self.realm.world, pos_a, spec.sea_level as f32 + 46.0);
         self.player.flying = true;
         self.player.heading = (heading - pos_a * heading.dot(pos_a)).normalize_or(planet::tangent_frame(pos_a).0);
         self.player.fix_heading();
@@ -178,7 +178,7 @@ impl Game {
             self.after_steps(renderer);
             let (_, vp, eye) = self.frame_data(1280.0 / 720.0);
             self.update_coarse(renderer, vp, eye);
-            if self.remesh_new.is_empty() && self.stream.as_ref().is_none_or(|s| s.idle()) {
+            if self.remesh_new.is_empty() && self.realm.stream.as_ref().is_none_or(|s| s.idle()) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));
@@ -190,12 +190,12 @@ impl Game {
     }
 
     fn run_climb_and_orbit_shots(&mut self, renderer: &mut Renderer, dir: Vec3, heading: Vec3) {
-        let spec = self.world.spec().clone();
+        let spec = self.realm.world.spec().clone();
         let sea = spec.sea_level as f32;
         let sea_r = spec.layer_radius(spec.sea_level);
         let orbit_alt = spec.orbit_distance() - sea_r;
 
-        self.player = Player::new(&self.world, dir, sea + 18.0);
+        self.player = Player::new(&self.realm.world, dir, sea + 18.0);
         self.player.flying = true;
         self.player.heading = heading;
         self.player.fix_heading();
@@ -255,7 +255,7 @@ impl Game {
 
         // Orbit lit (equatorial view with north up, sun overhead-ish so whole visible disc is lit).
         let eq = Vec3::new(0.85, 0.08, 0.52).normalize();
-        self.player = Player::new(&self.world, eq, sea + 20.0);
+        self.player = Player::new(&self.realm.world, eq, sea + 20.0);
         self.player.heading = Vec3::Y;
         self.player.fix_heading();
         self.orbit = true;

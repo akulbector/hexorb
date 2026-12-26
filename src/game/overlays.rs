@@ -221,12 +221,12 @@ impl Game {
 
     pub(super) fn draw_debug(&self, hud: &mut Hud) {
         let b = &self.player.body;
-        let p = b.feet_world(self.world.spec());
+        let p = b.feet_world(self.realm.world.spec());
         let mut lines = vec![
             format!("{:.2} ms", self.frame_ms),
             format!("XYZ  {:.1}  {:.1}  {:.1}", p.x, p.y, p.z),
-            format!("Tile {}   Layer {:.1}   {}", b.tile, b.y, self.world.biome(b.tile).name()),
-            format!("Mobs {}   Drops {}   Particles {}", self.mobs.list.len(), self.drops.list.len(), self.particles.len()),
+            format!("Tile {}   Layer {:.1}   {}", b.tile, b.y, self.realm.world.biome(b.tile).name()),
+            format!("Mobs {}   Drops {}   Particles {}", self.realm.mobs.list.len(), self.realm.drops.list.len(), self.particles.len()),
             format!(
                 "{}{}{}{}{}",
                 if self.is_night() { "Night" } else { "Day" },
@@ -237,7 +237,7 @@ impl Game {
             ),
             format!("Hexorb {}   LAN {}", crate::net::GAME_VERSION, crate::net::PROTOCOL),
         ];
-        if let Some(c) = &self.coarse {
+        if let Some(c) = &self.realm.coarse {
             let st = c.stats;
             lines.push(format!(
                 "View {}   Coarse {} ({}k tris, {} cached)",

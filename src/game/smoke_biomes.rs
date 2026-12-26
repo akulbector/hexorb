@@ -6,9 +6,9 @@ use crate::defs::biomes::{self, Biome, ALL_BIOMES};
 
 impl Game {
     pub(super) fn biome_and_cave_gallery(&mut self, renderer: &mut Renderer) {
-        self.mobs.list.clear();
-        self.drops.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.shots.list.clear();
         self.message.1 = 0.0;
         self.orbit = false;
         self.player.flying = false;
@@ -25,19 +25,19 @@ impl Game {
         let Some(tile) = self.find_scenic_biome_tile(biome) else {
             panic!("no scenic tile found for biome {}", biome.name());
         };
-        let dir = self.world.grid.center(tile);
-        let y = self.world.surface_height(tile) as f32 + 1.01;
-        self.player = Player::new(&self.world, dir, y);
+        let dir = self.realm.world.grid.center(tile);
+        let y = self.realm.world.surface_height(tile) as f32 + 1.01;
+        self.player = Player::new(&self.realm.world, dir, y);
         // Aim toward nearby flora or a dramatic crag so the biome's signature features fill the frame.
         if let Some(focus) = self.find_nearby_feature(tile, biome) {
-            let target_dir = self.world.grid.center(focus);
-            let fh = self.world.surface_height(focus) as f32;
-            let target_y = if is_tree_crown(&self.world, focus, fh as i32, biome) {
+            let target_dir = self.realm.world.grid.center(focus);
+            let fh = self.realm.world.surface_height(focus) as f32;
+            let target_y = if is_tree_crown(&self.realm.world, focus, fh as i32, biome) {
                 fh - 1.5
             } else {
                 fh + 1.5
             };
-            self.look_at(target_dir * self.world.spec().radius(target_y));
+            self.look_at(target_dir * self.realm.world.spec().radius(target_y));
             self.player.pitch = self.player.pitch.clamp(-0.18, 0.10);
         } else {
             self.player.pitch = -0.10;
@@ -100,14 +100,14 @@ impl Game {
     }
 
     fn find_scenic_biome_tile_with_radius(&self, biome: Biome, interior_radius: usize) -> Option<u32> {
-        let w = &self.world;
+        let w = &self.realm.world;
         let min_h = if biome == biomes::MIRE_FEN {
-            self.world.spec().sea_level + 1
+            self.realm.world.spec().sea_level + 1
         } else {
-            self.world.spec().sea_level + 3
+            self.realm.world.spec().sea_level + 3
         };
         let mut best: Option<(i32, u32)> = None;
-        for t in (0..self.world.spec().tile_count() as u32).step_by(17) {
+        for t in (0..self.realm.world.spec().tile_count() as u32).step_by(17) {
             if w.biome(t) != biome {
                 continue;
             }
@@ -136,7 +136,7 @@ impl Game {
                 }
                 let nh = w.surface_height(n);
                 max_rel_h = max_rel_h.max(nh - h);
-                if nh <= self.world.spec().sea_level {
+                if nh <= self.realm.world.spec().sea_level {
                     water += 1;
                 }
                 let above = w.get(n, nh + 1);
@@ -171,7 +171,7 @@ impl Game {
     }
 
     fn find_nearby_feature(&self, origin: u32, biome: Biome) -> Option<u32> {
-        let w = &self.world;
+        let w = &self.realm.world;
         let h = w.surface_height(origin);
         if biome == biomes::HIGHLANDS {
             let inner = w.grid.ring(origin, 5);
@@ -207,9 +207,9 @@ impl Game {
     fn shoot_orbit_bands(&mut self, renderer: &mut Renderer) {
         // View from above the equator with north pole at the top so climate bands show clearly.
         let dir = Vec3::new(0.85, 0.08, 0.52).normalize();
-        let tile = self.world.grid.locate(dir);
-        let y = self.world.surface_height(tile) as f32 + 2.0;
-        self.player = Player::new(&self.world, dir, y);
+        let tile = self.realm.world.grid.locate(dir);
+        let y = self.realm.world.surface_height(tile) as f32 + 2.0;
+        self.player = Player::new(&self.realm.world, dir, y);
         self.player.heading = Vec3::Y;
         self.player.fix_heading();
         self.orbit = true;
@@ -237,11 +237,11 @@ impl Game {
     }
 
     fn shoot_cave_with_ore_and_lamp(&mut self, renderer: &mut Renderer) {
-        let w = &self.world;
+        let w = &self.realm.world;
         let mut found: Option<(u32, i32, u32, i32)> = None;
-        'outer: for t in (0..self.world.spec().tile_count() as u32).step_by(7) {
+        'outer: for t in (0..self.realm.world.spec().tile_count() as u32).step_by(7) {
             let h = w.height(t) as i32;
-            if h < self.world.spec().sea_level + 4 {
+            if h < self.realm.world.spec().sea_level + 4 {
                 continue;
             }
             for k in 14..=(h - 14).min(68) {
@@ -259,8 +259,8 @@ impl Game {
                             && w.grid.neighbors(n).iter().any(|&nb| w.get(nb, ok) == AIR)
                         {
                             // Verify clear sightline from camera eye to ore block.
-                            let eye = w.grid.center(t) * self.world.spec().radius(k as f32 + player::EYE);
-                            let aim = w.grid.center(n) * self.world.spec().radius(ok as f32 + 0.5);
+                            let eye = w.grid.center(t) * self.realm.world.spec().radius(k as f32 + player::EYE);
+                            let aim = w.grid.center(n) * self.realm.world.spec().radius(ok as f32 + 0.5);
                             let dir = (aim - eye).normalize();
                             let dist = eye.distance(aim);
                             if (2.2..=5.5).contains(&dist)
@@ -275,22 +275,22 @@ impl Game {
             }
         }
         let (t, k, ore_t, ore_k) = found.expect("underground cave with visible ore vein");
-        let dir = self.world.grid.center(t);
-        self.player = Player::new(&self.world, dir, k as f32 + 0.01);
-        let ore_pos = self.world.grid.center(ore_t) * self.world.spec().radius(ore_k as f32 + 0.5);
+        let dir = self.realm.world.grid.center(t);
+        self.player = Player::new(&self.realm.world, dir, k as f32 + 0.01);
+        let ore_pos = self.realm.world.grid.center(ore_t) * self.realm.world.spec().radius(ore_k as f32 + 0.5);
         self.look_at(ore_pos);
 
         // Place a lamp beside the ore vein so the cave walls and ore gleam warmly.
         let lamp_spot = self
-            .world
+            .realm.world
             .grid
             .neighbors(ore_t)
             .iter()
             .copied()
-            .find(|&nb| self.world.get(nb, k) == AIR && nb != t)
-            .unwrap_or_else(|| self.world.grid.neighbors(t)[0]);
-        let old_vox = self.world.voxel(lamp_spot, k);
-        self.world.set_edit(lamp_spot, k, world::LAMP);
+            .find(|&nb| self.realm.world.get(nb, k) == AIR && nb != t)
+            .unwrap_or_else(|| self.realm.world.grid.neighbors(t)[0]);
+        let old_vox = self.realm.world.voxel(lamp_spot, k);
+        self.realm.world.set_edit(lamp_spot, k, world::LAMP);
         self.sync_viewpoint_chunks(renderer, dir, k as f32, true);
 
         self.time = noon_at(dir);
@@ -314,25 +314,25 @@ impl Game {
         renderer.screenshot(&frame, 1280, 720, name).expect("cave ore screenshot");
         println!(
             "cave interior shot: tile {t} layer {k} viewing {} at ({ore_t}, {ore_k}) with lamp at ({lamp_spot}, {k}) ({name})",
-            self.world.get(ore_t, ore_k).name()
+            self.realm.world.get(ore_t, ore_k).name()
         );
-        self.world.set_edit(lamp_spot, k, old_vox);
+        self.realm.world.set_edit(lamp_spot, k, old_vox);
     }
 
     pub(super) fn sync_viewpoint_chunks(&mut self, renderer: &mut Renderer, dir: Vec3, y: f32, force_full: bool) {
-        self.world.settle_light();
-        let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
-        let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
-        let top_cy = self.world.chunks_y() as i32 - 1;
+        self.realm.world.settle_light();
+        let far_cos = (76.0f32 / self.realm.world.spec().r_sea).cos();
+        let near_cos = (52.0f32 / self.realm.world.spec().r_sea).cos();
+        let top_cy = self.realm.world.chunks_y() as i32 - 1;
         let center_cy = (y.floor() as i32 / mesh::CL).clamp(0, top_cy);
         let mut jobs = Vec::new();
-        for gi in 0..self.world.grid.group_count() {
-            let dot = self.world.grid.group_dir(gi as u32).dot(dir);
+        for gi in 0..self.realm.world.grid.group_count() {
+            let dot = self.realm.world.grid.group_dir(gi as u32).dot(dir);
             if dot < far_cos {
-                for cy in 0..self.world.chunks_y() as u8 {
+                for cy in 0..self.realm.world.chunks_y() as u8 {
                     let key = ChunkKey { group: gi as u32, cy };
                     if self.chunk_mode[key.id()] == 2 {
-                        if mesh::chunk_is_sealed_deep(&self.world,key) {
+                        if mesh::chunk_is_sealed_deep(&self.realm.world,key) {
                             renderer.unload_chunk(key);
                             self.chunk_mode[key.id()]=0;
                         } else {
@@ -355,7 +355,7 @@ impl Game {
                 let mode = if force_full {
                     Some(MeshMode::Full)
                 } else {
-                    Self::desired_mesh_mode(&self.world, dir, y, key)
+                    Self::desired_mesh_mode(&self.realm.world, dir, y, key)
                 };
                 if let Some(m) = mode {
                     let target_code = if m == MeshMode::Full { 2 } else { 1 };
@@ -368,7 +368,7 @@ impl Game {
         // A gallery teleport can replace hundreds of meshes at once. Limit
         // how many CPU copies and queued Metal staging buffers coexist.
         for batch in jobs.chunks(48) {
-            let meshes = mesh::mesh_many_modes(&self.world, batch, THREADS);
+            let meshes = mesh::mesh_many_modes(&self.realm.world, batch, THREADS);
             for ((key, m), &(_, mode)) in meshes.into_iter().zip(batch.iter()) {
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };

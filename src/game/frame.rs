@@ -42,15 +42,15 @@ impl Game {
     fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
-            let eye = up * self.world.spec().orbit_distance();
+            let eye = up * self.realm.world.spec().orbit_distance();
             (eye, -up, self.player.heading)
         } else {
-            (self.player.eye_world(self.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
+            (self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
         };
         let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
         let fov = self.effective_fov_deg().to_radians();
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
-        let spec = self.world.spec();
+        let spec = self.realm.world.spec();
         let alt = if spec.fits_whole() {
             let top = spec.radius(spec.layers as f32);
             ((eye.length() - top) / (spec.r_sea * 1.2)).clamp(0.0, 1.0)
@@ -63,33 +63,33 @@ impl Game {
 
     /// Mob and player-figure geometry for this frame.
     pub(super) fn mesh_figures(&mut self) {
-        self.mobs.mesh_into(&self.world, self.time, &mut self.mob_buf);
-        self.drops.mesh(self.world.spec(), self.time, &mut self.mob_buf);
-        self.shots.mesh(self.world.spec(), &mut self.mob_buf);
-        let eye = self.player.eye_world(self.world.spec());
+        self.realm.mobs.mesh_into(&self.realm.world, self.time, &mut self.mob_buf);
+        self.realm.drops.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
+        self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
+        let eye = self.player.eye_world(self.realm.world.spec());
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.
             if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
                 continue;
             }
-            let feet = mobs::stance(&self.world, r.feet, r.tile, r.y);
+            let feet = mobs::stance(&self.realm.world, r.feet, r.tile, r.y);
             let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
             if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
-                let s = self.world.spec().radius(r.y + 1.0) - self.world.spec().radius(r.y);
+                let s = self.realm.world.spec().radius(r.y + 1.0) - self.realm.world.spec().radius(r.y);
                 let feet = feet + (r.up * 0.12 - along * 0.9) * s;
-                mobs::mesh_player_into(self.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0 }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0 }, outfit);
             } else {
-                mobs::mesh_player_into(self.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk }, outfit);
             }
         }
-        light_figures(&self.world, self.player.body.tile, &mut self.mob_buf);
-        self.particles.build_instances(&self.world);
+        light_figures(&self.realm.world, self.player.body.tile, &mut self.mob_buf);
+        self.particles.build_instances(&self.realm.world);
         if self.orbit || self.sleeping {
             self.hand_buf.clear();
         } else {
-            let eye = self.player.eye_world(self.world.spec()) + self.camera_bob_offset();
+            let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
             let st = hand::HandState {
                 item: self.held(),
                 swing: self.hand_swing,
@@ -101,7 +101,7 @@ impl Game {
                 view_bob: self.settings.view_bob,
                 time: self.time,
             };
-            hand::mesh_first_person(&self.world, eye, self.player.look_dir(), self.player.up(), self.player.body.tile, &st, &mut self.hand_buf);
+            hand::mesh_first_person(&self.realm.world, eye, self.player.look_dir(), self.player.up(), self.player.body.tile, &st, &mut self.hand_buf);
         }
     }
 
@@ -112,8 +112,8 @@ impl Game {
         self.eye_fluid = if self.orbit {
             None
         } else {
-            let t = self.world.grid.locate_from(eye.normalize(), self.player.body.tile);
-            world::eye_fluid(&self.world, t, self.world.spec().layer_of_radius(eye.length()), self.eye_fluid)
+            let t = self.realm.world.grid.locate_from(eye.normalize(), self.player.body.tile);
+            world::eye_fluid(&self.realm.world, t, self.realm.world.spec().layer_of_radius(eye.length()), self.eye_fluid)
         };
         let under = match self.eye_fluid {
             None => 0.0,
@@ -123,11 +123,11 @@ impl Game {
         let target_tint = if self.orbit {
             Vec3::ONE
         } else {
-            Vec3::from(self.world.biome(self.player.body.tile).def().sky_tint)
+            Vec3::from(self.realm.world.biome(self.player.body.tile).def().sky_tint)
         };
         self.sky_tint = self.sky_tint.lerp(target_tint, 0.08);
         let tint = if self.orbit { Vec3::ONE } else { self.sky_tint };
-        let spec = self.world.spec();
+        let spec = self.realm.world.spec();
         let sea_r = spec.layer_radius(spec.sea_level);
         let eye_r = eye.length();
         let eye_alt = (eye_r - sea_r).max(0.0);
@@ -152,11 +152,11 @@ impl Game {
         let clouds_on = if self.settings.clouds { 1.0 } else { 0.0 };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
         let precip = world::weather::precip_at(
-            self.world.biome(self.player.body.tile),
+            self.realm.world.biome(self.player.body.tile),
             self.player.body.y.floor() as i32,
             spec.sea_level,
         );
-        let weather_wet = if self.orbit { self.weather.wet * 0.5 } else { self.weather.wet };
+        let weather_wet = if self.orbit { self.realm.weather.wet * 0.5 } else { self.realm.weather.wet };
         let weather_snow = if precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
@@ -171,11 +171,11 @@ impl Game {
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
         };
         match (self.target, self.target_mob) {
-            (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
+            (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.realm.world, t, k, &mut self.outline_buf),
             _ => self.outline_buf.clear(),
         }
         match self.dig {
-            Some(((t, k), p)) if !self.orbit => mesh::cell_crack_into(&self.world, t, k, mesh::dig_stage(p), &mut self.crack_buf),
+            Some(((t, k), p)) if !self.orbit => mesh::cell_crack_into(&self.realm.world, t, k, mesh::dig_stage(p), &mut self.crack_buf),
             _ => self.crack_buf.clear(),
         }
         (u, vp, eye)
@@ -189,25 +189,25 @@ impl Game {
 
     /// Update the coarse distant terrain cache and draw list for `(vp, eye)`.
     pub(super) fn update_coarse(&mut self, renderer: &mut Renderer, vp: Mat4, eye: Vec3) {
-        if self.coarse.is_none() {
+        if self.realm.coarse.is_none() {
             return;
         }
         if self.loaded_dirty {
             let meshed = &self.region_meshed;
             self.loaded_ready = coarse::LoadedRegions::from_regions(
-                &self.world.grid.lat,
-                self.world.loaded_regions().filter(|&r| meshed[r]),
+                &self.realm.world.grid.lat,
+                self.realm.world.loaded_regions().filter(|&r| meshed[r]),
             );
             self.loaded_dirty = false;
         }
-        if self.world.edit_rev != self.coarse_edit_rev {
-            self.coarse_edit_rev = self.world.edit_rev;
-            let edits = std::sync::Arc::new(coarse::CoarseEdits::from_world(&self.world, self.coarse_edit_rev));
-            if let Some(c) = &mut self.coarse {
+        if self.realm.world.edit_rev != self.coarse_edit_rev {
+            self.coarse_edit_rev = self.realm.world.edit_rev;
+            let edits = std::sync::Arc::new(coarse::CoarseEdits::from_world(&self.realm.world, self.coarse_edit_rev));
+            if let Some(c) = &mut self.realm.coarse {
                 c.set_edits(edits);
             }
         }
-        if let Some(c) = &mut self.coarse {
+        if let Some(c) = &mut self.realm.coarse {
             c.update(eye, vp, self.settings.view_distance, self.orbit, &self.loaded_ready, |slot, verts| {
                 renderer.upload_coarse_patch(slot, verts);
             });
@@ -215,15 +215,15 @@ impl Game {
     }
 
     pub(super) fn coarse_draws(&self) -> &[coarse::CoarseDraw] {
-        self.coarse.as_ref().map_or(&[], |c| &c.draw_list)
+        self.realm.coarse.as_ref().map_or(&[], |c| &c.draw_list)
     }
 
     pub(super) fn draw_full_chunks(&self, eye: Vec3) -> bool {
-        coarse::use_full_detail(self.world.spec(), eye.length(), self.orbit)
+        coarse::use_full_detail(self.realm.world.spec(), eye.length(), self.orbit)
     }
 
     pub(super) fn shadow_view(&self, aspect: f32) -> render::ShadowView {
-        let eye = self.player.eye_world(self.world.spec()) + self.camera_bob_offset();
+        let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
         let (moon, _) = rest::moon_at(self.time);
         render::ShadowView {
             eye,

@@ -121,7 +121,7 @@ pub struct Streamer {
 
 impl Streamer {
     pub fn new(world: &World) -> Streamer {
-        let ctx = Arc::new(GenCtx::new(&world.grid, world.seed));
+        let ctx = Arc::new(GenCtx::of(world));
         let (jobs, inbox) = channel::<Job>();
         let inbox = Arc::new(Mutex::new(inbox));
         let (outbox, done) = channel::<Made>();
@@ -198,7 +198,7 @@ impl World {
     /// `threads` threads. Used before play starts.
     pub fn load_near(&mut self, map: &RegionMap, dirs: &[Vec3], blocks: f32, threads: usize) {
         let want: Vec<Job> = map.within(self.spec(), dirs, blocks).into_iter().filter(|&r| self.region(r).is_none()).map(|r| (r, self.region_edits(r))).collect();
-        let ctx = GenCtx::new(&self.grid, self.seed);
+        let ctx = GenCtx::of(self);
         let per = want.len().div_ceil(threads.max(1)).max(1);
         let made: Vec<Made> = std::thread::scope(|s| {
             let ctx = &ctx;

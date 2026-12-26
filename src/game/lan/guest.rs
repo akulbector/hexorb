@@ -124,7 +124,7 @@ impl Game {
         let s = wl.spawn;
         let sdir = Vec3::new(s[0], s[1], s[2]).normalize_or(Vec3::Y);
         game.spawn = (sdir, s[3]);
-        game.player = crate::player::Player::new(&game.world, sdir, s[3]);
+        game.player = crate::player::Player::new(&game.realm.world, sdir, s[3]);
         if let Some(st) = &wl.saved {
             game.apply_save_state(st, false);
         }
@@ -159,7 +159,7 @@ impl Game {
         for m in early {
             game.guest_handle(m);
         }
-        game.world.changed.clear();
+        game.realm.world.changed.clear();
         game.check_guest_ready();
         game
     }
@@ -204,7 +204,7 @@ impl Game {
         match m {
             Msg::Cells { cells } => {
                 for (i, b) in cells {
-                    self.world.set_synced(i, b);
+                    self.realm.world.set_synced(i, b);
                 }
             }
             Msg::RegionData { region, cells } => self.guest_region_data(region, &cells),
@@ -249,8 +249,8 @@ impl Game {
                 }
             }
             Msg::Notice { text } => self.say(text),
-            Msg::Courts(bytes)=>{let _=self.courts.decode(&self.world,&bytes);}
-            Msg::Weather { wet, target } => self.weather.apply_net(wet, target),
+            Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
+            Msg::Weather { wet, target } => self.realm.weather.apply_net(wet, target),
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {
                     g.lost = Some(reason);
@@ -263,13 +263,13 @@ impl Game {
 
     /// The host generated region `r` differently: take its cells.
     fn guest_region_data(&mut self, r: u32, cells: &[world::Voxel]) {
-        let per = host::region_cell_count(&self.world);
-        if cells.len() as world::Cell != per || self.world.region(r as usize).is_none() {
+        let per = host::region_cell_count(&self.realm.world);
+        if cells.len() as world::Cell != per || self.realm.world.region(r as usize).is_none() {
             return;
         }
         let start = r as world::Cell * per;
         for (i, &v) in (start..).zip(cells) {
-            self.world.set_synced(i, v);
+            self.realm.world.set_synced(i, v);
         }
         if let Role::Guest(g) = &mut self.role {
             g.regions_differed += 1;
@@ -307,8 +307,8 @@ impl Game {
             }
             rp.track.push(t, Pose::of_player(p));
         }
-        self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
-        self.shots.list = entities.iter().filter_map(|e| crate::game::shots::read_shot(self.world.spec(), e)).collect();
+        self.realm.drops.list = entities.iter().filter_map(|e| read_drop(&self.realm.world, e)).collect();
+        self.realm.shots.list = entities.iter().filter_map(|e| crate::game::shots::read_shot(self.realm.world.spec(), e)).collect();
         g.mob_ids.clear();
         g.mob_seen.clear();
         for e in entities {

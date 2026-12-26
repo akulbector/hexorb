@@ -20,12 +20,23 @@ pub struct GenCtx {
     pub lat: Arc<Lattice>,
     pub spec: PlanetSpec,
     pub seed: u64,
+    pub realm: RealmId,
     pub(super) terrain: Terrain,
 }
 
 impl GenCtx {
+    /// Generation of the surface realm of `grid` from `seed`.
     pub fn new(grid: &Grid, seed: u64) -> GenCtx {
-        GenCtx { lat: grid.lat.clone(), spec: grid.spec.clone(), seed, terrain: Terrain::new(seed, &grid.spec) }
+        GenCtx::in_realm(RealmId::SURFACE, grid, seed)
+    }
+
+    pub fn in_realm(realm: RealmId, grid: &Grid, seed: u64) -> GenCtx {
+        GenCtx { lat: grid.lat.clone(), spec: grid.spec.clone(), seed, realm, terrain: Terrain::new(seed, &grid.spec) }
+    }
+
+    /// Generation of `world`'s own realm.
+    pub fn of(world: &World) -> GenCtx {
+        GenCtx::in_realm(world.realm, &world.grid, world.seed)
     }
 }
 
@@ -245,6 +256,11 @@ impl<'a> Scratch<'a> {
 /// Generate region `r`: its cells and column tables, and its geometry.
 pub fn generate_region(ctx: &GenCtx, r: usize) -> (Region, Arc<RegionGeo>) {
     let geo = Arc::new(RegionGeo::build(&ctx.lat, r));
+    if ctx.realm.def().generator == crate::defs::realms::Generator::Core {
+        let mut region = super::core::generate(ctx, &geo);
+        region.gen_hash = Region::hash_cells(&region.cells);
+        return (region, geo);
+    }
     let mut s = Scratch::new(ctx, geo.clone(), None);
     let mut region = Region::blank(ctx.spec.layers as usize);
     base_columns(&mut s, &mut region);

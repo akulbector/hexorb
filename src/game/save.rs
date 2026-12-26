@@ -5,10 +5,10 @@ impl Game {
     /// older terrain generator, keep player inventory and state, move the
     /// player to a safe spawn, drop the mismatched edits and notify the player.
     pub(super) fn load_save_file(&mut self, f: world::SaveFile) {
-        if f.seed != self.world.seed {
+        if f.seed != self.realm.world.seed {
             return;
         }
-        self.world.kept_sections = f.kept;
+        self.realm.world.kept_sections = f.kept;
         if f.gen_version < world::OLDEST_KEPT_GENERATOR {
             println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::OLDEST_KEPT_GENERATOR, f.edits.len());
             for (n, mut st) in f.players {
@@ -21,19 +21,19 @@ impl Game {
             return;
         }
         self.load_courts();
-        self.world.apply_edits(&f.edits);
+        self.realm.world.apply_edits(&f.edits);
         println!("Loaded save: {} edited blocks", f.edits.len());
         for (n, st) in f.players {
             self.saved_players.insert(n.to_lowercase(), (n, st));
         }
-        self.restore_entities(&f.entities);
+        self.realm.restore_entities(&f.entities);
         self.apply_save_state(&f.state, true);
     }
 
     fn apply_old_gen_state(&mut self, st: &world::SaveState) {
         self.needs.vitals=st.vitals;
         let p = st.player;
-        self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
+        self.player = Player::new(&self.realm.world, self.spawn.0, self.spawn.1);
         if p[6].is_finite() {
             self.time = p[6];
         }
@@ -55,7 +55,7 @@ impl Game {
         let p = st.player;
         let pos = Vec3::new(p[0], p[1], p[2]);
         if pos.is_finite() && pos.length() > 1.0 {
-            self.player = Player::new(&self.world, pos.normalize(), self.world.spec().layer_of_radius(pos.length()));
+            self.player = Player::new(&self.realm.world, pos.normalize(), self.realm.world.spec().layer_of_radius(pos.length()));
             self.player.heading = Vec3::new(p[3], p[4], p[5]);
             if !self.player.heading.is_finite() {
                 self.player.heading = Vec3::X;
@@ -81,7 +81,7 @@ impl Game {
                 }
             }
             // A save made in mid-air (fly mode) must not drop the player to their death.
-            let ground = self.world.surface_height(self.player.body.tile) as f32;
+            let ground = self.realm.world.surface_height(self.player.body.tile) as f32;
             if self.player.body.y > ground + 3.0 {
                 self.player.flying = true;
             }
@@ -89,7 +89,7 @@ impl Game {
     }
 
     pub(super) fn save_state(&self) -> world::SaveState {
-        let p = self.player.feet_world(self.world.spec());
+        let p = self.player.feet_world(self.realm.world.spec());
         let h = self.player.heading;
         world::SaveState {
             vitals:self.needs.vitals,
@@ -111,7 +111,7 @@ impl Game {
         }
         match self.write_place() {
             Ok(()) => {
-                println!("Saved {} edited blocks", self.world.edits.len());
+                println!("Saved {} edited blocks", self.realm.world.edits.len());
                 self.say("Saved");
             }
             Err(e) => {
@@ -160,7 +160,7 @@ mod tests {
         let mut slots = [None; craft::SLOTS];
         slots[0] = craft::Stack::new(craft::IRON_PICK, 1);
         slots[5] = craft::Stack::new(craft::PLANKS, 24);
-        let old_pos = g.world.grid.center(50) * g.world.spec().radius(10.0); // buried underground
+        let old_pos = g.realm.world.grid.center(50) * g.realm.world.spec().radius(10.0); // buried underground
         let st = world::SaveState {
             vitals:Default::default(),
             player: [old_pos.x, old_pos.y, old_pos.z, 0.0, 1.0, 0.0, 123.0, 14.0],
@@ -170,18 +170,18 @@ mod tests {
             hotbar: 5,
         };
         let old_save = world::SaveFile {
-            seed: g.world.seed,
+            seed: g.realm.world.seed,
             gen_version: 1,
             entities: Vec::new(),
             state: st,
-            edits: vec![(g.world.cell_index(5, 41) as u32, world::BRICK.into())],
+            edits: vec![(g.realm.world.cell_index(5, 41) as u32, world::BRICK.into())],
             players: Vec::new(),
             kept: Vec::new(),
         };
         let safe_spawn = g.spawn;
         g.load_save_file(old_save);
-        assert!(g.world.edits.is_empty(), "old edits must be dropped");
-        assert_eq!(g.world.get(5, 41), AIR);
+        assert!(g.realm.world.edits.is_empty(), "old edits must be dropped");
+        assert_eq!(g.realm.world.get(5, 41), AIR);
         assert_eq!(g.inv.slot(0), craft::Stack::new(craft::IRON_PICK, 1));
         assert_eq!(g.inv.slot(5), craft::Stack::new(craft::PLANKS, 24));
         assert_eq!(g.player.health, 14.0);
@@ -196,15 +196,15 @@ mod tests {
     fn generator_two_save_keeps_its_edits() {
         let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
         let save = world::SaveFile {
-            seed: g.world.seed,
+            seed: g.realm.world.seed,
             gen_version: 2,
             entities: Vec::new(),
             state: g.save_state(),
-            edits: vec![(g.world.legacy_cell(g.world.cell_index(5, 41)).unwrap(), world::BRICK.into())],
+            edits: vec![(g.realm.world.legacy_cell(g.realm.world.cell_index(5, 41)).unwrap(), world::BRICK.into())],
             players: Vec::new(),
             kept: Vec::new(),
         };
         g.load_save_file(save);
-        assert_eq!(g.world.get(5, 41), world::BRICK);
+        assert_eq!(g.realm.world.get(5, 41), world::BRICK);
     }
 }

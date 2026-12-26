@@ -4,7 +4,7 @@ impl Game {
     /// Play a creature's sound, quieter with distance from the camera, and
     /// show the shards of a burst. Host and guests both call this.
     pub(super) fn hear_mob(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
-        let d = (pos - self.player.eye_world(self.world.spec())).length();
+        let d = (pos - self.player.eye_world(self.realm.world.spec())).length();
         let g = (1.0 - d / 30.0).max(0.0);
         if let Some(s) = cry.sound(kind, g).filter(|_| g > 0.0) {
             self.audio.play(s);
@@ -26,7 +26,7 @@ impl Game {
     }
 
     fn can_be_hurt(&self) -> bool {
-        !(self.player.flying && !self.smoke || self.safe_hidden())
+        self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
     }
 
     /// Lose health from any cause, pushed away from `push` (a direction
@@ -68,7 +68,7 @@ impl Game {
     pub(super) fn respawn(&mut self) {
         self.deaths += 1;
         self.needs = Default::default();
-        self.player = Player::new(&self.world, self.spawn.0, self.spawn.1);
+        self.player = Player::new(&self.realm.world, self.spawn.0, self.spawn.1);
         self.player.health = MAX_HEALTH;
         self.dig = None;
         self.mouse_left = false;
@@ -79,7 +79,7 @@ impl Game {
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
-        self.mobs.clear_stalkers_near(self.world.spec(), self.player.body.dir);
+        self.realm.mobs.clear_stalkers_near(self.realm.world.spec(), self.player.body.dir);
         self.safe = mobs::SAFE_TIME;
         self.say("You died");
     }
@@ -116,26 +116,26 @@ impl Game {
         }
 
         if !self.orbit {
-            let eye = self.player.eye_world(self.world.spec());
+            let eye = self.player.eye_world(self.realm.world.spec());
             let tile = self.player.body.tile;
             let precip = world::weather::precip_at(
-                self.world.biome(tile),
+                self.realm.world.biome(tile),
                 self.player.body.y.floor() as i32,
-                self.world.spec().sea_level,
+                self.realm.world.spec().sea_level,
             );
-            if precip != world::weather::Precip::None && self.weather.wet > 0.05 {
+            if precip != world::weather::Precip::None && self.realm.weather.wet > 0.05 {
                 self.particles.emit_weather(
-                    &self.world,
+                    &self.realm.world,
                     eye,
                     tile,
-                    self.weather.wet,
+                    self.realm.weather.wet,
                     precip == world::weather::Precip::Snow,
                     self.settings.particles,
                 );
             }
-            self.particles.emit_ambient_embers(&self.world, eye, tile, self.settings.particles);
+            self.particles.emit_ambient_embers(&self.realm.world, eye, tile, self.settings.particles);
         }
-        self.particles.update(&self.world, dt, self.settings.particles);
+        self.particles.update(&self.realm.world, dt, self.settings.particles);
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {
             self.smoke_note(|| "player died and respawned".into());
@@ -146,24 +146,27 @@ impl Game {
         self.update_ambience(dt);
         self.message.1 -= dt;
         // last, so light from this step's edits is ready for this frame's meshes
-        self.world.update_light(world::light::STEP_BUDGET);
+        self.realm.world.update_light(world::light::STEP_BUDGET);
+        if !guest {
+            self.step_away(dt);
+        }
     }
 
     fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
-        self.player.update(&self.world, input, dt);
+        self.player.update(&self.realm.world, input, dt);
         self.update_camera_motion(input, dt);
         let p = &self.player.body;
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
-            self.world.trample(p.tile, p.y.floor() as i32 - 1);
+            self.realm.world.trample(p.tile, p.y.floor() as i32 - 1);
         }
         if p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -17.0 {
             self.hurt((-vy_before - 17.0) * 0.6, None);
         }
         if self.player.body.in_water && !was_in_water && vy_before < -3.0 {
             self.audio.play(Sfx::Splash);
-            let pos = self.player.body.world_at(self.world.spec(), 0.4);
+            let pos = self.player.body.world_at(self.realm.world.spec(), 0.4);
             self.particles.emit(
                 crate::particles::ParticleKind::Splash,
                 pos,
@@ -186,58 +189,67 @@ impl Game {
             1.0
         };
         self.time += dt * speed;
-        if guest {
-            self.weather.ramp(dt);
-        } else {
-            let changed = self.weather.update_authority(dt * speed.min(6.0));
-            if changed {
-                self.broadcast_weather();
-            }
-        }
+        self.realm_weather(guest, dt * speed.min(6.0));
         if !guest {
             let tf = self.smoke.then(Instant::now);
-            let mut near = [Vec3::ZERO; crate::net::MAX_PLAYERS];
-            near[0] = self.player.up();
-            if let Role::Host(host) = &self.role {
-                for (dir, body) in near[1..].iter_mut().zip(host.clients.iter().filter_map(|c| c.body.as_ref())) {
-                    *dir = body.dir;
-                }
-            }
-            let changed_before = self.world.changed.len();
-            self.world.tick_blocks(&near);
-            if self.world.changed.len() > changed_before && !self.orbit {
-                let p_eye = self.player.eye_world(self.world.spec());
-                let new_cells: Vec<(u32, i32)> = self.world.changed[changed_before..]
-                    .iter()
-                    .copied()
-                    .filter(|&(t, k)| {
-                        matches!(
-                            self.world.get(t, k).def().tick,
-                            Some((_, _, crate::defs::Tick::Grow { .. }))
-                        )
-                    })
-                    .collect();
-                for (t, k) in new_cells {
-                    let pos = self.world.grid.center(t) * self.world.spec().radius(k as f32 + 0.6);
-                    if pos.distance_squared(p_eye) < 28.0 * 28.0 {
-                        self.particles.emit(
-                            crate::particles::ParticleKind::CropGrow,
-                            pos,
-                            None,
-                            self.settings.particles,
-                            t,
-                        );
-                    }
-                }
-            }
-            self.world.tick_fluids(dt);
+            self.tick_realm(dt);
             if let Some(tf) = tf {
                 self.smoke_state.fluid_times.push(tf.elapsed().as_secs_f32() * 1000.0);
             }
         }
     }
 
-    fn update_mobs(&mut self, dt: f32, guest: bool) {
+    /// Move the weather of the realm in place on by `dt`, if it has weather.
+    pub(super) fn realm_weather(&mut self, guest: bool, dt: f32) {
+        if !self.realm.id.def().weather {
+            return;
+        }
+        if guest {
+            self.realm.weather.ramp(dt);
+        } else if self.realm.weather.update_authority(dt) {
+            self.broadcast_weather();
+        }
+    }
+
+    /// Block ticks and moving fluid near the players in the realm in place.
+    pub(super) fn tick_realm(&mut self, dt: f32) {
+        let mut near = [Vec3::ZERO; crate::net::MAX_PLAYERS];
+        let mut n = 0;
+        if self.here() {
+            near[0] = self.player.up();
+            n = 1;
+        }
+        if let Role::Host(host) = &self.role {
+            let id = self.realm.id;
+            for (dir, body) in near[n..].iter_mut().zip(host.clients.iter().filter(|c| c.realm == id).filter_map(|c| c.body.as_ref())) {
+                *dir = body.dir;
+            }
+        }
+        let changed_before = self.realm.world.changed.len();
+        self.realm.world.tick_blocks(&near);
+        if self.realm.world.changed.len() > changed_before && !self.orbit && self.here() {
+            self.grow_sparkles(changed_before);
+        }
+        self.realm.world.tick_fluids(dt);
+    }
+
+    /// Sparkles on the crops near the player that grew this step.
+    fn grow_sparkles(&mut self, changed_before: usize) {
+        let p_eye = self.player.eye_world(self.realm.world.spec());
+        let new_cells: Vec<(u32, i32)> = self.realm.world.changed[changed_before..]
+            .iter()
+            .copied()
+            .filter(|&(t, k)| matches!(self.realm.world.get(t, k).def().tick, Some((_, _, crate::defs::Tick::Grow { .. }))))
+            .collect();
+        for (t, k) in new_cells {
+            let pos = self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.6);
+            if pos.distance_squared(p_eye) < 28.0 * 28.0 {
+                self.particles.emit(crate::particles::ParticleKind::CropGrow, pos, None, self.settings.particles, t);
+            }
+        }
+    }
+
+    pub(super) fn update_mobs(&mut self, dt: f32, guest: bool) {
         if guest {
             return;
         }
@@ -246,12 +258,17 @@ impl Game {
         let mut homes = [self.spawn.0; N];
         let mut safe = [self.safe; N];
         let mut ids = [0; N];
-        self.mobs.held[0] = self.held();
-        let mut count = 1;
-        let mut home_count = 1;
+        let (mut count, mut home_count) = (0, 0);
+        // beds and the spawn point are on the surface
+        let homes_here = self.realm.id == crate::defs::realms::RealmId::SURFACE;
+        if self.here() {
+            self.realm.mobs.held[0] = self.held();
+            (count, home_count) = (1, homes_here as usize);
+        }
         if let Role::Host(h) = &self.role {
-            for c in &h.clients {
-                if let Some([x, y, z, _]) = c.bed {
+            let here = self.realm.id;
+            for c in h.clients.iter().filter(|c| c.realm == here) {
+                if let Some([x, y, z, _]) = c.bed.filter(|_| homes_here) {
                     homes[home_count] = Vec3::new(x, y, z);
                     home_count += 1;
                 }
@@ -259,10 +276,13 @@ impl Game {
                     bodies[count] = body;
                     safe[count] = lan::guest_safe(p.flags);
                     ids[count] = c.id;
-                    self.mobs.held[count] = c.inv.hotbar_item(p.slot as usize);
+                    self.realm.mobs.held[count] = c.inv.hotbar_item(p.slot as usize);
                     count += 1;
                 }
             }
+        }
+        if count == 0 {
+            return;
         }
         let spawning = mobs::Spawning {
             on: !self.smoke,
@@ -271,14 +291,14 @@ impl Game {
         };
         let daylight=self.sun_dir();
         if !self.smoke {
-            self.courts.step(&mut self.world,&mut self.mobs,&bodies[..count],daylight,self.weather.wet,dt);
+            self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&bodies[..count],daylight,self.realm.weather.wet,dt);
         }
         let events = self
-            .mobs
-            .update_safe(&self.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);
+            .realm.mobs
+            .update_safe(&self.realm.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);
         for e in events {
             match e {
-                MobEvent::HitPlayer { target, blow } if target > 0 => self.hurt_guest(ids[target], blow),
+                MobEvent::HitPlayer { target, blow } if ids[target] > 0 => self.hurt_guest(ids[target], blow),
                 MobEvent::HitPlayer { blow, .. } => {
                     if self.strike(blow) {
                         let hp = self.player.health;
@@ -296,11 +316,11 @@ impl Game {
                     knockback,
                 } => self.blast(pos, radius, damage, knockback),
                 MobEvent::Shoot { owner, shot, from, aim } => {
-                    self.shots.fire(self.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
+                    self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
                 }
                 MobEvent::Died { kind, pos } => {
-                    for stack in self.mobs.loot(kind) {
-                        self.drops.spawn(&self.world, pos, stack);
+                    for stack in self.realm.mobs.loot(kind) {
+                        self.realm.drops.spawn(&self.realm.world, pos, stack);
                     }
                     self.kills += 1;
                     self.audio.play(Sfx::MobHurt);
@@ -313,10 +333,10 @@ impl Game {
     fn update_ambience(&mut self, dt: f32) {
         if self.player.stride > 1.7 {
             self.player.stride = 0.0;
-            let below = self.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
+            let below = self.realm.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
             self.audio.play(Sfx::Step(below.def().sound.brightness()));
             if !self.orbit && below != AIR && !is_fluid(below) {
-                let pos = self.player.body.world_at(self.world.spec(), 0.08);
+                let pos = self.player.body.world_at(self.realm.world.spec(), 0.08);
                 self.particles.emit(
                     crate::particles::ParticleKind::Footstep,
                     pos,
@@ -331,9 +351,9 @@ impl Game {
             self.ambience_timer = 0.5;
             let (mut w, mut l) = (0, 0);
             let y = self.player.body.y as i32;
-            for t in self.world.grid.ring(self.player.body.tile, 4) {
+            for t in self.realm.world.grid.ring(self.player.body.tile, 4) {
                 for k in y - 4..y + 4 {
-                    let b = self.world.get(t, k);
+                    let b = self.realm.world.get(t, k);
                     w += is_water(b) as u32;
                     l += is_lava(b) as u32;
                 }
@@ -357,11 +377,11 @@ mod tests {
         g.safe = 0.;
         let dir = g.player.up();
         for water in [false, true] {
-            g.player = Player::new(&g.world, dir, 60.);
+            g.player = Player::new(&g.realm.world, dir, 60.);
             let t = g.player.body.tile;
             if water {
                 for k in 51..=55 {
-                    g.world.set_edit(t, k, world::WATER);
+                    g.realm.world.set_edit(t, k, world::WATER);
                 }
             }
             g.player.body.vy = -28.;

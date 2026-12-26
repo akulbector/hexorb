@@ -82,5 +82,5 @@ pub(super) fn net_smoke_results(game: &mut Game, startup_ms: f64) {
     let mb = rss_mb().unwrap_or(0.0);
     let (cur, peak) = footprint_mb();
     println!("[{who}] resident memory {mb:.0} MB, phys_footprint {cur:.0} MB (peak {peak:.0} MB)");
-    println!("[{who}] mobs {}, players seen {}, edits {}", game.mobs.list.len(), game.remotes.len(), game.world.edits.len());
+    println!("[{who}] mobs {}, players seen {}, edits {}", game.realm.mobs.list.len(), game.remotes.len(), game.realm.world.edits.len());
 }

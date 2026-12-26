@@ -62,7 +62,7 @@ pub(super) fn rss_mb() -> Option<f64> {
 impl Game {
     /// Point the camera at a world position.
     pub(super) fn look_at(&mut self, p: Vec3) {
-        let v = (p - self.player.eye_world(self.world.spec())).normalize();
+        let v = (p - self.player.eye_world(self.realm.world.spec())).normalize();
         let up = self.player.up();
         self.player.heading = v - up * v.dot(up);
         self.player.fix_heading();
@@ -74,7 +74,7 @@ impl Game {
         let up = self.player.up();
         let m = self.player.heading * blocks + self.player.right() * side;
         let axis = up.cross(m.normalize()).normalize();
-        glam::Quat::from_axis_angle(axis, m.length() / self.world.spec().r_sea) * up
+        glam::Quat::from_axis_angle(axis, m.length() / self.realm.world.spec().r_sea) * up
     }
 
     pub(super) fn smoke_script(&mut self) {
@@ -158,16 +158,16 @@ impl Game {
         match n {
             248 => {
                 // move to open, level grass so the creatures are in view
-                let w = &self.world;
+                let w = &self.realm.world;
                 let open = |t: u32| {
                     let h = w.surface_height(t);
                     w.get(t, h) == world::GRASS
                         && w.grid.ring(t, 4).iter().all(|&n| (w.surface_height(n) - h).abs() <= 1 && w.get(n, w.surface_height(n)) == world::GRASS)
                 };
                 if let Some(t) = bfs(w, self.player.body.tile, 40_000, open) {
-                    let h = self.world.surface_height(t) as f32 + 1.01;
+                    let h = self.realm.world.surface_height(t) as f32 + 1.01;
                     let heading = self.player.heading;
-                    self.player = Player::new(&self.world, self.world.grid.center(t), h);
+                    self.player = Player::new(&self.realm.world, self.realm.world.grid.center(t), h);
                     self.player.heading = heading;
                     self.player.fix_heading();
                     self.smoke_state.log.push(format!("moved to open grass at tile {t}"));
@@ -177,22 +177,22 @@ impl Game {
                 self.time = noon_at(self.player.up());
                 for (kind, dist, side) in [(Kind::Mossback, 3.5, -0.8), (Kind::Gloomstalker, 5.5, 1.3)] {
                     let d = self.ahead(dist, side);
-                    let t = self.world.grid.locate(d);
-                    let y = self.world.surface_height(t) as f32 + 1.5;
-                    self.mobs.spawn(&self.world, kind, d, y);
+                    let t = self.realm.world.grid.locate(d);
+                    let y = self.realm.world.surface_height(t) as f32 + 1.5;
+                    self.realm.mobs.spawn(&self.realm.world, kind, d, y);
                 }
-                self.smoke_state.log.push(format!("spawned {} mobs in front of the player", self.mobs.list.len()));
+                self.smoke_state.log.push(format!("spawned {} mobs in front of the player", self.realm.mobs.list.len()));
             }
             251..=262 => {
-                if let Some(m) = self.mobs.list.first() {
-                    let p = m.body.world_at(self.world.spec(), 0.2);
-                    let q = self.mobs.list.last().map(|x| x.body.world_at(self.world.spec(), 1.0)).unwrap_or(p);
+                if let Some(m) = self.realm.mobs.list.first() {
+                    let p = m.body.world_at(self.realm.world.spec(), 0.2);
+                    let q = self.realm.mobs.list.last().map(|x| x.body.world_at(self.realm.world.spec(), 1.0)).unwrap_or(p);
                     self.look_at((p + q) * 0.5);
                 }
             }
             290..=335 => {
-                if let Some(m) = self.mobs.list.iter().find(|m| m.state.kind == Kind::Gloomstalker) {
-                    let p = m.body.world_at(self.world.spec(), 1.2);
+                if let Some(m) = self.realm.mobs.list.iter().find(|m| m.state.kind == Kind::Gloomstalker) {
+                    let p = m.body.world_at(self.realm.world.spec(), 1.2);
                     self.look_at(p);
                 }
                 if n.is_multiple_of(8) {
@@ -204,7 +204,7 @@ impl Game {
                     "after the fight: health {:.0}/{MAX_HEALTH}, mobs died {}, mobs left {}",
                     self.player.health,
                     self.kills,
-                    self.mobs.list.len()
+                    self.realm.mobs.list.len()
                 ));
             }
             _ => {}
@@ -217,24 +217,24 @@ impl Game {
                 // flatten a patch of ground, then put a lava pool and a
                 // water source on it 5 blocks apart
                 let level = self.player.body.y.floor() as i32 - 1;
-                let center = self.world.grid.locate(self.ahead(4.0, 0.0));
-                for t in self.world.grid.ring(center, 8) {
+                let center = self.realm.world.grid.locate(self.ahead(4.0, 0.0));
+                for t in self.realm.world.grid.ring(center, 8) {
                     for k in level - 3..level + 8 {
                         let b = if k < level { world::DIRT } else if k == level { world::GRASS } else { AIR };
-                        if self.world.get(t, k) != b {
-                            self.world.set_edit(t, k, b);
+                        if self.realm.world.get(t, k) != b {
+                            self.realm.world.set_edit(t, k, b);
                         }
                     }
                 }
                 self.player.body.y = level as f32 + 1.01;
                 self.player.body.vy = 0.0;
-                let la = self.world.grid.locate(self.ahead(3.0, 0.0));
-                let wa = self.world.grid.locate(self.ahead(8.0, 0.0));
-                let pool = self.world.grid.ring(la, 1);
+                let la = self.realm.world.grid.locate(self.ahead(3.0, 0.0));
+                let wa = self.realm.world.grid.locate(self.ahead(8.0, 0.0));
+                let pool = self.realm.world.grid.ring(la, 1);
                 for &t in &pool {
-                    self.world.set_edit(t, level + 1, world::LAVA);
+                    self.realm.world.set_edit(t, level + 1, world::LAVA);
                 }
-                self.world.set_edit(wa, level + 1, world::WATER);
+                self.realm.world.set_edit(wa, level + 1, world::WATER);
                 self.smoke_state.fluid_test = Some((la, wa));
                 self.smoke_state.log.push(format!(
                     "fluids: flattened ground at layer {level}, lava pool of {} sources and a water source 5 blocks apart on layer {}",
@@ -244,27 +244,27 @@ impl Game {
             }
             341..=440 => {
                 if let Some((la, wa)) = self.smoke_state.fluid_test {
-                    let a = self.world.grid.center(la) * self.world.spec().radius(self.player.body.y);
-                    let b = self.world.grid.center(wa) * self.world.spec().radius(self.player.body.y);
+                    let a = self.realm.world.grid.center(la) * self.realm.world.spec().radius(self.player.body.y);
+                    let b = self.realm.world.grid.center(wa) * self.realm.world.spec().radius(self.player.body.y);
                     self.look_at(a * 0.55 + b * 0.45);
                     self.player.pitch = self.player.pitch.min(-0.45);
                 }
             }
             441 => {
                 if let Some((la, _)) = self.smoke_state.fluid_test {
-                    let area = self.world.grid.ring(la, 9);
+                    let area = self.realm.world.grid.ring(la, 9);
                     let (mut wc, mut lc) = (0, 0);
                     for &t in &area {
-                        for k in self.world.spec().sea_level - 10..self.world.spec().layers {
-                            let b = self.world.get(t, k);
+                        for k in self.realm.world.spec().sea_level - 10..self.realm.world.spec().layers {
+                            let b = self.realm.world.get(t, k);
                             wc += is_water(b) as usize;
                             lc += is_lava(b) as usize;
                         }
                     }
                     self.smoke_state.log.push(format!(
                         "fluids after 1.7 s: {wc} water cells, {lc} lava cells nearby, {} lava cells turned to stone, active fluid cells {}",
-                        self.world.stone_made,
-                        self.world.active_fluid_cells()
+                        self.realm.world.stone_made,
+                        self.realm.world.active_fluid_cells()
                     ));
                 }
             }
@@ -276,9 +276,9 @@ impl Game {
         match n {
             475 => {
                 let start = self.player.body.tile;
-                let w = &self.world;
-                if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == self.world.spec().sea_level && w.get(t, self.world.spec().sea_level - 3) == world::WATER) {
-                    self.player = Player::new(&self.world, self.world.grid.center(t), self.world.spec().sea_level as f32 - 3.0);
+                let w = &self.realm.world;
+                if let Some(t) = bfs(w, start, 250_000, |t| w.surface_height(t) == self.realm.world.spec().sea_level && w.get(t, self.realm.world.spec().sea_level - 3) == world::WATER) {
+                    self.player = Player::new(&self.realm.world, self.realm.world.grid.center(t), self.realm.world.spec().sea_level as f32 - 3.0);
                     self.player.health = MAX_HEALTH;
                     self.smoke_state.log.push(format!("swim test start: layer {:.2}", self.player.body.y));
                 }
@@ -300,33 +300,33 @@ impl Game {
             535 => {
                 let p = &self.player.body;
                 self.smoke_state.log.push(format!("swim test end: layer {:.2}, in water {}", p.y, p.in_water));
-                let pent = (0..self.world.spec().tile_count() as u32).find(|&t| self.world.grid.is_pentagon(t) && is_dry_land(&self.world, t)).unwrap_or(0);
-                let h = self.world.surface_height(pent) as f32 + 1.01;
-                self.player = Player::new(&self.world, self.world.grid.center(pent), h);
+                let pent = (0..self.realm.world.spec().tile_count() as u32).find(|&t| self.realm.world.grid.is_pentagon(t) && is_dry_land(&self.realm.world, t)).unwrap_or(0);
+                let h = self.realm.world.surface_height(pent) as f32 + 1.01;
+                self.player = Player::new(&self.realm.world, self.realm.world.grid.center(pent), h);
                 self.player.pitch = -0.3;
                 self.smoke_state.fluid_test = Some((pent, pent));
                 self.smoke_state.log.push(format!(
                     "pentagon test start: tile {pent} sides {} layer {h:.2} top block {}",
-                    self.world.grid.sides(pent),
-                    self.world.get(pent, h as i32 - 1)
+                    self.realm.world.grid.sides(pent),
+                    self.realm.world.get(pent, h as i32 - 1)
                 ));
             }
             560 => {
                 let p = &self.player;
                 let pent = self.smoke_state.fluid_test.map(|f| f.0).unwrap_or(0);
-                let d = p.up().angle_between(self.world.grid.center(pent)) * self.world.spec().r_sea;
+                let d = p.up().angle_between(self.realm.world.grid.center(pent)) * self.realm.world.spec().r_sea;
                 self.smoke_state.log.push(format!(
                     "pentagon test end: walked {:.1} blocks, tile {} sides {} layer {:.2} on ground {}",
                     d,
                     p.body.tile,
-                    self.world.grid.sides(p.body.tile),
+                    self.realm.world.grid.sides(p.body.tile),
                     p.body.y,
                     p.body.on_ground
                 ));
             }
             561 => {
                 self.player.flying = true;
-                self.player.body.y = self.world.spec().sea_level as f32 + 45.0;
+                self.player.body.y = self.realm.world.spec().sea_level as f32 + 45.0;
                 self.player.pitch = -0.6;
                 self.time = noon_at(self.player.up()) - DAY_LENGTH * 0.06;
             }
@@ -423,30 +423,30 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     for l in &game.smoke_state.log {
         println!("{l}");
     }
-    println!("{}", Game::circumnavigation_test(&game.world));
+    println!("{}", Game::circumnavigation_test(&game.realm.world));
     let tmp = "smoke_save_test.bin";
     let state = game.save_state();
-    let ok = game.world.save(tmp, &state, &[], &game.entities(true)).is_ok();
+    let ok = game.realm.world.save(tmp, &state, &[], &game.realm.entities(true)).is_ok();
     let back = World::read_save(tmp);
     let _ = std::fs::remove_file(tmp);
     match back {
         Some(f) if ok => println!(
             "save/load: wrote {} edits, read back {} edits, seed match {}, player/inventory match {}",
-            game.world.edits.len(),
+            game.realm.world.edits.len(),
             f.edits.len(),
-            f.seed == game.world.seed,
+            f.seed == game.realm.world.seed,
             f.state == state
         ),
         _ => println!("save/load: FAILED"),
     }
     println!(
         "world: {} tiles ({} pentagons) x {} layers = {} blocks",
-        game.world.spec().tile_count(),
-        (0..game.world.spec().tile_count() as u32).filter(|&t| game.world.grid.is_pentagon(t)).count(),
-        game.world.spec().layers,
-        game.world.spec().tile_count() * game.world.spec().layers as usize
+        game.realm.world.spec().tile_count(),
+        (0..game.realm.world.spec().tile_count() as u32).filter(|&t| game.realm.world.grid.is_pentagon(t)).count(),
+        game.realm.world.spec().layers,
+        game.realm.world.spec().tile_count() * game.realm.world.spec().layers as usize
     );
-    println!("surface radius {:.1} blocks, circumference {:.0} blocks", game.world.spec().r_sea, game.world.spec().circumference());
+    println!("surface radius {:.1} blocks, circumference {:.0} blocks", game.realm.world.spec().r_sea, game.realm.world.spec().circumference());
     println!(
         "startup {:.0} ms: grid {:.0} ms, worldgen {:.0} ms, initial meshing + upload {:.0} ms",
         t.0, t.1, t.2, t.3
@@ -455,7 +455,7 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
     println!(
         "chunks with meshes {} / {}, quads {}, chunks drawn last frame {}, draw calls last frame {}, slabs {oslabs}+{wslabs}, shadow {:.1} MB, particles {:.0} KB",
         renderer.loaded_chunks(),
-        mesh::chunk_keys(&game.world).count(),
+        mesh::chunk_keys(&game.realm.world).count(),
         renderer.total_quads,
         renderer.drawn_chunks,
         renderer.draw_calls,
@@ -480,10 +480,10 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
         println!("GPU render pass time: unavailable (samples {})", gpu_times.len());
     }
     let lstats = renderer.layer_stats();
-    for (cy, (cnt, oq, wq)) in lstats.iter().enumerate().take(game.world.chunks_y()) {
+    for (cy, (cnt, oq, wq)) in lstats.iter().enumerate().take(game.realm.world.chunks_y()) {
         println!("  layer cy={cy} (k={}..{}): chunks={cnt}, opaque_quads={oq}, water_quads={wq}", cy * 16, (cy + 1) * 16);
     }
-    println!("mobs alive {}, sound: {}", game.mobs.list.len(), game.audio.status);
+    println!("mobs alive {}, sound: {}", game.realm.mobs.list.len(), game.audio.status);
     print_light_figures(game);
     if let Some(mb) = rss_mb() {
         let (cur, peak) = footprint_mb();
@@ -494,15 +494,15 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
 /// Light memory, cells still waiting, and what lighting one region costs
 /// the worker that generates it.
 pub(super) fn print_light_figures(game: &Game) {
-    let regions = game.world.loaded_count().max(1);
-    let bytes = game.world.light_bytes();
-    println!("light: {:.1} MB for {regions} regions ({:.0} KB each), {} cells waiting", bytes as f64 / 1048576.0, bytes as f64 / 1024.0 / regions as f64, game.world.light_pending());
-    let first = game.world.loaded_regions().next();
-    if let Some((region, geo)) = first.and_then(|r| Some((game.world.region(r)?.clone(), game.world.grid.region_geo(r)?))) {
+    let regions = game.realm.world.loaded_count().max(1);
+    let bytes = game.realm.world.light_bytes();
+    println!("light: {:.1} MB for {regions} regions ({:.0} KB each), {} cells waiting", bytes as f64 / 1048576.0, bytes as f64 / 1024.0 / regions as f64, game.realm.world.light_pending());
+    let first = game.realm.world.loaded_regions().next();
+    if let Some((region, geo)) = first.and_then(|r| Some((game.realm.world.region(r)?.clone(), game.realm.world.grid.region_geo(r)?))) {
         // what the worker spends lighting a region it has just generated
         let mut region = region;
         let start = Instant::now();
-        world::light::light_region(&mut region, geo, game.world.spec().layers as usize);
+        world::light::light_region(&mut region, geo, game.realm.world.spec().layers as usize);
         println!("light: one region lights in {:.1} ms", start.elapsed().as_secs_f64() * 1000.);
     }
 }

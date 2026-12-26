@@ -186,22 +186,26 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
 impl Game {
     /// Everyone a projectile can hit, as `(id, feet, up)`.
     fn shot_targets(&self) -> Vec<(u16, Vec3, Vec3)> {
-        let mut v = vec![(0, self.player.feet_world(self.world.spec()), self.player.up())];
+        let mut v = Vec::new();
+        if self.here() {
+            v.push((0, self.player.feet_world(self.realm.world.spec()), self.player.up()));
+        }
         if let Role::Host(h) = &self.role {
-            v.extend(h.clients.iter().filter_map(|c| c.body.as_ref().map(|b| (c.id, b.feet_world(self.world.spec()), b.dir))));
+            let here = self.realm.id;
+            v.extend(h.clients.iter().filter(|c| c.realm == here).filter_map(|c| c.body.as_ref().map(|b| (c.id, b.feet_world(self.realm.world.spec()), b.dir))));
         }
         v
     }
 
     pub(super) fn update_shots(&mut self, dt: f32) {
-        if self.shots.list.is_empty() {
+        if self.realm.shots.list.is_empty() {
             return;
         }
         if self.role.is_guest() {
-            self.shots.coast(self.world.spec(), dt);
+            self.realm.shots.coast(self.realm.world.spec(), dt);
             return;
         }
-        let single_target = [(0, self.player.feet_world(self.world.spec()), self.player.up())];
+        let single_target = [(0, self.player.feet_world(self.realm.world.spec()), self.player.up())];
         let host_targets;
         let targets: &[(u16, Vec3, Vec3)] = if matches!(self.role, Role::Single) {
             &single_target
@@ -210,8 +214,8 @@ impl Game {
             &host_targets
         };
         let mut hits = Vec::new();
-        let (world, mobs, pvp) = (&self.world, &self.mobs, self.pvp);
-        self.shots.list.retain_mut(|s| {
+        let (world, mobs, pvp) = (&self.realm.world, &self.realm.mobs, self.pvp);
+        self.realm.shots.list.retain_mut(|s| {
             if s.kind.def().fishes {
                 if let Some(item)=fish(world,s,dt) {
                     hits.push((Struck::Catch(item),s.clone(),s.pos));
@@ -219,7 +223,7 @@ impl Game {
                 }
                 return s.age<s.kind.def().lifetime;
             }
-            fall(self.world.spec(), s, dt);
+            fall(self.realm.world.spec(), s, dt);
             let step = s.vel * dt;
             let len = step.length();
             if let Some((d, what)) = first_hit(world, mobs, targets, s, step / len.max(1e-6), len, pvp) {
@@ -249,24 +253,24 @@ impl Game {
             Struck::Terrain => {}
             Struck::Catch(item) => {
                 let here=match (s.owner,&self.role) {
-                    (Owner::Player(0),_)=>Some(self.player.body.world_at(self.world.spec(), 0.7)),
-                    (Owner::Player(id),Role::Host(h))=>h.clients.iter().find(|c|c.id==id).and_then(|c|c.body.as_ref()).map(|b|b.world_at(self.world.spec(), 0.7)),
+                    (Owner::Player(0),_)=>Some(self.player.body.world_at(self.realm.world.spec(), 0.7)),
+                    (Owner::Player(id),Role::Host(h))=>h.clients.iter().find(|c|c.id==id).and_then(|c|c.body.as_ref()).map(|b|b.world_at(self.realm.world.spec(), 0.7)),
                     _=>None,
                 };
-                if let Some(pos)=here && pos.distance(at)<block_size(self.world.spec(), at)*22. && let Some(stack)=craft::Stack::new(item,1){
-                    self.drops.spawn(&self.world,pos,stack);
+                if let Some(pos)=here && pos.distance(at)<block_size(self.realm.world.spec(), at)*22. && let Some(stack)=craft::Stack::new(item,1){
+                    self.realm.drops.spawn(&self.realm.world,pos,stack);
                     self.audio.play(Sfx::Splash);
                 }
             }
             Struck::Creature(i) => {
-                let landed = self.mobs.strike(i, &blow);
+                let landed = self.realm.mobs.strike(i, &blow);
                 if landed && let Owner::Player(id)=s.owner {self.note_hit(i,id);}
                 if landed && s.owner == Owner::Player(0) {
                     self.recovery.fought();
                     self.audio.play(Sfx::MobHurt);
                 }
                 if landed {
-                    let (name, hp) = (self.mobs.list[i].state.kind.name(), self.mobs.list[i].state.health.max(0.0));
+                    let (name, hp) = (self.realm.mobs.list[i].state.kind.name(), self.realm.mobs.list[i].state.health.max(0.0));
                     self.smoke_note(|| format!("projectile hit {name}: health {hp:.0}"));
                 }
             }
@@ -296,14 +300,14 @@ impl Game {
         if power < MIN_POWER {
             return;
         }
-        let (eye, look) = (self.player.eye_world(self.world.spec()), self.player.look_dir());
+        let (eye, look) = (self.player.eye_world(self.realm.world.spec()), self.player.look_dir());
         self.audio.play(Sfx::Sling);
         if let Role::Guest(g) = &mut self.role {
             g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power });
             return;
         }
         if let Some((shot, broken)) = load(&mut self.inv, self.hotbar) {
-            self.shots.fire(self.world.spec(), shot, eye, look, power, Owner::Player(0));
+            self.realm.shots.fire(self.realm.world.spec(), shot, eye, look, power, Owner::Player(0));
             if let Some(b) = broken {
                 self.audio.play(Sfx::ToolBreak);
                 self.say(format!("{} broke", b.name()));
@@ -318,7 +322,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let Some(body) = &c.body else { return };
-        let near = from.is_finite() && from.distance(body.world_at(self.world.spec(), player::EYE)) < 3.0 * block_size(self.world.spec(), from);
+        let near = from.is_finite() && from.distance(body.world_at(self.realm.world.spec(), player::EYE)) < 3.0 * block_size(self.realm.world.spec(), from);
         if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
             return;
         }
@@ -328,7 +332,7 @@ impl Game {
             c.notify_broken(b);
         }
         c.sync_inventory();
-        self.shots.fire(self.world.spec(), shot, from, aim, power, Owner::Player(id));
+        self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, power, Owner::Player(id));
         if self.smoke {
             self.net_log(format!("guest {id} threw a {}", shot.def().name));
         }

@@ -2,21 +2,21 @@ use super::*;
 
 impl Game {
     fn collect_changes(&mut self) {
-        let changed = std::mem::take(&mut self.world.changed);
+        let changed = std::mem::take(&mut self.realm.world.changed);
         for (t, k) in changed {
             let mut tiles = [0u32; 7];
             tiles[0] = t;
-            let nbs = self.world.grid.neighbors(t);
+            let nbs = self.realm.world.grid.neighbors(t);
             tiles[1..1 + nbs.len()].copy_from_slice(&nbs);
             for &tt in &tiles[..1 + nbs.len()] {
                 for dk in -1..=1 {
-                    if let Some(key) = ChunkKey::of_cell(&self.world, tt, k + dk) {
+                    if let Some(key) = ChunkKey::of_cell(&self.realm.world, tt, k + dk) {
                         self.remesh.insert(key);
                     }
                 }
             }
         }
-        for (group, cy) in self.world.take_light_changes() {
+        for (group, cy) in self.realm.world.take_light_changes() {
             let key = ChunkKey { group, cy };
             if self.chunk_mode.get(key.id()).is_some_and(|&m| m != 0) && !self.remesh.contains(&key) {
                 self.remesh_light.insert(key);
@@ -30,7 +30,7 @@ impl Game {
             return;
         }
         let (pdir, py) = (self.player.up(), self.player.body.y);
-        let grid = &self.world.grid;
+        let grid = &self.realm.world.grid;
         let mut keys: Vec<ChunkKey> = self.remesh_light.iter().copied().collect();
         if keys.len() > LIGHT_REMESH_PER_FRAME {
             keys.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
@@ -41,7 +41,7 @@ impl Game {
             if jobs.iter().any(|j| j.0 == key) {
                 continue;
             }
-            if let Some(mode) = Self::desired_mesh_mode(&self.world, pdir, py, key) {
+            if let Some(mode) = Self::desired_mesh_mode(&self.realm.world, pdir, py, key) {
                 jobs.push((key, mode));
             }
         }
@@ -70,21 +70,21 @@ impl Game {
     fn update_chunk_detail(&mut self, renderer: &mut Renderer) {
         let pdir = self.player.up();
         let py = self.player.body.y;
-        let moved_horiz = pdir.dot(self.last_detail_dir) < (8.0f32 / self.world.spec().r_sea).cos();
+        let moved_horiz = pdir.dot(self.last_detail_dir) < (8.0f32 / self.realm.world.spec().r_sea).cos();
         let moved_vert = (py - self.last_detail_y).abs() >= 6.0;
         if !moved_horiz && !moved_vert {
             return;
         }
         self.last_detail_dir = pdir;
         self.last_detail_y = py;
-        let near_cos = (52.0f32 / self.world.spec().r_sea).cos();
-        let far_cos = (76.0f32 / self.world.spec().r_sea).cos();
-        let chunks_y = self.world.chunks_y() as u8;
-        for r in self.world.loaded_regions() {
+        let near_cos = (52.0f32 / self.realm.world.spec().r_sea).cos();
+        let far_cos = (76.0f32 / self.realm.world.spec().r_sea).cos();
+        let chunks_y = self.realm.world.chunks_y() as u8;
+        for r in self.realm.world.loaded_regions() {
             for q in 0..planet::GROUPS_PER_REGION {
                 let gi = r * planet::GROUPS_PER_REGION + q;
-                let d = self.world.grid.group_dir(gi as u32).dot(pdir);
-                let edited = self.world.group_edited(gi as u32);
+                let d = self.realm.world.grid.group_dir(gi as u32).dot(pdir);
+                let edited = self.realm.world.group_edited(gi as u32);
                 if d >= near_cos {
                     for cy in 0..chunks_y {
                         let cy_bot = cy as i32 * mesh::CL;
@@ -100,7 +100,7 @@ impl Game {
                     for cy in 0..chunks_y {
                         let key = ChunkKey { group: gi as u32, cy };
                         let id = key.id();
-                        if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
+                        if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.realm.world, key) {
                             renderer.unload_chunk(key);
                             self.chunk_mode[id] = 0;
                         }
@@ -113,7 +113,7 @@ impl Game {
     /// Total threads for `mesh_many_modes`: the calling thread plus remaining worker slots
     /// (`THREADS - background_workers`), keeping total worker threads strictly <= `THREADS`.
     fn mesh_threads(&self) -> usize {
-        let bg = if self.stream.is_some() { world::stream::WORKERS } else { 0 } + usize::from(self.coarse.is_some());
+        let bg = if self.realm.stream.is_some() { world::stream::WORKERS } else { 0 } + usize::from(self.realm.coarse.is_some());
         1 + THREADS.saturating_sub(bg)
     }
 
@@ -123,7 +123,7 @@ impl Game {
             *left = left.saturating_sub(1);
             if *left == 0 {
                 self.region_pending.remove(&r);
-                if self.world.region(r).is_some() {
+                if self.realm.world.region(r).is_some() {
                     self.region_meshed[r] = true;
                     self.loaded_dirty = true;
                 }
@@ -135,10 +135,10 @@ impl Game {
     fn new_region_jobs(&mut self, renderer: &mut Renderer, limit: usize) -> Vec<(ChunkKey, MeshMode)> {
         let (pdir, py) = (self.player.up(), self.player.body.y);
         // Drop queued chunks whose regions have already unloaded.
-        self.remesh_new.retain(|k| self.world.region(k.group as usize / planet::GROUPS_PER_REGION).is_some());
+        self.remesh_new.retain(|k| self.realm.world.region(k.group as usize / planet::GROUPS_PER_REGION).is_some());
         if self.remesh_new.len() > limit * 2 {
             // Sort nearest-first so fast flight meshes regions right under the player before trailing ones.
-            let grid = &self.world.grid;
+            let grid = &self.realm.world.grid;
             let mut tmp: Vec<ChunkKey> = self.remesh_new.drain(..).collect();
             tmp.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
             tmp.dedup();
@@ -147,7 +147,7 @@ impl Game {
         let mut jobs = Vec::new();
         while jobs.len() < limit {
             let Some(key) = self.remesh_new.pop_front() else { break };
-            match Self::desired_mesh_mode(&self.world, pdir, py, key) {
+            match Self::desired_mesh_mode(&self.realm.world, pdir, py, key) {
                 Some(mode) => jobs.push((key, mode)),
                 None => {
                     renderer.unload_chunk(key);
@@ -170,7 +170,7 @@ impl Game {
         for key in urgent_keys {
             self.remesh.remove(&key);
             self.remesh_lazy.remove(&key);
-            match Self::desired_mesh_mode(&self.world, pdir, py, key) {
+            match Self::desired_mesh_mode(&self.realm.world, pdir, py, key) {
                 Some(mode) => jobs.push((key, mode)),
                 None => {
                     renderer.unload_chunk(key);
@@ -188,7 +188,7 @@ impl Game {
                 if self.chunk_mode[key.id()] == 2 {
                     continue;
                 }
-                if let Some(mode) = Self::desired_mesh_mode(&self.world, pdir, py, key) {
+                if let Some(mode) = Self::desired_mesh_mode(&self.realm.world, pdir, py, key) {
                     jobs.push((key, mode));
                 }
             }
@@ -196,7 +196,7 @@ impl Game {
         self.light_jobs(&mut jobs);
         let threads = self.mesh_threads();
         if jobs.len() >= 3 && threads >= 2 {
-            let meshes = mesh::mesh_many_modes(&self.world, &jobs, threads.min(jobs.len()));
+            let meshes = mesh::mesh_many_modes(&self.realm.world, &jobs, threads.min(jobs.len()));
             for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
@@ -204,7 +204,7 @@ impl Game {
             }
         } else {
             for (key, mode) in jobs {
-                let m = mesh::mesh_chunk_mode(&self.world, key, mode);
+                let m = mesh::mesh_chunk_mode(&self.realm.world, key, mode);
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
                 self.note_region_chunk_done(key);
@@ -215,6 +215,14 @@ impl Game {
     /// Once per frame after the simulation steps: rebuild changed meshes.
     pub(super) fn after_steps(&mut self, renderer: &mut Renderer) {
         let tr = self.smoke.then(Instant::now);
+        if std::mem::take(&mut self.realm_changed) {
+            renderer.unload_all();
+            renderer.set_planet(self.realm.world.spec());
+            for r in &mut self.away {
+                r.coarse = None;
+            }
+            self.start_coarse(renderer);
+        }
         self.stream_regions(renderer);
         self.update_chunk_detail(renderer);
         self.collect_changes();
@@ -222,5 +230,24 @@ impl Game {
         if let Some(tr) = tr {
             self.smoke_state.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
         }
+    }
+
+    /// Start the far terrain of the realm the player is in, on spheres that
+    /// stream, with the patches near the player uploaded straight away.
+    pub(super) fn start_coarse(&mut self, renderer: &mut Renderer) {
+        if self.realm.world.spec().fits_whole() {
+            self.realm.coarse = None;
+            return;
+        }
+        let world = &self.realm.world;
+        let loaded = coarse::LoadedRegions::from_regions(&world.grid.lat, world.loaded_regions());
+        self.coarse_edit_rev = world.edit_rev;
+        let edits = std::sync::Arc::new(coarse::CoarseEdits::from_world(world, self.coarse_edit_rev));
+        let mut cs = coarse::CoarseSystem::new(world.grid.lat.clone(), world.spec().clone(), world.seed, edits);
+        let eye = self.player.eye_world(world.spec());
+        cs.prewarm(eye, self.settings.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
+        self.loaded_ready = loaded;
+        self.loaded_dirty = false;
+        self.realm.coarse = Some(cs);
     }
 }

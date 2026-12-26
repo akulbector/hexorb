@@ -23,7 +23,7 @@ impl Game {
             .ok(),
             None => None,
         };
-        self.world.net_dirty = Some(Vec::new());
+        self.realm.world.net_dirty = Some(Vec::new());
         self.role = Role::Host(Box::new(HostNet {
             listener,
             port,
@@ -136,11 +136,11 @@ impl Game {
         players.extend(h.clients.iter().map(|o| (o.id, o.name.clone())));
         let welcome = Welcome {
             id,
-            seed: self.world.seed,
+            seed: self.world_seed,
             time: self.time,
             spawn,
             saved: saved.clone(),
-            freq: self.world.spec().freq as u32,
+            freq: self.surface_freq as u32,
             host_name: self.name.clone(),
             pvp: h.pvp,
             players,
@@ -148,7 +148,7 @@ impl Game {
         let start_dir = welcome_dir(&welcome);
         // the guest generates the world itself and then asks about each region it holds
         c.send(&Msg::Welcome(Box::new(welcome)));
-        c.send(&Msg::Weather { wet: self.weather.wet, target: self.weather.target });
+        c.send(&Msg::Weather { wet: self.realm.weather.wet, target: self.realm.weather.target });
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -173,6 +173,7 @@ impl Game {
             joined: Instant::now(),
             join_ms: None,
             start_dir,
+            realm: crate::defs::realms::RealmId::SURFACE,
             regions: HashSet::new(),
             waiting: Vec::new(),
         });
@@ -200,7 +201,17 @@ impl Game {
         self.save_quiet();
     }
 
+    /// A message from guest `id` acts on the realm they are in.
     fn host_handle(&mut self, id: u16, m: Msg) {
+        if matches!(m, Msg::Bye) {
+            return self.host_remove(id, "left the game");
+        }
+        let Role::Host(h) = &self.role else { return };
+        let Some(realm) = h.clients.iter().find(|c| c.id == id).map(|c| c.realm) else { return };
+        self.in_realm(realm, |g| g.host_handle_here(id, m));
+    }
+
+    fn host_handle_here(&mut self, id: u16, m: Msg) {
         match m {
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
             Msg::InvAction { action } => self.host_inv_action(id, action),
@@ -219,14 +230,13 @@ impl Game {
                 }
             }
             Msg::Notice { text } => self.host_check_notice(&text),
-            Msg::Bye => self.host_remove(id, "left the game"),
             _ => {}
         }
     }
 
     fn host_player_state(&mut self, id: u16, t: f32, p: NetPlayer) {
         let now = self.net_clock();
-        let world = &self.world;
+        let world = &self.realm.world;
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         if c.join_ms.is_none() {
@@ -237,7 +247,7 @@ impl Game {
         c.clock.observe(t as f64, now);
         c.track.push(t as f64, Pose::of_player(&p));
         let pos = Vec3::from(p.pos);
-        let y = self.world.spec().layer_of_radius(pos.length());
+        let y = self.realm.world.spec().layer_of_radius(pos.length());
         if pos.is_finite() && (0.0..=crate::player::MAX_FLY_LAYER + 4.0).contains(&y) {
             let dir = pos.normalize();
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
@@ -250,7 +260,7 @@ impl Game {
                 body.vy = (y-prev.y) / (SEND_EVERY as f32 * crate::game::STEP);
                 if body.on_ground && prev.vy < -11. && !flag_set(p.flags,FLY_BIT)
                     && !flag_set(p.flags,WATER_BIT) && prev.dir.dot(dir)>0.999 {
-                    self.world.trample(body.tile,ground);
+                    self.realm.world.trample(body.tile,ground);
                 }
             }
             c.body = Some(body);
@@ -259,32 +269,32 @@ impl Game {
     }
 
     fn host_inv_action(&mut self, id: u16, action: net::InvAction) {
-        let world = &self.world;
+        let world = &self.realm.world;
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
             net::InvAction::Barter{id,row,give}=>{
                 if let Some(body)=&c.body {
-                    self.courts.trade(&mut self.world,&self.mobs,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
-                    c.conn.send(&Msg::Courts(self.courts.encode(Some((&c.name.to_lowercase(),body,&self.world)))));
+                    self.realm.courts.trade(&mut self.realm.world,&self.realm.mobs,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
+                    c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
                 }
             }
             net::InvAction::Tend{slot,id}=>{
-                if let Some(body)=&c.body {self.mobs.tend(world,&mut c.inv,slot as usize,body,id);}
+                if let Some(body)=&c.body {self.realm.mobs.tend(world,&mut c.inv,slot as usize,body,id);}
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
-                    if !self.world.is_cell(cell) {
+                    if !self.realm.world.is_cell(cell) {
                         return;
                     }
-                    let at = self.world.cell_of(cell);
-                    crate::game::farm::use_cell(&mut self.world,&mut c.inv,slot as usize,body,at);
+                    let at = self.realm.world.cell_of(cell);
+                    crate::game::farm::use_cell(&mut self.realm.world,&mut c.inv,slot as usize,body,at);
                 }
             }
             net::InvAction::Drop { slot, all } => {
                 if let (Some(b), Some(last)) = (&c.body, &c.last) {
-                    self.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
+                    self.realm.drops.toss(world, b, Vec3::from(last.heading), &mut c.inv, slot as usize, all);
                 }
             }
             net::InvAction::Swap { a, b } => {
@@ -323,10 +333,10 @@ impl Game {
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
             c.guest_swing(slot, from)
         };
-        if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
-            if self.mobs.strike(i, &blow){self.note_hit(i,id);}
+        if let (Some(blow), Some(i)) = (hit, self.realm.mobs.index_of(mid)) {
+            if self.realm.mobs.strike(i, &blow){self.note_hit(i,id);}
             if self.smoke {
-                self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.mobs.list[i].state.health.max(0.0)));
+                self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.realm.mobs.list[i].state.health.max(0.0)));
             }
             let Role::Host(h) = &mut self.role else { return };
             if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
@@ -358,14 +368,14 @@ impl Game {
     /// A guest generated `region` with cells hashing to `hash`. Answer now
     /// if the region is loaded here; otherwise once it loads.
     fn host_region_check(&mut self, id: u16, region: u32, hash: u64) {
-        if region as usize >= self.world.grid.region_count() {
+        if region as usize >= self.realm.world.grid.region_count() {
             return;
         }
-        let loaded = self.world.region(region as usize).is_some();
+        let loaded = self.realm.world.region(region as usize).is_some();
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         if loaded {
-            send_region(&self.world, c, region, hash);
+            send_region(&self.realm.world, c, region, hash);
         } else {
             c.waiting.retain(|w| w.0 != region);
             c.waiting.push((region, hash));
@@ -374,9 +384,9 @@ impl Game {
 
     /// Answer the region checks waiting on regions that have loaded since.
     fn host_answer_waiting(&mut self) {
-        let world = &self.world;
+        let world = &self.realm.world;
         let Role::Host(h) = &mut self.role else { return };
-        for c in &mut h.clients {
+        for c in h.clients.iter_mut().filter(|c| c.realm == world.realm) {
             let mut i = 0;
             while i < c.waiting.len() {
                 let (r, hash) = c.waiting[i];
@@ -395,43 +405,62 @@ impl Game {
         let parts: Vec<&str> = text.split_whitespace().collect();
         if let ["check", hash, tile] = parts[..]
             && let Ok(t) = tile.parse::<u32>()
-            && (t as usize) < self.world.spec().tile_count()
+            && (t as usize) < self.realm.world.spec().tile_count()
         {
-            let mine = format!("{:016x}", region_hash(&self.world, t));
+            let mine = format!("{:016x}", region_hash(&self.realm.world, t));
             self.net_log(format!("blocks around tile {t}: guest hash {hash}, host hash {mine}: {}", if hash == mine { "match" } else { "MISMATCH" }));
         }
     }
 
+    /// Send each guest the news of the realm they are in.
     pub(super) fn host_send(&mut self) {
+        let mut realms = self.guest_realms();
+        realms.push(self.realm.id);
+        realms.sort_unstable();
+        realms.dedup();
+        for id in realms {
+            self.in_realm(id, |g| g.host_send_realm());
+        }
+        let name = self.name.clone();
+        let Role::Host(h) = &mut self.role else { return };
+        if let Some(a) = &mut h.announcer {
+            a.tick(&net::Beacon { protocol: net::PROTOCOL, port: h.port, players: (h.clients.len() + 1) as u8, name, version: net::GAME_VERSION.into() });
+        }
+    }
+
+    fn host_send_realm(&mut self) {
         self.host_answer_waiting();
         let mut cells = Vec::new();
-        if let Some(d) = &mut self.world.net_dirty
+        if let Some(d) = &mut self.realm.world.net_dirty
             && !d.is_empty()
         {
             d.sort_unstable();
             d.dedup();
             let dirty = std::mem::take(d);
-            cells = dirty.iter().map(|&i| (i, self.world.voxel_at(i))).collect();
+            cells = dirty.iter().map(|&i| (i, self.realm.world.voxel_at(i))).collect();
         }
-        let per = region_cell_count(&self.world);
+        let per = region_cell_count(&self.realm.world);
         let me = self.net_player(0);
-        let entities = self.entities(false);
+        let entities = self.realm.entities(false);
         let time = self.time;
-        let weather_msg = self.sim_steps.is_multiple_of(180).then_some(Msg::Weather {
-            wet: self.weather.wet,
-            target: self.weather.target,
+        let weather_msg = (self.sim_steps.is_multiple_of(180) && self.realm.id.def().weather).then_some(Msg::Weather {
+            wet: self.realm.weather.wet,
+            target: self.realm.weather.target,
         });
-        let name = self.name.clone();
+        let (here, realm) = (self.here(), self.realm.id);
         let Role::Host(h) = &mut self.role else { return };
-        let mut players = vec![me];
-        players.extend(h.clients.iter().filter_map(|c| {
+        let mut players = Vec::new();
+        if here {
+            players.push(me);
+        }
+        players.extend(h.clients.iter().filter(|c| c.realm == realm).filter_map(|c| {
             let mut p = c.last.clone()?;
             p.vitals = c.needs.vitals;
             p.held = c.inv.hotbar_item(p.slot as usize).0;
             Some(p)
         }));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
-        for c in &mut h.clients {
+        for c in h.clients.iter_mut().filter(|c| c.realm == realm) {
             // only the changes in regions this guest holds
             if !cells.is_empty() {
                 let mine: Vec<(world::Cell, world::Voxel)> = cells.iter().copied().filter(|&(i, _)| c.regions.contains(&((i / per) as u32))).collect();
@@ -442,25 +471,22 @@ impl Game {
             if let Some(ref wm) = weather_msg {
                 c.conn.send(wm);
             }
-            if self.sim_steps.is_multiple_of(30) && let Some(body)=&c.body && !self.courts.records.is_empty(){
-                c.conn.send(&Msg::Courts(self.courts.encode(Some((&c.name.to_lowercase(),body,&self.world)))));
+            if self.sim_steps.is_multiple_of(30) && let Some(body)=&c.body && !self.realm.courts.records.is_empty(){
+                c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
             }
             c.conn.send(&snap);
             c.conn.flush();
-        }
-        if let Some(a) = &mut h.announcer {
-            a.tick(&net::Beacon { protocol: net::PROTOCOL, port: h.port, players: (h.clients.len() + 1) as u8, name, version: net::GAME_VERSION.into() });
         }
     }
 
     /// Validate and apply one guest block break or placement against the
     /// guest's authoritative slot inventory, then sync inventory back.
     fn host_set_cell(&mut self, id: u16, cell: world::Cell, expect: world::Voxel, block: world::Voxel, slot: usize) {
-        if !self.world.is_cell(cell) {
+        if !self.realm.world.is_cell(cell) {
             return;
         }
-        let (t, k) = self.world.cell_of(cell);
-        let cur = self.world.voxel(t, k);
+        let (t, k) = self.realm.world.cell_of(cell);
+        let cur = self.realm.world.voxel(t, k);
         let (cb, eb, bb) = (cur.block(), expect.block(), block.block());
         // fluid may have flowed in or out since the guest looked
         let same = cur == expect || (world::is_fluid(cb) && world::is_fluid(eb)) || (cb == world::AIR && world::is_fluid(eb));
@@ -473,17 +499,17 @@ impl Game {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
                         apply = true;
-                        self.courts.broken(&self.world,(t,k),cb,&c.name.to_lowercase());
-                        let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
+                        self.realm.courts.broken(&self.realm.world,(t,k),cb,&c.name.to_lowercase());
+                        let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
                         if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
-                            let miner = c.body.as_ref().map_or(self.world.grid.center(t), |b| b.dir);
-                            self.drops.mined(&self.world, (t, k), item, miner);
-                            self.drops.bonus(&self.world,(t,k),roll,miner);
+                            let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
+                            self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
+                            self.realm.drops.bonus(&self.realm.world,(t,k),roll,miner);
                         }
                         c.wear_tool(slot, 1);
                     }
                 } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
-                    && self.world.can_place(t, k, block)
+                    && self.realm.world.can_place(t, k, block)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)
                     && c.inv.take_from_slot(slot, 1).is_some()
                 {
@@ -494,9 +520,9 @@ impl Game {
         }
         if apply {
             if cur != block {
-                self.world.set_edit(t, k, block);
+                self.realm.world.set_edit(t, k, block);
             }
-        } else if let Some(d) = &mut self.world.net_dirty {
+        } else if let Some(d) = &mut self.realm.world.net_dirty {
             // tell the guest what is really there
             d.push(cell);
         }

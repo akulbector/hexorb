@@ -47,8 +47,8 @@ impl Game {
         let (side, _) = planet::tangent_frame(up);
         let forward = up.cross(side);
         let y = 136.;
-        let base = up * self.world.spec().radius(y);
-        let s = self.world.spec().radius(y + 1.) - self.world.spec().radius(y);
+        let base = up * self.realm.world.spec().radius(y);
+        let s = self.realm.world.spec().radius(y + 1.) - self.realm.world.spec().radius(y);
         let eye = base + (up * 1.45 - forward * 5.) * s;
         let view = glam::camera::rh::view::look_to_mat4(eye, (base + up * s * 0.88 - eye).normalize(), up);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(40f32.to_radians(), 16. / 9., 0.05) * view;
@@ -60,13 +60,13 @@ impl Game {
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
             moon: [moon.x, moon.y, moon.z, moon_phase],
-            params: [0., 0., self.world.spec().r_sea, 0.0035],
+            params: [0., 0., self.realm.world.spec().r_sea, 0.0035],
             fog_tint: [1., 1., 1., 0.],
-            coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
+            coarse: [0.2, self.realm.world.spec().freq as f32, 0.0, self.realm.world.spec().layer_radius(self.realm.world.spec().sea_level)],
             fx: [0.0; 4],
             sky_fx: [0.0; 4],
         };
-        Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.world.spec().clone() }
+        Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.realm.world.spec().clone() }
     }
 
     /// Every creature, and a plain player, from the front, side and three-quarters.
@@ -79,7 +79,7 @@ impl Game {
                 None => {
                     for (dir, feet, heading, walking) in st.spots() {
                         let walk = if walking { 1.5 } else { 0. };
-                        mobs::mesh_player_into(self.world.spec(), &mut vertices, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, PLAIN);
+                        mobs::mesh_player_into(self.realm.world.spec(), &mut vertices, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, PLAIN);
                     }
                 }
             }
@@ -92,7 +92,7 @@ impl Game {
     pub(super) fn figures(&self, out: &mut Vec<mesh::Vertex>, kind: Kind, st: &Stage, charge: f32) {
         let mut models = Mobs::new(1);
         for (dir, _, heading, walking) in st.spots() {
-            let i = models.spawn(&self.world, kind, dir, st.y);
+            let i = models.spawn(&self.realm.world, kind, dir, st.y);
             let m = &mut models.list[i];
             m.state.heading = heading;
             m.state.charge = charge;
@@ -100,17 +100,17 @@ impl Game {
                 m.body.vel = heading * 3.;
             }
         }
-        models.mesh_into(&self.world, 0.17, out);
+        models.mesh_into(&self.realm.world, 0.17, out);
     }
 }
 
 impl Game {
     pub(super) fn smoke_drops(&mut self) {
-        self.drops.list.clear();
-        self.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.mobs.list.clear();
         self.message.1 = 0.;
-        let w = &self.world;
-        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
+        let w = &self.realm.world;
+        let t = bfs(w, self.player.body.tile, self.realm.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             w.get(t, h) == world::GRASS && w.grid.ring(t, 2).iter().all(|&n| w.surface_height(n) == h && w.get(n, h) == world::GRASS)
         })
@@ -124,16 +124,16 @@ impl Game {
             .into_iter()
             .enumerate()
         {
-            let pos = self.ahead(2.78, (i as f32 - 2.) * 0.89) * self.world.spec().radius(y + 0.6);
-            self.drops.spawn(w, pos, craft::Stack::new(item, 1).unwrap());
+            let pos = self.ahead(2.78, (i as f32 - 2.) * 0.89) * self.realm.world.spec().radius(y + 0.6);
+            self.realm.drops.spawn(w, pos, craft::Stack::new(item, 1).unwrap());
         }
     }
 
     pub(super) fn smoke_crowd(&mut self) {
-        assert_eq!(self.drops.list.len(), 5);
-        assert!(self.drops.list.iter().all(|d| d.body.on_ground));
-        self.drops.list.clear();
-        let w = &self.world;
+        assert_eq!(self.realm.drops.list.len(), 5);
+        assert!(self.realm.drops.list.iter().all(|d| d.body.on_ground));
+        self.realm.drops.list.clear();
+        let w = &self.realm.world;
         let mut meadow: Vec<_> = w
             .grid
             .ring(self.player.body.tile, 24)
@@ -141,7 +141,7 @@ impl Game {
             .filter(|&t| {
                 let dir = w.grid.center(t);
                 let h = w.surface_height(t);
-                let ahead = (dir - self.player.up()).dot(self.player.heading) * self.world.spec().r_sea;
+                let ahead = (dir - self.player.up()).dot(self.player.heading) * self.realm.world.spec().r_sea;
                 ahead > 3. && w.get(t, h) == world::GRASS && !w.get(t, h + 1).is_solid()
             })
             .collect();
@@ -155,10 +155,10 @@ impl Game {
             let y = w.surface_height(t) as f32 + 1.01;
             if i % 7 < 2 {
                 let kind = [Kind::Cow, Kind::Sheep, Kind::Chicken, Kind::Pig][i % 4];
-                self.mobs.spawn(w, kind, dir, y);
+                self.realm.mobs.spawn(w, kind, dir, y);
             } else {
                 let stack = craft::Stack::new([craft::BRICK, craft::LOG, craft::STONE, craft::LAMP][i % 4], 64).unwrap();
-                self.drops.spawn(w, dir * self.world.spec().radius(y + 0.45), stack);
+                self.realm.drops.spawn(w, dir * self.realm.world.spec().radius(y + 0.45), stack);
             }
         }
         self.player.flying = true;
@@ -167,7 +167,7 @@ impl Game {
     }
 
     pub(super) fn crowd_results(&self, renderer: &Renderer) {
-        let counts = (self.mobs.list.len(), self.drops.list.len());
+        let counts = (self.realm.mobs.list.len(), self.realm.drops.list.len());
         assert_eq!(counts, (40, 100));
         let mut ms = self.smoke_state.frame_times[660..].to_vec();
         ms.sort_by(f32::total_cmp);
@@ -183,8 +183,8 @@ impl Game {
             smoke::footprint_mb().1
         );
         let path = "smoke_entities_test.bin";
-        let saved = self.entities(true);
-        self.world.save(path, &self.save_state(), &[], &saved).unwrap();
+        let saved = self.realm.entities(true);
+        self.realm.world.save(path, &self.save_state(), &[], &saved).unwrap();
         let file = World::read_save(path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(file.entities, saved);
@@ -195,7 +195,7 @@ impl Game {
     /// Put the collision centre just over the downhill edge, with the
     /// footprint still supported by the high tile. Use real terrain here.
     pub(super) fn slope_gallery(&self, renderer: &mut Renderer) {
-        let w = &self.world;
+        let w = &self.realm.world;
         let (low, high) = w
             .grid
             .ring(self.player.body.tile, 12)
@@ -217,10 +217,10 @@ impl Game {
         let lower = w.grid.center(low);
         let dir = upper.lerp(lower, 0.56).normalize();
         let y = w.surface_height(high) as f32 + 1.0001;
-        let feet = dir * self.world.spec().radius(y);
+        let feet = dir * self.realm.world.spec().radius(y);
         let down = mobs::toward(dir, lower);
         let heading = glam::Quat::from_axis_angle(dir, 0.64) * down;
-        let s = self.world.spec().radius(y + 1.) - self.world.spec().radius(y);
+        let s = self.realm.world.spec().radius(y + 1.) - self.realm.world.spec().radius(y);
         let eye = feet + (dir * 1.85 + down * 3.3) * s;
         let view = glam::camera::rh::view::look_to_mat4(eye, (feet + dir * 0.65 * s - eye).normalize(), dir);
         let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(48f32.to_radians(), 16. / 9., 0.05) * view;
@@ -232,9 +232,9 @@ impl Game {
             cam: [eye.x, eye.y, eye.z, self.time],
             sun: [light.x, light.y, light.z, 0.],
             moon: [moon.x, moon.y, moon.z, moon_phase],
-            params: [0., 0., self.world.spec().r_sea, 0.0035],
+            params: [0., 0., self.realm.world.spec().r_sea, 0.0035],
             fog_tint: [1., 1., 1., 0.],
-            coarse: [0.2, self.world.spec().freq as f32, 0.0, self.world.spec().layer_radius(self.world.spec().sea_level)],
+            coarse: [0.2, self.realm.world.spec().freq as f32, 0.0, self.realm.world.spec().layer_radius(self.realm.world.spec().sea_level)],
             fx: [0.0; 4],
             sky_fx: [0.0; 4],
         };
@@ -247,7 +247,7 @@ impl Game {
                 m.mesh_into(w, 0., &mut v);
             } else {
                 let feet = mobs::stance(w, feet, low, y);
-                mobs::mesh_player_into(self.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0. }, PLAIN);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0. }, PLAIN);
             }
             let frame = Frame {
                 uniforms,
@@ -271,13 +271,13 @@ impl Game {
     /// Midnight surface screenshots with each hostile creature 6 blocks ahead,
     /// verifying that terrain and creature bodies are readable at night.
     pub(super) fn night_gallery(&mut self, renderer: &mut Renderer) {
-        self.mobs.list.clear();
-        self.drops.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.shots.list.clear();
         self.orbit = false;
         self.message.1 = 0.0;
-        let w = &self.world;
-        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
+        let w = &self.realm.world;
+        let t = bfs(w, self.player.body.tile, self.realm.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             w.get(t, h) == world::GRASS
                 && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && !w.get(n, w.surface_height(n) + 1).is_solid())
@@ -289,16 +289,16 @@ impl Game {
         self.player.pitch = -0.08;
         self.time = noon_at(dir) + DAY_LENGTH * 0.5;
         let spot = self.ahead(6.0, 0.0);
-        let spot_tile = self.world.grid.locate(spot);
-        let spot_y = self.world.surface_height(spot_tile) as f32 + 1.01;
+        let spot_tile = self.realm.world.grid.locate(spot);
+        let spot_y = self.realm.world.surface_height(spot_tile) as f32 + 1.01;
         let toward = mobs::toward(spot, dir);
         let facing = glam::Quat::from_axis_angle(spot, 0.35) * toward;
         for &kind in Kind::ALL.iter().filter(|k| k.hostile()) {
-            self.mobs.list.clear();
-            let i = self.mobs.spawn(&self.world, kind, spot, spot_y);
-            self.mobs.list[i].state.heading = facing;
+            self.realm.mobs.list.clear();
+            let i = self.realm.mobs.spawn(&self.realm.world, kind, spot, spot_y);
+            self.realm.mobs.list[i].state.heading = facing;
             self.mob_buf.clear();
-            self.mobs.mesh_into(&self.world, self.time, &mut self.mob_buf);
+            self.realm.mobs.mesh_into(&self.realm.world, self.time, &mut self.mob_buf);
             let (uniforms, view_proj, cam) = self.frame_data(1280.0 / 720.0);
             let frame = Frame {
                 uniforms,

@@ -7,7 +7,7 @@ fn hoe(i: Item) -> bool {
 
 impl Game {
     pub(super) fn use_field(&mut self) -> bool {
-        if let Some(m) = self.target_mob.and_then(|i| self.mobs.list.get(i))
+        if let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i))
             && let Some(f) = &m.state.kind.def().farm
             && (f.feed == self.held() || f.collect.is_some_and(|(need, _)| need == self.held()))
         {
@@ -17,8 +17,8 @@ impl Game {
                     slot: self.hotbar as u8,
                     id,
                 });
-            } else if self.mobs.tend(
-                &self.world,
+            } else if self.realm.mobs.tend(
+                &self.realm.world,
                 &mut self.inv,
                 self.hotbar,
                 &self.player.body,
@@ -31,10 +31,10 @@ impl Game {
         let cell = match self.held().def().bucket {
             Some(AIR) => {
                 let b = &self.player.body;
-                let reach = 6. * (self.world.spec().radius(b.y + 1.) - self.world.spec().radius(b.y));
+                let reach = 6. * (self.realm.world.spec().radius(b.y + 1.) - self.realm.world.spec().radius(b.y));
                 actions::trace(
-                    &self.world,
-                    self.player.eye_world(self.world.spec()),
+                    &self.realm.world,
+                    self.player.eye_world(self.realm.world.spec()),
                     self.player.look_dir(),
                     reach,
                     b.tile,
@@ -48,7 +48,7 @@ impl Game {
         let Some(cell) = cell else {
             return false;
         };
-        if !self.world.get(cell.0, cell.1).def().gate
+        if !self.realm.world.get(cell.0, cell.1).def().gate
             && self.held().def().bucket.is_none()
             && !self.held().def().compost
             && !hoe(self.held())
@@ -59,10 +59,10 @@ impl Game {
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Use {
                 slot: self.hotbar as u8,
-                cell: self.world.cell_index(cell.0, cell.1),
+                cell: self.realm.world.cell_index(cell.0, cell.1),
             });
         } else if use_cell(
-            &mut self.world,
+            &mut self.realm.world,
             &mut self.inv,
             self.hotbar,
             &self.player.body,
@@ -70,7 +70,7 @@ impl Game {
         ) {
             self.audio.play(Sfx::Place);
             if self.held().def().compost {
-                let pos = self.world.grid.center(cell.0) * self.world.spec().radius(cell.1 as f32 + 0.65);
+                let pos = self.realm.world.grid.center(cell.0) * self.realm.world.spec().radius(cell.1 as f32 + 0.65);
                 self.particles.emit(
                     crate::particles::ParticleKind::CropGrow,
                     pos,

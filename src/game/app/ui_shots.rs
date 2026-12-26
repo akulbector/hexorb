@@ -67,10 +67,10 @@ impl Game {
     }
 
     pub(super) fn ui_shots(&mut self, r: &mut Renderer) {
-        self.mobs.list.clear();
-        self.drops.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
         self.player.flying = false;
-        self.player.body.y = self.world.surface_height(self.player.body.tile) as f32 + 1.01;
+        self.player.body.y = self.realm.world.surface_height(self.player.body.tile) as f32 + 1.01;
         self.player.pitch = -0.16;
         self.grabbed = true;
         self.hotbar = 0;
@@ -107,10 +107,10 @@ impl Game {
         self.ui_pair(r, "craft");
         self.ui_pair(r, "grid");
         self.open_inventory(inv_ui::InvFocus::Craft);
-        let tile = self.world.grid.neighbors(self.player.body.tile)[0];
+        let tile = self.realm.world.grid.neighbors(self.player.body.tile)[0];
         let layer = self.player.body.y.floor() as i32;
-        let old = self.world.voxel(tile, layer);
-        assert!(self.world.set_raw(tile, layer, world::FURNACE));
+        let old = self.realm.world.voxel(tile, layer);
+        assert!(self.realm.world.set_raw(tile, layer, world::FURNACE));
         self.inv_ui.station = Some(world::FURNACE);
         self.choose_pattern(16);
         assert_eq!(craft::matching(self.inv_ui.cells, self.inv_ui.station), Some(16));
@@ -122,7 +122,7 @@ impl Game {
         assert!(self.message.1 > 0. && self.message.1 <= 2.);
         self.ui_pair(r, "full");
         self.inv = previous;
-        self.world.set_raw(tile, layer, old);
+        self.realm.world.set_raw(tile, layer, old);
         self.respawn();
         self.ui_pair(r, "death");
         let mut m = menu::Menu::new("Player".into());

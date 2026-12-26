@@ -109,31 +109,31 @@ impl Game {
             if let Some(f) = std::fs::read(file).ok().and_then(|d| World::parse_save(&d)) {
                 self.load_save_file(f);
             }
-        } else if let Some(saved) = World::read_folder(&place.dir, self.world.spec()) {
+        } else if let Some(saved) = World::read_folder(&place.dir, self.realm.world.spec()) {
             let current = saved.about.generator >= world::OLDEST_KEPT_GENERATOR;
             if let Some(f) = saved.file {
                 self.load_save_file(f);
             }
             if current {
-                self.world.apply_cell_edits(&saved.edits);
-                self.restore_entities(&saved.entities);
-                self.park_unloaded_entities();
+                self.realm.world.apply_cell_edits(&saved.edits);
+                self.realm.restore_entities(&saved.entities);
+                self.realm.park_unloaded_entities();
             }
         }
-        self.world.changed.clear();
+        self.realm.world.changed.clear();
+        let old_file = place.old_file.is_some();
         self.place = Some(place);
+        if !old_file {
+            self.return_to_saved_realm();
+        }
     }
 
     /// Write the world to its folder. An old single save file becomes a
     /// folder and is renamed so it is not listed twice.
     pub(super) fn write_place(&mut self) -> Result<(), String> {
         let Some(place) = self.place.clone() else { return Ok(()) };
-        self.save_courts();
-        let players = self.all_player_saves();
-        let mut entities = self.entities(true);
-        entities.extend(self.parked_entities.values().flatten().cloned());
         let about = About { generator: world::GENERATOR_VERSION, ..place.about.clone() };
-        self.world.save_folder(&place.dir, &about, &self.save_state(), &players, &entities).map_err(|e| e.to_string())?;
+        self.save_realms(&place.dir, &about).map_err(|e| e.to_string())?;
         if let Some(file) = &place.old_file {
             let mut done = file.as_os_str().to_owned();
             done.push(CONVERTED);
@@ -164,17 +164,17 @@ mod tests {
         let base = temp("convert");
         let (file, dir) = (base.join("planet_save.bin"), base.join("worlds").join(OLD_SAVE_NAME));
         let mut old = game();
-        old.world.set_edit(5, 41, world::BRICK);
+        old.realm.world.set_edit(5, 41, world::BRICK);
         old.inv.add(craft::PLANKS, 7);
-        old.world.save(file.to_str().unwrap(), &old.save_state(), &[], &old.entities(true)).unwrap();
+        old.realm.world.save(file.to_str().unwrap(), &old.save_state(), &[], &old.realm.entities(true)).unwrap();
         let mut g = game();
         g.open_place(Place::old_save(&file, dir.clone()).unwrap());
-        assert_eq!(g.world.get(5, 41), world::BRICK);
+        assert_eq!(g.realm.world.get(5, 41), world::BRICK);
         g.write_place().unwrap();
         assert!(!file.exists() && base.join("planet_save.bin.converted").exists());
         let mut back = game();
         back.open_place(Place::at(dir).unwrap());
-        assert_eq!(back.world.get(5, 41), world::BRICK);
+        assert_eq!(back.realm.world.get(5, 41), world::BRICK);
         assert_eq!(back.inv.count(craft::PLANKS), 7);
         assert_eq!(back.place.as_ref().unwrap().about.name, OLD_SAVE_NAME);
         std::fs::remove_dir_all(&base).unwrap();
@@ -185,15 +185,15 @@ mod tests {
         let base = temp("parked");
         let mut g = game();
         let up = g.player.up();
-        g.mobs.spawn(&g.world, Kind::Cow, up, 41.01);
+        g.realm.mobs.spawn(&g.realm.world, Kind::Cow, up, 41.01);
         let r = Grid::region_of(g.player.body.tile);
-        let parked = g.take_entities_in(r);
-        g.parked_entities.insert(r, parked);
+        let parked = g.realm.take_entities_in(r);
+        g.realm.parked_entities.insert(r, parked);
         g.place = Some(Place { dir: base.clone(), about: About::new("Parked", 160, 1), old_file: None });
         g.write_place().unwrap();
         let mut back = game();
         back.open_place(Place::at(base.clone()).unwrap());
-        assert_eq!(back.mobs.list.len(), 1);
+        assert_eq!(back.realm.mobs.list.len(), 1);
         std::fs::remove_dir_all(&base).unwrap();
     }
 }

@@ -448,7 +448,7 @@ mod tests {
         let t = g.player.body.tile;
         let k = 41;
         g.player.body.y = 41.01;
-        assert!(g.world.set_raw(t, k, world::FURNACE));
+        assert!(g.realm.world.set_raw(t, k, world::FURNACE));
         g.target = Some(((t, k), None));
         g.pending_place = true;
         g.place_block();

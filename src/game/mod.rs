@@ -4,6 +4,9 @@ mod court;
 mod court_save;
 mod barter;
 mod blast;
+mod realm;
+mod realms;
+mod realm_save;
 mod rest;
 mod shots;
 mod drops;
@@ -72,11 +75,21 @@ const MAX_HEALTH: f32 = 20.0;
 type Cell = (u32, i32);
 
 struct Game {
-    world: World,
+    /// the realm this game's player is in, with its world and creatures
+    realm: realm::Realm,
+    /// the other realms opened in this game; see realms.rs
+    away: Vec<realm::Realm>,
+    /// an away realm is in place of the player's realm for a moment
+    visiting: bool,
+    /// sound and particles of creatures and blocks in an away realm, which
+    /// the player cannot hear or see; swapped in while visiting
+    elsewhere: Option<Box<(Audio, crate::particles::Particles)>>,
+    /// the world's seed and the surface's size, from which every realm is made
+    world_seed: u64,
+    surface_freq: usize,
+    /// the player changed realm: every chunk on the GPU belongs to the old one
+    realm_changed: bool,
     player: Player,
-    courts:court::Courts,
-    mobs: Mobs,
-    drops: drops::Drops,
     inv: Inventory,
     audio: Audio,
     keys: HashSet<KeyCode>,
@@ -102,7 +115,6 @@ struct Game {
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
-    shots: shots::Shots,
     pending_place: bool,
     pending_attack: bool,
     dig: Option<(Cell, f32)>,
@@ -110,8 +122,6 @@ struct Game {
     eat_crumb_cd: f32,
     /// smoothed sky/fog tint for the biome the player is in
     sky_tint: Vec3,
-    /// planet weather state (host-authoritative on LAN)
-    weather: world::weather::Weather,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
     /// smoothed sprint FOV boost (0..1)
@@ -179,10 +189,6 @@ struct Game {
     smoke_net: Option<lan::SmokeNet>,
     /// the world folder this game saves to; None in tests, smoke runs and on guests
     place: Option<Place>,
-    /// region generation near the players, on planets too big to hold whole
-    stream: Option<world::stream::Streamer>,
-    /// distant coarse terrain for unloaded regions and orbit, on planets that stream
-    coarse: Option<coarse::CoarseSystem>,
     settings: crate::settings::GraphicsSettings,
     /// true once every non-sealed chunk of region `r` is on the GPU
     region_meshed: Vec<bool>,
@@ -191,8 +197,6 @@ struct Game {
     loaded_ready: coarse::LoadedRegions,
     loaded_dirty: bool,
     coarse_edit_rev: u64,
-    /// creatures and items of unloaded regions, by region
-    parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
 }
 
 /// How a game starts.
@@ -266,12 +270,16 @@ impl Game {
         let region_count = world.grid.region_count();
         let loaded_ready = coarse::LoadedRegions::empty(&world.grid.lat);
         let seed = world.seed;
+        let surface_freq = world.spec().freq;
         let mut g = Game {
-            world,
+            realm: realm::Realm::new(crate::defs::realms::RealmId::SURFACE, world),
+            away: Vec::new(),
+            visiting: false,
+            elsewhere: Some(Box::new((Audio::silent(), crate::particles::Particles::new(seed)))),
+            world_seed: seed,
+            surface_freq,
+            realm_changed: false,
             player,
-            courts:Default::default(),
-            mobs: Mobs::new(SEED),
-            drops: drops::Drops::default(),
             inv: Inventory::new(),
             // the audio device opens after startup (see start_audio)
             audio: Audio::silent(),
@@ -295,14 +303,12 @@ impl Game {
             drawn: 0.0,
             sleeping: false,
             slept: 0.0,
-            shots: shots::Shots::default(),
             pending_place: false,
             pending_attack: false,
             dig: None,
             dig_chip_cd: 0.0,
             eat_crumb_cd: 0.0,
             sky_tint: Vec3::ONE,
-            weather: world::weather::Weather::new(seed),
             eye_fluid: None,
             fov_boost: 0.0,
             bob_phase: 0.0,
@@ -350,18 +356,15 @@ impl Game {
             saved_players: HashMap::new(),
             smoke_net: None,
             place: None,
-            stream: None,
-            coarse: None,
             settings: crate::settings::GraphicsSettings::default(),
             region_meshed: vec![false; region_count],
             region_pending: HashMap::new(),
             loaded_ready,
             loaded_dirty: true,
             coarse_edit_rev: 0,
-            parked_entities: HashMap::new(),
         };
         g.start_streaming();
-        g.world.changed.clear();
+        g.realm.world.changed.clear();
         g
     }
 

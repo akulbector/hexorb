@@ -33,11 +33,11 @@ fn guest_holds(h: &Game, r: usize) -> bool {
 fn a_guest_on_the_huge_planet_gets_edits_in_the_regions_it_reaches() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host_of(huge_world(crate::game::first_spawn_dir()));
-    let total = h.world.grid.region_count();
+    let total = h.realm.world.grid.region_count();
     // an edit before the guest joins
     let t0 = h.player.body.tile;
-    let k0 = h.world.surface_height(t0) + 3;
-    h.world.set_edit(t0, k0, world::BRICK);
+    let k0 = h.realm.world.surface_height(t0) + 3;
+    h.realm.world.set_edit(t0, k0, world::BRICK);
     let guest_world = huge_world(h.spawn.0);
     let mut g = join(&mut h, &addr, "Far", guest_world);
     run_until(&mut h, &mut g, "the join", |_, g| matches!(&g.role, Role::Guest(x) if x.in_world_at.is_some()));
@@ -45,26 +45,26 @@ fn a_guest_on_the_huge_planet_gets_edits_in_the_regions_it_reaches() {
         Role::Guest(x) => assert!(x.regions_differed == 0 && x.world_check.contains("match the host"), "{}", x.world_check),
         _ => unreachable!(),
     }
-    assert_eq!(g.world.get(t0, k0), world::BRICK, "the guest has the host's edit");
+    assert_eq!(g.realm.world.get(t0, k0), world::BRICK, "the guest has the host's edit");
     // the guest flies a quarter of the way round the planet
     let up = h.spawn.0;
     let far = up.any_orthogonal_vector().normalize();
-    g.player = crate::player::Player::new(&g.world, far, 120.0);
+    g.player = crate::player::Player::new(&g.realm.world, far, 120.0);
     g.player.flying = true;
-    let r_far = Grid::region_of(h.world.grid.locate(far));
+    let r_far = Grid::region_of(h.realm.world.grid.locate(far));
     let r_home = Grid::region_of(t0);
-    run_until(&mut h, &mut g, "the far region", |h, g| guest_holds(h, r_far) && g.world.region(r_far).is_some());
+    run_until(&mut h, &mut g, "the far region", |h, g| guest_holds(h, r_far) && g.realm.world.region(r_far).is_some());
     // the host keeps both players' regions loaded, the guest only its own
-    assert!(h.world.region(r_home).is_some() && h.world.region(r_far).is_some());
+    assert!(h.realm.world.region(r_home).is_some() && h.realm.world.region(r_far).is_some());
     run_until(&mut h, &mut g, "the guest to drop home", |h, _| !guest_holds(h, r_home));
-    assert!(g.world.region(r_home).is_none());
-    assert!(g.world.loaded_count() <= MAX_LOADED && h.world.loaded_count() < total);
+    assert!(g.realm.world.region(r_home).is_none());
+    assert!(g.realm.world.loaded_count() <= MAX_LOADED && h.realm.world.loaded_count() < total);
     // an edit in the far region reaches the guest; the one at home goes to nobody
-    let tf = h.world.grid.locate(far);
-    let kf = h.world.surface_height(tf) + 3;
-    h.world.set_edit(tf, kf, world::LAMP);
-    h.world.set_edit(t0, k0, world::PLANKS);
-    run_until(&mut h, &mut g, "the far edit", |_, g| g.world.get(tf, kf) == world::LAMP);
+    let tf = h.realm.world.grid.locate(far);
+    let kf = h.realm.world.surface_height(tf) + 3;
+    h.realm.world.set_edit(tf, kf, world::LAMP);
+    h.realm.world.set_edit(t0, k0, world::PLANKS);
+    run_until(&mut h, &mut g, "the far edit", |_, g| g.realm.world.get(tf, kf) == world::LAMP);
     match &g.role {
         Role::Guest(x) => assert_eq!(x.regions_differed, 0),
         _ => unreachable!(),
@@ -76,14 +76,14 @@ fn host_and_guest_agree_on_weather_on_join_and_change() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let small = || World::flat(Grid::new(PlanetSize::by_name("Small").unwrap().spec()), 40);
     let (mut h, addr) = host_of(small());
-    h.weather.set_forced(0.85);
+    h.realm.weather.set_forced(0.85);
     let mut g = join(&mut h, &addr, "StormGuest", small());
     step_all(&mut [&mut h, &mut g], 10);
-    assert!((g.weather.wet - 0.85).abs() < 0.05 && (g.weather.target - 0.85).abs() < 0.01, "guest should inherit host weather on join: {:?}", g.weather);
+    assert!((g.realm.weather.wet - 0.85).abs() < 0.05 && (g.realm.weather.target - 0.85).abs() < 0.01, "guest should inherit host weather on join: {:?}", g.realm.weather);
 
     // Host clears the storm and notifies guests.
-    h.weather.set_forced(0.0);
+    h.realm.weather.set_forced(0.0);
     h.broadcast_weather();
     step_all(&mut [&mut h, &mut g], 15);
-    assert!(g.weather.wet < 0.05 && g.weather.target == 0.0, "guest should match cleared weather: {:?}", g.weather);
+    assert!(g.realm.weather.wet < 0.05 && g.realm.weather.target == 0.0, "guest should match cleared weather: {:?}", g.realm.weather);
 }

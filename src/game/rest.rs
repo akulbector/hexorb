@@ -44,14 +44,14 @@ fn above(world: &World, (tile, k): Cell) -> [f32; 4] {
 
 impl Game {
     pub(super) fn use_bed(&mut self, cell: Cell) {
-        let s = above(&self.world, cell);
+        let s = above(&self.realm.world, cell);
         let spawn = (Vec3::new(s[0], s[1], s[2]), s[3]);
         if self.spawn != spawn {
             self.spawn = spawn;
             self.say("Spawn set");
         }
         if let Role::Guest(g) = &mut self.role {
-            g.conn.send(&crate::net::Msg::Bed { cell: self.world.cell_index(cell.0, cell.1) });
+            g.conn.send(&crate::net::Msg::Bed { cell: self.realm.world.cell_index(cell.0, cell.1) });
         }
         if self.is_night() {
             self.sleeping = true;
@@ -61,14 +61,14 @@ impl Game {
 
     /// The host checks a guest's bed is a bed and near them.
     pub(super) fn guest_bed(&mut self, id: u16, cell: world::Cell) {
-        let (tile, k) = self.world.cell_of(cell);
-        if !self.world.is_cell(cell) || self.world.get(tile, k) != world::BED {
+        let (tile, k) = self.realm.world.cell_of(cell);
+        if !self.realm.world.is_cell(cell) || self.realm.world.get(tile, k) != world::BED {
             return;
         }
-        let s = above(&self.world, (tile, k));
+        let s = above(&self.realm.world, (tile, k));
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-        let near = c.body.as_ref().is_some_and(|b| self.world.spec().blocks_between(b.dir, Vec3::new(s[0], s[1], s[2])) < BED_REACH);
+        let near = c.body.as_ref().is_some_and(|b| self.realm.world.spec().blocks_between(b.dir, Vec3::new(s[0], s[1], s[2])) < BED_REACH);
         if near {
             c.bed = Some(s);
         }
@@ -92,7 +92,8 @@ impl Game {
         match &self.role {
             Role::Guest(_) => all = false,
             Role::Host(h) => {
-                for c in &h.clients {
+                // a player in another realm has no night to sleep through
+                for c in h.clients.iter().filter(|c| c.realm == self.realm.id) {
                     let asleep = c.last.as_ref().is_some_and(|p| p.flags >> lan::SLEEP_BIT & 1 != 0);
                     all &= asleep;
                     ups.extend(c.body.as_ref().map(|b| b.dir));

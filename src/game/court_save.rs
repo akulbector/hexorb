@@ -116,14 +116,14 @@ impl Courts {
 }
 impl Game {
     pub(super) fn save_courts(&mut self) {
-        self.world.kept_sections.retain(|(n, _)| n != SECTION);
-        self.world
+        self.realm.world.kept_sections.retain(|(n, _)| n != SECTION);
+        self.realm.world
             .kept_sections
-            .push((SECTION.to_string(), self.courts.encode(None)));
+            .push((SECTION.to_string(), self.realm.courts.encode(None)));
     }
     pub(super) fn load_courts(&mut self) {
-        if let Some((_, bytes)) = self.world.kept_sections.iter().find(|(n, _)| n == SECTION)
-            && let Err(e) = self.courts.decode(&self.world, bytes)
+        if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION)
+            && let Err(e) = self.realm.courts.decode(&self.realm.world, bytes)
         {
             eprintln!("Skipped damaged courts: {e}");
         }

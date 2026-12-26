@@ -5,6 +5,7 @@ use glam::Vec3;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub mod caves;
+pub mod core;
 pub mod climate;
 pub mod flora;
 mod fixture;
@@ -34,6 +35,7 @@ pub use save::*;
 pub use save_legacy::*;
 
 pub use crate::defs::biomes::{self, Biome};
+pub use crate::defs::realms::RealmId;
 pub use crate::defs::blocks::*;
 
 /// What one cell holds: a block id in the low `ID_BITS` bits and state
@@ -114,6 +116,8 @@ pub struct World {
     /// region file groups with edits not yet saved
     pub(super) dirty_groups: std::collections::BTreeSet<usize>,
     pub seed: u64,
+    /// which realm of its world this is, which picks its generator
+    pub realm: RealmId,
     /// cells whose look changed and need remeshing
     pub changed: Vec<(u32, i32)>,
     water_active: HashSet<Cell>,
@@ -135,8 +139,13 @@ pub const LAVA_TICK: f32 = 1.25;
 pub const MAX_FLUID_UPDATES: usize = 2000;
 
 impl World {
-    /// World with no regions loaded.
+    /// Surface realm with no regions loaded.
     pub fn unloaded(grid: Grid, seed: u64) -> World {
+        World::unloaded_in(RealmId::SURFACE, grid, seed)
+    }
+
+    /// Realm `realm` with no regions loaded, its terrain made from `seed`.
+    pub fn unloaded_in(realm: RealmId, grid: Grid, seed: u64) -> World {
         let regions = (0..grid.region_count()).map(|_| None).collect();
         World {
             ticks: ticks::Queue::default(),
@@ -148,6 +157,7 @@ impl World {
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
             seed,
+            realm,
             changed: Vec::new(),
             water_active: HashSet::new(),
             lava_active: HashSet::new(),

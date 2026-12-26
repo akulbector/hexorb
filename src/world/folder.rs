@@ -13,6 +13,9 @@
 //!   N, u32 count, then per edit a u32 cell offset from the group's first
 //!   cell and a u16 cell value.
 //!
+//! - `realms/<name>/`: the `entities.bin` and `regions/` of every realm
+//!   other than the surface, made when a player first goes there.
+//!
 //! A save writes only the region files changed since the last save. Every
 //! file is replaced by writing a temporary file and renaming it, so a
 //! crash leaves the old file or the new one.
@@ -187,8 +190,16 @@ impl World {
     /// Write the world folder at `dir`: its description, players, entities
     /// and the region files changed since the last save.
     pub fn save_folder(&mut self, dir: &Path, about: &About, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity]) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir.join("regions"))?;
+        self.save_realm_folder(dir, entities)?;
         write_atomic(&dir.join("players.bin"), &self.encode_save(state, players, &[], false).0)?;
+        write_atomic(&dir.join("world.bin"), &About { last_played: now_secs(), ..about.clone() }.encode())
+    }
+
+    /// Write the entities and changed region files of this realm to `dir`.
+    /// The surface keeps them in the world folder and every other realm in
+    /// its own folder under it (see `defs::realms`).
+    pub fn save_realm_folder(&mut self, dir: &Path, entities: &[NetEntity]) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir.join("regions"))?;
         write_atomic(&dir.join("entities.bin"), &encode_entities(entities))?;
         let span = self.group_span();
         for g in std::mem::take(&mut self.dirty_groups) {
@@ -210,13 +221,20 @@ impl World {
             }
             write_atomic(&path, &w.0)?;
         }
-        write_atomic(&dir.join("world.bin"), &About { last_played: now_secs(), ..about.clone() }.encode())
+        Ok(())
     }
 
     /// Read a world folder. Region files that are damaged are skipped.
     pub fn read_folder(dir: &Path, spec: &PlanetSpec) -> Option<FolderSave> {
         let about = read_about(dir)?;
         let file = std::fs::read(dir.join("players.bin")).ok().and_then(|d| World::parse_save(&d));
+        let (entities, edits) = World::read_realm_folder(dir, spec);
+        Some(FolderSave { about, file, entities, edits })
+    }
+
+    /// Read the entities and edits a realm saved in `dir`; nothing if the
+    /// realm was never saved there.
+    pub fn read_realm_folder(dir: &Path, spec: &PlanetSpec) -> (Vec<NetEntity>, Vec<(Cell, Voxel)>) {
         let entities = std::fs::read(dir.join("entities.bin")).ok().and_then(|d| parse_entities(&d)).unwrap_or_default();
         let span = (GROUP_REGIONS * SLOTS) as Cell * spec.layers as Cell;
         let mut edits = Vec::new();
@@ -228,7 +246,7 @@ impl World {
                 _ => eprintln!("Skipped a damaged region file: {}", entry.path().display()),
             }
         }
-        Some(FolderSave { about, file, entities, edits })
+        (entities, edits)
     }
 
     /// Apply edits read from a world folder. They are already on disk, so

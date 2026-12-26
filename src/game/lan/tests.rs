@@ -81,7 +81,7 @@ pub(super) fn join(hostg: &mut Game, addr: &str, name: &str, world: World) -> Ga
 }
 
 fn mob_health(g: &Game, id: u32) -> Option<f32> {
-    g.mobs.list.iter().find(|m| m.id == id).map(|m| m.state.health)
+    g.realm.mobs.list.iter().find(|m| m.id == id).map(|m| m.state.health)
 }
 
 #[test]
@@ -90,11 +90,11 @@ fn host_and_guests_reach_the_same_world() {
     let (mut h, addr) = host();
     // edits before anyone joins
     let t0 = h.player.body.tile;
-    let ring = h.world.grid.ring(t0, 6);
+    let ring = h.realm.world.grid.ring(t0, 6);
     for &t in &ring[20..30] {
-        h.world.set_edit(t, 101, world::BRICK);
+        h.realm.world.set_edit(t, 101, world::BRICK);
     }
-    h.world.set_edit(ring[40], 100, world::AIR);
+    h.realm.world.set_edit(ring[40], 100, world::AIR);
     // a guest whose generated world differs in one region gets it fixed
     let mut gw = flat_world();
     gw.set_raw(ring[50], 60, world::DIRT);
@@ -105,7 +105,7 @@ fn host_and_guests_reach_the_same_world() {
         Role::Guest(g) => assert!(g.regions_differed == 1 && g.in_world_at.is_some(), "{}", g.world_check),
         _ => unreachable!(),
     }
-    assert_eq!(h.world.all_cells(), g1.world.all_cells(), "guest has the edited world after joining");
+    assert_eq!(h.realm.world.all_cells(), g1.realm.world.all_cells(), "guest has the edited world after joining");
     // host gives the guest a lamp to place and a wood axe (4 dmg) for combat
     let g1_id = match &h.role {
         Role::Host(x) => x.clients[0].id,
@@ -126,29 +126,29 @@ fn host_and_guests_reach_the_same_world() {
     h.change_block(ring[70], 101, world::WATER);
     h.change_block(ring[80], 101, world::LAVA);
     // a mob, damaged from both sides
-    let mdir = h.world.grid.center(ring[90]);
-    let mi = h.mobs.spawn(&h.world, Kind::Mossback, mdir, 101.01);
-    let mid = h.mobs.list[mi].id;
+    let mdir = h.realm.world.grid.center(ring[90]);
+    let mi = h.realm.mobs.spawn(&h.realm.world, Kind::Mossback, mdir, 101.01);
+    let mid = h.realm.mobs.list[mi].id;
     step_all(&mut [&mut h, &mut g1], 30);
-    let gi = g1.mobs.index_of(mid).expect("guest sees the mob");
+    let gi = g1.realm.mobs.index_of(mid).expect("guest sees the mob");
     g1.hotbar = 1;
     g1.strike_mob(gi, combat::swing(craft::NOTHING, false, g1.player.up()));
     // a second hit within the creature's invulnerable time would not count
     step_all(&mut [&mut h, &mut g1], 30);
-    let hi = h.mobs.index_of(mid).unwrap();
+    let hi = h.realm.mobs.index_of(mid).unwrap();
     h.strike_mob(hi, combat::swing(craft::NOTHING, false, h.player.up()));
     // a second and a third guest join late
     let mut g2 = join(&mut h, &addr, "Bob", flat_world());
     let mut g3 = join(&mut h, &addr, "Cleo", flat_world());
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 360);
     settle(&mut [&mut h, &mut g1, &mut g2, &mut g3]);
-    assert!(h.world.stone_made > 0 || h.world.get(ring[70], 101) == world::WATER);
-    let wet = ring.iter().filter(|&&t| world::is_water(h.world.get(t, 101))).count();
+    assert!(h.realm.world.stone_made > 0 || h.realm.world.get(ring[70], 101) == world::WATER);
+    let wet = ring.iter().filter(|&&t| world::is_water(h.realm.world.get(t, 101))).count();
     assert!(wet > 5, "water flowed on the host ({wet} cells)");
     for g in [&g1, &g2, &g3] {
-        assert_eq!(h.world.all_cells(), g.world.all_cells(), "{} sees the same blocks", g.name);
-        assert_eq!(g.world.get(ring[60], 101), world::LAMP);
-        assert!(!g.world.get(ring[61], 100).is_solid(), "the dug cell is open (water may have run in)");
+        assert_eq!(h.realm.world.all_cells(), g.realm.world.all_cells(), "{} sees the same blocks", g.name);
+        assert_eq!(g.realm.world.get(ring[60], 101), world::LAMP);
+        assert!(!g.realm.world.get(ring[61], 100).is_solid(), "the dug cell is open (water may have run in)");
         let hh = mob_health(&h, mid);
         let gh = mob_health(g, mid);
         assert!(hh.is_some() && gh.is_some(), "mob alive on both");
@@ -160,12 +160,12 @@ fn host_and_guests_reach_the_same_world() {
     assert_eq!(h.remotes.len(), 3);
     assert_eq!(h.players_online().len(), 4);
     // the guests see the host where the host is
-    let hp = h.player.feet_world(h.world.spec());
+    let hp = h.player.feet_world(h.realm.world.spec());
     let seen = g2.remotes.iter().find(|r| r.id == 0).unwrap().feet;
     assert!((seen - hp).length() < 0.5);
     // a refused change is corrected (bedrock cannot be dug, and placing an item the guest lacks is refused)
-    let bed = h.world.cell_index(ring[5], 0);
-    g1.world.set_synced(bed, world::AIR.into());
+    let bed = h.realm.world.cell_index(ring[5], 0);
+    g1.realm.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: bed,
@@ -174,8 +174,8 @@ fn host_and_guests_reach_the_same_world() {
             slot: 0,
         });
     }
-    let fake_place = h.world.cell_index(ring[6], 101);
-    g1.world.set_synced(fake_place, world::LAMP.into());
+    let fake_place = h.realm.world.cell_index(ring[6], 101);
+    g1.realm.world.set_synced(fake_place, world::LAMP.into());
     if let Role::Guest(g) = &mut g1.role {
         g.conn.send(&Msg::SetCell {
             cell: fake_place,
@@ -185,8 +185,8 @@ fn host_and_guests_reach_the_same_world() {
         });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
-    assert_eq!(g1.world.voxel_at(bed).block(), world::BEDROCK);
-    assert_eq!(g1.world.voxel_at(fake_place).block(), world::AIR, "host refused unowned block placement");
+    assert_eq!(g1.realm.world.voxel_at(bed).block(), world::BEDROCK);
+    assert_eq!(g1.realm.world.voxel_at(fake_place).block(), world::AIR, "host refused unowned block placement");
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);
@@ -201,8 +201,8 @@ fn rejoin_restores_player_state() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
     let mut g = join(&mut h, &addr, "Dana", flat_world());
-    let target = h.world.grid.center(h.world.grid.ring(h.player.body.tile, 9)[200]);
-    g.player = crate::player::Player::new(&g.world, target, 101.01);
+    let target = h.realm.world.grid.center(h.realm.world.grid.ring(h.player.body.tile, 9)[200]);
+    g.player = crate::player::Player::new(&g.realm.world, target, 101.01);
     g.player.health = 13.0;
     let cid = match &h.role {
         Role::Host(x) => x.clients[0].id,
@@ -217,7 +217,7 @@ fn rejoin_restores_player_state() {
     assert!(g.craft(0)); // 1 log -> 4 planks
     assert!(g.inv_split(0, 12)); // split 7 bricks -> 3 in slot 0, 4 in slot 12
     g.hotbar = 1; // stone pick
-    let dig_tile = h.world.grid.neighbors(g.player.body.tile)[0];
+    let dig_tile = h.realm.world.grid.neighbors(g.player.body.tile)[0];
     g.change_block(dig_tile, 100, world::AIR);
     step_all(&mut [&mut h, &mut g], 30);
     let expected_dur = craft::STONE_PICK.def().durability - 1;
@@ -226,7 +226,7 @@ fn rejoin_restores_player_state() {
     assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
     assert_eq!(g.inv.count(craft::PLANKS), 4);
     assert_eq!(g.inv.count(craft::DIRT), 1);
-    let pos = g.player.feet_world(g.world.spec());
+    let pos = g.player.feet_world(g.realm.world.spec());
     if let Role::Host(host) = &mut h.role {
         host.clients[0].needs.vitals=world::Vitals{food:51.,air:7.};
     }
@@ -236,7 +236,7 @@ fn rejoin_restores_player_state() {
     step_all(&mut [&mut h], 5);
     assert!(matches!(&h.role, Role::Host(x) if x.clients.is_empty()));
     let mut g = join(&mut h, &addr, "dana", flat_world());
-    assert!((g.player.feet_world(g.world.spec()) - pos).length() < 0.05, "position restored");
+    assert!((g.player.feet_world(g.realm.world.spec()) - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
     assert_eq!(g.needs.vitals,world::Vitals{food:51.,air:7.});
     assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
@@ -272,17 +272,17 @@ fn rejoin_restores_player_state() {
 
 /// Stalkers next to a body, for the respawn tests.
 fn stalkers_near(g: &Game, dir: Vec3) -> usize {
-    g.mobs
+    g.realm.mobs
         .list
         .iter()
-        .filter(|m| m.state.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * g.world.spec().r_sea < 32.0)
+        .filter(|m| m.state.kind == Kind::Gloomstalker && (m.body.dir - dir).length() * g.realm.world.spec().r_sea < 32.0)
         .count()
 }
 
 fn put_stalker_by(g: &mut Game, dir: Vec3, y: f32) {
-    let ring = g.world.grid.ring(g.world.grid.locate(dir), 2);
-    let near = g.world.grid.center(*ring.last().unwrap());
-    g.mobs.spawn(&g.world, Kind::Gloomstalker, near, y + 0.01);
+    let ring = g.realm.world.grid.ring(g.realm.world.grid.locate(dir), 2);
+    let near = g.realm.world.grid.center(*ring.last().unwrap());
+    g.realm.mobs.spawn(&g.realm.world, Kind::Gloomstalker, near, y + 0.01);
 }
 
 #[test]
@@ -458,30 +458,30 @@ fn guests_see_tosses_and_the_host_awards_each_stack_once() {
     step_all(&mut [&mut h, &mut g], 20);
     settle(&mut [&mut h, &mut g]);
     assert_eq!(g.inv.count(craft::WOOL), 0);
-    assert_eq!(h.drops.list.len(), 1);
-    assert_eq!(g.drops.list[0].id, h.drops.list[0].id);
-    assert_eq!(g.drops.list[0].state.stack.count, 6);
-    let d = &mut h.drops.list[0];
+    assert_eq!(h.realm.drops.list.len(), 1);
+    assert_eq!(g.realm.drops.list[0].id, h.realm.drops.list[0].id);
+    assert_eq!(g.realm.drops.list[0].state.stack.count, 6);
+    let d = &mut h.realm.drops.list[0];
     d.body.vel = Vec3::ZERO;
     let dir = d.body.dir;
-    g.player = crate::player::Player::new(&g.world, dir, 101.01);
+    g.player = crate::player::Player::new(&g.realm.world, dir, 101.01);
     // Establish an authoritative guest pose before allowing either pickup.
     d.state.delay = 0.45;
     step_all(&mut [&mut h, &mut g], 15);
-    h.player = crate::player::Player::new(&h.world, (dir + planet::tangent_frame(dir).0 / h.world.spec().r_sea).normalize(), 101.01);
+    h.player = crate::player::Player::new(&h.realm.world, (dir + planet::tangent_frame(dir).0 / h.realm.world.spec().r_sea).normalize(), 101.01);
     step_all(&mut [&mut h, &mut g], 30);
     settle(&mut [&mut h, &mut g]);
     assert_eq!((g.inv.count(craft::WOOL), h.inv.count(craft::WOOL)), (6, 0));
-    assert!(h.drops.list.is_empty() && g.drops.list.is_empty());
+    assert!(h.realm.drops.list.is_empty() && g.realm.drops.list.is_empty());
     // With a full guest inventory the same pickup goes to the host.
     if let Role::Host(h) = &mut h.role {
         h.clients[0].inv = craft::Inventory::new();
         h.clients[0].inv.add(craft::SAND, 64 * craft::INV_SLOTS as u32);
     }
-    h.drops.spawn(&h.world, g.player.feet_world(h.world.spec()), craft::Stack::new(craft::WOOL, 2).unwrap());
+    h.realm.drops.spawn(&h.realm.world, g.player.feet_world(h.realm.world.spec()), craft::Stack::new(craft::WOOL, 2).unwrap());
     h.update_drops(STEP);
     assert_eq!(h.inv.count(craft::WOOL), 2);
-    assert!(h.drops.list.is_empty());
+    assert!(h.realm.drops.list.is_empty());
 }
 
 #[test]
@@ -527,17 +527,17 @@ fn the_host_checks_and_moves_a_guests_sling_stones() {
     h.give_guest_item(gid, craft::SLING_STONE, 2);
     let up = g1.player.up();
     let ahead = (up + planet::tangent_frame(up).0 * 0.025).normalize();
-    let mi = h.mobs.spawn(&h.world, Kind::Cow, ahead, 101.01);
-    let mid = h.mobs.list[mi].id;
+    let mi = h.realm.mobs.spawn(&h.realm.world, Kind::Cow, ahead, 101.01);
+    let mid = h.realm.mobs.list[mi].id;
     step_all(&mut [&mut h, &mut g1], 20);
     let send = |g: &mut Game, h: &Game, slot: u8, from: Vec3| {
-        let m = &h.mobs.list[h.mobs.index_of(mid).unwrap()];
-        let aim = m.body.world_at(h.world.spec(), m.body.height * 0.5) - from;
+        let m = &h.realm.mobs.list[h.realm.mobs.index_of(mid).unwrap()];
+        let aim = m.body.world_at(h.realm.world.spec(), m.body.height * 0.5) - from;
         if let Role::Guest(c) = &mut g.role {
             c.conn.send(&Msg::Shoot { slot, from: from.into(), aim: aim.into(), power: 1.0 });
         }
     };
-    let eye = g1.player.eye_world(h.world.spec());
+    let eye = g1.player.eye_world(h.realm.world.spec());
     // refused: an empty slot, and a start far from the guest
     send(&mut g1, &h, 5, eye);
     send(&mut g1, &h, 0, eye + up * 20.0);
@@ -557,7 +557,7 @@ fn the_host_checks_and_moves_a_guests_sling_stones() {
     }
     assert_eq!(mob_health(&g1, mid), Some(hit), "the guest sees the host's result");
     assert_eq!(g1.inv.count(craft::SLING_STONE), 1);
-    assert!(h.shots.list.is_empty() && g1.shots.list.is_empty());
+    assert!(h.realm.shots.list.is_empty() && g1.realm.shots.list.is_empty());
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
     let mut g = join(&mut h, &addr, "Erin", flat_world());
-    let ring = h.world.grid.ring(h.player.body.tile, 3);
+    let ring = h.realm.world.grid.ring(h.player.body.tile, 3);
     let (hb, gb) = ((ring[8], 101), (ring[12], 101));
     h.change_block(hb.0, hb.1, world::BED);
     h.change_block(gb.0, gb.1, world::BED);
@@ -637,16 +637,16 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     assert!(!h.sleeping && !g.sleeping);
     // each comes back at their own bed
     let top = |w: &World, (t, k): (u32, i32)| (w.grid.center(t), k as f32 + 1.01);
-    assert_eq!(h.spawn, top(&h.world, hb));
-    assert_eq!(g.spawn, top(&g.world, gb));
+    assert_eq!(h.spawn, top(&h.realm.world, hb));
+    assert_eq!(g.spawn, top(&g.realm.world, gb));
     h.respawn();
-    assert!(h.world.spec().blocks_between(h.player.body.dir, top(&h.world, hb).0) < 0.01);
+    assert!(h.realm.world.spec().blocks_between(h.player.body.dir, top(&h.realm.world, hb).0) < 0.01);
     // the host keeps the guest's bed for when they come back
     g.guest_leave();
     drop(g);
     step_all(&mut [&mut h], 5);
     let g = join(&mut h, &addr, "erin", flat_world());
-    assert_eq!(g.spawn, top(&g.world, gb));
+    assert_eq!(g.spawn, top(&g.realm.world, gb));
     assert!(h.all_player_saves().iter().any(|(n, s)| n == "Erin" && s.spawn.is_some()));
 }
 
@@ -657,30 +657,30 @@ fn only_the_host_can_till_and_sow_with_real_tools_and_seeds() {
     let mut g=join(&mut h,&addr,"Grower",flat_world());
     step_all(&mut [&mut h,&mut g],5);
     let t=g.player.body.tile;
-    let cell=g.world.cell_index(t,100);
+    let cell=g.realm.world.cell_index(t,100);
     let use_at=|g:&mut Game,slot|g.send_inv_action(net::InvAction::Use{slot,cell});
     use_at(&mut g,0);
     settle(&mut [&mut h,&mut g]);
-    assert_eq!(h.world.get(t,100),world::GRASS);
+    assert_eq!(h.realm.world.get(t,100),world::GRASS);
     h.give_guest_item(1,craft::WOOD_HOE,1);
     h.give_guest_item(1,craft::SEEDS,1);
     settle(&mut [&mut h,&mut g]);
     use_at(&mut g,0);
     use_at(&mut g,1);
-    assert_eq!(g.world.get(t,100),world::GRASS);
+    assert_eq!(g.realm.world.get(t,100),world::GRASS);
     settle(&mut [&mut h,&mut g]);
     for game in [&h,&g] {
-        assert_eq!(game.world.get(t,100),world::TILLED);
-        assert_eq!(game.world.get(t,101),world::GRAIN);
+        assert_eq!(game.realm.world.get(t,100),world::TILLED);
+        assert_eq!(game.realm.world.get(t,101),world::GRAIN);
     }
     assert_eq!(g.inv.count(craft::SEEDS),0);
-    h.world.set_edit(t,101,world::Voxel::new(world::GRAIN,3));
+    h.realm.world.set_edit(t,101,world::Voxel::new(world::GRAIN,3));
     settle(&mut [&mut h,&mut g]);
-    assert_eq!(g.world.voxel(t,101).state(),3);
+    assert_eq!(g.realm.world.voxel(t,101).state(),3);
     g.change_block(t,101,world::AIR);
     settle(&mut [&mut h,&mut g]);
-    assert!(h.drops.list.iter().any(|d|d.state.stack.item==craft::GRAIN));
-    assert!(h.drops.list.iter().any(|d|d.state.stack.item==craft::SEEDS));
+    assert!(h.realm.drops.list.iter().any(|d|d.state.stack.item==craft::GRAIN));
+    assert!(h.realm.drops.list.iter().any(|d|d.state.stack.item==craft::SEEDS));
 }
 
 #[test]
@@ -710,12 +710,12 @@ fn a_guest_works_out_the_same_light_as_the_host() {
     };
     let (mut h, addr) = host_of(lit());
     let t0 = h.player.body.tile;
-    let ring = h.world.grid.ring(t0, 9);
+    let ring = h.realm.world.grid.ring(t0, 9);
     // a roofed hall with a lamp in it, built before the guest joins
     for &t in &ring[30..] {
-        h.world.set_edit(t, 104, world::STONE);
+        h.realm.world.set_edit(t, 104, world::STONE);
     }
-    h.world.set_edit(ring[40], 101, world::LAMP);
+    h.realm.world.set_edit(ring[40], 101, world::LAMP);
     let mut g = join(&mut h, &addr, "Alice", lit());
     step_all(&mut [&mut h, &mut g], 20);
     // then a torch the guest puts on the floor and a hole the host opens in the roof
@@ -732,13 +732,13 @@ fn a_guest_works_out_the_same_light_as_the_host() {
     step_all(&mut [&mut h, &mut g], 30);
     settle(&mut [&mut h, &mut g]);
     step_all(&mut [&mut h, &mut g], 5);
-    assert_eq!(g.world.get(ring[70], 101), world::PITCH_TORCH);
-    assert_eq!(g.world.block_light(ring[70], 101), 13);
-    assert_eq!((h.world.light_pending(), g.world.light_pending()), (0, 0));
-    assert!(ring[30..].iter().any(|&t| h.world.sky_light(t, 101) < 14), "the roof shades the hall");
-    for t in h.world.grid.ring(t0, 14) {
+    assert_eq!(g.realm.world.get(ring[70], 101), world::PITCH_TORCH);
+    assert_eq!(g.realm.world.block_light(ring[70], 101), 13);
+    assert_eq!((h.realm.world.light_pending(), g.realm.world.light_pending()), (0, 0));
+    assert!(ring[30..].iter().any(|&t| h.realm.world.sky_light(t, 101) < 14), "the roof shades the hall");
+    for t in h.realm.world.grid.ring(t0, 14) {
         for k in 96..110 {
-            assert_eq!(h.world.light(t, k), g.world.light(t, k), "cell ({t}, {k})");
+            assert_eq!(h.realm.world.light(t, k), g.realm.world.light(t, k), "cell ({t}, {k})");
         }
     }
 }
@@ -751,10 +751,10 @@ fn host_requotes_each_guest_offer_before_moving_goods(){
     let Role::Host(host)=&h.role else{unreachable!()};
     let player=host.clients[0].id;
     let p=&g.player.body;
-    let i=h.mobs.spawn(&h.world,Kind::CordSpinner,p.dir,p.y);
-    let id=h.mobs.list[i].id;
+    let i=h.realm.mobs.spawn(&h.realm.world,Kind::CordSpinner,p.dir,p.y);
+    let id=h.realm.mobs.list[i].id;
     let t=p.tile;
-    h.courts.records.insert(t,crate::game::court::Court{
+    h.realm.courts.records.insert(t,crate::game::court::Court{
         people:[id,100,101,102,103,104,0],food:3,lenses:0,stock:[4;6],restock:0.,growth:0.,
         standing:Default::default(),biome:world::biomes::MEADOW
     });
@@ -766,6 +766,6 @@ fn host_requotes_each_guest_offer_before_moving_goods(){
     settle(&mut [&mut h,&mut g]);
     assert_eq!(g.inv.count(craft::LOOP_LINE),1);
     assert_eq!(g.inv.count(craft::WOOL),4);
-    assert_eq!(g.courts.records[&t].stock[0],3);
-    assert_eq!(h.courts.records[&t].score("tess"),1);
+    assert_eq!(g.realm.courts.records[&t].stock[0],3);
+    assert_eq!(h.realm.courts.records[&t].score("tess"),1);
 }

@@ -1,0 +1,123 @@
+//! A realm: one sphere of a world with its own planet description,
+//! terrain, creatures, items on the ground, flying shots, settlements,
+//! weather and region streaming. The game holds the realm its player is
+//! in as `Game::realm`; see `realms` for the others.
+
+use super::*;
+use crate::defs::realms::RealmId;
+
+pub struct Realm {
+    pub id: RealmId,
+    pub world: World,
+    pub mobs: Mobs,
+    pub drops: drops::Drops,
+    pub shots: shots::Shots,
+    pub courts: court::Courts,
+    /// weather of this realm (host-authoritative on LAN)
+    pub weather: world::weather::Weather,
+    /// region generation near the players, on spheres too big to hold whole
+    pub stream: Option<world::stream::Streamer>,
+    /// distant coarse terrain for unloaded regions and orbit, on spheres that stream
+    pub coarse: Option<coarse::CoarseSystem>,
+    /// creatures and items of unloaded regions, by region
+    pub parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
+}
+
+/// Regions an away realm installs per frame at most.
+const AWAY_INSTALLS_PER_FRAME: usize = 2;
+
+impl Realm {
+    /// Realm `id` of the world with `world_seed` whose surface has
+    /// `surface_freq`, with no region loaded yet. It streams regions, so
+    /// it holds only those near the players in it.
+    pub fn open(id: RealmId, world_seed: u64, surface_freq: usize) -> Realm {
+        let world = World::unloaded_in(id, Grid::new(id.spec(surface_freq)), id.seed(world_seed));
+        let mut r = Realm::new(id, world);
+        r.stream = Some(world::stream::Streamer::new(&r.world));
+        r
+    }
+
+    /// Load the regions near `dirs` and unload the others, for a realm the
+    /// local player is not in, whose chunks nobody here draws.
+    pub fn stream_unseen(&mut self, dirs: &[Vec3]) {
+        let Some(mut stream) = self.stream.take() else { return };
+        for (r, region, geo) in stream.take_done(AWAY_INSTALLS_PER_FRAME) {
+            self.install(r, region, geo);
+        }
+        for r in stream.far_regions(&self.world, dirs) {
+            self.unload(r);
+        }
+        stream.request(&self.world, dirs);
+        self.stream = Some(stream);
+    }
+    /// Realm `id` holding `world`, with nothing in it yet.
+    pub fn new(id: RealmId, world: World) -> Realm {
+        let seed = world.seed;
+        Realm {
+            id,
+            world,
+            mobs: Mobs::new(SEED),
+            drops: drops::Drops::default(),
+            shots: shots::Shots::default(),
+            courts: Default::default(),
+            weather: world::weather::Weather::new(seed),
+            stream: None,
+            coarse: None,
+            parked_entities: HashMap::new(),
+        }
+    }
+
+    /// Remove the creatures and dropped items standing in region `r`, as
+    /// saved entities. Flying shots there are dropped.
+    pub fn take_entities_in(&mut self, r: usize) -> Vec<crate::net::NetEntity> {
+        let inside = |t: u32| Grid::region_of(t) == r;
+        let spec = self.world.spec().clone();
+        let mut out = Vec::new();
+        self.mobs.list.retain(|m| {
+            let here = inside(m.body.tile);
+            if here {
+                out.push(super::entities::mob_entity(&spec, m, true));
+            }
+            !here
+        });
+        self.drops.list.retain(|d| {
+            let here = inside(d.body.tile);
+            if here {
+                out.push(super::entities::drop_entity(&spec, d));
+            }
+            !here
+        });
+        let grid = &self.world.grid;
+        self.shots.list.retain(|s| !inside(grid.locate(s.pos)));
+        out
+    }
+
+    /// Set aside the creatures and items standing in regions that are not
+    /// loaded, as when those regions unloaded.
+    pub fn park_unloaded_entities(&mut self) {
+        let tiles = self.mobs.list.iter().map(|m| m.body.tile).chain(self.drops.list.iter().map(|d| d.body.tile));
+        let away: BTreeSet<usize> = tiles.filter(|&t| !self.world.is_loaded(t)).map(Grid::region_of).collect();
+        for r in away {
+            let parked = self.take_entities_in(r);
+            self.parked_entities.entry(r).or_default().extend(parked);
+        }
+    }
+
+    /// Install generated region `r` and bring back the creatures and items
+    /// that waited while it was unloaded.
+    pub fn install(&mut self, r: usize, region: world::Region, geo: std::sync::Arc<planet::RegionGeo>) {
+        self.world.install_region(r, region, geo);
+        if let Some(es) = self.parked_entities.remove(&r) {
+            self.restore_entities(&es);
+        }
+    }
+
+    /// Unload region `r`, setting its creatures and items aside.
+    pub fn unload(&mut self, r: usize) {
+        let parked = self.take_entities_in(r);
+        if !parked.is_empty() {
+            self.parked_entities.insert(r, parked);
+        }
+        self.world.unload_region(r);
+    }
+}

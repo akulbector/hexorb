@@ -41,7 +41,7 @@ pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:b
 
 impl Game {
     pub(super) fn craft(&mut self, r: usize) -> bool {
-        let world = &self.world;
+        let world = &self.realm.world;
         let (tile, y) = (self.player.body.tile, self.player.body.y);
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
@@ -57,20 +57,20 @@ impl Game {
     }
 
     pub(super) fn update_targets(&mut self) {
-        let eye = self.player.eye_world(self.world.spec());
+        let eye = self.player.eye_world(self.realm.world.spec());
         let look = self.player.look_dir();
-        let scale = self.world.spec().radius(self.player.body.y + 1.0) - self.world.spec().radius(self.player.body.y);
+        let scale = self.realm.world.spec().radius(self.player.body.y + 1.0) - self.realm.world.spec().radius(self.player.body.y);
         let reach = BLOCK_REACH * scale;
         let hit_reach = ATTACK_REACH * scale;
-        self.target = if self.orbit { None } else { raycast(&self.world, eye, look, reach, self.player.body.tile) };
+        self.target = if self.orbit { None } else { raycast(&self.realm.world, eye, look, reach, self.player.body.tile) };
         let block_dist = self.target.map(|((t, k), _)| {
-            (self.world.grid.center(t) * self.world.spec().radius(k as f32 + 0.5) - eye).length()
+            (self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.5) - eye).length()
         });
         self.target_mob = if self.orbit {
             None
         } else {
-            self.mobs
-                .ray_hit(self.world.spec(), eye, look, hit_reach)
+            self.realm.mobs
+                .ray_hit(self.realm.world.spec(), eye, look, hit_reach)
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(i, _)| i)
         };
@@ -78,7 +78,7 @@ impl Game {
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
             for r in &self.remotes {
-                if let Some(d) = mobs::ray_hits_figure(self.world.spec(), eye, look, hit_reach, r.feet, r.up)
+                if let Some(d) = mobs::ray_hits_figure(self.realm.world.spec(), eye, look, hit_reach, r.feet, r.up)
                     && block_dist.is_none_or(|bd| d < bd)
                     && best.is_none_or(|b| d < b.1)
                 {
@@ -117,10 +117,10 @@ impl Game {
             }
             self.hit_player(pid, blow);
         } else if let Some(i) = self.target_mob {
-            let kind = self.mobs.list[i].state.kind;
-            let was = self.mobs.list[i].state.health;
-            let pos = self.mobs.list[i].body.world_at(self.world.spec(), 0.8);
-            let tile = self.mobs.list[i].body.tile;
+            let kind = self.realm.mobs.list[i].state.kind;
+            let was = self.realm.mobs.list[i].state.health;
+            let pos = self.realm.mobs.list[i].body.world_at(self.realm.world.spec(), 0.8);
+            let tile = self.realm.mobs.list[i].body.tile;
             self.particles.emit(crate::particles::ParticleKind::MobHit, pos, None, self.settings.particles, tile);
             self.strike_mob(i, blow);
             self.smoke_note(|| format!("player hit {} for {}: health {:.0}", kind.name(), blow.damage, (was - blow.damage).max(0.0)));
@@ -138,7 +138,7 @@ impl Game {
         let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
-                let b = self.world.get(cell.0, cell.1);
+                let b = self.realm.world.get(cell.0, cell.1);
                 if b == world::BEDROCK {
                     self.dig = None;
                 } else {
@@ -147,11 +147,11 @@ impl Game {
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
                         let def = b.def();
-                        let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
+                        let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
                         let drop = craft::block_drop_rolled(b, held, roll);
                         if !self.role.is_guest() {
-                            self.courts.broken(&self.world,cell,b,"");
-                            self.drops.bonus(&self.world,cell,roll,self.player.up());
+                            self.realm.courts.broken(&self.realm.world,cell,b,"");
+                            self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
                         }
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(def.sound.brightness()));
@@ -159,7 +159,7 @@ impl Game {
                         self.wear_held_tool(1);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
-                                self.drops.mined(&self.world, cell, item, self.player.up());
+                                self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
                             }
                             if !self.inv.can_add(item, 1) {
                                 if !self.full_notice_shown {
@@ -186,8 +186,8 @@ impl Game {
                         self.dig_chip_cd -= dt;
                         if self.dig_chip_cd <= 0.0 {
                             self.dig_chip_cd = 0.09;
-                            let pos = self.world.grid.center(cell.0) * self.world.spec().radius(cell.1 as f32 + 0.55);
-                            let toward = (self.player.eye_world(self.world.spec()) - pos).normalize_or_zero();
+                            let pos = self.realm.world.grid.center(cell.0) * self.realm.world.spec().radius(cell.1 as f32 + 0.55);
+                            let toward = (self.player.eye_world(self.realm.world.spec()) - pos).normalize_or_zero();
                             self.particles.emit(
                                 crate::particles::ParticleKind::DigChip,
                                 pos + toward * 0.45,
@@ -213,11 +213,11 @@ impl Game {
             if self.use_field() { return; }
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
-                if !shift && self.world.get(hit.0, hit.1) == world::BED {
+                if !shift && self.realm.world.get(hit.0, hit.1) == world::BED {
                     self.use_bed(hit);
                     return;
                 }
-                if !shift && self.world.get(hit.0, hit.1) == world::FURNACE {
+                if !shift && self.realm.world.get(hit.0, hit.1) == world::FURNACE {
                     self.open_inventory(inv_ui::InvFocus::Craft);
                     self.inv_ui.station = Some(world::FURNACE);
                     self.ungrab = true;
@@ -249,18 +249,18 @@ impl Game {
                     }
                     return;
                 };
-                let state = if block.def().fixture.is_some() { self.world.fixture_state(cell, hit) } else { Some(0) };
+                let state = if block.def().fixture.is_some() { self.realm.world.fixture_state(cell, hit) } else { Some(0) };
                 let Some(state) = state else {
                     self.say("Cannot place here");
                     return;
                 };
                 let block = world::Voxel::new(block, state);
-                if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
+                if self.player.body.intersects_cell(&self.realm.world, cell.0, cell.1) {
                     self.say("Cannot place here");
                     self.smoke_note(|| "place: cell overlaps player".into());
-                } else if self.mobs.list.iter().any(|m| m.body.intersects_cell(&self.world, cell.0, cell.1)) {
+                } else if self.realm.mobs.list.iter().any(|m| m.body.intersects_cell(&self.realm.world, cell.0, cell.1)) {
                     self.say("Creature blocking");
-                } else if self.remotes.iter().any(|r| r.body(&self.world).intersects_cell(&self.world, cell.0, cell.1)) {
+                } else if self.remotes.iter().any(|r| r.body(&self.realm.world).intersects_cell(&self.realm.world, cell.0, cell.1)) {
                     self.say("Player blocking");
                 } else if self.lost_reason().is_some() {
                     self.say("Disconnected");
@@ -269,7 +269,7 @@ impl Game {
                     self.change_block(cell.0, cell.1, block);
                     self.hand_swing = 0.01;
                     self.audio.play(Sfx::Place);
-                    let got = self.world.get(cell.0, cell.1);
+                    let got = self.realm.world.get(cell.0, cell.1);
                     self.smoke_note(|| format!("placed {} at {cell:?}, world now has block {got}", item.name()));
                 }
             } else {
@@ -280,8 +280,8 @@ impl Game {
 
     /// A burst of small chips flying out of cell `c` when block `b` breaks.
     pub(super) fn burst(&mut self, c: Cell, b: world::Block) {
-        let up = self.world.grid.center(c.0);
-        let pos = up * self.world.spec().radius(c.1 as f32 + 0.5);
+        let up = self.realm.world.grid.center(c.0);
+        let pos = up * self.realm.world.spec().radius(c.1 as f32 + 0.5);
         self.particles.emit(
             crate::particles::ParticleKind::BlockBreak,
             pos,
@@ -350,17 +350,17 @@ mod tests {
         g.mouse_left = true;
         // bare hand breaks stone but drops nothing and explains why
         g.dig_block(5.0);
-        assert_eq!(g.world.get(t, 50), AIR);
+        assert_eq!(g.realm.world.get(t, 50), AIR);
         assert_eq!(g.inv.count(craft::STONE), 0);
         assert!(g.message.0.contains("tier 1"));
         // with a 1-durability wood pick, stone drops and the pick breaks
-        g.world.set_edit(t, 50, world::STONE);
+        g.realm.world.set_edit(t, 50, world::STONE);
         let worn = craft::Stack::with_durability(craft::WOOD_PICK, 1, 1).unwrap();
         assert!(g.inv.add_stack(worn).is_none());
         g.hotbar = 0;
         g.dig_block(5.0);
-        assert_eq!(g.world.get(t, 50), AIR);
-        assert_eq!(g.drops.list[0].state.stack, craft::Stack::new(craft::STONE, 1).unwrap());
+        assert_eq!(g.realm.world.get(t, 50), AIR);
+        assert_eq!(g.realm.drops.list[0].state.stack, craft::Stack::new(craft::STONE, 1).unwrap());
         assert_eq!(g.inv.slot(0), None, "pick broke at 0 durability");
         assert!(g.message.0.contains("Wood pick broke"), "got: {}", g.message.0);
         // Full slots leave loot on the ground and show the notice once.
@@ -369,21 +369,21 @@ mod tests {
             assert_eq!(g.inv.add(craft::SAND, 64), 0);
         }
         g.message = (String::new(), 0.0);
-        g.world.set_edit(t, 50, world::DIRT);
+        g.realm.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
-        assert_eq!(g.world.get(t, 50), AIR);
-        assert_eq!(g.drops.list[1].state.stack.item, craft::DIRT);
+        assert_eq!(g.realm.world.get(t, 50), AIR);
+        assert_eq!(g.realm.drops.list[1].state.stack.item, craft::DIRT);
         assert_eq!(g.message.0, "Inventory full");
         assert!(g.message.1 > 0.0 && g.message.1 <= 2.0);
         // Digging another block while still full does not spam the notice.
         g.message = (String::new(), 0.0);
-        g.world.set_edit(t, 50, world::DIRT);
+        g.realm.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
         assert_eq!(g.message.0, "");
         assert_eq!(g.message.1, 0.0);
         // Freeing a slot re-arms the notice for the next time it fills up.
         g.inv.take_from_slot(0, 64);
-        g.world.set_edit(t, 50, world::DIRT);
+        g.realm.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
         assert!(!g.full_notice_shown);
         assert_eq!(g.message.0, "");
@@ -400,48 +400,48 @@ mod tests {
         let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
         let mut g = Game::new(world, GameOpts { smoke: true });
         let near = g.ahead(2.0, 0.0);
-        let mi = g.mobs.spawn(&g.world, Kind::Gloomstalker, near, 51.01);
-        g.mobs.list[mi].state.health = 100.0;
+        let mi = g.realm.mobs.spawn(&g.realm.world, Kind::Gloomstalker, near, 51.01);
+        g.realm.mobs.list[mi].state.health = 100.0;
         g.target_mob = Some(mi);
 
         // one step of the weapon and of the creature's invulnerable time
         fn tick(g: &mut Game) {
             g.attack(STEP);
             let night = -g.player.up();
-            g.mobs.update_safe(&g.world, &[&g.player.body], &[], night, &mobs::Spawning::OFF, STEP);
+            g.realm.mobs.update_safe(&g.realm.world, &[&g.player.body], &[], night, &mobs::Spawning::OFF, STEP);
         }
 
         // bare hand uses table damage
         g.pending_attack = true;
         g.attack(STEP);
-        assert_eq!(g.mobs.list[mi].state.health, 100.0 - NOTHING.def().damage);
-        let hand_kb = g.mobs.list[mi].body.vel.length();
+        assert_eq!(g.realm.mobs.list[mi].state.health, 100.0 - NOTHING.def().damage);
+        let hand_kb = g.realm.mobs.list[mi].body.vel.length();
         // a second blow inside the invulnerable time does nothing
         g.attack_cd = 0.0;
         g.pending_attack = true;
         g.attack(STEP);
-        assert_eq!(g.mobs.list[mi].state.health, 100.0 - NOTHING.def().damage);
+        assert_eq!(g.realm.mobs.list[mi].state.health, 100.0 - NOTHING.def().damage);
         for _ in 0..20 {
             tick(&mut g);
         }
 
         // equip a 2-durability iron sword and hold left mouse for 15 frames (0.25 s < 0.45 s cooldown)
-        g.mobs.list[mi].body.vel = Vec3::ZERO;
+        g.realm.mobs.list[mi].body.vel = Vec3::ZERO;
         g.attack_cd = 0.0;
         let sword = craft::Stack::with_durability(craft::IRON_SWORD, 1, 2).unwrap();
         assert!(g.inv.add_stack(sword).is_none());
         g.hotbar = 0;
         g.mouse_left = true;
-        let hp_before = g.mobs.list[mi].state.health;
+        let hp_before = g.realm.mobs.list[mi].state.health;
         let mut sword_kb = 0.0;
         for _ in 0..15 {
             tick(&mut g);
-            if sword_kb == 0.0 && g.mobs.list[mi].state.health < hp_before {
-                sword_kb = g.mobs.list[mi].body.vel.length();
+            if sword_kb == 0.0 && g.realm.mobs.list[mi].state.health < hp_before {
+                sword_kb = g.realm.mobs.list[mi].body.vel.length();
             }
         }
         // holding the button must hit only once within the cooldown window
-        assert_eq!(g.mobs.list[mi].state.health, hp_before - craft::IRON_SWORD.def().damage);
+        assert_eq!(g.realm.mobs.list[mi].state.health, hp_before - craft::IRON_SWORD.def().damage);
         assert_eq!(g.inv.slot(0).unwrap().durability, 1);
         assert!(sword_kb > hand_kb, "sword knockback ({sword_kb}) should exceed bare hand ({hand_kb})");
 
@@ -449,7 +449,7 @@ mod tests {
         for _ in 0..20 {
             tick(&mut g);
         }
-        assert_eq!(g.mobs.list[mi].state.health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
+        assert_eq!(g.realm.mobs.list[mi].state.health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
         assert_eq!(g.inv.slot(0), None, "sword broke at 0 durability");
         assert!(g.message.0.contains("Iron sword broke"), "got: {}", g.message.0);
     }

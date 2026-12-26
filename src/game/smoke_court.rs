@@ -4,7 +4,7 @@ use world::structures::Site;
 
 impl Game {
     fn court_angle(&self, t: u32) -> Vec3 {
-        let dir = self.world.grid.center(t);
+        let dir = self.realm.world.grid.center(t);
         let east = planet::tangent_frame(dir).0;
         (0..12)
             .map(|i| {
@@ -12,23 +12,23 @@ impl Game {
             })
             .min_by_key(|&v| {
                 (10..=23)
-                    .map(|d| self.world.surface_height(self.tiles_toward(t, v, d)))
+                    .map(|d| self.realm.world.surface_height(self.tiles_toward(t, v, d)))
                     .max()
             })
             .unwrap_or(east)
     }
 
     pub(super) fn court_gallery(&mut self, r: &mut Renderer) {
-        self.mobs = Mobs::new(SEED);
+        self.realm.mobs = Mobs::new(SEED);
         self.inv = Inventory::new();
         self.inv.add(craft::WOOL, 12);
         self.close_craft();
         self.message.1 = 0.;
         let mut samples = [None; 8];
-        for i in self.world.loaded_regions() {
-            for &s in &self.world.region(i).unwrap().sites {
-                let t = s.tile(&self.world.grid.lat, (0, 0));
-                if self.world.get(t, s.floor + 3) == world::LAMP {
+        for i in self.realm.world.loaded_regions() {
+            for &s in &self.realm.world.region(i).unwrap().sites {
+                let t = s.tile(&self.realm.world.grid.lat, (0, 0));
+                if self.realm.world.get(t, s.floor + 3) == world::LAMP {
                     samples[s.biome.0 as usize] = Some(s);
                 }
             }
@@ -41,8 +41,8 @@ impl Game {
         }
         let mut picked = None;
         for s in samples.into_iter().flatten() {
-            let t = s.tile(&self.world.grid.lat, (0, 0));
-            let dir = self.world.grid.center(t);
+            let t = s.tile(&self.realm.world.grid.lat, (0, 0));
+            let dir = self.realm.world.grid.center(t);
             self.time = noon_at(dir);
             self.sync_viewpoint_chunks(r, dir, s.floor as f32, false);
             let from = self.tiles_toward(t, self.court_angle(t), 14);
@@ -67,36 +67,36 @@ impl Game {
     }
 
     fn court_views(&mut self, r: &mut Renderer, s: Site) {
-        let t = s.tile(&self.world.grid.lat, (0, 0));
-        let dir = self.world.grid.center(t);
+        let t = s.tile(&self.realm.world.grid.lat, (0, 0));
+        let dir = self.realm.world.grid.center(t);
         let east = self.court_angle(t);
         let h = s.floor as f32;
         self.time = noon_at(dir);
         self.sync_viewpoint_chunks(r, dir, h, false);
         let at = self.cell_point(t, h + 2.);
-        self.stand_looking(s.meeting(&self.world.grid.lat, 2), h + 1., at);
-        self.courts.step(
-            &mut self.world,
-            &mut self.mobs,
+        self.stand_looking(s.meeting(&self.realm.world.grid.lat, 2), h + 1., at);
+        self.realm.courts.step(
+            &mut self.realm.world,
+            &mut self.realm.mobs,
             &[&self.player.body],
             dir,
             0.,
             1.,
         );
-        let id = self.courts.records[&t].people[0];
+        let id = self.realm.courts.records[&t].people[0];
         self.bench_ground_frames(r, "Standard court");
         let start = Instant::now();
         for _ in 0..120 {
-            self.courts.step(
-                &mut self.world,
-                &mut self.mobs,
+            self.realm.courts.step(
+                &mut self.realm.world,
+                &mut self.realm.mobs,
                 &[&self.player.body],
                 dir,
                 0.,
                 1. / 60.,
             );
-            self.mobs.update_safe(
-                &self.world,
+            self.realm.mobs.update_safe(
+                &self.realm.world,
                 &[&self.player.body],
                 &[0.],
                 dir,
@@ -110,7 +110,7 @@ impl Game {
         }
         println!(
             "Court simulation, {} actors: {:.3} ms per tick",
-            self.mobs.list.len(),
+            self.realm.mobs.list.len(),
             start.elapsed().as_secs_f64() * 1000. / 120.
         );
         for (label, steps, lift) in [("day", 17, 10.), ("air", 3, 19.), ("night", 22, 13.)] {
@@ -121,7 +121,7 @@ impl Game {
             self.render_shot(r, &format!("smoke_court_{label}.png"), false, false);
         }
         self.attack_view(r, s);
-        barter::raise_lens(&mut self.world, t);
+        barter::raise_lens(&mut self.realm.world, t);
         self.stand_looking(
             self.tiles_toward(t, east, 12),
             h + 10.,
@@ -134,53 +134,53 @@ impl Game {
     }
     fn attack_view(&mut self, r: &mut Renderer, s: Site) {
         let h = s.floor as f32;
-        let dir = self.world.grid.center(s.tile(&self.world.grid.lat, (0, 0)));
-        let enemy = s.meeting(&self.world.grid.lat, 4);
-        let i = self.mobs.spawn(
-            &self.world,
+        let dir = self.realm.world.grid.center(s.tile(&self.realm.world.grid.lat, (0, 0)));
+        let enemy = s.meeting(&self.realm.world.grid.lat, 4);
+        let i = self.realm.mobs.spawn(
+            &self.realm.world,
             Kind::Gloomstalker,
-            self.world.grid.center(enemy),
+            self.realm.world.grid.center(enemy),
             h + 1.,
         );
         self.stand_looking(
-            s.spoke(&self.world.grid.lat, 4, -4, 0),
+            s.spoke(&self.realm.world.grid.lat, 4, -4, 0),
             h + 2.0,
             self.cell_point(enemy, h + 2.),
         );
-        self.courts.step(
-            &mut self.world,
-            &mut self.mobs,
+        self.realm.courts.step(
+            &mut self.realm.world,
+            &mut self.realm.mobs,
             &[&self.player.body],
             -dir,
             0.,
             1.,
         );
-        assert!(self.mobs.list[i].state.hurt_flash > 0.);
+        assert!(self.realm.mobs.list[i].state.hurt_flash > 0.);
         self.render_shot(r, "smoke_court_attack.png", false, false);
     }
     fn inside_views(&mut self, r: &mut Renderer, s: Site, id: u32) {
-        let t = s.tile(&self.world.grid.lat, (0, 0));
+        let t = s.tile(&self.realm.world.grid.lat, (0, 0));
         let h = s.floor as f32;
-        let dir = self.world.grid.center(s.tile(&self.world.grid.lat, (0, 0)));
+        let dir = self.realm.world.grid.center(s.tile(&self.realm.world.grid.lat, (0, 0)));
         for (arm, label) in [(0, "home"), (2, "work")] {
-            let seat = s.spoke(&self.world.grid.lat, arm, 0, 0);
+            let seat = s.spoke(&self.realm.world.grid.lat, arm, 0, 0);
             let k = (s.floor - 1..=s.floor + 1)
-                .find(|&k| self.world.get(seat, k) == world::PLANKS)
+                .find(|&k| self.realm.world.get(seat, k) == world::PLANKS)
                 .unwrap();
-            let door = s.spoke(&self.world.grid.lat, arm, -2, 0);
-            self.world
+            let door = s.spoke(&self.realm.world.grid.lat, arm, -2, 0);
+            self.realm.world
                 .set_edit(door, k + 1, world::Voxel::new(world::SHUTTER, 1));
             self.sync_viewpoint_chunks(r, dir, h, true);
             let idx = self
-                .mobs
-                .index_of(self.courts.records[&t].people[arm as usize])
+                .realm.mobs
+                .index_of(self.realm.courts.records[&t].people[arm as usize])
                 .unwrap();
-            self.mobs.list[idx].state.heading =
-                mobs::toward(self.world.grid.center(seat), self.world.grid.center(door));
+            self.realm.mobs.list[idx].state.heading =
+                mobs::toward(self.realm.world.grid.center(seat), self.realm.world.grid.center(door));
             self.stand_looking(
                 door,
                 k as f32 + 1.,
-                self.cell_point(s.spoke(&self.world.grid.lat, arm, 0, 1), k as f32 + 2.),
+                self.cell_point(s.spoke(&self.realm.world.grid.lat, arm, 0, 1), k as f32 + 2.),
             );
             self.render_shot(r, &format!("smoke_court_{label}.png"), false, false);
         }

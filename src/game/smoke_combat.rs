@@ -31,7 +31,7 @@ impl Game {
             230 => self.smoke_state.shot = Some("smoke_combat_crowd.png"),
             _ => {}
         }
-        if (1..200).contains(&k) && self.shots.list.iter().any(|s| matches!(s.owner, Owner::Creature(_)) && s.age > 0.3) && !self.smoke_state.ember_shot {
+        if (1..200).contains(&k) && self.realm.shots.list.iter().any(|s| matches!(s.owner, Owner::Creature(_)) && s.age > 0.3) && !self.smoke_state.ember_shot {
             self.smoke_state.ember_shot = true;
             self.smoke_state.shot = Some("smoke_ember.png");
             self.smoke_state.log.push("an ember is in flight".into());
@@ -42,14 +42,14 @@ impl Game {
     }
 
     fn combat_scene(&mut self) {
-        self.mobs.list.clear();
-        self.drops.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.shots.list.clear();
         self.message.1 = 0.;
         self.safe = 0.;
         self.smoke_state.combat_log = self.smoke_state.log.len();
-        let w = &self.world;
-        let t = bfs(w, self.player.body.tile, self.world.spec().tile_count(), |t| {
+        let w = &self.realm.world;
+        let t = bfs(w, self.player.body.tile, self.realm.world.spec().tile_count(), |t| {
             let h = w.surface_height(t);
             // gentle grass with no trees blocking the sightline
             let open = |n: u32| {
@@ -75,10 +75,10 @@ impl Game {
         }
         let cow = self.ahead(6., 0.);
         let stilt = self.ahead(11., 2.5);
-        let w = &self.world;
-        let i = self.mobs.spawn(w, Kind::Cow, cow, y);
-        self.mobs.list[i].state.heading = self.player.right();
-        self.mobs.spawn(w, Kind::Cinderstilt, stilt, y);
+        let w = &self.realm.world;
+        let i = self.realm.mobs.spawn(w, Kind::Cow, cow, y);
+        self.realm.mobs.list[i].state.heading = self.player.right();
+        self.realm.mobs.spawn(w, Kind::Cinderstilt, stilt, y);
         self.smoke_state.log.push(format!("combat scene: wearing {:?}", self.inv.worn().map(Item::name)));
     }
 
@@ -94,8 +94,8 @@ impl Game {
 
     /// 40 creatures on the meadow, watched from above.
     fn crowd_scene(&mut self) {
-        self.mobs.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.shots.list.clear();
         self.smoke_state.crowd_y = self.player.body.y;
         self.keep_crowd();
         self.player.flying = true;
@@ -108,17 +108,17 @@ impl Game {
     /// them. Daylight burns the night creatures, so they are replaced.
     fn keep_crowd(&mut self) {
         let kinds = [Kind::Cow, Kind::Sheep, Kind::Pig, Kind::Chicken, Kind::Mirehulk, Kind::Shardbloom, Kind::Cinderstilt, Kind::Mossback];
-        for i in self.mobs.list.len()..40 {
+        for i in self.realm.mobs.list.len()..40 {
             let a = i as f32 * 2.4;
             let r = 3. + (i % 10) as f32 * 0.9;
             let dir = self.ahead(8. + r * a.cos(), r * a.sin());
-            self.mobs.spawn(&self.world, kinds[i % kinds.len()], dir, self.smoke_state.crowd_y);
+            self.realm.mobs.spawn(&self.realm.world, kinds[i % kinds.len()], dir, self.smoke_state.crowd_y);
         }
-        let mut n = self.shots.list.len() as u32;
+        let mut n = self.realm.shots.list.len() as u32;
         while n < 20 {
-            let from = self.ahead(30., (n as f32 - 10.) * 1.5) * self.world.spec().radius(self.player.body.y + 2.);
+            let from = self.ahead(30., (n as f32 - 10.) * 1.5) * self.realm.world.spec().radius(self.player.body.y + 2.);
             let away = (from.normalize() * 3. + self.player.heading).normalize();
-            self.shots.fire(self.world.spec(), Shot::Ember, from, away, 1.0, Owner::Creature(u32::MAX));
+            self.realm.shots.fire(self.realm.world.spec(), Shot::Ember, from, away, 1.0, Owner::Creature(u32::MAX));
             n += 1;
         }
     }
@@ -136,20 +136,20 @@ impl Game {
         let p95 = ms.get(ms.len() * 95 / 100).copied().unwrap_or(0.);
         println!(
             "{} creatures + {} projectiles: {} frames avg {avg:.2} ms p95 {p95:.2} ms, {} calls, {} drawn quads, peak {:.0} MB",
-            self.mobs.list.len(),
-            self.shots.list.len(),
+            self.realm.mobs.list.len(),
+            self.realm.shots.list.len(),
             ms.len(),
             renderer.draw_calls,
             renderer.drawn_quads,
             smoke::footprint_mb().1
         );
         let path = "smoke_shots_test.bin";
-        let saved = self.entities(true);
-        self.world.save(path, &self.save_state(), &[], &saved).unwrap();
+        let saved = self.realm.entities(true);
+        self.realm.world.save(path, &self.save_state(), &[], &saved).unwrap();
         let file = World::read_save(path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(file.entities, saved);
-        println!("save/load with {} projectiles in flight: entities match", saved.iter().filter_map(|e| shots::read_shot(self.world.spec(), e)).count());
+        println!("save/load with {} projectiles in flight: entities match", saved.iter().filter_map(|e| shots::read_shot(self.realm.world.spec(), e)).count());
         self.combat_gallery(renderer);
     }
 
@@ -171,7 +171,7 @@ impl Game {
                 // the middle one guards with its sword up
                 let outfit = mobs::Outfit { cap: 1, hurt: false, armour, guard: i == 1, held: craft::NOTHING };
                 let walk = if walking { 1.5 } else { 0. };
-                mobs::mesh_player_into(self.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, outfit);
             }
             st.shoot(renderer, v, &format!("smoke_armour_{name}.png"));
         }

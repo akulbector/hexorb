@@ -34,6 +34,8 @@ mod smoke;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
+mod realm_tests;
+#[cfg(test)]
 mod tests;
 
 pub use guest::{Joining, JoinPoll};
@@ -259,7 +261,10 @@ pub struct Client {
     /// where they start, which keeps the regions there loaded until their
     /// first player state arrives
     pub start_dir: Vec3,
-    /// regions they hold and were sent; only these regions' changes go to them
+    /// the realm they are in
+    pub realm: crate::defs::realms::RealmId,
+    /// regions of that realm they hold and were sent; only these regions'
+    /// changes go to them
     pub regions: HashSet<u32>,
     /// regions they asked about that are not loaded here yet, with the
     /// hash of their generated cells
@@ -378,7 +383,7 @@ fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
 
 impl Game {
     pub fn net_player(&self, id: u16) -> NetPlayer {
-        let p = self.player.feet_world(self.world.spec());
+        let p = self.player.feet_world(self.realm.world.spec());
         let flags = (self.player.flying as u8) << FLY_BIT
             | (self.player.body.in_water as u8) << WATER_BIT
             | ((self.player.hurt_timer > 0.15) as u8) << HURT_BIT
@@ -410,15 +415,15 @@ impl Game {
     pub fn change_block(&mut self, t: u32, k: i32, b: impl Into<world::Voxel>) {
         let b = b.into();
         if let Role::Guest(g) = &mut self.role {
-            if !(0..self.world.spec().layers).contains(&k) {
+            if !(0..self.realm.world.spec().layers).contains(&k) {
                 return;
             }
-            let i = self.world.cell_index(t, k);
-            let old = self.world.voxel(t, k);
-            self.world.set_synced(i, b);
+            let i = self.realm.world.cell_index(t, k);
+            let old = self.realm.world.voxel(t, k);
+            self.realm.world.set_synced(i, b);
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
-            self.world.set_edit(t, k, b);
+            self.realm.world.set_edit(t, k, b);
         }
     }
 
@@ -443,10 +448,10 @@ impl Game {
     /// tells the host, which works out the blow from the guest's own slot.
     pub fn strike_mob(&mut self, i: usize, blow: Blow) {
         if let Role::Guest(g) = &mut self.role {
-            let m = &mut self.mobs.list[i];
+            let m = &mut self.realm.mobs.list[i];
             m.state.hurt_flash = 0.3;
             g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: blow.from.into() });
-        } else if self.mobs.strike(i, &blow) {
+        } else if self.realm.mobs.strike(i, &blow) {
             self.note_hit(i,0);
         }
     }
@@ -470,9 +475,9 @@ impl Game {
         let mut ids = Vec::new();
         let mut safe = Vec::new();
         if let Role::Host(h) = &self.role {
-            for c in &h.clients {
+            for c in h.clients.iter().filter(|c| c.realm == self.realm.id) {
                 if let Some(body) = &c.body {
-                    let mut nb = Body::new_at(&self.world, body.dir, body.y, body.half_w, body.height, body.tile);
+                    let mut nb = Body::new_at(&self.realm.world, body.dir, body.y, body.half_w, body.height, body.tile);
                     nb.on_ground = true;
                     b.push(nb);
                     ids.push(c.id);
@@ -511,7 +516,7 @@ impl Game {
     pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
         if let Role::Host(h) = &mut self.role {
             let m = Msg::EntitySound { kind: kind.net_kind(), pos: pos.into(), cry: cry as u8 };
-            for c in &mut h.clients {
+            for c in h.clients.iter_mut().filter(|c| c.realm == self.realm.id) {
                 c.conn.send(&m);
             }
         }
@@ -519,8 +524,8 @@ impl Game {
 
     pub fn broadcast_weather(&mut self) {
         if let Role::Host(h) = &mut self.role {
-            let m = Msg::Weather { wet: self.weather.wet, target: self.weather.target };
-            for c in &mut h.clients {
+            let m = Msg::Weather { wet: self.realm.weather.wet, target: self.realm.weather.target };
+            for c in h.clients.iter_mut().filter(|c| c.realm == self.realm.id) {
                 c.conn.send(&m);
             }
         }
@@ -591,11 +596,11 @@ impl Game {
             Role::Single => {}
             Role::Host(h) => {
                 let mut views = Vec::new();
-                for c in &mut h.clients {
+                for c in h.clients.iter_mut().filter(|c| c.realm == self.realm.id) {
                     let Some(rt) = c.clock.remote_now(now) else { continue };
                     if let Some(p) = c.track.at(rt - RENDER_DELAY) {
                         let v = c.view.get_or_insert_with(|| RemoteView::new(c.id, &c.name));
-                        v.update(&self.world, &p);
+                        v.update(&self.realm.world, &p);
                         views.push(v.clone());
                     }
                 }
@@ -614,7 +619,7 @@ impl Game {
                     if let Some(rt) = rt
                         && let Some(pose) = p.track.at(rt - RENDER_DELAY)
                     {
-                        p.view.update(&self.world, &pose);
+                        p.view.update(&self.realm.world, &pose);
                         views.push(p.view.clone());
                     }
                 }
@@ -626,9 +631,9 @@ impl Game {
                         let Some(mt) = g.mobs.get_mut(id) else { continue };
                         let Some(p) = mt.track.at(rt - RENDER_DELAY) else { continue };
                         let dir = p.pos.normalize_or(Vec3::Y);
-                        let y = self.world.spec().layer_of_radius(p.pos.length());
+                        let y = self.realm.world.spec().layer_of_radius(p.pos.length());
                         let mut m = mobs::Mobs::from_net(
-                            &self.world,
+                            &self.realm.world,
                             mobs::NetMob { id: *id, kind: mt.kind, dir, y, heading: p.heading, health: p.health, hurt: p.hurt, speed: p.speed, hint: mt.tile },
                         );
                         m.state.charge = p.charge;
@@ -638,11 +643,11 @@ impl Game {
                     }
                     // keep a hit flash shown locally until the host confirms it
                     for m in &mut list {
-                        if let Some(old) = self.mobs.list.iter().find(|o| o.id == m.id) {
+                        if let Some(old) = self.realm.mobs.list.iter().find(|o| o.id == m.id) {
                             m.state.hurt_flash = m.state.hurt_flash.max(old.state.hurt_flash - 1.0 / 60.0);
                         }
                     }
-                    self.mobs.list = list;
+                    self.realm.mobs.list = list;
                 }
                 g.conn.flush();
             }

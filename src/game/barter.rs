@@ -145,14 +145,14 @@ impl Courts {
 
 impl Game {
     pub(super) fn open_deal(&mut self) -> bool {
-        let Some(m) = self.target_mob.and_then(|i| self.mobs.list.get(i)) else {
+        let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else {
             return false;
         };
         if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. {
             return false;
         }
         let id = m.id;
-        if self.courts.merchant(id).is_none() {
+        if self.realm.courts.merchant(id).is_none() {
             return false;
         }
         self.ungrab = true;
@@ -190,9 +190,9 @@ impl Game {
                 d.give = 1;
             } else if (x - 130.).abs() < 55.
                 && !right
-                && self.courts.trade(
-                    &mut self.world,
-                    &self.mobs,
+                && self.realm.courts.trade(
+                    &mut self.realm.world,
+                    &self.realm.mobs,
                     &self.player.body,
                     &mut self.inv,
                     d,
@@ -251,7 +251,7 @@ impl Courts {
 }
 impl Game {
     pub(super) fn note_hit(&mut self, i: usize, player: u16) {
-        let m = &self.mobs.list[i];
+        let m = &self.realm.mobs.list[i];
         let name = match (&self.role, player) {
             (_, 0) => String::new(),
             (Role::Host(h), id) => {
@@ -262,14 +262,14 @@ impl Game {
             }
             _ => return,
         };
-        if let Some(t) = self.courts.merchant(m.id)
-            && let Some(c) = self.courts.records.get_mut(&t)
+        if let Some(t) = self.realm.courts.merchant(m.id)
+            && let Some(c) = self.realm.courts.records.get_mut(&t)
         {
             c.reward(&name, -6);
         } else if m.state.kind.hostile()
             && m.state.health <= 0.
             && m.body.dir.dot(self.sun_dir()) < 0.
-            && let Some(c) = self.courts.near(&self.world, m.body.tile)
+            && let Some(c) = self.realm.courts.near(&self.realm.world, m.body.tile)
         {
             c.reward(&name, 3);
         }

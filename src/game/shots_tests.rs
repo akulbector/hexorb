@@ -9,11 +9,11 @@ fn game() -> Game {
 /// A cow standing `blocks` away from the player, and the point to aim at.
 fn cow_ahead(g: &mut Game, blocks: f32) -> (usize, Vec3) {
     let up = g.player.up();
-    let angle = blocks * block_size(g.world.spec(), up * g.world.spec().radius(101.0)) / g.world.spec().radius(101.0);
+    let angle = blocks * block_size(g.realm.world.spec(), up * g.realm.world.spec().radius(101.0)) / g.realm.world.spec().radius(101.0);
     let dir = (up * angle.cos() + planet::tangent_frame(up).0 * angle.sin()).normalize();
-    let i = g.mobs.spawn(&g.world, Kind::Cow, dir, 101.01);
-    let m = &g.mobs.list[i];
-    (i, m.body.world_at(g.world.spec(), m.body.height * 0.5))
+    let i = g.realm.mobs.spawn(&g.realm.world, Kind::Cow, dir, 101.01);
+    let m = &g.realm.mobs.list[i];
+    (i, m.body.world_at(g.realm.world.spec(), m.body.height * 0.5))
 }
 
 fn fly(g: &mut Game, seconds: f32) {
@@ -35,7 +35,7 @@ fn holding_and_releasing_a_sling_throws_one_stone() {
     g.aim(STEP);
     g.mouse_right = false;
     g.aim(STEP);
-    assert!(g.shots.list.is_empty());
+    assert!(g.realm.shots.list.is_empty());
     assert_eq!(g.inv.count(craft::SLING_STONE), 3);
     // a full draw throws at full power
     g.mouse_right = true;
@@ -45,8 +45,8 @@ fn holding_and_releasing_a_sling_throws_one_stone() {
     assert!((g.draw_fraction() - 1.0).abs() < 1e-6, "the draw stops at full");
     g.mouse_right = false;
     g.aim(STEP);
-    assert_eq!(g.shots.list.len(), 1);
-    let s = &g.shots.list[0];
+    assert_eq!(g.realm.shots.list.len(), 1);
+    let s = &g.realm.shots.list[0];
     assert_eq!((s.kind, s.owner, s.damage), (Shot::SlingStone, Owner::Player(0), Shot::SlingStone.def().damage));
     assert_eq!(g.inv.count(craft::SLING_STONE), 2);
     assert_eq!(g.inv.slot(0).unwrap().durability, wear - 1, "the sling wears");
@@ -61,13 +61,13 @@ fn holding_and_releasing_a_sling_throws_one_stone() {
 fn a_stone_hits_the_creature_in_its_path_and_pushes_it() {
     let mut g = game();
     let (i, at) = cow_ahead(&mut g, 6.0);
-    let eye = g.player.eye_world(g.world.spec());
-    let id = g.mobs.list[i].id;
-    let before = g.mobs.list[i].state.health;
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let id = g.realm.mobs.list[i].id;
+    let before = g.realm.mobs.list[i].state.health;
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
     fly(&mut g, 0.6);
-    assert!(g.shots.list.is_empty(), "the stone stopped at the cow");
-    let m = &g.mobs.list[g.mobs.index_of(id).unwrap()];
+    assert!(g.realm.shots.list.is_empty(), "the stone stopped at the cow");
+    let m = &g.realm.mobs.list[g.realm.mobs.index_of(id).unwrap()];
     assert_eq!(m.state.health, before - Shot::SlingStone.def().damage);
     assert!(m.body.vel.dot(at - eye) > 0.0, "pushed along the throw");
 }
@@ -76,74 +76,74 @@ fn a_stone_hits_the_creature_in_its_path_and_pushes_it() {
 fn a_wall_stops_a_stone_and_a_miss_falls_and_expires() {
     let mut g = game();
     let (i, at) = cow_ahead(&mut g, 6.0);
-    let eye = g.player.eye_world(g.world.spec());
-    let before = g.mobs.list[i].state.health;
-    let mid = g.world.grid.locate((eye + at) * 0.5);
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let before = g.realm.mobs.list[i].state.health;
+    let mid = g.realm.world.grid.locate((eye + at) * 0.5);
     for k in 101..105 {
-        g.world.set_raw(mid, k, world::STONE);
+        g.realm.world.set_raw(mid, k, world::STONE);
     }
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
     fly(&mut g, 0.6);
-    assert!(g.shots.list.is_empty(), "the wall stopped the stone");
-    assert_eq!(g.mobs.list[i].state.health, before);
+    assert!(g.realm.shots.list.is_empty(), "the wall stopped the stone");
+    assert_eq!(g.realm.mobs.list[i].state.health, before);
     for k in 101..105 {
-        g.world.set_raw(mid, k, world::AIR);
+        g.realm.world.set_raw(mid, k, world::AIR);
     }
     // thrown up and away from the cow: it slows, turns and falls apart
     let away = g.player.up() * 3.0 - (at - eye).normalize();
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, away, 0.5, Owner::Player(0));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, away, 0.5, Owner::Player(0));
     let vy = |s: &Flying| s.vel.dot(s.pos.normalize());
-    let rising = vy(&g.shots.list[0]);
+    let rising = vy(&g.realm.shots.list[0]);
     fly(&mut g, 0.5);
-    assert!(vy(&g.shots.list[0]) < rising, "gravity pulls it down");
+    assert!(vy(&g.realm.shots.list[0]) < rising, "gravity pulls it down");
     fly(&mut g, Shot::SlingStone.def().lifetime);
-    assert!(g.shots.list.is_empty());
-    assert_eq!(g.mobs.list[i].state.health, before);
+    assert!(g.realm.shots.list.is_empty());
+    assert_eq!(g.realm.mobs.list[i].state.health, before);
 }
 
 #[test]
 fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
     let mut g = game();
-    let feet = g.player.feet_world(g.world.spec());
-    let eye = g.player.eye_world(g.world.spec());
+    let feet = g.player.feet_world(g.realm.world.spec());
+    let eye = g.player.eye_world(g.realm.world.spec());
     // straight down from the eyes: through the thrower and into the ground
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, -g.player.up(), 1.0, Owner::Player(0));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, -g.player.up(), 1.0, Owner::Player(0));
     fly(&mut g, 0.3);
-    assert!(g.shots.list.is_empty());
+    assert!(g.realm.shots.list.is_empty());
     assert_eq!(g.player.health, MAX_HEALTH);
     // a creature's stone hits the player
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye + (eye - feet), -g.player.up(), 1.0, Owner::Creature(7));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye + (eye - feet), -g.player.up(), 1.0, Owner::Creature(7));
     fly(&mut g, 0.3);
     assert!(g.player.health < MAX_HEALTH);
     // another player's stone passes through unless pvp is on
     let targets = g.shot_targets();
     let s = Flying { id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
     let down = -g.player.up();
-    assert_eq!(first_hit(&g.world, &g.mobs, &targets, &s, down, 4.0, false).map(|h| h.1), Some(Struck::Terrain));
-    assert_eq!(first_hit(&g.world, &g.mobs, &targets, &s, down, 4.0, true).map(|h| h.1), Some(Struck::Player(0)));
+    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, false).map(|h| h.1), Some(Struck::Terrain));
+    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, true).map(|h| h.1), Some(Struck::Player(0)));
 }
 
 #[test]
 fn shots_survive_a_save_and_a_snapshot() {
     let mut g = game();
-    let eye = g.player.eye_world(g.world.spec());
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, g.player.look_dir(), 0.7, Owner::Player(2));
-    g.shots.fire(g.world.spec(), Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Creature(9));
+    let eye = g.player.eye_world(g.realm.world.spec());
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, g.player.look_dir(), 0.7, Owner::Player(2));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Creature(9));
     fly(&mut g, 0.1);
-    let saved = g.entities(true);
+    let saved = g.realm.entities(true);
     let path = std::env::temp_dir().join(format!("hexorb-shots-{}.bin", std::process::id()));
     let path = path.to_str().unwrap();
-    g.world.save(path, &g.save_state(), &[], &saved).unwrap();
+    g.realm.world.save(path, &g.save_state(), &[], &saved).unwrap();
     let file = World::read_save(path).unwrap();
     std::fs::remove_file(path).unwrap();
-    let before = g.shots.list.clone();
-    g.shots = Shots::default();
-    g.restore_entities(&file.entities);
-    assert_eq!(g.shots.list, before);
-    assert_ne!(g.shots.fire(g.world.spec(), Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Player(0)).id, before[1].id);
+    let before = g.realm.shots.list.clone();
+    g.realm.shots = Shots::default();
+    g.realm.restore_entities(&file.entities);
+    assert_eq!(g.realm.shots.list, before);
+    assert_ne!(g.realm.shots.fire(g.realm.world.spec(), Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Player(0)).id, before[1].id);
     let snap = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: saved.clone() }.encode();
     let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&snap[4..]) else { panic!("snapshot did not decode") };
-    let spec = g.world.spec().clone();
+    let spec = g.realm.world.spec().clone();
     let seen: Vec<Flying> = entities.iter().filter_map(|e| read_shot(&spec, e)).collect();
     assert_eq!(seen, before);
     let e = shot_entity(&before[0]);
@@ -157,23 +157,23 @@ fn ember_at_player(dodge: f32) -> (Game, f32) {
     let mut g = game();
     let up = g.player.up();
     let (e1, e2) = planet::tangent_frame(up);
-    let r = g.world.spec().radius(101.0);
-    g.mobs.spawn(&g.world, Kind::Cinderstilt, (up + e1 * 10.0 / r).normalize(), 101.01);
+    let r = g.realm.world.spec().radius(101.0);
+    g.realm.mobs.spawn(&g.realm.world, Kind::Cinderstilt, (up + e1 * 10.0 / r).normalize(), 101.01);
     let night = -up;
     for _ in 0..200 {
-        let events = g.mobs.update_safe(&g.world, &[&g.player.body], &[0.0], night, &mobs::Spawning::OFF, STEP);
+        let events = g.realm.mobs.update_safe(&g.realm.world, &[&g.player.body], &[0.0], night, &mobs::Spawning::OFF, STEP);
         if let Some(MobEvent::Shoot { owner, shot, from, aim }) = events.into_iter().find(|e| matches!(e, MobEvent::Shoot { .. })) {
-            g.shots.fire(g.world.spec(), shot, from, aim, 1.0, Owner::Creature(owner));
+            g.realm.shots.fire(g.realm.world.spec(), shot, from, aim, 1.0, Owner::Creature(owner));
             break;
         }
     }
-    assert_eq!(g.shots.list.len(), 1, "it threw");
+    assert_eq!(g.realm.shots.list.len(), 1, "it threw");
     let b = &mut g.player.body;
     b.dir = (b.dir + e2 * dodge / r).normalize();
-    b.tile = g.world.grid.locate(b.dir);
+    b.tile = g.realm.world.grid.locate(b.dir);
     let before = g.player.health;
     fly(&mut g, 2.0);
-    assert!(g.shots.list.is_empty(), "the ember came down");
+    assert!(g.realm.shots.list.is_empty(), "the ember came down");
     (g, before)
 }
 
@@ -193,17 +193,17 @@ fn one_float_per_line_returns_a_local_fish_only_in_water(){
     assert_eq!(load(&mut g.inv,0),Some((Shot::Float,None)));
     let dir=g.player.up();
     for biome in [world::biomes::MIRE_FEN,world::biomes::BOREAL,world::biomes::SUN_DUNES] {
-        g.world.set_biome(tile, biome);
-        g.world.set_edit(tile,101,world::WATER);
-        for _ in 0..2 {g.shots.fire(g.world.spec(), Shot::Float,dir*g.world.spec().radius(103.),-dir,1.,Owner::Player(0));}
-        assert_eq!(g.shots.list.len(),1);
+        g.realm.world.set_biome(tile, biome);
+        g.realm.world.set_edit(tile,101,world::WATER);
+        for _ in 0..2 {g.realm.shots.fire(g.realm.world.spec(), Shot::Float,dir*g.realm.world.spec().radius(103.),-dir,1.,Owner::Player(0));}
+        assert_eq!(g.realm.shots.list.len(),1);
         fly(&mut g,1.);
-        assert_eq!(g.shots.list[0].vel,Vec3::ZERO);
+        assert_eq!(g.realm.shots.list[0].vel,Vec3::ZERO);
         fly(&mut g,3.);
-        assert_eq!(g.drops.list.pop().unwrap().state.stack.item,biome.def().fish);
+        assert_eq!(g.realm.drops.list.pop().unwrap().state.stack.item,biome.def().fish);
     }
-    g.world.set_edit(tile,101,AIR);
-    g.shots.fire(g.world.spec(), Shot::Float,dir*g.world.spec().radius(103.),-dir,1.,Owner::Player(0));
+    g.realm.world.set_edit(tile,101,AIR);
+    g.realm.shots.fire(g.realm.world.spec(), Shot::Float,dir*g.realm.world.spec().radius(103.),-dir,1.,Owner::Player(0));
     fly(&mut g,5.);
-    assert!(g.drops.list.is_empty());
+    assert!(g.realm.drops.list.is_empty());
 }

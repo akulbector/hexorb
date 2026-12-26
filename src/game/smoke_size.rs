@@ -48,7 +48,7 @@ impl Game {
     }
 
     fn size_name(&self) -> String {
-        let f = self.world.spec().freq;
+        let f = self.realm.world.spec().freq;
         let size = planet::SIZES.iter().find(|s| s.freq == f).map_or("Unnamed", |s| s.name);
         size.to_lowercase()
     }
@@ -69,8 +69,8 @@ impl Game {
                 self.orbit = false;
                 self.player.flying = true;
                 self.player.pitch = 0.0;
-                self.player.body.y = self.world.spec().sea_level as f32 + FLY_ABOVE_SEA;
-                let made = self.stream.as_ref().map_or(0, |s| s.made);
+                self.player.body.y = self.realm.world.spec().sea_level as f32 + FLY_ABOVE_SEA;
+                let made = self.realm.stream.as_ref().map_or(0, |s| s.made);
                 self.smoke_state.size.fly_from = Some((Instant::now(), made));
             }
             n if n < FLY_START => {}
@@ -88,7 +88,7 @@ impl Game {
 
     fn size_flight_frame(&mut self) {
         let last = self.smoke_state.frame_times.last().copied();
-        let (spec, dir) = (self.world.spec(), self.player.body.dir);
+        let (spec, dir) = (self.realm.world.spec(), self.player.body.dir);
         let run = &mut self.smoke_state.size;
         if let Some(ms) = last {
             run.worst_ms = run.worst_ms.max(ms);
@@ -97,27 +97,27 @@ impl Game {
         }
         run.flown += run.last_dir.map_or(0.0, |d| spec.blocks_between(d, dir));
         run.last_dir = Some(dir);
-        run.most_loaded = run.most_loaded.max(self.world.loaded_count());
-        if !self.world.is_loaded(self.player.body.tile) {
+        run.most_loaded = run.most_loaded.max(self.realm.world.loaded_count());
+        if !self.realm.world.is_loaded(self.player.body.tile) {
             run.unloaded_frames += 1;
         }
         // stay at flying height over hills
-        let ground = self.world.surface_height(self.player.body.tile) as f32 + 6.0;
-        let fly_y = self.world.spec().sea_level as f32 + FLY_ABOVE_SEA;
+        let ground = self.realm.world.surface_height(self.player.body.tile) as f32 + 6.0;
+        let fly_y = self.realm.world.spec().sea_level as f32 + FLY_ABOVE_SEA;
         self.player.body.y = self.player.body.y.max(ground).max(fly_y);
     }
 
     fn size_flight_results(&mut self) {
         let Some((t0, made0)) = self.smoke_state.size.fly_from else { return };
         let secs = t0.elapsed().as_secs_f64();
-        let made = self.stream.as_ref().map_or(0, |s| s.made) - made0;
+        let made = self.realm.stream.as_ref().map_or(0, |s| s.made) - made0;
         let (now, peak) = footprint_mb();
         let r = &self.smoke_state.size;
         let mut log = Vec::new();
         log.push(format!("size flight: {:.0} blocks in {FLY_FRAMES} frames ({secs:.1} s real)", r.flown));
         log.push(format!(
             "size flight: regions loaded now {}, most {}, generated {made} ({:.1}/s), frames over unloaded ground {}",
-            self.world.loaded_count(),
+            self.realm.world.loaded_count(),
             r.most_loaded,
             made as f64 / secs.max(1e-3),
             r.unloaded_frames
@@ -132,14 +132,14 @@ impl Game {
         let n = self.frame_no;
         let Some(since) = self.smoke_state.size.far_since else {
             let far = -first_spawn_dir();
-            self.player = Player::new(&self.world, far, self.world.spec().layers as f32 - 8.0);
+            self.player = Player::new(&self.realm.world, far, self.realm.world.spec().layers as f32 - 8.0);
             self.time = noon_at(far);
             self.player.flying = true;
             self.smoke_state.size.far_since = Some(n);
             return;
         };
         let t = self.player.body.tile;
-        let ready = self.world.is_loaded(t) && self.remesh_new.is_empty() && self.stream.as_ref().is_none_or(|s| s.idle());
+        let ready = self.realm.world.is_loaded(t) && self.remesh_new.is_empty() && self.realm.stream.as_ref().is_none_or(|s| s.idle());
         if n == since + 1 || !ready && n < since + FAR_WAIT {
             return;
         }
@@ -147,8 +147,8 @@ impl Game {
             return;
         }
         if self.player.flying {
-            let spot = bfs(&self.world, t, 20_000, |s| self.world.is_loaded(s) && is_dry_land(&self.world, s)).unwrap_or(t);
-            self.player = Player::new(&self.world, self.world.grid.center(spot), self.world.surface_height(spot) as f32 + 1.01);
+            let spot = bfs(&self.realm.world, t, 20_000, |s| self.realm.world.is_loaded(s) && is_dry_land(&self.realm.world, s)).unwrap_or(t);
+            self.player = Player::new(&self.realm.world, self.realm.world.grid.center(spot), self.realm.world.surface_height(spot) as f32 + 1.01);
             self.player.pitch = -0.15;
             self.smoke_note(|| format!("far side: loaded after {} frames", n - since));
             return;

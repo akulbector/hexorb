@@ -95,11 +95,11 @@ impl Game {
         self.recovery = combat::Recovery::default();
         self.needs.bite = 0.0;
         self.hand_swing = 0.0;
-        self.mobs.list.clear();
-        self.drops.list.clear();
-        self.shots.list.clear();
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.shots.list.clear();
         self.particles.clear();
-        self.weather.set_forced(0.0);
+        self.realm.weather.set_forced(0.0);
 
         self.render_day_cycle_and_lamp(r);
         self.render_water_and_window(r);
@@ -109,22 +109,22 @@ impl Game {
         self.render_settings_shots(r);
 
         self.settings = saved;
-        self.weather.set_forced(0.0);
+        self.realm.weather.set_forced(0.0);
         self.settings_open = false;
     }
 
     /// Noon (default + fast + ground bench), dawn, dusk, midnight, and midnight lamp pool.
     fn render_day_cycle_and_lamp(&mut self, r: &mut Renderer) {
-        let (dir, y) = find_spawn(&self.world, first_spawn_dir());
-        let c = self.world.grid.locate(dir);
+        let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
+        let c = self.realm.world.grid.locate(dir);
         let ground = y as i32 - 1;
         let east = planet::tangent_frame(dir).0;
         let north = dir.cross(east);
         // Build a neat stone & timber courtyard with an arch and trees in view so
         // shadow edges, soft PCF, ground contact, and lamp light are easy to inspect.
         let center = self.tiles_toward(c, north, 14);
-        let base_h = self.world.surface_height(center);
-        for t in self.world.grid.ring(center, 6) {
+        let base_h = self.realm.world.surface_height(center);
+        for t in self.realm.world.grid.ring(center, 6) {
             for k in (base_h - 2)..=(base_h + 10) {
                 let b = if k < base_h {
                     world::DIRT
@@ -133,7 +133,7 @@ impl Game {
                 } else {
                     AIR
                 };
-                self.world.set_edit(t, k, b);
+                self.realm.world.set_edit(t, k, b);
             }
         }
         // Stone & timber archway to cast distinct soft shadows onto the grass.
@@ -142,26 +142,26 @@ impl Game {
         let m_r = self.tiles_toward(center, east, 1);
         let p2 = self.tiles_toward(center, east, 2);
         for k in (base_h + 1)..=(base_h + 4) {
-            self.world.set_edit(p1, k, world::BRICK);
-            self.world.set_edit(p2, k, world::LOG);
+            self.realm.world.set_edit(p1, k, world::BRICK);
+            self.realm.world.set_edit(p2, k, world::LOG);
         }
         for t in [p1, m_l, center, m_r, p2] {
-            self.world.set_edit(t, base_h + 4, world::PLANKS);
+            self.realm.world.set_edit(t, base_h + 4, world::PLANKS);
         }
         let stand = self.tiles_toward(center, -north, 5);
         self.stand_looking(stand, base_h as f32 + 1.4, self.cell_point(center, base_h as f32 + 2.0));
         self.sync_viewpoint_chunks(r, self.player.up(), base_h as f32 + 1.0, true);
 
         // Place two creatures under the sun so figure shadows show clearly too.
-        self.mobs.list.clear();
+        self.realm.mobs.list.clear();
         let m1 = self.tiles_toward(center, east, 1);
         let m2 = self.tiles_toward(center, -east, 1);
-        self.mobs.spawn(&self.world, Kind::Mossback, self.world.grid.center(m1), base_h as f32 + 1.01);
-        self.mobs.spawn(&self.world, Kind::Cow, self.world.grid.center(m2), base_h as f32 + 1.01);
+        self.realm.mobs.spawn(&self.realm.world, Kind::Mossback, self.realm.world.grid.center(m1), base_h as f32 + 1.01);
+        self.realm.mobs.spawn(&self.realm.world, Kind::Cow, self.realm.world.grid.center(m2), base_h as f32 + 1.01);
         self.sky_tint = Vec3::ONE;
 
         // Noon (slightly off-zenith so cast shadows stretch cleanly across the grass).
-        let noon = noon_at(self.world.grid.center(center));
+        let noon = noon_at(self.realm.world.grid.center(center));
         self.time = noon - DAY_LENGTH * 0.06;
         self.settings = GraphicsSettings::default();
         self.render_shot(r, "render_noon.png", false, false);
@@ -176,50 +176,50 @@ impl Game {
         self.settings = GraphicsSettings::default();
         self.time = noon - DAY_LENGTH * 0.235;
         self.render_shot(r, "render_dawn.png", false, false);
-        self.time = dusk_at(self.world.grid.center(center)) - DAY_LENGTH * 0.015;
+        self.time = dusk_at(self.realm.world.grid.center(center)) - DAY_LENGTH * 0.015;
         self.render_shot(r, "render_dusk.png", false, false);
         self.time = noon + DAY_LENGTH * 0.50;
         self.render_shot(r, "render_midnight.png", false, false);
 
         // Lamp & torch making a clear warm pool of light at midnight.
-        for t in self.world.grid.ring(center, 2) {
-            self.world.set_edit(t, base_h, world::STONE);
+        for t in self.realm.world.grid.ring(center, 2) {
+            self.realm.world.set_edit(t, base_h, world::STONE);
         }
-        self.world.set_edit(center, base_h + 1, world::LAMP);
+        self.realm.world.set_edit(center, base_h + 1, world::LAMP);
         let torch_t = self.tiles_toward(p2, -north, 1);
-        if let Some(s) = self.world.fixture_state((torch_t, base_h + 2), (p2, base_h + 2)) {
-            self.world.set_edit(torch_t, base_h + 2, world::Voxel::new(world::PITCH_TORCH, s));
+        if let Some(s) = self.realm.world.fixture_state((torch_t, base_h + 2), (p2, base_h + 2)) {
+            self.realm.world.set_edit(torch_t, base_h + 2, world::Voxel::new(world::PITCH_TORCH, s));
         }
-        self.world.settle_light();
+        self.realm.world.settle_light();
         self.sync_viewpoint_chunks(r, self.player.up(), base_h as f32 + 1.0, true);
         self.time = noon + DAY_LENGTH * 0.50;
         self.render_shot(r, "render_lamp_night.png", false, false);
-        self.mobs.list.clear();
+        self.realm.mobs.list.clear();
         let _ = ground;
     }
 
     /// Shore with shallow & deep water, underwater view, and window-over-water sorting.
     fn render_water_and_window(&mut self, r: &mut Renderer) {
-        let sea = self.world.spec().sea_level;
+        let sea = self.realm.world.spec().sea_level;
         // Find a natural shore tile: dry land next to water.
-        let shore = (0..self.world.spec().tile_count() as u32)
+        let shore = (0..self.realm.world.spec().tile_count() as u32)
             .find(|&t| {
-                self.world.is_loaded(t)
-                    && self.world.height(t) as i32 > sea
-                    && self.world.height(t) as i32 <= sea + 3
-                    && self.world.grid.neighbors(t).iter().any(|&n| self.world.get(n, sea) == world::WATER)
+                self.realm.world.is_loaded(t)
+                    && self.realm.world.height(t) as i32 > sea
+                    && self.realm.world.height(t) as i32 <= sea + 3
+                    && self.realm.world.grid.neighbors(t).iter().any(|&n| self.realm.world.get(n, sea) == world::WATER)
             })
             .unwrap_or(self.player.body.tile);
-        let shore_dir = self.world.grid.center(shore);
+        let shore_dir = self.realm.world.grid.center(shore);
         let water_nb = self
-            .world
+            .realm.world
             .grid
             .neighbors(shore)
             .iter()
             .copied()
-            .find(|&n| self.world.get(n, sea) == world::WATER)
-            .unwrap_or_else(|| self.world.grid.neighbors(shore)[0]);
-        let toward_sea = (self.world.grid.center(water_nb) - shore_dir).normalize_or(planet::tangent_frame(shore_dir).0);
+            .find(|&n| self.realm.world.get(n, sea) == world::WATER)
+            .unwrap_or_else(|| self.realm.world.grid.neighbors(shore)[0]);
+        let toward_sea = (self.realm.world.grid.center(water_nb) - shore_dir).normalize_or(planet::tangent_frame(shore_dir).0);
         let side = shore_dir.cross(toward_sea).normalize();
 
         // Carve a gentle sloping sandy shelf into deep water so both shallow turquoise
@@ -227,8 +227,8 @@ impl Game {
         for dist in 1..=11usize {
             let row_c = self.tiles_toward(shore, toward_sea, dist);
             let bed = (sea - 1 - (dist as i32)).max(sea - 9);
-            for t in self.world.grid.ring(row_c, 3) {
-                if t == shore || self.world.grid.center(t).dot(toward_sea) <= shore_dir.dot(toward_sea) {
+            for t in self.realm.world.grid.ring(row_c, 3) {
+                if t == shore || self.realm.world.grid.center(t).dot(toward_sea) <= shore_dir.dot(toward_sea) {
                     continue;
                 }
                 for k in (sea - 10)..=(sea + 4) {
@@ -241,17 +241,17 @@ impl Game {
                     } else {
                         AIR
                     };
-                    self.world.set_edit(t, k, b);
+                    self.realm.world.set_edit(t, k, b);
                 }
             }
         }
-        self.world.settle_light();
+        self.realm.world.settle_light();
         self.time = noon_at(shore_dir) - DAY_LENGTH * 0.08;
         self.sky_tint = Vec3::ONE;
 
         // 1. Shore shot: looking out from the beach over shallow -> deep water.
         let beach = self.tiles_toward(shore, -toward_sea, 2);
-        let beach_h = self.world.surface_height(beach).max(sea + 1);
+        let beach_h = self.realm.world.surface_height(beach).max(sea + 1);
         let sea_far = self.tiles_toward(shore, toward_sea, 9);
         self.stand_looking(beach, beach_h as f32 + 2.2, self.cell_point(sea_far, sea as f32 - 0.5));
         self.sync_viewpoint_chunks(r, self.player.up(), sea as f32 + 1.0, true);
@@ -268,8 +268,8 @@ impl Game {
         let floor_h = sea + 2;
         let cam_t = self.tiles_toward(frame_t, -toward_sea, 3);
         // Clear a clean wooden terrace so the camera has an unobstructed view through both panes.
-        for t in self.world.grid.ring(self.tiles_toward(frame_t, -toward_sea, 1), 3) {
-            if self.world.grid.center(t).dot(toward_sea) > self.world.grid.center(frame_t).dot(toward_sea) + 0.004 {
+        for t in self.realm.world.grid.ring(self.tiles_toward(frame_t, -toward_sea, 1), 3) {
+            if self.realm.world.grid.center(t).dot(toward_sea) > self.realm.world.grid.center(frame_t).dot(toward_sea) + 0.004 {
                 continue;
             }
             for k in (floor_h - 1)..=(floor_h + 6) {
@@ -280,7 +280,7 @@ impl Game {
                 } else {
                     AIR
                 };
-                self.world.set_edit(t, k, b);
+                self.realm.world.set_edit(t, k, b);
             }
         }
         for d_side in [-1i32, 0, 1] {
@@ -291,20 +291,20 @@ impl Game {
             } else {
                 frame_t
             };
-            self.world.set_edit(t, floor_h, world::PLANKS);
+            self.realm.world.set_edit(t, floor_h, world::PLANKS);
             for k in (floor_h + 1)..=(floor_h + 2) {
-                self.world.set_edit(t, k, world::WINDOW);
+                self.realm.world.set_edit(t, k, world::WINDOW);
             }
-            self.world.set_edit(t, floor_h + 3, world::PLANKS);
+            self.realm.world.set_edit(t, floor_h + 3, world::PLANKS);
         }
         // Second overlapping glass pane one tile closer so two transparent panes
         // must sort properly in front of the water behind them.
         let inner_t = self.tiles_toward(frame_t, -toward_sea, 1);
         let inner_side = self.tiles_toward(inner_t, side, 1);
         for k in (floor_h + 1)..=(floor_h + 2) {
-            self.world.set_edit(inner_side, k, world::GLASS);
+            self.realm.world.set_edit(inner_side, k, world::GLASS);
         }
-        self.world.settle_light();
+        self.realm.world.settle_light();
         self.stand_looking(cam_t, floor_h as f32 + 1.0, self.cell_point(sea_far, sea as f32 + 0.3));
         self.sync_viewpoint_chunks(r, self.player.up(), floor_h as f32 + 1.0, true);
         self.render_shot(r, "render_window_water.png", false, false);
@@ -313,15 +313,15 @@ impl Game {
     /// Clouds from ground, above deck, and orbit; rain (with roof check) and snow.
     fn render_clouds_and_weather(&mut self, r: &mut Renderer) {
         // Use clean terrain on the opposite hemisphere, well away from light_gallery's hall.
-        let (dir, y) = find_spawn(&self.world, -first_spawn_dir());
-        let c = self.world.grid.locate(dir);
+        let (dir, y) = find_spawn(&self.realm.world, -first_spawn_dir());
+        let c = self.realm.world.grid.locate(dir);
         let east = planet::tangent_frame(dir).0;
         self.time = noon_at(dir) - DAY_LENGTH * 0.08;
-        self.weather.set_forced(0.0);
+        self.realm.weather.set_forced(0.0);
         self.sky_tint = Vec3::ONE;
 
         // 1. Clouds from the ground looking up ~32 degrees into clear open sky.
-        self.player = Player::new(&self.world, dir, y + 1.2);
+        self.player = Player::new(&self.realm.world, dir, y + 1.2);
         self.player.flying = true;
         self.player.heading = east;
         self.player.fix_heading();
@@ -330,8 +330,8 @@ impl Game {
         self.render_shot(r, "render_clouds_ground.png", false, false);
 
         // 2. Clouds from above (above both cloud layers looking down onto cloud tops & planet).
-        let sea_r = self.world.spec().layer_radius(self.world.spec().sea_level);
-        let above_y = self.world.spec().layer_of_radius(sea_r + 64.0);
+        let sea_r = self.realm.world.spec().layer_radius(self.realm.world.spec().sea_level);
+        let above_y = self.realm.world.spec().layer_of_radius(sea_r + 64.0);
         self.player.body.y = above_y;
         self.player.pitch = -0.68;
         self.render_shot(r, "render_clouds_above.png", false, false);
@@ -344,88 +344,88 @@ impl Game {
 
         // 4. Rain on open grass with a roofed shelter beside the player verifying roof_stop.
         let rain_t = self.tiles_toward(c, east, 6);
-        let rh = self.world.surface_height(rain_t);
+        let rh = self.realm.world.surface_height(rain_t);
         let shelter_c = self.tiles_toward(rain_t, east, 5);
-        let sh = self.world.surface_height(shelter_c);
-        for t in self.world.grid.ring(shelter_c, 2) {
+        let sh = self.realm.world.surface_height(shelter_c);
+        for t in self.realm.world.grid.ring(shelter_c, 2) {
             for k in (sh + 1)..=(sh + 4) {
-                self.world.set_edit(t, k, if k == sh + 4 { world::PLANKS } else { AIR });
+                self.realm.world.set_edit(t, k, if k == sh + 4 { world::PLANKS } else { AIR });
             }
         }
         let post_a = self.tiles_toward(shelter_c, -east, 2);
         let post_b = self.tiles_toward(shelter_c, east, 2);
         for k in (sh + 1)..=(sh + 3) {
-            self.world.set_edit(post_a, k, world::LOG);
-            self.world.set_edit(post_b, k, world::LOG);
+            self.realm.world.set_edit(post_a, k, world::LOG);
+            self.realm.world.set_edit(post_b, k, world::LOG);
         }
-        self.world.settle_light();
+        self.realm.world.settle_light();
         self.stand_looking(rain_t, rh as f32 + 1.2, self.cell_point(shelter_c, sh as f32 + 2.0));
         self.sync_viewpoint_chunks(r, self.player.up(), rh as f32 + 1.0, true);
-        self.weather.set_forced(1.0);
+        self.realm.weather.set_forced(1.0);
         self.particles.clear();
-        let eye = self.player.eye_world(self.world.spec());
+        let eye = self.player.eye_world(self.realm.world.spec());
         for _ in 0..42 {
-            self.particles.emit_weather(&self.world, eye, self.player.body.tile, 1.0, false, ParticleAmount::Full);
-            self.particles.update(&self.world, STEP, ParticleAmount::Full);
+            self.particles.emit_weather(&self.realm.world, eye, self.player.body.tile, 1.0, false, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
         }
-        let under_roof_sky = self.world.sky_light(shelter_c, sh + 2);
+        let under_roof_sky = self.realm.world.sky_light(shelter_c, sh + 2);
         assert!(under_roof_sky < 13, "shelter interior should block sky light (got {under_roof_sky})");
         self.render_shot(r, "render_rain.png", false, false);
 
         // 5. Snow on dry land in Polar Cap or Boreal Pines.
-        let sea = self.world.spec().sea_level;
-        let cold = (0..self.world.spec().tile_count() as u32)
+        let sea = self.realm.world.spec().sea_level;
+        let cold = (0..self.realm.world.spec().tile_count() as u32)
             .find(|&t| {
-                self.world.is_loaded(t)
+                self.realm.world.is_loaded(t)
                     && matches!(
-                        self.world.biome(t),
+                        self.realm.world.biome(t),
                         crate::defs::biomes::POLAR_CAP | crate::defs::biomes::BOREAL
                     )
-                    && self.world.height(t) as i32 >= sea + 3
-                    && self.world.grid.ring(t, 3).into_iter().all(|n| self.world.height(n) as i32 > sea)
+                    && self.realm.world.height(t) as i32 >= sea + 3
+                    && self.realm.world.grid.ring(t, 3).into_iter().all(|n| self.realm.world.height(n) as i32 > sea)
             })
             .unwrap_or(rain_t);
-        let cold_dir = self.world.grid.center(cold);
-        let ch = self.world.surface_height(cold);
-        self.player = Player::new(&self.world, cold_dir, ch as f32 + 1.4);
+        let cold_dir = self.realm.world.grid.center(cold);
+        let ch = self.realm.world.surface_height(cold);
+        self.player = Player::new(&self.realm.world, cold_dir, ch as f32 + 1.4);
         self.player.flying = true;
         self.player.pitch = -0.05;
         self.time = noon_at(cold_dir) - DAY_LENGTH * 0.1;
         self.sync_viewpoint_chunks(r, cold_dir, ch as f32 + 1.0, true);
         self.particles.clear();
-        let eye = self.player.eye_world(self.world.spec());
+        let eye = self.player.eye_world(self.realm.world.spec());
         for _ in 0..50 {
-            self.particles.emit_weather(&self.world, eye, self.player.body.tile, 1.0, true, ParticleAmount::Full);
-            self.particles.update(&self.world, STEP, ParticleAmount::Full);
+            self.particles.emit_weather(&self.realm.world, eye, self.player.body.tile, 1.0, true, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
         }
         self.render_shot(r, "render_snow.png", false, false);
-        self.weather.set_forced(0.0);
+        self.realm.weather.set_forced(0.0);
         self.particles.clear();
     }
 
     /// Showcase every remaining particle kind clearly in-world.
     fn render_particle_showcase(&mut self, r: &mut Renderer) {
-        let (dir, _) = find_spawn(&self.world, -first_spawn_dir());
-        let c = self.world.grid.locate(dir);
+        let (dir, _) = find_spawn(&self.realm.world, -first_spawn_dir());
+        let c = self.realm.world.grid.locate(dir);
         let east = planet::tangent_frame(dir).0;
         let north = dir.cross(east);
         let stage = self.tiles_toward(c, -north, 14);
-        let h = self.world.surface_height(stage);
-        for t in self.world.grid.ring(stage, 5) {
+        let h = self.realm.world.surface_height(stage);
+        for t in self.realm.world.grid.ring(stage, 5) {
             for k in (h - 1)..=(h + 6) {
-                self.world.set_edit(t, k, if k <= h { world::STONE } else { AIR });
+                self.realm.world.set_edit(t, k, if k <= h { world::STONE } else { AIR });
             }
         }
         let left = self.tiles_toward(stage, -east, 2);
         let right = self.tiles_toward(stage, east, 2);
-        self.world.set_edit(left, h + 1, world::ORE);
-        self.world.set_edit(stage, h + 1, world::DIRT);
-        self.world.set_edit(right, h, world::GRASS);
-        self.world.settle_light();
+        self.realm.world.set_edit(left, h + 1, world::ORE);
+        self.realm.world.set_edit(stage, h + 1, world::DIRT);
+        self.realm.world.set_edit(right, h, world::GRASS);
+        self.realm.world.settle_light();
         let cam_t = self.tiles_toward(stage, -north, 4);
         self.stand_looking(cam_t, h as f32 + 1.3, self.cell_point(stage, h as f32 + 1.6));
         self.sync_viewpoint_chunks(r, self.player.up(), h as f32 + 1.0, true);
-        self.time = noon_at(self.world.grid.center(stage)) - DAY_LENGTH * 0.08;
+        self.time = noon_at(self.realm.world.grid.center(stage)) - DAY_LENGTH * 0.08;
         self.sky_tint = Vec3::ONE;
 
         // Shot A: DigChip (left), BlockBreak (center), Footstep (right).
@@ -437,36 +437,36 @@ impl Game {
         }
         self.particles.emit(ParticleKind::BlockBreak, self.cell_point(stage, h as f32 + 2.0) + toward_cam, Some([0.62, 0.42, 0.24]), ParticleAmount::Full, stage);
         for _ in 0..2 {
-            self.particles.update(&self.world, STEP, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
         }
         self.render_shot(r, "render_particles_mining.png", false, false);
 
         // Shot B: MobHit (left), ShardBurst (center), Splash (right).
-        self.world.set_edit(left, h + 1, AIR);
-        self.world.set_edit(stage, h + 1, AIR);
-        self.world.set_edit(right, h, world::WATER);
-        self.world.settle_light();
+        self.realm.world.set_edit(left, h + 1, AIR);
+        self.realm.world.set_edit(stage, h + 1, AIR);
+        self.realm.world.set_edit(right, h, world::WATER);
+        self.realm.world.settle_light();
         self.sync_viewpoint_chunks(r, self.player.up(), h as f32 + 1.0, true);
-        self.mobs.list.clear();
-        self.mobs.spawn(&self.world, Kind::Gloomstalker, self.world.grid.center(left), h as f32 + 1.01);
-        self.mobs.spawn(&self.world, Kind::Shardbloom, self.world.grid.center(stage), h as f32 + 1.01);
+        self.realm.mobs.list.clear();
+        self.realm.mobs.spawn(&self.realm.world, Kind::Gloomstalker, self.realm.world.grid.center(left), h as f32 + 1.01);
+        self.realm.mobs.spawn(&self.realm.world, Kind::Shardbloom, self.realm.world.grid.center(stage), h as f32 + 1.01);
         self.particles.clear();
         self.particles.emit(ParticleKind::MobHit, self.cell_point(left, h as f32 + 2.0) + toward_cam, None, ParticleAmount::Full, left);
         self.particles.emit(ParticleKind::ShardBurst, self.cell_point(stage, h as f32 + 1.9), None, ParticleAmount::Full, stage);
         self.particles.emit(ParticleKind::Splash, self.cell_point(right, h as f32 + 1.3), None, ParticleAmount::Full, right);
         for _ in 0..4 {
-            self.particles.update(&self.world, STEP, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
         }
         self.render_shot(r, "render_particles_combat.png", false, false);
-        self.mobs.list.clear();
+        self.realm.mobs.list.clear();
 
         // Shot C: LavaEmber, TorchEmber, CropGrow, EatCrumb, ItemPickup.
-        self.world.set_edit(left, h, world::LAVA);
-        self.world.set_edit(stage, h, world::TILLED);
-        self.world.set_edit(stage, h + 1, world::Voxel::new(world::GRAIN, 2));
-        self.world.set_edit(right, h, world::PLANKS);
-        self.world.set_edit(right, h + 1, world::PITCH_TORCH);
-        self.world.settle_light();
+        self.realm.world.set_edit(left, h, world::LAVA);
+        self.realm.world.set_edit(stage, h, world::TILLED);
+        self.realm.world.set_edit(stage, h + 1, world::Voxel::new(world::GRAIN, 2));
+        self.realm.world.set_edit(right, h, world::PLANKS);
+        self.realm.world.set_edit(right, h + 1, world::PITCH_TORCH);
+        self.realm.world.settle_light();
         self.sync_viewpoint_chunks(r, self.player.up(), h as f32 + 1.0, true);
         self.particles.clear();
         for _ in 0..4 {
@@ -479,7 +479,7 @@ impl Game {
         self.particles.emit(ParticleKind::EatCrumb, self.cell_point(mid_l, h as f32 + 2.0), Some([0.82, 0.42, 0.24]), ParticleAmount::Full, mid_l);
         self.particles.emit(ParticleKind::ItemPickup, self.cell_point(mid_r, h as f32 + 1.8), None, ParticleAmount::Full, mid_r);
         for _ in 0..5 {
-            self.particles.update(&self.world, STEP, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
         }
         self.render_shot(r, "render_particles_world.png", false, false);
         self.particles.clear();
@@ -487,10 +487,10 @@ impl Game {
 
     /// First-person held item poses: block, pick, sword mid-swing, sling drawn, food eating.
     fn render_held_items(&mut self, r: &mut Renderer) {
-        let (dir, y) = find_spawn(&self.world, -first_spawn_dir());
-        let c = self.world.grid.locate(dir);
+        let (dir, y) = find_spawn(&self.realm.world, -first_spawn_dir());
+        let c = self.realm.world.grid.locate(dir);
         let east = planet::tangent_frame(dir).0;
-        self.player = Player::new(&self.world, dir, y + 0.01);
+        self.player = Player::new(&self.realm.world, dir, y + 0.01);
         self.player.flying = true;
         self.player.heading = east;
         self.player.fix_heading();
@@ -528,9 +528,9 @@ impl Game {
 
         set_held(self, craft::ROAST);
         self.needs.bite = 0.45;
-        let mouth = self.player.eye_world(self.world.spec()) + self.player.look_dir() * 0.55 - self.player.up() * 0.12;
+        let mouth = self.player.eye_world(self.realm.world.spec()) + self.player.look_dir() * 0.55 - self.player.up() * 0.12;
         self.particles.emit(ParticleKind::EatCrumb, mouth, Some([0.82, 0.42, 0.24]), ParticleAmount::Full, c);
-        self.particles.update(&self.world, STEP * 2.0, ParticleAmount::Full);
+        self.particles.update(&self.realm.world, STEP * 2.0, ParticleAmount::Full);
         self.render_shot(r, "render_hand_food_eat.png", true, true);
 
         set_held(self, NOTHING);
