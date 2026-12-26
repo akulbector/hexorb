@@ -471,6 +471,7 @@ impl App {
             hud: vertices,
             coarse: &[],
             draw_chunks: true,
+            shadow: render::ShadowView::default(),
         }
     }
 
@@ -527,6 +528,7 @@ impl App {
             hud: &game.hud_buf,
             coarse: game.coarse_draws(),
             draw_chunks,
+            shadow: game.shadow_view(aspect),
         };
         let presented = renderer.render(&frame);
         if game.smoke {
@@ -693,6 +695,7 @@ impl App {
                 hud: &game.hud_buf,
                 coarse: game.coarse_draws(),
                 draw_chunks,
+                shadow: game.shadow_view(sw as f32 / sh as f32),
             };
             match renderer.screenshot(&frame, sw, sh, name) {
                 Ok(()) => println!(

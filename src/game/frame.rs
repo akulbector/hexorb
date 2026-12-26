@@ -202,6 +202,21 @@ impl Game {
     pub(super) fn draw_full_chunks(&self, eye: Vec3) -> bool {
         coarse::use_full_detail(self.world.spec(), eye.length(), self.orbit)
     }
+
+    pub(super) fn shadow_view(&self, aspect: f32) -> render::ShadowView {
+        let eye = self.player.eye_world(self.world.spec()) + self.camera_bob_offset();
+        let (moon, _) = rest::moon_at(self.time);
+        render::ShadowView {
+            eye,
+            forward: self.player.look_dir(),
+            fov_y: self.effective_fov_deg().to_radians(),
+            aspect,
+            sun: self.sun_dir(),
+            moon,
+            quality: self.settings.shadows,
+            active: !self.orbit && self.draw_full_chunks(eye),
+        }
+    }
 }
 
 /// Give every figure vertex the light of the cell it is in, or of the cell

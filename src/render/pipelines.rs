@@ -212,7 +212,14 @@ fn build_pipeline(
 
 struct Pipelines {
     uniform_buf: wgpu::Buffer,
+    shadow_uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    scene_bgl: wgpu::BindGroupLayout,
+    scene_bg: wgpu::BindGroup,
+    shadow_sampler: wgpu::Sampler,
+    shadow_res: shadows::ShadowResources,
+    shadow_c0: wgpu::RenderPipeline,
+    shadow_c1: wgpu::RenderPipeline,
     block: wgpu::RenderPipeline,
     coarse: wgpu::RenderPipeline,
     water: wgpu::RenderPipeline,
@@ -221,6 +228,61 @@ struct Pipelines {
     crack: wgpu::RenderPipeline,
     post: wgpu::RenderPipeline,
     hud: wgpu::RenderPipeline,
+}
+
+pub(super) fn build_scene_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    shadow_view: &wgpu::TextureView,
+    shadow_sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scene_bg"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(shadow_view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(shadow_sampler) },
+        ],
+    })
+}
+
+fn build_shadow_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    vs: &str,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(vs),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some(vs),
+            compilation_options: Default::default(),
+            buffers,
+        },
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            strip_index_format: None,
+            front_face: wgpu::FrontFace::Ccw,
+            cull_mode: Some(wgpu::Face::Back),
+            unclipped_depth: false,
+            polygon_mode: wgpu::PolygonMode::Fill,
+            conservative: false,
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.01 },
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        fragment: None,
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
@@ -252,24 +314,72 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
         contents: bytemuck::cast_slice(&crate::defs::looks::palette()),
         usage: wgpu::BufferUsages::UNIFORM,
     });
+    let shadow_uniform_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("shadow_uniforms"),
+        contents: bytemuck::bytes_of(&ShadowUniforms::default()),
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+    });
     let uniform_entry = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
         ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     };
-    let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("bgl"), entries: &[uniform_entry(0), uniform_entry(1)] });
+    let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("bgl"),
+        entries: &[uniform_entry(0), uniform_entry(1), uniform_entry(2)],
+    });
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("bg"),
         layout: &bgl,
         entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: look_buf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: shadow_uniform_buf.as_entire_binding() },
         ],
+    });
+    let scene_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene_bgl"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                count: None,
+            },
+        ],
+    });
+    let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("shadow_sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        compare: Some(wgpu::CompareFunction::LessEqual),
+        ..Default::default()
+    });
+    let shadow_res = shadows::ShadowResources::new(device, crate::settings::ShadowQuality::Off);
+    let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler);
+
+    let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("shadow_layout"),
+        bind_group_layouts: &[Some(&bgl)],
+        immediate_size: 0,
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("layout"),
-        bind_group_layouts: &[Some(&bgl)],
+        bind_group_layouts: &[Some(&bgl), Some(&scene_bgl)],
         immediate_size: 0,
     });
 
@@ -290,9 +400,18 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
     let coarse_buf = [Some(coarse_vbl)];
     let line_buf = [Some(line_vbl)];
     let hud_buf = [Some(hud_vbl)];
+    let shadow_c0 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c0", &block_buf);
+    let shadow_c1 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c1", &block_buf);
     Pipelines {
         uniform_buf,
+        shadow_uniform_buf,
         bind_group,
+        scene_bgl,
+        scene_bg,
+        shadow_sampler,
+        shadow_res,
+        shadow_c0,
+        shadow_c1,
         block: make(PipelineSpec { label: "blocks", vs: "vs_block", fs: "fs_block", buffers: &block_buf, topology: T::TriangleList, cull: Some(wgpu::Face::Back), depth: Some((true, C::Greater)), blend: None }),
         coarse: make(PipelineSpec { label: "coarse", vs: "vs_coarse", fs: "fs_coarse", buffers: &coarse_buf, topology: T::TriangleList, cull: Some(wgpu::Face::Back), depth: Some((true, C::Greater)), blend: None }),
         water: make(PipelineSpec { label: "water", vs: "vs_block", fs: "fs_water", buffers: &block_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Greater)), blend: alpha }),
@@ -396,7 +515,14 @@ impl Renderer {
             depth_view,
             offscreen_view,
             uniform_buf: pipes.uniform_buf,
+            shadow_uniform_buf: pipes.shadow_uniform_buf,
             bind_group: pipes.bind_group,
+            scene_bgl: pipes.scene_bgl,
+            scene_bg: pipes.scene_bg,
+            shadow_sampler: pipes.shadow_sampler,
+            shadow_res: pipes.shadow_res,
+            shadow_c0_pipeline: pipes.shadow_c0,
+            shadow_c1_pipeline: pipes.shadow_c1,
             block_pipeline: pipes.block,
             coarse_pipeline: pipes.coarse,
             water_pipeline: pipes.water,
@@ -421,6 +547,7 @@ impl Renderer {
             water_arena: VertexArena::new("water_slab"),
             opaque_runs: Vec::with_capacity(2048),
             water_runs: Vec::with_capacity(1024),
+            shadow_runs: Vec::with_capacity(1024),
             drawn_chunks: 0,
             draw_calls: 0,
             drawn_quads: 0,

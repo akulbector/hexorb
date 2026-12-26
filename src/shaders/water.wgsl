@@ -26,15 +26,17 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let t = u.cam.w;
     let w = 0.5 + 0.5 * sin(i.uv.x * 6.28 + t * 1.5) * sin(i.uv.y * 6.28 + t * 1.1);
     let base = mix(vec3<f32>(0.14, 0.32, 0.70), vec3<f32>(0.22, 0.45, 0.85), w);
-    var col = shade(wpos, n, base, 3.0, false, i.light);
+    let dist = length(wpos - u.cam.xyz);
+    let v = (u.cam.xyz - wpos) / max(dist, 1e-6);
+    var nn = n;
+    if dot(nn, v) < 0.0 { nn = -nn; }
+    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+    var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
     // sun glint
     let up = normalize(wpos);
     let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
     let sky_open = level(i.light.x);
-    let v = normalize(u.cam.xyz - wpos);
-    var nn = n;
-    if dot(nn, v) < 0.0 { nn = -nn; }
     let h = normalize(v + u.sun.xyz);
-    col += vec3<f32>(1.2, 1.08, 0.85) * pow(max(dot(nn, h), 0.0), 80.0) * 0.7 * day * sky_open;
+    col += vec3<f32>(1.2, 1.08, 0.85) * pow(max(dot(nn, h), 0.0), 80.0) * 0.7 * day * sky_open * sh;
     return vec4<f32>(tone_map(col), 0.68);
 }

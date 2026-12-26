@@ -36,7 +36,7 @@ impl Stage {
     pub fn shoot(&self, renderer: &mut Renderer, mut vertices: Vec<mesh::Vertex>, name: &str) {
         let s = self.s;
         mesh::push_cube(&mut vertices, self.base - self.up * 0.25 * s, [self.side * 4. * s, self.up * 0.23 * s, self.forward * 1.5 * s], world::GRASS.material());
-        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[], coarse: &[], draw_chunks: true };
+        let frame = Frame { uniforms: self.uniforms, view_proj: self.vp, cam: self.eye, outline: &[], mobs: &vertices, crack: &[], hud: &[], coarse: &[], draw_chunks: true, shadow: render::ShadowView::default() };
         renderer.screenshot(&frame, 1280, 720, name).expect("figure screenshot");
     }
 }
@@ -259,6 +259,7 @@ impl Game {
                 hud: &[],
                 coarse: &[],
                 draw_chunks: true,
+                shadow: render::ShadowView::default(),
             };
             let name = format!("smoke_slope_{}.png", kind.map_or("Player", Kind::name));
             renderer.screenshot(&frame, 960, 540, &name).expect("slope screenshot");
@@ -307,6 +308,7 @@ impl Game {
                 hud: &[],
                 coarse: &[],
                 draw_chunks: true,
+                shadow: self.shadow_view(1280.0 / 720.0),
             };
             let name = format!("smoke_night_{}.png", kind.name());
             renderer.screenshot(&frame, 1280, 720, &name).expect("night screenshot");

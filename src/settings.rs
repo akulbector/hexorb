@@ -49,6 +49,14 @@ impl ShadowQuality {
         }
     }
 
+    pub fn resolution(self) -> u32 {
+        match self {
+            ShadowQuality::Off => 0,
+            ShadowQuality::Low => 1024,
+            ShadowQuality::High => 2048,
+        }
+    }
+
     pub fn index(self) -> usize {
         match self {
             ShadowQuality::Off => 0,

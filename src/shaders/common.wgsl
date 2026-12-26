@@ -24,6 +24,17 @@ struct Look {
 
 @group(0) @binding(1) var<uniform> looks: array<Look, 256>;
 
+struct ShadowU {
+    vp: array<mat4x4<f32>, 2>,
+    params: vec4<f32>,    // x c0_far, y c1_far, z strength, w mode (0 off, 1 low, 2 high)
+    texel: vec4<f32>,     // x c0_texel, y c1_texel, z inv_res
+    light_dir: vec4<f32>, // xyz active caster direction
+};
+
+@group(0) @binding(2) var<uniform> shadow_u: ShadowU;
+@group(1) @binding(0) var shadow_map: texture_depth_2d_array;
+@group(1) @binding(1) var shadow_sampler: sampler_comparison;
+
 // Convert authored sRGB colour to linear light.
 fn lin(c: vec3<f32>) -> vec3<f32> {
     return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
@@ -51,6 +62,75 @@ fn tone_map(color_in: vec3<f32>) -> vec3<f32> {
 fn hash2(p: vec2<f32>) -> f32 {
     let h = dot(p, vec2<f32>(127.1, 311.7));
     return fract(sin(h) * 43758.5453);
+}
+
+fn pcf_cascade(wpos: vec3<f32>, n: vec3<f32>, cascade: i32, frag_xy: vec2<f32>) -> f32 {
+    let texel_w = select(shadow_u.texel.y, shadow_u.texel.x, cascade == 0);
+    let ndotl = max(dot(n, shadow_u.light_dir.xyz), 0.0);
+    let n_bias = texel_w * (1.25 + 1.85 * (1.0 - ndotl));
+    let p = wpos + n * n_bias;
+    let clip = shadow_u.vp[cascade] * vec4<f32>(p, 1.0);
+    let ndc = clip.xyz / max(clip.w, 1e-6);
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    let z = ndc.z - 0.00035;
+    let in_bounds = uv.x > 0.002 && uv.x < 0.998 && uv.y > 0.002 && uv.y < 0.998 && z > 0.0 && z < 1.0;
+    if !in_bounds {
+        return 1.0;
+    }
+    let inv_res = shadow_u.texel.z;
+    if shadow_u.params.w < 1.5 {
+        // Low: fast 4-tap PCF
+        let o = inv_res * 0.85;
+        let s0 = textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-o, -o), cascade, z);
+        let s1 = textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( o, -o), cascade, z);
+        let s2 = textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-o,  o), cascade, z);
+        let s3 = textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( o,  o), cascade, z);
+        return (s0 + s1 + s2 + s3) * 0.25;
+    }
+    // High: 9-tap rotated Poisson disk PCF for smooth, band-free edges
+    let ang = hash2(floor(frag_xy)) * 6.2831853;
+    let ca = cos(ang);
+    let sa = sin(ang);
+    let r = inv_res * 1.65;
+    var taps = array<vec2<f32>, 9>(
+        vec2<f32>( 0.000,  0.000),
+        vec2<f32>( 0.420,  0.220),
+        vec2<f32>(-0.380,  0.340),
+        vec2<f32>(-0.190, -0.490),
+        vec2<f32>( 0.540, -0.360),
+        vec2<f32>( 0.880,  0.140),
+        vec2<f32>(-0.840, -0.220),
+        vec2<f32>( 0.160,  0.910),
+        vec2<f32>(-0.280, -0.890),
+    );
+    var sum = 0.0;
+    for (var k = 0; k < 9; k++) {
+        let t = taps[k];
+        let rot = vec2<f32>(t.x * ca - t.y * sa, t.x * sa + t.y * ca) * r;
+        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + rot, cascade, z);
+    }
+    return sum / 9.0;
+}
+
+fn sample_shadow(wpos: vec3<f32>, n: vec3<f32>, dist: f32, frag_xy: vec2<f32>) -> f32 {
+    let strength = shadow_u.params.z;
+    if strength <= 0.001 || shadow_u.params.w < 0.5 || dist >= shadow_u.params.y {
+        return 1.0;
+    }
+    let c0_far = shadow_u.params.x;
+    let c1_far = shadow_u.params.y;
+    var vis = 1.0;
+    if dist < c0_far - 3.5 {
+        vis = pcf_cascade(wpos, n, 0, frag_xy);
+    } else if dist < c0_far {
+        let a = pcf_cascade(wpos, n, 0, frag_xy);
+        let b = pcf_cascade(wpos, n, 1, frag_xy);
+        vis = mix(a, b, smoothstep(c0_far - 3.5, c0_far, dist));
+    } else {
+        vis = pcf_cascade(wpos, n, 1, frag_xy);
+    }
+    let dist_fade = smoothstep(c1_far * 0.80, c1_far, dist);
+    return mix(1.0, vis, strength * (1.0 - dist_fade));
 }
 
 // Returns sky colour in linear light.

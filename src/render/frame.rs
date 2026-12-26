@@ -295,6 +295,81 @@ impl Renderer {
         })
     }
 
+    fn ensure_shadow_resources(&mut self, quality: crate::settings::ShadowQuality) {
+        if self.shadow_res.quality == quality {
+            return;
+        }
+        self.shadow_res.texture.destroy();
+        self.shadow_res = shadows::ShadowResources::new(&self.device, quality);
+        self.scene_bg = pipelines::build_scene_bind_group(
+            &self.device,
+            &self.scene_bgl,
+            &self.shadow_res.array_view,
+            &self.shadow_sampler,
+        );
+    }
+
+    fn encode_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &Frame, mob_quads: u32) -> usize {
+        self.ensure_shadow_resources(frame.shadow.quality);
+        let fit = shadows::fit_cascades(&frame.shadow);
+        self.queue.write_buffer(&self.shadow_uniform_buf, 0, bytemuck::bytes_of(&fit.uniforms));
+        if !fit.enabled || !frame.draw_chunks {
+            return 0;
+        }
+        let mut calls = 0usize;
+        for c in 0..shadows::SHADOW_CASCADES {
+            let planes = shadows::cascade_planes(fit.matrices[c]);
+            let max_d = fit.radii[c] + 140.0;
+            self.shadow_runs.clear();
+            for (_, ch) in &self.chunks {
+                let Some(a) = ch.opaque else { continue };
+                let (ctr, rad) = (ch.center, ch.radius);
+                if ctr.distance_squared(fit.centers[c]) > (max_d + rad) * (max_d + rad) {
+                    continue;
+                }
+                if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) {
+                    continue;
+                }
+                self.shadow_runs.push((a.slab, a.first_quad, a.quads));
+            }
+            coalesce_runs(&mut self.shadow_runs);
+            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shadow"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.shadow_res.layer_views[c],
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rp.set_bind_group(0, &self.bind_group, &[]);
+            rp.set_pipeline(if c == 0 { &self.shadow_c0_pipeline } else { &self.shadow_c1_pipeline });
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            let mut bound_slab: Option<u16> = None;
+            for &(slab, first_quad, quads) in &self.shadow_runs {
+                if bound_slab != Some(slab) {
+                    rp.set_vertex_buffer(0, self.opaque_arena.slabs[slab as usize].buf.slice(..));
+                    bound_slab = Some(slab);
+                }
+                rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
+                calls += 1;
+            }
+            if mob_quads > 0 {
+                let n = mob_quads.min(MAX_QUADS);
+                rp.set_vertex_buffer(0, self.mob_buf.slice(..));
+                rp.draw_indexed(0..n * 6, 0, 0..1);
+                calls += 1;
+            }
+        }
+        calls
+    }
+
     fn encode_multi_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -320,6 +395,7 @@ impl Renderer {
             let ts = self.ts_writes(want_ts, first_pass, is_last);
             let mut rp = begin_pass(encoder, "main_split", targets.0, targets.1, first_pass, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
+            rp.set_bind_group(1, &self.scene_bg, &[]);
             if first_pass {
                 rp.set_pipeline(&self.sky_pipeline);
                 rp.draw(0..3, 0..1);
@@ -335,6 +411,7 @@ impl Renderer {
 
     fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, color: &wgpu::TextureView, depth: &wgpu::TextureView, frame: &Frame, record_ts: bool) {
         let dc = self.upload_dynamic(frame);
+        let shadow_calls = self.encode_shadows(encoder, frame, dc.mob_quads);
         let mut stats = if frame.draw_chunks {
             self.cull_and_coalesce(frame)
         } else {
@@ -353,6 +430,7 @@ impl Renderer {
             let ts = self.ts_writes(want_ts, true, true);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
+            rp.set_bind_group(1, &self.scene_bg, &[]);
             rp.set_pipeline(&self.sky_pipeline);
             rp.draw(0..3, 0..1);
             if !self.opaque_runs.is_empty() {
@@ -371,7 +449,8 @@ impl Renderer {
         self.drawn_chunks = stats.0;
         self.drawn_quads = stats.1;
         self.drawn_coarse_tris = coarse_tris;
-        self.draw_calls = self.opaque_runs.len()
+        self.draw_calls = shadow_calls
+            + self.opaque_runs.len()
             + mob_draw
             + coarse_calls
             + self.water_runs.len()

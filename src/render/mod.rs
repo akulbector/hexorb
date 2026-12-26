@@ -11,8 +11,10 @@ use winit::window::Window;
 mod buffers;
 mod frame;
 mod pipelines;
+pub mod shadows;
 
 use buffers::{SlabAlloc, VertexArena};
+pub use shadows::{ShadowUniforms, ShadowView};
 
 const SLAB_QUADS: u32 = 65_536; // 4 MB per slab (262,144 x 16B vertices)
 const COARSE_SLAB_SLOTS: usize = 384; // 3.78 MB per coarse slab (4 slabs = 1536 slots = 15.1 MB max)
@@ -65,7 +67,14 @@ pub struct Renderer {
     depth_view: wgpu::TextureView,
     offscreen_view: Option<wgpu::TextureView>,
     uniform_buf: wgpu::Buffer,
+    shadow_uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    scene_bgl: wgpu::BindGroupLayout,
+    scene_bg: wgpu::BindGroup,
+    shadow_sampler: wgpu::Sampler,
+    shadow_res: shadows::ShadowResources,
+    shadow_c0_pipeline: wgpu::RenderPipeline,
+    shadow_c1_pipeline: wgpu::RenderPipeline,
     block_pipeline: wgpu::RenderPipeline,
     coarse_pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
@@ -94,6 +103,7 @@ pub struct Renderer {
     water_arena: VertexArena,
     opaque_runs: Vec<(u16, u32, u32)>,
     water_runs: Vec<(u16, u32, u32)>,
+    shadow_runs: Vec<(u16, u32, u32)>,
     pub drawn_chunks: usize,
     pub draw_calls: usize,
     pub drawn_quads: u64,
@@ -136,9 +146,15 @@ pub struct Frame<'a> {
     pub coarse: &'a [CoarseDraw],
     /// whether full-detail voxel chunks should be drawn (false at high altitude / orbit on big planets)
     pub draw_chunks: bool,
+    /// camera and sun/moon setup for cascaded shadows
+    pub shadow: ShadowView,
 }
 
 impl Renderer {
+    pub fn shadow_gpu_bytes(&self) -> u64 {
+        self.shadow_res.bytes
+    }
+
     pub fn resize(&mut self, w: u32, h: u32) {
         if w == 0 || h == 0 {
             return;

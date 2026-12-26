@@ -145,6 +145,24 @@ fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
     return vec4<f32>(col, select(0.0, 1.0, keep));
 }
 
+@vertex
+fn vs_shadow_c0(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) _light: u32) -> @builtin(position) vec4<f32> {
+    let m = data & 255u;
+    if looks[m].info.x == 7u {
+        return vec4<f32>(0.0, 0.0, 2.0, 1.0);
+    }
+    return shadow_u.vp[0] * vec4<f32>(pos, 1.0);
+}
+
+@vertex
+fn vs_shadow_c1(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) _light: u32) -> @builtin(position) vec4<f32> {
+    let m = data & 255u;
+    if looks[m].info.x == 7u {
+        return vec4<f32>(0.0, 0.0, 2.0, 1.0);
+    }
+    return shadow_u.vp[1] * vec4<f32>(pos, 1.0);
+}
+
 @fragment
 fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     let m = i.data & 255u;
@@ -161,7 +179,12 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     } else {
         base = block_base(m, kind, i.uv);
     }
-    let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light);
+    let dist = length(wpos - u.cam.xyz);
+    let to_cam = (u.cam.xyz - wpos) / max(dist, 1e-6);
+    var sn = n;
+    if dot(sn, to_cam) < 0.0 { sn = -sn; }
+    let sh = sample_shadow(wpos, sn, dist, i.clip.xy);
+    let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.light, sh);
     return vec4<f32>(tone_map(col), 1.0);
 }
 

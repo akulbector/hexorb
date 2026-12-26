@@ -61,6 +61,7 @@ impl Game {
             hud: &[],
             coarse: &[],
             draw_chunks: true,
+            shadow: self.shadow_view(1280.0 / 720.0),
         };
         // Warm up 2 frames, then time 10 offscreen frames to report per-biome cost.
         for _ in 0..2 {
@@ -223,6 +224,7 @@ impl Game {
             hud: &[],
             coarse: &[],
             draw_chunks: true,
+            shadow: render::ShadowView::default(),
         };
         let name = "smoke_orbit_bands.png";
         renderer.screenshot(&frame, 1280, 720, name).expect("orbit bands screenshot");
@@ -300,6 +302,7 @@ impl Game {
             hud: &[],
             coarse: &[],
             draw_chunks: true,
+            shadow: self.shadow_view(1280.0 / 720.0),
         };
         let name = "smoke_cave_ore.png";
         renderer.screenshot(&frame, 1280, 720, name).expect("cave ore screenshot");

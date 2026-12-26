@@ -64,6 +64,7 @@ impl Game {
                 hud: &self.hud_buf,
                 coarse: &[],
                 draw_chunks: true,
+                shadow: self.shadow_view(16. / 9.),
             });
         }
         println!(
@@ -101,6 +102,7 @@ impl Game {
                 hud: &self.hud_buf,
                 coarse: &[],
                 draw_chunks: true,
+                shadow: self.shadow_view(16. / 9.),
             },
             1280,
             720,

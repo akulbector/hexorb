@@ -33,6 +33,7 @@ impl Game {
             hud: &self.hud_buf,
             coarse: self.coarse_draws(),
             draw_chunks,
+            shadow: self.shadow_view(1280.0 / 720.0),
         };
         renderer.screenshot(&frame, 1280, 720, name).expect("coarse gallery screenshot");
         let levels = self.coarse_level_summary();
@@ -225,6 +226,7 @@ impl Game {
                 hud: &self.hud_buf,
                 coarse: self.coarse_draws(),
                 draw_chunks,
+                shadow: self.shadow_view(1280.0 / 720.0),
             };
             renderer.render(&frame);
             climb_times.push(t0.elapsed().as_secs_f32() * 1000.0);
