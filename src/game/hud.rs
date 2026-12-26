@@ -162,10 +162,10 @@ impl Game {
     fn draw_screen_tints_and_crosshair(&self, hud: &mut Hud) {
         let (w, h, s) = (hud.w, hud.h, hud.scale);
         if self.eye_fluid == Some(false) {
-            hud.rect(0.0, 0.0, w, h, [0.1, 0.25, 0.6, 0.35]);
+            hud.rect(0.0, 0.0, w, h, [0.06, 0.24, 0.44, 0.16]);
         }
         if self.eye_fluid == Some(true) {
-            hud.rect(0.0, 0.0, w, h, [1.0, 0.35, 0.05, 0.45]);
+            hud.rect(0.0, 0.0, w, h, [1.0, 0.32, 0.04, 0.32]);
         }
         if self.sleeping {
             hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);

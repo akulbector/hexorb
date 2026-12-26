@@ -20,7 +20,7 @@ fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) li
     return o;
 }
 
-fn block_base(m: u32, kind: u32, uv: vec2<f32>) -> vec3<f32> {
+fn block_base(m: u32, kind: u32, uv: vec2<f32>, wpos: vec3<f32>) -> vec3<f32> {
     let px = floor(uv * 8.0);
     let n = hash2(px + vec2<f32>(f32(m) * 13.0, f32(kind) * 7.0));
     let l = looks[m];
@@ -57,9 +57,18 @@ fn block_base(m: u32, kind: u32, uv: vec2<f32>) -> vec3<f32> {
             if n > 0.78 { c = l.b.rgb; }
         }
         case 6u: {
-            let t = u.cam.w;
-            let w = 0.5 + 0.5 * sin(uv.x * 9.0 + t * 0.9 + n * 2.0) * sin(uv.y * 7.0 - t * 0.7);
-            c = mix(l.a.rgb, l.b.rgb, w * (0.7 + 0.3 * n));
+            // Viscous glowing lava: drifting dark crust plates over pulsing molten veins.
+            let t = u.cam.w * 0.38;
+            let p = wpos * 1.45;
+            let f1 = sin(p.x * 1.3 + t + 0.7 * sin(p.z * 1.1 - t * 0.6)) * cos(p.y * 1.2 + p.z * 1.4 - t * 0.8);
+            let f2 = sin((p.x - p.z) * 2.4 - t * 1.1 + uv.x * 3.0) * sin((p.y + p.x) * 2.1 + t * 0.7);
+            let vein = clamp(0.5 + 0.38 * f1 + 0.26 * f2, 0.0, 1.0);
+            let crust = smoothstep(0.18, 0.48, vein);
+            let hot = smoothstep(0.68, 0.96, vein);
+            let dark_crust = l.a.rgb * vec3<f32>(0.36, 0.24, 0.18);
+            let glow_col = mix(l.a.rgb, l.b.rgb, 0.45 + 0.55 * hot);
+            let pulse = 0.92 + 0.12 * sin(t * 2.6 + f1 * 3.0);
+            c = mix(dark_crust, glow_col * pulse, crust);
         }
         default: {}
     }
@@ -177,7 +186,7 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
         // Blend card normal toward local up so crossed blades shade evenly from every angle.
         n = normalize(mix(n, normalize(wpos), 0.75));
     } else {
-        base = block_base(m, kind, i.uv);
+        base = block_base(m, kind, i.uv, wpos);
     }
     let dist = length(wpos - u.cam.xyz);
     let to_cam = (u.cam.xyz - wpos) / max(dist, 1e-6);

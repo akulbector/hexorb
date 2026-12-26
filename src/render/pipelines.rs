@@ -235,6 +235,7 @@ pub(super) fn build_scene_bind_group(
     layout: &wgpu::BindGroupLayout,
     shadow_view: &wgpu::TextureView,
     shadow_sampler: &wgpu::Sampler,
+    scene_depth_view: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("scene_bg"),
@@ -242,6 +243,7 @@ pub(super) fn build_scene_bind_group(
         entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(shadow_view) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(shadow_sampler) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(scene_depth_view) },
         ],
     })
 }
@@ -285,7 +287,7 @@ fn build_shadow_pipeline(
     })
 }
 
-fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, scene_depth_view: &wgpu::TextureView) -> Pipelines {
     let shader_src = concat!(
         include_str!("../shaders/common.wgsl"),
         "\n",
@@ -357,6 +359,16 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                 count: None,
             },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     });
     let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -370,7 +382,7 @@ fn create_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipel
         ..Default::default()
     });
     let shadow_res = shadows::ShadowResources::new(device, crate::settings::ShadowQuality::Off);
-    let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler);
+    let scene_bg = build_scene_bind_group(device, &scene_bgl, &shadow_res.array_view, &shadow_sampler, scene_depth_view);
 
     let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("shadow_layout"),
@@ -430,6 +442,7 @@ struct DynamicBuffers {
     hud_buf: wgpu::Buffer,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    sorted_water_buf: wgpu::Buffer,
 }
 
 fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
@@ -464,6 +477,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         hud_buf: vb("hud", 65536 * std::mem::size_of::<HudVertex>() as u64),
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
         crack_buf: vb("crack", (CRACK_QUADS * 4 * std::mem::size_of::<Vertex>()) as u64),
+        sorted_water_buf: vb("sorted_water", 16384 * std::mem::size_of::<Vertex>() as u64),
     }
 }
 
@@ -487,7 +501,9 @@ impl Renderer {
     pub fn new(window: Option<Arc<Window>>, headless_size: (u32, u32), smoke: bool, uncapped: bool) -> Renderer {
         let GpuContext { surface, device, queue, config, gpu_timestamps } = init_device(window, headless_size, smoke);
         let uncapped = uncapped || surface.is_none();
-        let depth_view = depth_texture(&device, config.width, config.height);
+        let (depth_tex, depth_view) = depth_texture(&device, config.width, config.height);
+        let (scene_depth_tex, scene_depth_view) = scene_depth_texture(&device, config.width, config.height);
+        let scene_depth_size = (config.width.max(1), config.height.max(1));
         let offscreen_view = uncapped.then(|| {
             let t = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("offscreen"),
@@ -502,7 +518,7 @@ impl Renderer {
             });
             t.create_view(&wgpu::TextureViewDescriptor::default())
         });
-        let pipes = create_pipelines(&device, config.format);
+        let pipes = create_pipelines(&device, config.format, &scene_depth_view);
         let bufs = create_buffers(&device);
         let ts_cap = 600u32;
         let (ts_query_set, ts_resolve_buf) = create_timestamps(&device, gpu_timestamps, ts_cap);
@@ -512,7 +528,11 @@ impl Renderer {
             device,
             queue,
             config,
+            depth_tex,
             depth_view,
+            scene_depth_tex,
+            scene_depth_view,
+            scene_depth_size,
             offscreen_view,
             uniform_buf: pipes.uniform_buf,
             shadow_uniform_buf: pipes.shadow_uniform_buf,
@@ -539,6 +559,8 @@ impl Renderer {
             hud_cap: 65536,
             mob_buf: bufs.mob_buf,
             crack_buf: bufs.crack_buf,
+            sorted_water_buf: bufs.sorted_water_buf,
+            sorted_water_cap: 16384,
             mob_cap: 16384,
             chunks: Vec::with_capacity(2048),
             chunk_pos: std::collections::HashMap::new(),
@@ -547,6 +569,10 @@ impl Renderer {
             water_arena: VertexArena::new("water_slab"),
             opaque_runs: Vec::with_capacity(2048),
             water_runs: Vec::with_capacity(1024),
+            far_water_chunks: Vec::with_capacity(512),
+            near_water_chunks: Vec::with_capacity(128),
+            sort_keys: Vec::with_capacity(8192),
+            sorted_water_verts: Vec::with_capacity(16384),
             shadow_runs: Vec::with_capacity(1024),
             drawn_chunks: 0,
             draw_calls: 0,

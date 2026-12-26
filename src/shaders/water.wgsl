@@ -7,11 +7,48 @@ fn pane(i: VOut, m: u32, n: vec3<f32>) -> vec4<f32> {
     let e = min(min(i.uv.x, 1.0 - i.uv.x), min(i.uv.y, 1.0 - i.uv.y));
     let bar = l.c.y * step(min(abs(i.uv.x - 0.5), abs(i.uv.y - 0.5)), l.c.x * 0.5);
     let frame = max(step(e, l.c.x), bar);
-    // a faint diagonal sheen so clear glass still reads as a surface
+    let wpos = i.wpos_ao.xyz;
+    let dist = length(wpos - u.cam.xyz);
+    let v = (u.cam.xyz - wpos) / max(dist, 1e-6);
+    var nn = n;
+    if dot(nn, v) < 0.0 { nn = -nn; }
+    // Subtle grazing Fresnel reflection + diagonal glass highlight.
+    let fres = pow(1.0 - max(dot(nn, v), 0.0), 3.0);
     let sheen = 0.08 * step(0.85, fract((i.uv.x + i.uv.y) * 1.5));
     let base = mix(l.a.rgb + sheen, l.b.rgb, frame);
-    let col = shade(i.wpos_ao.xyz, n, base, 3.0, false, i.light);
-    return vec4<f32>(tone_map(col), mix(0.2, 1.0, frame));
+    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+    var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
+    if frame < 0.5 {
+        let sky_refl = sky_color_lin(reflect(-v, nn)) * level(i.light.x);
+        col = mix(col, sky_refl, fres * 0.45);
+    }
+    let alpha = mix(clamp(0.22 + fres * 0.25, 0.20, 0.52), 1.0, frame);
+    return vec4<f32>(tone_map(col), alpha);
+}
+
+// Seamless 3D spherical wave gradient projected onto the surface tangent plane.
+fn water_waves(wpos: vec3<f32>, up: vec3<f32>, t: f32) -> vec4<f32> {
+    let k0 = vec3<f32>(1.72, 0.61, 1.18);
+    let k1 = vec3<f32>(-1.35, 1.44, 0.96);
+    let k2 = vec3<f32>(0.58, -1.92, 1.85);
+    let k3 = vec3<f32>(2.40, 1.10, -2.05);
+
+    let p0 = dot(wpos, k0) + t * 1.45;
+    let p1 = dot(wpos, k1) - t * 1.15;
+    let p2 = dot(wpos, k2) + t * 2.10;
+    let p3 = dot(wpos, k3) - t * 2.55;
+
+    let h = 0.36 * sin(p0) + 0.30 * sin(p1) + 0.20 * sin(p2) + 0.14 * sin(p3);
+    var grad = k0 * (0.36 * cos(p0)) + k1 * (0.30 * cos(p1)) + k2 * (0.20 * cos(p2)) + k3 * (0.14 * cos(p3));
+    grad = grad - up * dot(grad, up);
+    return vec4<f32>(grad, h);
+}
+
+fn shallow_caustic(seabed: vec3<f32>, t: f32) -> f32 {
+    let a = sin(seabed.x * 3.1 + seabed.z * 2.2 + t * 1.9) * cos(seabed.y * 2.7 - seabed.z * 2.9 + t * 1.4);
+    let b = sin(seabed.z * 3.6 - seabed.x * 2.4 - t * 1.6) * cos(seabed.x * 2.9 + seabed.y * 2.5 - t * 1.2);
+    let c = 1.0 - abs(a + b) * 0.55;
+    return pow(clamp(c, 0.0, 1.0), 4.0);
 }
 
 // Everything in the blended pass: water, and see-through blocks by pattern.
@@ -23,20 +60,84 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     if looks[m].info.x == 8u {
         return pane(i, m, n);
     }
-    let t = u.cam.w;
-    let w = 0.5 + 0.5 * sin(i.uv.x * 6.28 + t * 1.5) * sin(i.uv.y * 6.28 + t * 1.1);
-    let base = mix(vec3<f32>(0.14, 0.32, 0.70), vec3<f32>(0.22, 0.45, 0.85), w);
-    let dist = length(wpos - u.cam.xyz);
-    let v = (u.cam.xyz - wpos) / max(dist, 1e-6);
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let v = -diff / max(dist, 1e-6);
     var nn = n;
     if dot(nn, v) < 0.0 { nn = -nn; }
-    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
-    var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
-    // sun glint
     let up = normalize(wpos);
-    let day = smoothstep(-0.12, 0.2, dot(up, u.sun.xyz));
+    let t = u.cam.w;
     let sky_open = level(i.light.x);
-    let h = normalize(v + u.sun.xyz);
-    col += vec3<f32>(1.2, 1.08, 0.85) * pow(max(dot(nn, h), 0.0), 80.0) * 0.7 * day * sky_open * sh;
-    return vec4<f32>(tone_map(col), 0.68);
+    let sun_up = dot(up, u.sun.xyz);
+    let day = smoothstep(-0.12, 0.22, sun_up);
+    let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
+
+    // Simple water path (fast preset): cheap surface ripple + specular glint.
+    if u.fx.w < 0.5 {
+        let w = 0.5 + 0.5 * sin(i.uv.x * 6.28 + t * 1.5) * sin(i.uv.y * 6.28 + t * 1.1);
+        let base = mix(vec3<f32>(0.14, 0.34, 0.68), vec3<f32>(0.20, 0.48, 0.80), w);
+        var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
+        let h_vec = normalize(v + u.sun.xyz);
+        col += vec3<f32>(1.15, 1.02, 0.82) * pow(max(dot(nn, h_vec), 0.0), 80.0) * 0.65 * day * sky_open * sh;
+        return vec4<f32>(tone_map(col), 0.68);
+    }
+
+    // Full water: world-space waves, depth absorption, shoreline foam, Fresnel sky reflection, caustics.
+    let wv = water_waves(wpos, up, t);
+    let wave_amp = mix(0.11, 0.04, clamp(dist / 90.0, 0.0, 1.0));
+    let wn = normalize(nn + wv.xyz * wave_amp);
+
+    // Reconstruct exact water column thickness from the opaque depth snapshot.
+    let sd = textureLoad(scene_depth, vec2<i32>(i.clip.xy), 0);
+    let z_scene = 0.05 / max(sd, 1e-6);
+    let z_water = 0.05 / max(i.clip.z, 1e-6);
+    let cos_view = clamp(z_water / max(dist, 1e-4), 0.18, 1.0);
+    let water_thick = max(z_scene - z_water, 0.0) / cos_view;
+    let vert_depth = water_thick * max(abs(dot(v, up)), 0.32);
+
+    // Shallow turquoise-teal darkening into deep ocean sapphire.
+    let shallow_srgb = vec3<f32>(0.14, 0.54, 0.60);
+    let deep_srgb = vec3<f32>(0.04, 0.15, 0.36);
+    let depth_t = 1.0 - exp(-vert_depth * 0.30);
+    let wave_tint = mix(0.93, 1.08, 0.5 + 0.5 * wv.w);
+    let base_srgb = mix(shallow_srgb, deep_srgb, depth_t) * wave_tint;
+    var col = shade_surface(wpos, wn, base_srgb, 3.0, false, i.light, sh);
+
+    // Cheap shallow caustics shimmering on sunlit beds.
+    if water_thick < 6.5 && day > 0.05 && u.params.y < 0.5 {
+        let seabed = wpos - v * water_thick;
+        let caust = shallow_caustic(seabed, t) * exp(-water_thick * 0.38) * smoothstep(0.05, 0.55, water_thick);
+        col += vec3<f32>(0.24, 0.42, 0.46) * caust * day * sky_open * sh;
+    }
+
+    // Schlick Fresnel sky reflection + sun/moon specular glint.
+    let ndotv = max(dot(wn, v), 0.0);
+    let fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
+    let refl_dir = reflect(-v, wn);
+    let refl_sky = sky_color_lin(refl_dir) * pow(sky_open, 1.4);
+    let refl_mix = select(fresnel * 0.80, fresnel * 0.35, u.params.y > 0.5);
+    col = mix(col, refl_sky, refl_mix);
+
+    let h_sun = normalize(v + u.sun.xyz);
+    let spec_sun = pow(max(dot(wn, h_sun), 0.0), 120.0) * 1.45 * day * sky_open * sh;
+    let moon_vis = smoothstep(-0.08, 0.22, dot(up, u.moon.xyz)) * (1.0 - day);
+    let h_moon = normalize(v + u.moon.xyz);
+    let spec_moon = pow(max(dot(wn, h_moon), 0.0), 64.0) * 0.28 * moon_vis * sky_open * sh;
+    col += vec3<f32>(1.25, 1.12, 0.90) * spec_sun + vec3<f32>(0.55, 0.70, 0.95) * spec_moon;
+
+    // Animated shoreline foam where water meets land or blocks.
+    var alpha = mix(0.30, 0.90, clamp(1.0 - exp(-water_thick * 0.42), 0.0, 1.0));
+    alpha = clamp(alpha + fresnel * 0.32, 0.26, 0.95);
+    if u.params.y < 0.5 && water_thick < 0.45 {
+        let shore_band = 1.0 - smoothstep(0.04, 0.45, water_thick);
+        let lap = smoothstep(0.18, 0.72, 0.52 + 0.48 * wv.w);
+        let foam = shore_band * (0.45 + 0.55 * lap);
+        let foam_lit = shade_surface(wpos, up, vec3<f32>(0.88, 0.94, 0.96), 3.0, false, i.light, sh);
+        col = mix(col, foam_lit, foam * 0.72);
+        alpha = max(alpha, foam * 0.82);
+    }
+
+    // Re-apply distance haze over reflections/glints so far water blends cleanly into horizon.
+    col = apply_atmosphere(col, diff, dist, i.light.x);
+    return vec4<f32>(tone_map(col), alpha);
 }

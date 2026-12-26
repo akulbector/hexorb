@@ -12,6 +12,7 @@ mod buffers;
 mod frame;
 mod pipelines;
 pub mod shadows;
+pub mod trans;
 
 use buffers::{SlabAlloc, VertexArena};
 pub use shadows::{ShadowUniforms, ShadowView};
@@ -47,6 +48,10 @@ pub struct HudVertex {
 struct GpuChunk {
     opaque: Option<SlabAlloc>,
     water: Option<SlabAlloc>,
+    /// CPU copy of translucent quads for exact near/pane back-to-front sorting.
+    water_cpu: Vec<Vertex>,
+    /// True if any quad in `water_cpu` is a non-water see-through block (glass/window).
+    has_pane: bool,
     center: Vec3,
     radius: f32,
     dir: Vec3,
@@ -64,7 +69,11 @@ pub struct Renderer {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub config: wgpu::SurfaceConfiguration,
+    depth_tex: wgpu::Texture,
     depth_view: wgpu::TextureView,
+    scene_depth_tex: wgpu::Texture,
+    scene_depth_view: wgpu::TextureView,
+    scene_depth_size: (u32, u32),
     offscreen_view: Option<wgpu::TextureView>,
     uniform_buf: wgpu::Buffer,
     shadow_uniform_buf: wgpu::Buffer,
@@ -91,6 +100,8 @@ pub struct Renderer {
     hud_cap: usize,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    sorted_water_buf: wgpu::Buffer,
+    sorted_water_cap: usize,
     mob_cap: usize,
     /// meshes on the GPU, packed so drawing walks one list, with their chunk ids
     chunks: Vec<(u32, GpuChunk)>,
@@ -103,6 +114,10 @@ pub struct Renderer {
     water_arena: VertexArena,
     opaque_runs: Vec<(u16, u32, u32)>,
     water_runs: Vec<(u16, u32, u32)>,
+    far_water_chunks: Vec<(u32, u16, u32, u32)>,
+    near_water_chunks: Vec<usize>,
+    sort_keys: Vec<(u32, u32, u32)>,
+    sorted_water_verts: Vec<Vertex>,
     shadow_runs: Vec<(u16, u32, u32)>,
     pub drawn_chunks: usize,
     pub draw_calls: usize,
@@ -118,7 +133,7 @@ pub struct Renderer {
     ts_period_ns: f32,
 }
 
-fn depth_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
+fn depth_texture(device: &wgpu::Device, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
     let t = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("depth"),
         size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
@@ -126,11 +141,28 @@ fn depth_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    t.create_view(&wgpu::TextureViewDescriptor::default())
+    let v = t.create_view(&wgpu::TextureViewDescriptor::default());
+    (t, v)
+}
+
+fn scene_depth_texture(device: &wgpu::Device, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
+    let t = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("scene_depth"),
+        size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let v = t.create_view(&wgpu::TextureViewDescriptor::default());
+    (t, v)
 }
 
 pub struct Frame<'a> {
@@ -163,7 +195,11 @@ impl Renderer {
         self.config.width = w;
         self.config.height = h;
         surface.configure(&self.device, &self.config);
-        self.depth_view = depth_texture(&self.device, w, h);
+        self.depth_tex.destroy();
+        let (dt, dv) = depth_texture(&self.device, w, h);
+        self.depth_tex = dt;
+        self.depth_view = dv;
+        self.ensure_scene_depth(w, h);
     }
 
     pub fn aspect(&self) -> f32 {

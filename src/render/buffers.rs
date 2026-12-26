@@ -220,7 +220,7 @@ impl Renderer {
         }
     }
 
-    fn store_chunk_meta(&mut self, id: usize, opaque: Option<SlabAlloc>, water: Option<SlabAlloc>, mesh: &MeshData) {
+    fn store_chunk_meta(&mut self, id: usize, opaque: Option<SlabAlloc>, water: Option<SlabAlloc>, mesh: MeshData) {
         if opaque.is_none() && water.is_none() {
             return;
         }
@@ -240,10 +240,14 @@ impl Renderer {
         let horizon_ang_hi = (theta_hi + mesh.ang_r).min(std::f32::consts::PI);
         let (sin_h_hi, cos_h_hi) = horizon_ang_hi.sin_cos();
 
+        let water_mat = crate::world::WATER.material() as u32;
+        let has_pane = mesh.water.iter().step_by(4).any(|v| (v.data & 255) != water_mat);
         let dir = mesh.center.normalize_or(Vec3::Y);
         let chunk = GpuChunk {
             opaque,
             water,
+            water_cpu: mesh.water,
+            has_pane,
             center: mesh.center,
             radius: mesh.radius,
             dir,
@@ -267,7 +271,7 @@ impl Renderer {
         let id = key.id();
         let opaque = self.opaque_arena.alloc_bulk(&self.device, &self.queue, &mesh.opaque);
         let water = self.water_arena.alloc_bulk(&self.device, &self.queue, &mesh.water);
-        self.store_chunk_meta(id, opaque, water, &mesh);
+        self.store_chunk_meta(id, opaque, water, mesh);
     }
 
     pub fn finish_bulk_upload(&mut self) {
@@ -280,7 +284,7 @@ impl Renderer {
         let id = key.id();
         let opaque = self.opaque_arena.alloc_and_write(&self.device, &self.queue, &mesh.opaque);
         let water = self.water_arena.alloc_and_write(&self.device, &self.queue, &mesh.water);
-        self.store_chunk_meta(id, opaque, water, &mesh);
+        self.store_chunk_meta(id, opaque, water, mesh);
     }
 
     pub fn slab_counts(&self) -> (usize, usize) {

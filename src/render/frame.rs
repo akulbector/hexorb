@@ -1,5 +1,12 @@
 use super::*;
 
+struct RenderTarget<'a> {
+    color: &'a wgpu::TextureView,
+    depth_tex: &'a wgpu::Texture,
+    depth: &'a wgpu::TextureView,
+    size: (u32, u32),
+}
+
 struct DynamicCounts {
     crack_quads: u32,
     line_count: u32,
@@ -160,9 +167,13 @@ impl Renderer {
         };
         self.opaque_runs.clear();
         self.water_runs.clear();
+        self.far_water_chunks.clear();
+        self.near_water_chunks.clear();
+        let full_water = frame.uniforms.fx[3] > 0.5;
+        let sort_r = if full_water { trans::SORT_RADIUS } else { 24.0 };
         let mut drawn_chunks = 0usize;
         let mut drawn_quads = 0u64;
-        for (_, c) in &self.chunks {
+        for (idx, (_, c)) in self.chunks.iter().enumerate() {
             let (ctr, rad) = (c.center, c.radius);
             if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) {
                 continue;
@@ -183,12 +194,48 @@ impl Renderer {
                 drawn_quads += a.quads as u64;
             }
             if let Some(a) = c.water {
-                self.water_runs.push((a.slab, a.first_quad, a.quads));
+                let d2 = ctr.distance_squared(frame.cam);
+                let limit = if c.has_pane { trans::PANE_SORT_RADIUS + rad } else { sort_r + rad };
+                if !c.water_cpu.is_empty() && d2 <= limit * limit {
+                    self.near_water_chunks.push(idx);
+                } else {
+                    self.far_water_chunks.push((!d2.max(0.0).to_bits(), a.slab, a.first_quad, a.quads));
+                }
                 drawn_quads += a.quads as u64;
             }
         }
         coalesce_runs(&mut self.opaque_runs);
-        coalesce_runs(&mut self.water_runs);
+        self.far_water_chunks.sort_unstable_by_key(|k| k.0);
+        for &(_, s, q, n) in &self.far_water_chunks {
+            if let Some(last) = self.water_runs.last_mut()
+                && last.0 == s
+                && last.1 + last.2 == q
+                && last.2 + n <= MAX_QUADS
+            {
+                last.2 += n;
+            } else {
+                self.water_runs.push((s, q, n));
+            }
+        }
+        if !self.near_water_chunks.is_empty() {
+            let sources: Vec<&[Vertex]> = self.near_water_chunks.iter().map(|&i| self.chunks[i].1.water_cpu.as_slice()).collect();
+            trans::sort_transparent_quads(frame.cam, &sources, &mut self.sort_keys, &mut self.sorted_water_verts, trans::MAX_SORTED_QUADS);
+            let n = self.sorted_water_verts.len();
+            if n > self.sorted_water_cap {
+                self.sorted_water_cap = n.next_power_of_two();
+                self.sorted_water_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("sorted_water"),
+                    size: (self.sorted_water_cap * std::mem::size_of::<Vertex>()) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+            }
+            if n > 0 {
+                self.queue.write_buffer(&self.sorted_water_buf, 0, bytemuck::cast_slice(&self.sorted_water_verts));
+            }
+        } else {
+            self.sorted_water_verts.clear();
+        }
         (drawn_chunks, drawn_quads)
     }
 
@@ -229,7 +276,7 @@ impl Renderer {
         (calls, tris)
     }
 
-    fn draw_pass_tail(
+    fn draw_opaque_tail(
         &self,
         rp: &mut wgpu::RenderPass<'_>,
         dc: &DynamicCounts,
@@ -255,7 +302,13 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.crack_buf.slice(..));
             rp.draw_indexed(0..dc.crack_quads * 6, 0, 0..1);
         }
-        if !self.water_runs.is_empty() {
+        (mob_draw, coarse_calls, coarse_tris)
+    }
+
+    fn draw_trans_and_ui(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts) -> usize {
+        let mut trans_calls = 0usize;
+        let has_sorted = !self.sorted_water_verts.is_empty();
+        if !self.water_runs.is_empty() || has_sorted {
             rp.set_pipeline(&self.water_pipeline);
             rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
             let mut bound_wslab: Option<u16> = None;
@@ -265,6 +318,13 @@ impl Renderer {
                     bound_wslab = Some(slab);
                 }
                 rp.draw_indexed(0..quads * 6, (first_quad * 4) as i32, 0..1);
+                trans_calls += 1;
+            }
+            if has_sorted {
+                let q = ((self.sorted_water_verts.len() / 4) as u32).min(MAX_QUADS);
+                rp.set_vertex_buffer(0, self.sorted_water_buf.slice(..));
+                rp.draw_indexed(0..q * 6, 0, 0..1);
+                trans_calls += 1;
             }
         }
         if dc.line_count > 0 {
@@ -281,7 +341,7 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.hud_buf.slice(..));
             rp.draw(0..dc.hud_len as u32, 0..1);
         }
-        (mob_draw, coarse_calls, coarse_tris)
+        trans_calls
     }
 
     fn ts_writes(&self, want: bool, begin: bool, end: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -295,18 +355,36 @@ impl Renderer {
         })
     }
 
+    fn rebuild_scene_bg(&mut self) {
+        self.scene_bg = pipelines::build_scene_bind_group(
+            &self.device,
+            &self.scene_bgl,
+            &self.shadow_res.array_view,
+            &self.shadow_sampler,
+            &self.scene_depth_view,
+        );
+    }
+
+    pub(super) fn ensure_scene_depth(&mut self, w: u32, h: u32) {
+        let size = (w.max(1), h.max(1));
+        if self.scene_depth_size == size {
+            return;
+        }
+        self.scene_depth_tex.destroy();
+        let (t, v) = scene_depth_texture(&self.device, size.0, size.1);
+        self.scene_depth_tex = t;
+        self.scene_depth_view = v;
+        self.scene_depth_size = size;
+        self.rebuild_scene_bg();
+    }
+
     fn ensure_shadow_resources(&mut self, quality: crate::settings::ShadowQuality) {
         if self.shadow_res.quality == quality {
             return;
         }
         self.shadow_res.texture.destroy();
         self.shadow_res = shadows::ShadowResources::new(&self.device, quality);
-        self.scene_bg = pipelines::build_scene_bind_group(
-            &self.device,
-            &self.scene_bgl,
-            &self.shadow_res.array_view,
-            &self.shadow_sampler,
-        );
+        self.rebuild_scene_bg();
     }
 
     fn encode_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &Frame, mob_quads: u32) -> usize {
@@ -376,10 +454,10 @@ impl Renderer {
         targets: (&wgpu::TextureView, &wgpu::TextureView),
         dc: &DynamicCounts,
         coarse: &[CoarseDraw],
-        pass_cfg: (bool, u32),
+        pass_cfg: (bool, u32, bool),
         stats: &mut (usize, u64),
     ) -> (usize, usize, u64) {
-        let (want_ts, max_pass_quads) = pass_cfg;
+        let (want_ts, max_pass_quads, _) = pass_cfg;
         let mut tail = (0usize, 0usize, 0u64);
         let mut idx = 0usize;
         let mut pass_no = 0usize;
@@ -392,7 +470,7 @@ impl Renderer {
                 idx += 1;
             }
             let is_last = idx == self.opaque_runs.len();
-            let ts = self.ts_writes(want_ts, first_pass, is_last);
+            let ts = self.ts_writes(want_ts, first_pass, is_last && !pass_cfg.2);
             let mut rp = begin_pass(encoder, "main_split", targets.0, targets.1, first_pass, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
@@ -402,14 +480,18 @@ impl Renderer {
             }
             self.draw_opaque_slice(&mut rp, &self.opaque_runs[start_idx..idx]);
             if is_last {
-                tail = self.draw_pass_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
+                tail = self.draw_opaque_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
+                if !pass_cfg.2 {
+                    self.draw_trans_and_ui(&mut rp, dc);
+                }
             }
             pass_no += 1;
         }
         tail
     }
 
-    fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, color: &wgpu::TextureView, depth: &wgpu::TextureView, frame: &Frame, record_ts: bool) {
+    fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, rt: RenderTarget<'_>, frame: &Frame, record_ts: bool) {
+        let RenderTarget { color, depth_tex, depth, size } = rt;
         let dc = self.upload_dynamic(frame);
         let shadow_calls = self.encode_shadows(encoder, frame, dc.mob_quads);
         let mut stats = if frame.draw_chunks {
@@ -417,8 +499,15 @@ impl Renderer {
         } else {
             self.opaque_runs.clear();
             self.water_runs.clear();
+            self.sorted_water_verts.clear();
             (0, 0)
         };
+
+        let has_trans = !self.water_runs.is_empty() || !self.sorted_water_verts.is_empty();
+        let split_water = frame.uniforms.fx[3] > 0.5 && has_trans;
+        if split_water {
+            self.ensure_scene_depth(size.0, size.1);
+        }
 
         // Split large opaque frames (> 280k quads, e.g. orbit view) across sub-passes
         // so Metal's TBDR parameter buffer stays bounded without splitting ground frames.
@@ -427,7 +516,7 @@ impl Renderer {
         let want_ts = record_ts && self.ts_slot < self.ts_cap && self.ts_query_set.is_some();
 
         let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads <= MAX_PASS_QUADS {
-            let ts = self.ts_writes(want_ts, true, true);
+            let ts = self.ts_writes(want_ts, true, !split_water);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
@@ -436,16 +525,45 @@ impl Renderer {
             if !self.opaque_runs.is_empty() {
                 self.draw_opaque_slice(&mut rp, &self.opaque_runs);
             }
-            self.draw_pass_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1)
+            let tail = self.draw_opaque_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1);
+            if !split_water {
+                self.draw_trans_and_ui(&mut rp, &dc);
+            }
+            tail
         } else {
-            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS), &mut stats)
+            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water), &mut stats)
         };
+
+        if split_water {
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: depth_tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::DepthOnly,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &self.scene_depth_tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::DepthOnly,
+                },
+                wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
+            );
+            let ts = self.ts_writes(want_ts, false, true);
+            let mut rp = begin_pass(encoder, "main_trans", color, depth, false, ts);
+            rp.set_bind_group(0, &self.bind_group, &[]);
+            rp.set_bind_group(1, &self.scene_bg, &[]);
+            self.draw_trans_and_ui(&mut rp, &dc);
+        }
+
         if want_ts
             && let (Some(qs), Some(rb)) = (&self.ts_query_set, &self.ts_resolve_buf)
         {
             encoder.resolve_query_set(qs, 0..2, rb, self.ts_slot as u64 * 256);
             self.ts_slot += 1;
         }
+        let trans_calls = self.water_runs.len() + (!self.sorted_water_verts.is_empty()) as usize;
         self.drawn_chunks = stats.0;
         self.drawn_quads = stats.1;
         self.drawn_coarse_tris = coarse_tris;
@@ -453,7 +571,7 @@ impl Renderer {
             + self.opaque_runs.len()
             + mob_draw
             + coarse_calls
-            + self.water_runs.len()
+            + trans_calls
             + 1
             + (dc.line_count > 0) as usize
             + (dc.crack_quads > 0) as usize
@@ -463,12 +581,14 @@ impl Renderer {
 
     /// Render to the window (or offscreen when `uncapped` is set). Returns false if no frame was presented.
     pub fn render(&mut self, frame: &Frame) -> bool {
+        let size = (self.config.width.max(1), self.config.height.max(1));
         if let Some(view) = self.offscreen_view.clone() {
             self.last_acquire_ms = 0.0;
             let t1 = std::time::Instant::now();
+            let depth_tex = self.depth_tex.clone();
             let depth = self.depth_view.clone();
             let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-            self.encode(&mut enc, &view, &depth, frame, true);
+            self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
             self.queue.submit([enc.finish()]);
             self.last_encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
             let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
@@ -486,9 +606,10 @@ impl Renderer {
                 let cfg = self.config.clone();
                 let out = t;
                 let view = out.texture.create_view(&wgpu::TextureViewDescriptor::default());
+                let depth_tex = self.depth_tex.clone();
                 let depth = self.depth_view.clone();
                 let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-                self.encode(&mut enc, &view, &depth, frame, true);
+                self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
                 self.queue.submit([enc.finish()]);
                 self.queue.present(out);
                 if let Some(sf) = &self.surface {
@@ -506,9 +627,10 @@ impl Renderer {
             _ => return false,
         };
         let view = tex.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth_tex = self.depth_tex.clone();
         let depth = self.depth_view.clone();
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        self.encode(&mut enc, &view, &depth, frame, true);
+        self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
         self.queue.submit([enc.finish()]);
         self.last_encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
         self.queue.present(tex);
@@ -530,7 +652,7 @@ impl Renderer {
             texture_binding_view_dimension: None,
         });
         let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let depth = depth_texture(&self.device, w, h);
+        let (shot_depth_tex, depth) = depth_texture(&self.device, w, h);
         let bpr = (w * 4).div_ceil(256) * 256;
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("shot buf"),
@@ -539,7 +661,7 @@ impl Renderer {
             mapped_at_creation: false,
         });
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        self.encode(&mut enc, &view, &depth, frame, false);
+        self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &shot_depth_tex, depth: &depth, size: (w, h) }, frame, false);
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &tex,
@@ -577,6 +699,7 @@ impl Renderer {
         buf.unmap();
         buf.destroy();
         tex.destroy();
+        shot_depth_tex.destroy();
         let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
         let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
         enc.set_color(png::ColorType::Rgba);

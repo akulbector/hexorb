@@ -34,6 +34,7 @@ struct ShadowU {
 @group(0) @binding(2) var<uniform> shadow_u: ShadowU;
 @group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
+@group(1) @binding(2) var scene_depth: texture_depth_2d;
 
 // Convert authored sRGB colour to linear light.
 fn lin(c: vec3<f32>) -> vec3<f32> {
@@ -173,9 +174,18 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
             col = mix(col, fogc, fog);
         }
         if u.params.y > 1.5 {
-            col = mix(col, lin(vec3<f32>(0.65, 0.20, 0.02)), clamp(dist * 0.5, 0.0, 0.95));
+            col = mix(col, lin(vec3<f32>(0.72, 0.22, 0.03)), clamp(dist * 0.52, 0.0, 0.96));
         } else if u.params.y > 0.5 {
-            col = mix(col, lin(vec3<f32>(0.04, 0.18, 0.36)), clamp(dist * 0.065, 0.0, 0.92));
+            let up = normalize(u.cam.xyz);
+            let day = smoothstep(-0.14, 0.22, dot(up, u.sun.xyz));
+            let uw_day = lin(vec3<f32>(0.05, 0.24, 0.42));
+            let uw_night = lin(vec3<f32>(0.015, 0.06, 0.14));
+            let uw_fog = mix(uw_night, uw_day, day);
+            let f = clamp(1.0 - exp(-dist * 0.075), 0.0, 0.94);
+            col = mix(col, uw_fog, f);
+            // Soft upward sun-shaft glow when looking toward the sun from underwater.
+            let shaft = pow(max(dot(dir, u.sun.xyz), 0.0), 6.0) * max(dot(dir, up), 0.0);
+            col += lin(vec3<f32>(0.20, 0.55, 0.72)) * shaft * day * 0.45 * f;
         }
     }
     return col;
@@ -226,8 +236,8 @@ fn open_sky_light(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> vec3<f32> {
     return p.ambient + p.direct;
 }
 
-// Shade a surface and return linear HDR colour (before tone mapping).
-fn shade_shadowed(
+// Shade a surface without distance fog and return linear HDR colour.
+fn shade_surface(
     wpos: vec3<f32>,
     n_in: vec3<f32>,
     base_srgb: vec3<f32>,
@@ -265,7 +275,23 @@ fn shade_shadowed(
     if emissive {
         light = vec3<f32>(1.65);
     }
-    return apply_atmosphere(base_lin * light, diff, dist, lv.x);
+    return base_lin * light;
+}
+
+// Shade a surface and apply distance fog, returning linear HDR colour.
+fn shade_shadowed(
+    wpos: vec3<f32>,
+    n_in: vec3<f32>,
+    base_srgb: vec3<f32>,
+    ao: f32,
+    emissive: bool,
+    lv: vec2<f32>,
+    shadow: f32,
+) -> vec3<f32> {
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let col = shade_surface(wpos, n_in, base_srgb, ao, emissive, lv, shadow);
+    return apply_atmosphere(col, diff, dist, lv.x);
 }
 
 fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: bool, lv: vec2<f32>) -> vec3<f32> {
