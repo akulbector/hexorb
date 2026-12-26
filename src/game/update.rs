@@ -26,7 +26,7 @@ impl Game {
     }
 
     fn can_be_hurt(&self) -> bool {
-        self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
+        !self.creative && self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
     }
 
     /// Lose health from any cause, pushed away from `push` (a direction
@@ -332,6 +332,8 @@ impl Game {
         if !self.smoke {
             self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&bodies[..count],daylight,self.realm.weather.wet,dt);
         }
+        self.realm.mobs.ignore_players = self.creative;
+        if self.creative { safe.fill(0.0); }
         let events = self
             .realm.mobs
             .update_safe(&self.realm.world, &bodies[..count], &safe[..count], self.sun_dir(), &spawning, dt);

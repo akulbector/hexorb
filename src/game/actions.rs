@@ -131,7 +131,7 @@ impl Game {
     }
 
     pub(super) fn wear_held_tool(&mut self, amount: u16) {
-        if let Some(broken) = self.inv.damage_slot(self.hotbar, amount) {
+        if !self.creative && let Some(broken) = self.inv.damage_slot(self.hotbar, amount) {
             self.audio.play(Sfx::ToolBreak);
             self.say(format!("{} broke", broken.name()));
         }
@@ -148,13 +148,13 @@ impl Game {
                     let held = self.held();
                     let need = craft::dig_time(b, held);
                     let prog = dig_progress(self.dig, cell, dt, need);
-                    if prog >= 1.0 {
+                    if self.creative || prog >= 1.0 {
                         let def = b.def();
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
-                        let drop = craft::block_drop_rolled(b, held, roll);
+                        let drop = if self.creative { None } else { craft::block_drop_rolled(b, held, roll) };
                         if !self.role.is_guest() {
                             self.realm.courts.broken(&self.realm.world,cell,b,"");
-                            self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
+                            if !self.creative { self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up()); }
                         }
                         self.change_block(cell.0, cell.1, AIR);
                         if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
@@ -270,7 +270,7 @@ impl Game {
                     self.say("Player blocking");
                 } else if self.lost_reason().is_some() {
                     self.say("Disconnected");
-                } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
+                } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
                     self.full_notice_shown = false;
                     self.change_block(cell.0, cell.1, block);
                     self.hand_swing = 0.01;
@@ -301,6 +301,28 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creative_protects_the_player_and_mines_without_loot_or_wear() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        g.creative = true;
+        g.inv.add(craft::IRON_PICK, 1);
+        let before = (g.inv.clone(), g.player.health, g.needs.vitals);
+        g.hurt(100., None);
+        g.survive(100.);
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 50, world::STONE);
+        g.target = Some(((t, 50), None));
+        g.mouse_left = true;
+        g.dig_block(STEP);
+        assert_eq!(g.realm.world.get(t, 50), AIR);
+        assert!(g.realm.drops.list.is_empty());
+        let near = g.ahead(1.5, 0.);
+        g.realm.mobs.spawn(&g.realm.world, Kind::Gloomstalker, near, 51.);
+        for _ in 0..120 { g.update_mobs(STEP, false); }
+        assert_eq!(g.realm.mobs.list.len(), 1);
+        assert_eq!((g.inv, g.player.health, g.needs.vitals), before);
+    }
 
     #[test]
     fn dig_damage_grows_in_stages_and_resets() {

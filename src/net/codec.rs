@@ -187,6 +187,7 @@ fn put_welcome(w: &mut W, wl: &Welcome) {
         w.str(name);
     }
     w.u8(wl.realm);
+    w.u8(wl.creative as u8);
 }
 
 fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
@@ -204,7 +205,12 @@ fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
         players.push((r.u16()?, r.str()?));
     }
     let realm = r.u8()?;
-    Ok(Box::new(Welcome { id, seed, time, spawn, saved, freq, host_name, pvp, players, realm }))
+    let creative = match r.u8()? {
+        0 => false,
+        1 => true,
+        _ => return Err("Unknown world mode".into()),
+    };
+    Ok(Box::new(Welcome { creative, id, seed, time, spawn, saved, freq, host_name, pvp, players, realm }))
 }
 
 fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entities: &[NetEntity]) {

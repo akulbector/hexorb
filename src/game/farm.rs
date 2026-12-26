@@ -63,7 +63,7 @@ impl Game {
                 slot: self.hotbar as u8,
                 cell: self.realm.world.cell_index(cell.0, cell.1),
             });
-        } else if use_cell(
+        } else if use_in_mode(self.creative,
             &mut self.realm.world,
             &mut self.inv,
             self.hotbar,
@@ -83,6 +83,15 @@ impl Game {
             }
         }
         true
+    }
+}
+
+pub(super) fn use_in_mode(creative: bool, w: &mut World, inv: &mut Inventory, slot: usize, body: &player::Body, cell: Cell) -> bool {
+    // Field actions may spend seeds, swap buckets or wear a hoe.
+    if creative {
+        use_cell(w, &mut inv.clone(), slot, body, cell)
+    } else {
+        use_cell(w, inv, slot, body, cell)
     }
 }
 

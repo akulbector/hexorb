@@ -120,6 +120,7 @@ impl Game {
     }
 
     pub(super) fn survive(&mut self, dt: f32) {
+        if self.creative { return; }
         let a = self.activity();
         let guest = self.role.is_guest();
         let before = self.needs.bite;
@@ -159,6 +160,7 @@ impl Game {
 
     /// On a host: hunger, air and eating of the guests in the realm in place.
     pub(super) fn guest_needs(&mut self, dt: f32) {
+        if self.creative { return; }
         let here = self.realm.id;
         if let Role::Host(h) = &mut self.role {
             for c in h.clients.iter_mut().filter(|c| c.realm == here) {

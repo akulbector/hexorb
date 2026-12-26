@@ -113,7 +113,7 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
-- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air. The network protocol is version 15. Light is not sent: each computer works it out from the blocks.
+- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air. The network protocol is version 16. Light is not sent: each computer works it out from the blocks.
 - The guest generates the host's world itself from its size and seed, then asks the host about each region it holds. The host sends the changes in that region, or the whole region if the guest generated it differently, and from then on only changes in regions the guest holds. The host keeps the land around every player loaded.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
 - Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
@@ -123,7 +123,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 267 tests
+cargo test                        # 268 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up; no window

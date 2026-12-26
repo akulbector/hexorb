@@ -190,7 +190,7 @@ fn one_float_per_line_returns_a_local_fish_only_in_water(){
     let mut g=game();
     let tile=g.player.body.tile;
     g.inv.add(craft::LINE,1);
-    assert_eq!(load(&mut g.inv,0),Some((Shot::Float,None)));
+    assert_eq!(load(&mut g.inv,0,false),Some((Shot::Float,None)));
     let dir=g.player.up();
     for biome in [world::biomes::MIRE_FEN,world::biomes::BOREAL,world::biomes::SUN_DUNES] {
         g.realm.world.set_biome(tile, biome);

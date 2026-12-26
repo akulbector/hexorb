@@ -122,6 +122,7 @@ impl Game {
         game.player.health = game.player.health.clamp(1.0, MAX_HEALTH);
         game.time = wl.time;
         game.pvp = wl.pvp;
+        game.creative = wl.creative;
         let mut players = HashMap::new();
         for (id, n) in &wl.players {
             if *id != wl.id {

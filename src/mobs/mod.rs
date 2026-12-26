@@ -109,6 +109,7 @@ pub enum MobEvent {
 }
 
 pub struct Mobs {
+    pub ignore_players: bool,
     pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
     pub list: Vec<Mob>,
     spawn_timer: f32,
@@ -145,6 +146,7 @@ fn kin_near(spec: &PlanetSpec, places: &[(Kind, Vec3)], i: usize) -> Option<Vec3
 }
 
 struct StepCtx<'a> {
+    ignore_players: bool,
     held:&'a [crate::craft::Item],
     world: &'a World,
     players: &'a [&'a Body],
@@ -171,7 +173,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             target = j;
             dist = d;
         }
-        if !hidden(j) && prey.is_none_or(|(_, pd)| d < pd) {
+        if !ctx.ignore_players && !hidden(j) && prey.is_none_or(|(_, pd)| d < pd) {
             prey = Some((j, d));
         }
     }
@@ -291,6 +293,7 @@ impl Mobs {
 
     pub fn new(seed: u64) -> Mobs {
         Mobs {
+            ignore_players: false,
             held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
             list: Vec::new(),
             spawn_timer: 0.0,
@@ -418,7 +421,7 @@ impl Mobs {
         if self.list.iter().any(|m| m.state.kind.def().behaviour == Behaviour::Plod) {
             places.extend(self.list.iter().map(|m| (m.state.kind, m.body.dir)));
         }
-        let held=self.held; let ctx = StepCtx { held:&held,world, players, safe, sun, places: &places, dt };
+        let held=self.held; let ctx = StepCtx { ignore_players: self.ignore_players, held:&held,world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             step_mob(&mut self.list[i], &ctx, i, r, &mut events);

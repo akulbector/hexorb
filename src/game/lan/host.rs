@@ -149,6 +149,7 @@ impl Game {
             freq: self.surface_freq as u32,
             host_name: self.name.clone(),
             pvp: h.pvp,
+            creative: self.creative,
             players,
             realm: realm.0,
         };
@@ -311,7 +312,7 @@ impl Game {
                         return;
                     }
                     let at = self.realm.world.cell_of(cell);
-                    crate::game::farm::use_cell(&mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                    crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
                 }
             }
             net::InvAction::Drop { slot, all } => {
@@ -362,7 +363,7 @@ impl Game {
             }
             let Role::Host(h) = &mut self.role else { return };
             if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                c.wear_tool(slot, 1);
+                if !self.creative { c.wear_tool(slot, 1); }
                 c.sync_inventory();
             }
         }
@@ -376,7 +377,7 @@ impl Game {
             let Role::Host(h) = &mut self.role else { return };
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
             let Some(blow) = c.guest_swing(slot, from) else { return };
-            c.wear_tool(slot, 1);
+            if !self.creative { c.wear_tool(slot, 1); }
             c.sync_inventory();
             blow
         };
@@ -525,17 +526,17 @@ impl Game {
                         apply = true;
                         self.realm.courts.broken(&self.realm.world,(t,k),cb,&c.name.to_lowercase());
                         let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
-                        if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
+                        if !self.creative && let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
                             self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
                             self.realm.drops.bonus(&self.realm.world,(t,k),roll,miner);
                         }
-                        c.wear_tool(slot, 1);
+                        if !self.creative { c.wear_tool(slot, 1); }
                     }
                 } else if (cb == world::AIR || world::is_fluid(cb)) && slot < craft::HOTBAR_SLOTS
                     && self.realm.world.can_place(t, k, block)
                     && c.inv.hotbar_item(slot).def().places == Some(bb)
-                    && c.inv.take_from_slot(slot, 1).is_some()
+                    && (self.creative || c.inv.take_from_slot(slot, 1).is_some())
                 {
                     apply = true;
                 }

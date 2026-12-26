@@ -59,9 +59,13 @@ fn block_size(spec: &PlanetSpec, pos: Vec3) -> f32 {
 /// Take one round of ammunition for the launcher in hotbar `slot` and wear
 /// the launcher. Single player and the host (for a guest) both use this.
 /// Returns the projectile and the launcher if it broke.
-pub(super) fn load(inv: &mut Inventory, slot: usize) -> Option<(Shot, Option<Item>)> {
+pub(super) fn load(inv: &mut Inventory, slot: usize, creative: bool) -> Option<(Shot, Option<Item>)> {
     if slot >= craft::HOTBAR_SLOTS || inv.hotbar_item(slot).def().draw <= 0.0 {
         return None;
+    }
+    if creative {
+        let shot = inv.hotbar_item(slot).def().cast.or_else(|| inv.first_ammo().map(|(_, shot)| shot))?;
+        return Some((shot, None));
     }
     if let Some(shot)=inv.hotbar_item(slot).def().cast {
         return Some((shot,inv.damage_slot(slot,1)));
@@ -306,7 +310,7 @@ impl Game {
             g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power });
             return;
         }
-        if let Some((shot, broken)) = load(&mut self.inv, self.hotbar) {
+        if let Some((shot, broken)) = load(&mut self.inv, self.hotbar, self.creative) {
             self.realm.shots.fire(self.realm.world.spec(), shot, eye, look, power, Owner::Player(0));
             if let Some(b) = broken {
                 self.audio.play(Sfx::ToolBreak);
@@ -326,7 +330,7 @@ impl Game {
         if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
             return;
         }
-        let Some((shot, broken)) = load(&mut c.inv, slot) else { return };
+        let Some((shot, broken)) = load(&mut c.inv, slot, self.creative) else { return };
         c.attack_cd = c.inv.hotbar_item(slot).def().draw.max(0.5) * MIN_POWER * 0.85;
         if let Some(b) = broken {
             c.notify_broken(b);

@@ -496,6 +496,7 @@ impl Game {
     /// The host decides a hit on a guest: none while they are newly
     /// respawned or still invulnerable from the last hit.
     pub fn hurt_guest(&mut self, id: u16, blow: Blow) {
+        if self.creative { return; }
         if let Role::Host(h) = &mut self.role
             && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
         {
