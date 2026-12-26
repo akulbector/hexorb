@@ -15,8 +15,6 @@ pub struct ShotDef {
     /// damage on a hit at full draw
     pub damage: f32,
     pub knockback: f32,
-    /// collision radius in blocks
-    pub radius: f32,
     /// drawn as a cube of this half size, in blocks
     pub size: f32,
     pub look: Material,
@@ -39,7 +37,15 @@ macro_rules! shots {
 shots! {
     0 SlingStone ShotDef {
         name: "Sling stone", speed: 26., gravity: 0.45, lifetime: 4., damage: 5., knockback: 5.,
-        radius: 0.12, size: 0.07, look: PEBBLE,
+        size: 0.07, look: PEBBLE,
+    };
+    1 Ember ShotDef {
+        name: "Ember", speed: 15., gravity: 0.45, lifetime: 5., damage: 4., knockback: 4.,
+        size: 0.13, look: STILT_THROAT,
+    };
+    2 CinderShot ShotDef {
+        name: "Cinder shot", speed: 28., gravity: 0.45, lifetime: 4., damage: 7., knockback: 6.,
+        size: 0.075, look: CINDER_GLOW,
     };
 }
 
@@ -48,7 +54,7 @@ pub fn check() -> Result<(), String> {
         let d = s.def();
         ensure!(s as usize == i, "bad projectile id {s:?}");
         ensure!(
-            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && d.damage > 0. && d.radius > 0. && d.size > 0.,
+            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && d.damage > 0. && d.size > 0.,
             "bad projectile {}",
             d.name
         );

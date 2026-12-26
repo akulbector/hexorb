@@ -149,3 +149,37 @@ fn shots_survive_a_save_and_a_snapshot() {
     assert!(read_shot(&NetEntity { body: vec![0, 2, 0, 0, 0, 0], ..e.clone() }).is_none(), "short body");
     assert!(read_shot(&NetEntity { id: 5, ..e }).is_none(), "not a projectile id");
 }
+
+/// Let a Cinderstilt 10 blocks away throw once, then let the ember fly,
+/// moving the player `dodge` blocks sideways as soon as it is thrown.
+fn ember_at_player(dodge: f32) -> (Game, f32) {
+    let mut g = game();
+    let up = g.player.up();
+    let (e1, e2) = planet::tangent_frame(up);
+    let r = planet::radius(101.0);
+    g.mobs.spawn(&g.world, Kind::Cinderstilt, (up + e1 * 10.0 / r).normalize(), 101.01);
+    let night = -up;
+    for _ in 0..200 {
+        let events = g.mobs.update_safe(&g.world, &[&g.player.body], &[0.0], night, &mobs::Spawning::OFF, STEP);
+        if let Some(MobEvent::Shoot { owner, shot, from, aim }) = events.into_iter().find(|e| matches!(e, MobEvent::Shoot { .. })) {
+            g.shots.fire(shot, from, aim, 1.0, Owner::Creature(owner));
+            break;
+        }
+    }
+    assert_eq!(g.shots.list.len(), 1, "it threw");
+    let b = &mut g.player.body;
+    b.dir = (b.dir + e2 * dodge / r).normalize();
+    b.tile = g.world.grid.locate(b.dir);
+    let before = g.player.health;
+    fly(&mut g, 2.0);
+    assert!(g.shots.list.is_empty(), "the ember came down");
+    (g, before)
+}
+
+#[test]
+fn a_cinderstilt_ember_hits_a_player_who_stands_and_misses_one_who_steps_aside() {
+    let (g, before) = ember_at_player(0.0);
+    assert_eq!(g.player.health, before - Shot::Ember.def().damage);
+    let (g, before) = ember_at_player(2.5);
+    assert_eq!(g.player.health, before);
+}

@@ -166,6 +166,9 @@ impl Game {
                     self.hear_mob(kind, pos, cry);
                 }
                 MobEvent::Burst { pos, radius, damage, knockback } => self.blast(pos, radius, damage, knockback),
+                MobEvent::Shoot { owner, shot, from, aim } => {
+                    self.shots.fire(shot, from, aim, 1.0, shots::Owner::Creature(owner));
+                }
                 MobEvent::Died { kind, pos } => {
                     for stack in self.mobs.loot(kind) {
                         self.drops.spawn(&self.world, pos, stack);

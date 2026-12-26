@@ -66,6 +66,7 @@ pub const RECIPES: &[Recipe] = &[
     mix([SHARD, PLANKS, E, E, E, E, E], (LAMP, 1)),
     pattern([LEATHER, WOOL, E, E, WOOL, E, E], SLING),
     mix([STONE, STONE, E, E, E, E, E], (SLING_STONE, 4)),
+    mix([CINDER, STONE, E, E, E, E, E], (CINDER_SHOT, 4)),
 ];
 
 impl Recipe {

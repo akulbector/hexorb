@@ -1,7 +1,7 @@
 //! Append a stable id and a row to creatures! below. Models use half sizes
 //! and local coordinates (right, height above feet, forward). A pair mirrors
 //! across the centre line, with opposite strides for left and right limbs.
-use super::{items::*, looks::*};
+use super::{items::*, looks::*, shots::Shot};
 use crate::sound::Sfx;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum Behaviour {
     /// sits still until a player comes close, then swells and bursts,
     /// hurting everyone nearby
     Ambush,
+    /// keeps its distance and throws its `shot` in an arc
+    Lob,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Habitat {
@@ -57,6 +59,8 @@ pub struct CreatureDef {
     pub group: (usize, usize),
     /// health lost per second standing in daylight
     pub sun_damage: f32,
+    /// what it throws; its attack reach is how far
+    pub shot: Option<Shot>,
     pub drops: &'static [(Item, u16, f32)],
     pub model: &'static [Part],
 }
@@ -125,7 +129,7 @@ macro_rules! creatures {
 creatures! {
     0 Mossback CreatureDef {
         name:"Mossback",half_width:0.42,height:1.,health:8.,speed:1.4,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::MossbackCall),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::MossbackCall),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(LEAVES,2,1.)],
         model:&[
             part([0.,0.5,0.],[0.38,0.22,0.5],SHELL),
@@ -139,7 +143,7 @@ creatures! {
     1 Gloomstalker CreatureDef {
         name:"Gloomstalker",half_width:0.3,height:1.9,health:12.,speed:3.3,
         behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,call:Some(Sfx::StalkerGrowl),warn:None,release:None,
-        attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.,interrupt:false},group:(1,1),sun_damage:1.5,
+        attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.,interrupt:false},group:(1,1),sun_damage:1.5,shot:None,
         drops:&[(GLIMMER,1,0.25)],
         model:&[
             part([0.,1.25,0.],[0.22,0.395,0.14],DUSK),
@@ -154,7 +158,7 @@ creatures! {
     };
     2 Cow CreatureDef {
         name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Moo),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Moo),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(RAW_MEAT,2,1.),(LEATHER,1,0.8)],
         model:&[
             part([0.,0.86,0.],[0.39,0.34,0.62],CREAM),
@@ -173,7 +177,7 @@ creatures! {
     };
     3 Sheep CreatureDef {
         name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Bleat),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Bleat),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(WOOL,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.7,0.],[0.383,0.335,0.495],FLEECE),
@@ -191,7 +195,7 @@ creatures! {
     };
     4 Pig CreatureDef {
         name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Grunt),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Grunt),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(RAW_MEAT,2,1.)],
         model:&[
             part([0.,0.512,0.],[0.342,0.265,0.486],ROSE),
@@ -208,7 +212,7 @@ creatures! {
     };
     5 Chicken CreatureDef {
         name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Cluck),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Cluck),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
         drops:&[(FEATHER,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.389,0.],[0.18,0.174,0.242],CREAM),
@@ -225,7 +229,7 @@ creatures! {
     6 Mirehulk CreatureDef {
         name:"Mirehulk",half_width:0.5,height:2.05,health:30.,speed:1.5,
         behaviour:Behaviour::Plod,habitat:Habitat::NightOrCave,call:Some(Sfx::MireDrone),warn:Some(Sfx::MireHeave),release:None,
-        attack:Attack{damage:5.,reach:1.7,windup:0.65,cooldown:1.8,knockback:11.,interrupt:false},group:(2,3),sun_damage:0.8,
+        attack:Attack{damage:5.,reach:1.7,windup:0.65,cooldown:1.8,knockback:11.,interrupt:false},group:(2,3),sun_damage:0.8,shot:None,
         drops:&[(PEAT,2,1.),(PEAT,1,0.5)],
         model:&[
             limb([0.22,0.3,0.],[0.15,0.3,0.16],PEAT_HIDE,1.),
@@ -246,7 +250,7 @@ creatures! {
     7 Shardbloom CreatureDef {
         name:"Shardbloom",half_width:0.45,height:0.9,health:14.,speed:0.7,
         behaviour:Behaviour::Ambush,habitat:Habitat::NightOrCave,call:None,warn:Some(Sfx::ShardRattle),release:Some(Sfx::ShardBurst),
-        attack:Attack{damage:9.,reach:3.2,windup:1.4,cooldown:6.,knockback:12.,interrupt:true},group:(1,1),sun_damage:0.,
+        attack:Attack{damage:9.,reach:3.2,windup:1.4,cooldown:6.,knockback:12.,interrupt:true},group:(1,1),sun_damage:0.,shot:None,
         drops:&[(SHARD,2,1.),(GLIMMER,1,0.2)],
         model:&[
             part([0.,0.2,0.],[0.45,0.2,0.45],BLOOM_MOSS),
@@ -260,6 +264,25 @@ creatures! {
             part([-0.25,0.58,-0.02],[0.03,0.08,0.03],SHARD_GLOW).swelling(1.8),
             limb([0.34,0.05,0.3],[0.06,0.05,0.07],BLOOM_SKIN,1.),
             limb([0.34,0.05,-0.3],[0.06,0.05,0.07],BLOOM_SKIN,-1.),
+        ]
+    };
+    8 Cinderstilt CreatureDef {
+        name:"Cinderstilt",half_width:0.3,height:2.5,health:12.,speed:2.4,
+        behaviour:Behaviour::Lob,habitat:Habitat::NightOrCave,call:Some(Sfx::StiltClack),warn:Some(Sfx::StiltDraw),release:Some(Sfx::StiltSpit),
+        attack:Attack{damage:4.,reach:14.,windup:0.9,cooldown:2.6,knockback:4.,interrupt:true},group:(1,2),sun_damage:1.,shot:Some(Shot::Ember),
+        drops:&[(CINDER,1,1.),(CINDER,1,0.5)],
+        model:&[
+            limb([0.12,0.75,0.],[0.032,0.75,0.032],STILT_ASH,0.5),
+            limb([0.12,1.48,0.02],[0.06,0.05,0.06],STILT_ASH,0.5),
+            part([0.,1.68,-0.02],[0.2,0.15,0.3],STILT_CHAR),
+            part([0.,1.8,-0.36],[0.12,0.05,0.12],STILT_ASH),
+            pair([0.205,1.7,0.02],[0.01,0.03,0.18],STILT_THROAT),
+            pair([0.205,1.62,-0.1],[0.01,0.02,0.1],STILT_THROAT),
+            part([0.,2.0,0.2],[0.05,0.22,0.05],STILT_ASH),
+            part([0.,1.98,0.26],[0.06,0.07,0.04],STILT_THROAT).swelling(1.2),
+            part([0.,2.27,0.25],[0.07,0.07,0.12],STILT_CHAR),
+            part([0.,2.25,0.47],[0.022,0.022,0.11],STILT_ASH),
+            pair([0.072,2.3,0.32],[0.01,0.022,0.022],STILT_EYE),
         ]
     };
 }
@@ -278,6 +301,7 @@ pub fn check() -> Result<(), String> {
             !k.hostile() || (a.damage > 0. && a.reach > 0. && a.windup > 0. && a.cooldown > 0. && a.knockback >= 0.),
             "bad attack {k:?}"
         );
+        ensure!((d.behaviour == Behaviour::Lob) == d.shot.is_some(), "{k:?}: only a thrower has a shot");
         for p in d.model {
             ensure!(
                 p.half.iter().all(|v| *v > 0.) && FIGURE_LOOKS.iter().any(|(id, _)| *id == p.look),

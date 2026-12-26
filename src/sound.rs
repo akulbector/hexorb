@@ -27,6 +27,12 @@ pub enum Sfx {
     ShardRattle(f32),
     /// Shardbloom burst: a crack and falling chimes
     ShardBurst(f32),
+    /// Cinderstilt: dry wooden clacks of its beak
+    StiltClack(f32),
+    /// Cinderstilt wind-up: a rising, crackling breath
+    StiltDraw(f32),
+    /// Cinderstilt throw: a wet pop
+    StiltSpit(f32),
     /// a sling released: a short airy whoosh
     Sling,
     Moo(f32),
@@ -326,6 +332,33 @@ impl Synth {
                     v.push(chime);
                 }
             }
+            Sfx::StiltClack(g) => {
+                for (i, delay) in [0.0, 0.11, 0.2, 0.27].into_iter().enumerate() {
+                    let pitch = 1500.0 - 120.0 * i as f32;
+                    let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.025, 0.2 * g);
+                    n.lp = 0.5;
+                    n.delay = delay;
+                    v.push(n);
+                    let mut knock = Self::voice(Wave::Square, pitch, pitch * 0.5, 0.03, 0.05 * g);
+                    knock.delay = delay;
+                    v.push(knock);
+                }
+            }
+            Sfx::StiltDraw(g) => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.8, 0.16 * g);
+                n.lp = 0.15;
+                n.attack = 0.6;
+                v.push(n);
+                let mut a = Self::voice(Wave::Saw, 140.0, 260.0, 0.8, 0.05 * g);
+                a.attack = 0.5;
+                v.push(a);
+            }
+            Sfx::StiltSpit(g) => {
+                v.push(Self::voice(Wave::Sine, 420.0, 120.0, 0.12, 0.3 * g));
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.1, 0.2 * g);
+                n.lp = 0.3;
+                v.push(n);
+            }
             Sfx::Moo(g) => {
                 let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
                 low.attack = 0.17;
@@ -480,6 +513,9 @@ mod tests {
             Sfx::MireHeave(1.0),
             Sfx::ShardRattle(1.0),
             Sfx::ShardBurst(1.0),
+            Sfx::StiltClack(1.0),
+            Sfx::StiltDraw(1.0),
+            Sfx::StiltSpit(1.0),
             Sfx::Sling,
             Sfx::Craft,
             Sfx::Splash,

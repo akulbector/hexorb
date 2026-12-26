@@ -93,6 +93,13 @@ pub enum MobEvent {
         damage: f32,
         knockback: f32,
     },
+    /// creature `owner` throws `shot` from `from` along `aim`
+    Shoot {
+        owner: u32,
+        shot: crate::defs::shots::Shot,
+        from: Vec3,
+        aim: Vec3,
+    },
 }
 
 pub struct Mobs {
@@ -328,6 +335,7 @@ impl Mobs {
                 Behaviour::Chase => ai::chase(m, players, prey, r, dt, &mut events),
                 Behaviour::Plod => plod::step(m, &s, &mut events),
                 Behaviour::Ambush => ambush::step(m, &s, &mut events),
+                Behaviour::Lob => lob::step(m, &s, &mut events),
             };
             if m.state.call_timer <= 0. {
                 m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -404,6 +412,7 @@ impl Mobs {
 mod ai;
 mod figure;
 mod ambush;
+mod lob;
 mod plod;
 mod spawn;
 pub use figure::{mesh_player_into, ray_hits_figure, stance};

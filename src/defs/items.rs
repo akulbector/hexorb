@@ -168,6 +168,8 @@ items! {
     38 SHARD ItemDef { name: "Shard", icon: Icon::Gem([0.6,0.95,1.]), ..PLAIN };
     39 SLING ItemDef { name: "Sling", icon: Icon::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
     40 SLING_STONE ItemDef { name: "Sling stone", icon: Icon::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
+    41 CINDER ItemDef { name: "Cinder", icon: Icon::Gem([0.95,0.45,0.12]), ..PLAIN };
+    42 CINDER_SHOT ItemDef { name: "Cinder shot", icon: Icon::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::CinderShot), ..PLAIN };
 }
 
 impl Item {

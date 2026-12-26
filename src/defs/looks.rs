@@ -90,6 +90,11 @@ pub const BLOOM_SKIN: Material = 166;
 pub const SHARD_GLOW: Material = 167;
 pub const BLOOM_EYE: Material = 168;
 pub const PEBBLE: Material = 169;
+pub const STILT_THROAT: Material = 170;
+pub const STILT_ASH: Material = 171;
+pub const STILT_CHAR: Material = 172;
+pub const STILT_EYE: Material = 173;
+pub const CINDER_GLOW: Material = 174;
 pub const SHELL: Material = 200;
 pub const MOSS: Material = 201;
 pub const BEAK: Material = 202;
@@ -126,6 +131,11 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (SHARD_GLOW, Look::flat([0.6, 0.95, 1.0]).glowing()),     // Shardbloom shards
     (BLOOM_EYE, Look::flat([0.92, 0.62, 1.0]).glowing()),     // Shardbloom eyes
     (PEBBLE, Look::speckle([0.58, 0.57, 0.6], 0.8, 0.3)),     // sling stones in flight
+    (STILT_THROAT, Look::flat([1.0, 0.55, 0.12]).glowing()),       // Cinderstilt throat and its spit
+    (STILT_ASH, Look::speckle([0.6, 0.55, 0.5], 0.8, 0.25)), // Cinderstilt legs
+    (STILT_CHAR, Look::speckle([0.42, 0.33, 0.28], 0.7, 0.4)), // Cinderstilt body
+    (STILT_EYE, Look::flat([1.0, 0.95, 0.75]).glowing()),     // Cinderstilt eyes
+    (CINDER_GLOW, Look::speckle([0.85, 0.3, 0.08], 0.7, 0.5).glowing()), // cinder shot in flight
     (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
