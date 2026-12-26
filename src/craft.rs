@@ -71,10 +71,16 @@ pub fn dig_time(b: Block, held: Item) -> f32 {
     def.hardness / held.dig_speed(def.tool)
 }
 
-/// What breaking block `b` with `held` drops, respecting the block's minimum tool tier.
+/// What breaking block `b` with `held` drops when the drop roll succeeds.
+#[cfg(test)]
 pub fn block_drop(b: Block, held: Item) -> Option<Item> {
+    block_drop_rolled(b, held, 0.0)
+}
+
+/// What breaking block `b` with `held` drops, rolling against `def.drop_chance` (`roll` in `0..1`).
+pub fn block_drop_rolled(b: Block, held: Item, roll: f32) -> Option<Item> {
     let def = b.def();
-    if def.can_harvest(held) { def.drop } else { None }
+    if def.can_harvest(held) && roll < def.drop_chance { def.drop } else { None }
 }
 
 #[cfg(test)]
@@ -164,6 +170,11 @@ mod tests {
         assert_eq!(block_drop(ORE, STONE_PICK), None);
         assert_eq!(block_drop(ORE, IRON_PICK), Some(GLIMMER));
         assert_eq!(block_drop(ORE, GLIMMER_PICK), Some(GLIMMER));
+        // tall grass breaks at once and sometimes drops wild seeds
+        assert!(dig_time(crate::world::TALL_GRASS, NOTHING) < 0.02);
+        assert!(!crate::world::TALL_GRASS.is_solid());
+        assert_eq!(block_drop_rolled(crate::world::TALL_GRASS, NOTHING, 0.1), Some(SEEDS));
+        assert_eq!(block_drop_rolled(crate::world::TALL_GRASS, NOTHING, 0.9), None);
     }
 
     #[test]
@@ -219,12 +230,14 @@ mod tests {
     fn every_recipe_is_reachable_from_raw_materials() {
         use crate::world::{
             BASALT as B_BASALT, CLAY_MUD as B_CLAY_MUD, DIRT as B_DIRT, GRASS, IRON_ORE, LEAVES as B_LEAVES, LOG as B_LOG, ORE,
-            RED_SAND as B_RED_SAND, SAND as B_SAND, SANDSTONE as B_SANDSTONE, SNOW as B_SNOW, STONE as B_STONE,
+            RED_SAND as B_RED_SAND, REEDS as B_REEDS, SAND as B_SAND, SANDSTONE as B_SANDSTONE, SKYBELL as B_SKYBELL, SNOW as B_SNOW,
+            STONE as B_STONE, SUNPETAL as B_SUNPETAL, TALL_GRASS,
         };
         use std::collections::HashSet;
 
         let natural_blocks = [
             B_DIRT, GRASS, B_SAND, B_RED_SAND, B_SANDSTONE, B_BASALT, B_CLAY_MUD, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE,
+            TALL_GRASS, B_SUNPETAL, B_SKYBELL, B_REEDS,
         ];
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {

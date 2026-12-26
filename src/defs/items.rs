@@ -65,6 +65,8 @@ pub enum Icon {
     Ingot([f32; 3]),
     /// a cord with a pouch of this colour
     Sling([f32; 3]),
+    /// small scattered seeds of this colour
+    Seed([f32; 3]),
     /// a piece of armour of this colour, shaped for its slot
     Armour(ArmourSlot, [f32; 3]),
 }
@@ -219,6 +221,10 @@ items! {
     57 SANDSTONE block_item("Sandstone", blocks::SANDSTONE);
     58 BASALT block_item("Hex basalt", blocks::BASALT);
     59 CLAY_MUD block_item("Silt", blocks::CLAY_MUD);
+    60 SEEDS ItemDef { name: "Wild seeds", icon: Icon::Seed([0.64, 0.76, 0.30]), ..PLAIN };
+    61 SUNPETAL block_item("Sunpetal", blocks::SUNPETAL);
+    62 SKYBELL block_item("Skybell", blocks::SKYBELL);
+    63 REEDS block_item("Reeds", blocks::REEDS);
 }
 
 impl Item {

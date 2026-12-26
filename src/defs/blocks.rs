@@ -62,6 +62,8 @@ pub struct BlockDef {
     pub min_tier: u8,
     /// what breaking it gives
     pub drop: Option<Item>,
+    /// probability (0..=1) of yielding `drop` when harvested
+    pub drop_chance: f32,
     /// light given off, 0 to 15; blocks with light > 0 are drawn at full brightness
     pub light: u8,
     pub look: Look,
@@ -99,6 +101,7 @@ const SOLID: BlockDef = BlockDef {
     tool: ToolClass::None,
     min_tier: 0,
     drop: None,
+    drop_chance: 1.0,
     light: 0,
     look: Look::flat([1.0, 0.0, 1.0]),
     icon: [1.0, 0.0, 1.0],
@@ -107,6 +110,7 @@ const SOLID: BlockDef = BlockDef {
     soil: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
+const PLANT: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.01, spawn_on: false, ..SOLID };
 
 /// Defines a constant per block and the `BLOCKS` table in id order. The
 /// ids are written out so that a row moved by mistake fails to compile
@@ -335,6 +339,121 @@ blocks! {
         soil: true,
         ..SOLID
     };
+    27 PINE_LOG BlockDef {
+        name: "Frostpine log",
+        drop: Some(items::LOG),
+        hardness: 1.5,
+        tool: ToolClass::Axe,
+        look: Look::speckle([0.30, 0.20, 0.14], 1.0, 0.0).with(Pattern::Rings, [0.60, 0.45, 0.28], [0.42, 0.29, 0.17]),
+        icon: [0.30, 0.20, 0.14],
+        sound: Sound::Wood,
+        spawn_on: false,
+        ..SOLID
+    };
+    28 PINE_NEEDLES BlockDef {
+        name: "Frostpine needles",
+        drop: Some(items::LEAVES),
+        hardness: 0.3,
+        look: Look::speckle([0.14, 0.36, 0.26], 0.65, 0.45),
+        icon: [0.14, 0.36, 0.26],
+        spawn_on: false,
+        ..SOLID
+    };
+    29 SCRUB_LOG BlockDef {
+        name: "Scrub log",
+        drop: Some(items::LOG),
+        hardness: 1.5,
+        tool: ToolClass::Axe,
+        look: Look::speckle([0.56, 0.44, 0.30], 1.0, 0.0).with(Pattern::Rings, [0.78, 0.66, 0.46], [0.62, 0.50, 0.34]),
+        icon: [0.56, 0.44, 0.30],
+        sound: Sound::Wood,
+        spawn_on: false,
+        ..SOLID
+    };
+    30 SCRUB_LEAVES BlockDef {
+        name: "Scrub leaves",
+        drop: Some(items::LEAVES),
+        hardness: 0.3,
+        look: Look::speckle([0.42, 0.48, 0.18], 0.65, 0.45),
+        icon: [0.42, 0.48, 0.18],
+        spawn_on: false,
+        ..SOLID
+    };
+    31 FEN_LEAVES BlockDef {
+        name: "Fen leaves",
+        drop: Some(items::LEAVES),
+        hardness: 0.3,
+        look: Look::speckle([0.18, 0.34, 0.16], 0.62, 0.48),
+        icon: [0.18, 0.34, 0.16],
+        spawn_on: false,
+        ..SOLID
+    };
+    32 PRISM_CRYSTAL BlockDef {
+        name: "Prism crystal",
+        drop: Some(items::SHARD),
+        drop_chance: 0.5,
+        hardness: 1.2,
+        tool: ToolClass::Pick,
+        light: 6,
+        look: Look::speckle([0.40, 0.82, 0.92], 0.85, 0.25).with(Pattern::Flecks, [0.80, 0.55, 1.00], [0.0; 3]),
+        icon: [0.48, 0.78, 0.94],
+        sound: Sound::Stone,
+        spawn_on: false,
+        ..SOLID
+    };
+    33 TALL_GRASS BlockDef {
+        name: "Tall grass",
+        drop: Some(items::SEEDS),
+        drop_chance: 0.25,
+        look: Look::speckle([0.28, 0.58, 0.22], 0.85, 0.25).with(Pattern::Plant, [0.44, 0.72, 0.28], [0.0, 0.0, 0.0]),
+        icon: [0.30, 0.60, 0.22],
+        ..PLANT
+    };
+    34 SUNPETAL BlockDef {
+        name: "Sunpetal",
+        drop: Some(items::SUNPETAL),
+        look: Look::speckle([0.24, 0.52, 0.20], 0.9, 0.15).with(Pattern::Plant, [0.98, 0.78, 0.18], [1.0, 0.0, 0.0]),
+        icon: [0.98, 0.78, 0.18],
+        ..PLANT
+    };
+    35 SKYBELL BlockDef {
+        name: "Skybell",
+        drop: Some(items::SKYBELL),
+        look: Look::speckle([0.22, 0.48, 0.24], 0.9, 0.15).with(Pattern::Plant, [0.46, 0.70, 0.98], [1.0, 0.0, 0.0]),
+        icon: [0.46, 0.70, 0.98],
+        ..PLANT
+    };
+    36 REEDS BlockDef {
+        name: "Reeds",
+        drop: Some(items::REEDS),
+        look: Look::speckle([0.36, 0.54, 0.24], 0.88, 0.20).with(Pattern::Plant, [0.56, 0.42, 0.22], [2.0, 0.0, 0.0]),
+        icon: [0.40, 0.56, 0.24],
+        ..PLANT
+    };
+    37 THORNBUSH BlockDef {
+        name: "Thornbush",
+        drop: Some(items::STICK),
+        drop_chance: 0.5,
+        look: Look::speckle([0.52, 0.38, 0.22], 0.85, 0.22).with(Pattern::Plant, [0.76, 0.62, 0.38], [3.0, 0.0, 0.0]),
+        icon: [0.56, 0.42, 0.24],
+        ..PLANT
+    };
+    38 FROST_TUFT BlockDef {
+        name: "Frost tuft",
+        drop: Some(items::SEEDS),
+        drop_chance: 0.2,
+        look: Look::speckle([0.38, 0.56, 0.58], 0.88, 0.18).with(Pattern::Plant, [0.88, 0.95, 1.00], [4.0, 0.0, 0.0]),
+        icon: [0.60, 0.78, 0.84],
+        ..PLANT
+    };
+    39 PRISM_SPROUT BlockDef {
+        name: "Prism sprout",
+        drop: Some(items::SHARD),
+        drop_chance: 0.25,
+        look: Look::speckle([0.34, 0.72, 0.84], 0.9, 0.15).with(Pattern::Plant, [0.82, 0.58, 1.00], [5.0, 0.0, 0.0]).glowing(),
+        icon: [0.60, 0.68, 0.96],
+        ..PLANT
+    };
 }
 
 impl Block {
@@ -352,6 +471,10 @@ impl Block {
     #[inline]
     pub fn is_opaque(self) -> bool {
         self.def().opaque
+    }
+    #[inline]
+    pub fn is_plant(self) -> bool {
+        self.def().look.pattern == Pattern::Plant
     }
     /// Palette entry the shader draws this block with.
     pub fn material(self) -> Material {
@@ -375,6 +498,7 @@ pub fn check() -> Result<(), String> {
         ensure!(BLOCKS.iter().filter(|o| o.name == n).count() == 1, "{n}: block names must be unique");
         ensure!(d.light <= 15, "{n}: light above 15");
         ensure!(d.hardness > 0.0, "{n}: hardness must be positive");
+        ensure!((0.0..=1.0).contains(&d.drop_chance), "{n}: drop_chance out of range");
         ensure!(!d.opaque || d.solid, "{n}: opaque blocks must be solid");
         ensure!(!d.spawn_on || d.solid, "{n}: spawning needs a solid block");
         ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");

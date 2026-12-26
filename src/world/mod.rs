@@ -6,6 +6,7 @@ use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
 pub mod climate;
+pub mod flora;
 mod fluids;
 mod save;
 mod save_legacy;
@@ -230,6 +231,10 @@ impl World {
         }
         self.record_change(cell_index(t, k) as u32, v);
         self.wake(t, k);
+        // Never leave a plant floating when its supporting block is removed.
+        if v.block() == AIR && k + 1 < LAYERS && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
+            self.record_change(cell_index(t, k + 1) as u32, AIR.into());
+        }
         true
     }
 
@@ -324,7 +329,7 @@ impl World {
     pub fn surface_height(&self, t: u32) -> i32 {
         for k in (0..LAYERS).rev() {
             let b = self.get(t, k);
-            if b != AIR {
+            if b != AIR && !b.is_plant() {
                 return k;
             }
         }

@@ -40,6 +40,8 @@ pub enum Pattern {
     Flecks = 5,
     /// Moving glow between `a` and `b`.
     Molten = 6,
+    /// Crossed plant cutout: `a` stem/blade, `b` blossom/tip, `c.r` shape id (0..5).
+    Plant = 7,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -208,7 +210,7 @@ static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync
                 ids.push(HOOF);
                 continue;
             }
-            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) | Armour(_, c) => c,
+            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) | Seed(c) | Armour(_, c) => c,
         };
         let index = colours.iter().position(|&c| c == rgb).unwrap_or_else(|| {
             colours.push(rgb);

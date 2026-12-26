@@ -167,13 +167,80 @@ fn shade(wpos: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, ao: f32, emissive: b
     return col;
 }
 
+fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
+    let x = i32(floor(uv.x * 8.0));
+    let y = i32(floor(uv.y * 8.0));
+    let n = hash2(vec2<f32>(f32(x), f32(y)) + vec2<f32>(f32(m) * 11.0, 5.0));
+    let speck = l.a.w + l.b.w * n;
+    let variant = u32(round(l.c.r));
+    var keep = false;
+    var accent = false;
+    switch variant {
+        case 0u: {
+            // Tall grass: uneven tuft of swaying blades
+            let h = select(select(select(0, 5, x == 1 || x == 6), 7, x == 3 || x == 4), 6, x == 2 || x == 5);
+            keep = y < h && (y < 4 || ((x + y) & 1) == 0 || x == 3 || x == 5);
+            accent = y >= h - 2;
+        }
+        case 1u: {
+            // Flower: two slender green stems with colourful blossom heads
+            let stem = (x == 2 && y <= 4) || (x == 5 && y <= 5) || (y == 2 && (x == 1 || x == 6));
+            let bloom_a = (abs(x - 2) + abs(y - 5)) <= 1;
+            let bloom_b = (abs(x - 5) + abs(y - 6)) <= 1;
+            keep = stem || bloom_a || bloom_b;
+            accent = bloom_a || bloom_b;
+        }
+        case 2u: {
+            // Reeds: tall vertical stalks with feathery tips
+            let stalk = x == 1 || x == 4 || x == 6;
+            keep = stalk && y <= 7 || (y == 5 && (x == 2 || x == 5));
+            accent = stalk && y >= 6;
+        }
+        case 3u: {
+            // Thornbush: branching dry scrub twigs
+            let trunk = (x == 3 || x == 4) && y <= 2;
+            let branch = (y == 2 && (x == 2 || x == 5))
+                || (y == 3 && (x == 1 || x == 3 || x == 5 || x == 6))
+                || (y == 4 && (x == 1 || x == 4 || x == 6))
+                || (y == 5 && (x == 2 || x == 5));
+            keep = trunk || branch;
+            accent = y >= 4;
+        }
+        case 4u: {
+            // Frost tuft: low hardy frosted cushion rosette
+            let d = abs(x - 3) + abs(y - 1);
+            keep = (y == 0 && x >= 1 && x <= 6) || (y == 1 && x >= 1 && x <= 6) || (y == 2 && (x == 2 || x == 3 || x == 5)) || (y == 3 && (x == 3 || x == 4)) || d == 0;
+            accent = y >= 2;
+        }
+        default: {
+            // Prism sprout: angled crystal shards rising from base
+            let s1 = x == 2 && y <= 4;
+            let s2 = (x == 3 || x == 4) && y <= 6;
+            let s3 = x == 5 && y <= 5;
+            keep = s1 || s2 || s3;
+            accent = (s1 && y >= 3) || (s2 && y >= 4) || (s3 && y >= 3);
+        }
+    }
+    let col = select(l.a.rgb * speck, l.b.rgb * speck, accent);
+    return vec4<f32>(col, select(0.0, 1.0, keep));
+}
+
 @fragment
 fn fs_block(i: VOut) -> @location(0) vec4<f32> {
     let m = i.data & 255u;
     let kind = (i.data >> 8u) & 3u;
-    let base = block_base(m, kind, i.uv);
     let wpos = i.wpos_ao.xyz;
-    let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
+    var base: vec3<f32>;
+    var n = normalize(cross(dpdx(wpos), dpdy(wpos)));
+    if looks[m].info.x == 7u {
+        let p = plant_pixel(looks[m], i.uv, m);
+        if p.a < 0.5 { discard; }
+        base = p.rgb;
+        // Blend card normal toward local up so crossed blades shade evenly from every angle.
+        n = normalize(mix(n, normalize(wpos), 0.75));
+    } else {
+        base = block_base(m, kind, i.uv);
+    }
     let col = shade(wpos, n, base, i.wpos_ao.w, looks[m].info.y == 1u, i.data);
     return vec4<f32>(lin(col), 1.0);
 }

@@ -393,7 +393,8 @@ impl Game {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
                         apply = true;
-                        if let Some(item) = craft::block_drop(cb, held) {
+                        let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
+                        if let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             let miner = c.body.as_ref().map_or(self.world.grid.centers[t as usize], |b| b.dir);
                             self.drops.mined(&self.world, (t, k), item, miner);
                         }

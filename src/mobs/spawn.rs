@@ -104,7 +104,8 @@ fn cave_floor(world: &World, t: u32, k0: i32) -> Option<f32> {
 fn open_ground(world: &World, t: u32, habitat: Habitat) -> Option<f32> {
     let h = world.surface_height(t);
     let top = world.get(t, h);
-    let clear = top.def().spawn_on && world.get(t, h + 1) == world::AIR && world.get(t, h + 2) == world::AIR;
+    let above1 = world.get(t, h + 1);
+    let clear = top.def().spawn_on && !above1.is_solid() && !world::is_fluid(above1) && world.get(t, h + 2) == world::AIR;
     (clear && (habitat != Habitat::DayGrass || top == world::GRASS)).then_some(h as f32 + 1.01)
 }
 

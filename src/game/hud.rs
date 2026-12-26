@@ -80,6 +80,13 @@ impl Game {
                 }
                 hud.rect(x + 2.6 * u, y + 4.6 * u, x + 5.4 * u, y + 6.8 * u, rgba(c));
             }
+            Icon::Seed(c) => {
+                let tip = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
+                for (dx, dy) in [(1.5, 4.2), (3.8, 2.0), (4.6, 4.8)] {
+                    hud.rect(x + dx * u, y + dy * u, x + (dx + 1.8) * u, y + (dy + 1.8) * u, rgba(c));
+                    hud.rect(x + (dx + 0.4) * u, y + (dy - 0.6) * u, x + (dx + 1.4) * u, y + dy * u, tip);
+                }
+            }
         }
     }
 

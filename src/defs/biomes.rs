@@ -13,6 +13,55 @@ use super::blocks::{self, Block};
 #[repr(transparent)]
 pub struct Biome(pub u8);
 
+/// Crown shape built from a `TreeSpec` row by the flora generator.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CrownShape {
+    /// Rounded leafy canopy (meadows).
+    Broad,
+    /// Tall tapered conifer spire (boreal forests and lower highlands).
+    Spire,
+    /// Wide flat-topped canopy with open shade underneath (ochre scrub).
+    Umbrella,
+    /// Wide drooping mossy boughs with hanging curtains (mire fen).
+    Droop,
+    /// Faceted luminous crystal spire (prism reach).
+    Prism,
+}
+
+/// One tree kind a biome can grow.
+#[derive(Clone, Copy, Debug)]
+pub struct TreeSpec {
+    pub shape: CrownShape,
+    pub min_height: i32,
+    pub max_height: i32,
+    pub trunk: Block,
+    pub leaves: Block,
+    /// Probability per eligible surface tile.
+    pub density: f32,
+}
+
+/// What ground block a plant requires beneath it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PlantSupport {
+    /// Soil turf or dirt (`def.soil`).
+    Soil,
+    /// Wet shoreline adjacent to water at sea level.
+    Shore,
+    /// Arid sand or dry scrub turf.
+    Dry,
+    /// Snow, frost turf or alpine stone.
+    Cold,
+}
+
+/// One ground plant a biome can grow.
+#[derive(Clone, Copy, Debug)]
+pub struct PlantSpec {
+    pub block: Block,
+    /// Probability per eligible surface tile.
+    pub density: f32,
+    pub support: PlantSupport,
+}
+
 /// Continuous climate sampled on the planet sphere, all fields in `0.0..=1.0`.
 #[derive(Clone, Copy, Debug)]
 pub struct Climate {
@@ -43,6 +92,8 @@ pub struct BiomeDef {
     pub height_amp: f32,
     /// Multiplier for mountain ridge height.
     pub ridge_amp: f32,
+    pub trees: &'static [TreeSpec],
+    pub plants: &'static [PlantSpec],
     /// Sky and horizon fog tint in daylight.
     pub sky_tint: [f32; 3],
 }
@@ -78,6 +129,10 @@ biomes! {
         base_height: 3.0,
         height_amp: 0.65,
         ridge_amp: 0.45,
+        trees: &[],
+        plants: &[
+            PlantSpec { block: blocks::FROST_TUFT, density: 0.04, support: PlantSupport::Cold },
+        ],
         sky_tint: [0.90, 0.95, 1.08],
     };
     1 BOREAL BiomeDef {
@@ -93,6 +148,13 @@ biomes! {
         base_height: 4.0,
         height_amp: 0.95,
         ridge_amp: 0.55,
+        trees: &[
+            TreeSpec { shape: CrownShape::Spire, min_height: 6, max_height: 9, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.018 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::FROST_TUFT, density: 0.05, support: PlantSupport::Cold },
+            PlantSpec { block: blocks::TALL_GRASS, density: 0.04, support: PlantSupport::Soil },
+        ],
         sky_tint: [0.93, 0.97, 1.05],
     };
     2 MEADOW BiomeDef {
@@ -108,6 +170,15 @@ biomes! {
         base_height: 2.5,
         height_amp: 0.80,
         ridge_amp: 0.35,
+        trees: &[
+            TreeSpec { shape: CrownShape::Broad, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::LEAVES, density: 0.011 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::REEDS, density: 0.22, support: PlantSupport::Shore },
+            PlantSpec { block: blocks::TALL_GRASS, density: 0.11, support: PlantSupport::Soil },
+            PlantSpec { block: blocks::SUNPETAL, density: 0.025, support: PlantSupport::Soil },
+            PlantSpec { block: blocks::SKYBELL, density: 0.025, support: PlantSupport::Soil },
+        ],
         sky_tint: [1.00, 1.00, 1.00],
     };
     3 MIRE_FEN BiomeDef {
@@ -123,6 +194,14 @@ biomes! {
         base_height: 0.5,
         height_amp: 0.42,
         ridge_amp: 0.15,
+        trees: &[
+            TreeSpec { shape: CrownShape::Droop, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::FEN_LEAVES, density: 0.016 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::REEDS, density: 0.32, support: PlantSupport::Shore },
+            PlantSpec { block: blocks::TALL_GRASS, density: 0.09, support: PlantSupport::Soil },
+            PlantSpec { block: blocks::SKYBELL, density: 0.02, support: PlantSupport::Soil },
+        ],
         sky_tint: [0.89, 0.97, 0.91],
     };
     4 SUN_DUNES BiomeDef {
@@ -138,6 +217,10 @@ biomes! {
         base_height: 3.5,
         height_amp: 0.95,
         ridge_amp: 0.45,
+        trees: &[],
+        plants: &[
+            PlantSpec { block: blocks::THORNBUSH, density: 0.045, support: PlantSupport::Dry },
+        ],
         sky_tint: [1.08, 0.98, 0.88],
     };
     5 OCHRE_SCRUB BiomeDef {
@@ -153,6 +236,14 @@ biomes! {
         base_height: 2.8,
         height_amp: 0.72,
         ridge_amp: 0.35,
+        trees: &[
+            TreeSpec { shape: CrownShape::Umbrella, min_height: 4, max_height: 6, trunk: blocks::SCRUB_LOG, leaves: blocks::SCRUB_LEAVES, density: 0.010 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::TALL_GRASS, density: 0.08, support: PlantSupport::Soil },
+            PlantSpec { block: blocks::THORNBUSH, density: 0.035, support: PlantSupport::Dry },
+            PlantSpec { block: blocks::SUNPETAL, density: 0.02, support: PlantSupport::Soil },
+        ],
         sky_tint: [1.05, 1.00, 0.92],
     };
     6 HIGHLANDS BiomeDef {
@@ -168,6 +259,13 @@ biomes! {
         base_height: 9.5,
         height_amp: 1.35,
         ridge_amp: 1.35,
+        trees: &[
+            TreeSpec { shape: CrownShape::Spire, min_height: 5, max_height: 7, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.008 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::FROST_TUFT, density: 0.03, support: PlantSupport::Cold },
+            PlantSpec { block: blocks::TALL_GRASS, density: 0.05, support: PlantSupport::Soil },
+        ],
         sky_tint: [0.94, 0.96, 1.04],
     };
     7 PRISM_REACH BiomeDef {
@@ -183,6 +281,13 @@ biomes! {
         base_height: 4.5,
         height_amp: 1.05,
         ridge_amp: 0.82,
+        trees: &[
+            TreeSpec { shape: CrownShape::Prism, min_height: 5, max_height: 8, trunk: blocks::BASALT, leaves: blocks::PRISM_CRYSTAL, density: 0.012 },
+        ],
+        plants: &[
+            PlantSpec { block: blocks::PRISM_SPROUT, density: 0.08, support: PlantSupport::Soil },
+            PlantSpec { block: blocks::SKYBELL, density: 0.025, support: PlantSupport::Soil },
+        ],
         sky_tint: [0.90, 0.92, 1.10],
     };
 }
@@ -279,6 +384,13 @@ pub fn check() -> Result<(), String> {
         ensure!(b.surface.is_solid() && b.subsurface.is_solid() && b.shore.is_solid(), "{}: terrain blocks must be solid", b.name);
         ensure!(b.height_amp > 0.0 && b.ridge_amp >= 0.0 && b.weight > 0.0, "{}: bad height parameters", b.name);
         ensure!(b.surface.def().soil || b.surface == blocks::SNOW || b.surface == blocks::RED_SAND || b.surface == blocks::STONE, "{}: unexpected surface", b.name);
+        for t in b.trees {
+            ensure!(t.min_height >= 2 && t.min_height <= t.max_height && t.density > 0.0 && t.density <= 1.0, "{}: bad tree spec", b.name);
+            ensure!(t.trunk.is_solid() && t.leaves.is_solid(), "{}: tree blocks must be solid", b.name);
+        }
+        for p in b.plants {
+            ensure!(p.block.is_plant() && !p.block.is_solid() && p.density > 0.0 && p.density <= 1.0, "{}: bad plant spec", b.name);
+        }
     }
     Ok(())
 }

@@ -148,7 +148,7 @@ fn has_solid_roof(world: &World, t: u32, k: i32) -> bool {
     let start = (k + 1).max(0) as usize;
     for y in start..lay {
         let b = cells[base + y].block();
-        if b.is_opaque() && b != crate::world::LEAVES {
+        if b.is_opaque() && b.def().spawn_on {
             return true;
         }
     }
@@ -312,6 +312,34 @@ fn emit_top_face(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 }
 
 #[inline(always)]
+fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
+    let ctr = c.world.grid.centers[c.t as usize];
+    let light = pack_light(cell_sky_occ(c.world, c.t, c.k), local_light_level(c.world, c.lights, c.t, c.k));
+    let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
+    let rt = c.rb + (c.rt - c.rb) * 0.88;
+    for (ia, ib) in pairs {
+        // Inset slightly toward column centre so diagonal cards fit cleanly inside the hex.
+        let da = ctr.lerp(c.cs[ia], 0.82).normalize();
+        let db = ctr.lerp(c.cs[ib], 0.82).normalize();
+        let p0 = da * c.rb;
+        let p1 = db * c.rb;
+        let p2 = db * rt;
+        let p3 = da * rt;
+        // Front and back quads so the cross plant is visible from both sides with backface culling.
+        target.extend_from_slice(&[
+            vert_packed(p0, 0, c.m, 3, 3, light),
+            vert_packed(p1, 255 << 12, c.m, 3, 3, light),
+            vert_packed(p2, (255 << 12) | (255 << 20), c.m, 3, 3, light),
+            vert_packed(p3, 255 << 20, c.m, 3, 3, light),
+            vert_packed(p1, 0, c.m, 3, 3, light),
+            vert_packed(p0, 255 << 12, c.m, 3, 3, light),
+            vert_packed(p3, (255 << 12) | (255 << 20), c.m, 3, 3, light),
+            vert_packed(p2, 255 << 20, c.m, 3, 3, light),
+        ]);
+    }
+}
+
+#[inline(always)]
 fn emit_side_faces(c: &CellMeshCtx<'_>, v_top_packed: u32, target: &mut Vec<Vertex>) {
     let lay = LAYERS as usize;
     for i in 0..c.n {
@@ -390,6 +418,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let rt = if fluid && top_h != 1.0 { planet::radius(k as f32 + top_h) } else { radii[k as usize + 1] };
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
             let ctx = CellMeshCtx { world, cells, lights: &lights, cs, nb, n, uv_tab, t, k, b, m, rb, rt, ao_ok: !fluid };
+            if b.is_plant() {
+                emit_plant(&ctx, target);
+                continue;
+            }
             let above = if k + 1 < LAYERS { col[k as usize + 1].block() } else { AIR };
             if face_visible(b, above) || (fluid && top_h < 1.0 && !above.is_opaque()) {
                 emit_top_face(&ctx, target);
@@ -599,5 +631,13 @@ mod tests {
         assert!(lit.opaque.iter().any(|v| (v.data >> 30) >= 2), "lamp must illuminate cave walls");
         // Make sure stone roof above stays solid
         assert_eq!(world.get(t, 50), STONE);
+        // A plant block emits four crossed quads (two double-sided cards) with face kind 3
+        let mut pw = World::flat(Grid::new(), 50);
+        pw.set_edit(t, 51, crate::world::TALL_GRASS);
+        let pkey = ChunkKey::of_cell(&pw, t, 51).unwrap();
+        let pm = mesh_chunk_mode(&pw, pkey, MeshMode::Full);
+        let plant_verts: Vec<_> = pm.opaque.iter().filter(|v| (v.data & 255) as u16 == crate::world::TALL_GRASS.0).collect();
+        assert_eq!(plant_verts.len(), 16);
+        assert!(plant_verts.iter().all(|v| ((v.data >> 8) & 3) == 3));
     }
 }

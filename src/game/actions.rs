@@ -132,7 +132,8 @@ impl Game {
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
                         let def = b.def();
-                        let drop = craft::block_drop(b, held);
+                        let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.world.seed ^ 0x5EED);
+                        let drop = craft::block_drop_rolled(b, held, roll);
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
@@ -149,7 +150,7 @@ impl Game {
                             } else {
                                 self.full_notice_shown = false;
                             }
-                        } else if def.drop.is_some() {
+                        } else if !def.can_harvest(held) && def.drop.is_some() {
                             self.say(format!("Needs tier {}", def.min_tier));
                         }
                         self.dig = None;

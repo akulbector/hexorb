@@ -145,37 +145,9 @@ impl World {
                 }
             }
         });
-        w.plant_trees();
+        flora::plant_flora(&mut w);
         w.compute_surface_floors();
         w
-    }
-
-    fn plant_trees(&mut self) {
-        for t in 0..TILE_COUNT as u32 {
-            let h = self.heights[t as usize] as i32;
-            if self.get(t, h) != GRASS || hash01(t as i64, 3, 5, self.seed ^ 77) > 0.012 {
-                continue;
-            }
-            let tall = 4 + (hash01(t as i64, 9, 1, self.seed ^ 99) * 3.0) as i32;
-            let r2 = self.grid.ring(t, 2);
-            let r1 = self.grid.ring(t, 1);
-            for dy in -2..=1i32 {
-                let k = h + tall + dy;
-                let tiles = if dy <= -1 { &r2 } else { &r1 };
-                for &n in tiles {
-                    if self.get(n, k) == AIR {
-                        self.set_raw(n, k, LEAVES);
-                    }
-                }
-            }
-            if self.get(t, h + tall + 2) == AIR {
-                self.set_raw(t, h + tall + 2, LEAVES);
-            }
-            for d in 1..=tall {
-                self.set_raw(t, h + d, LOG);
-            }
-            self.set_raw(t, h, DIRT);
-        }
     }
 }
 
