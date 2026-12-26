@@ -99,6 +99,7 @@ impl App {
         let name = cli.name.clone();
         let mut menu = menu::Menu::new(name);
         menu.settings = cli.settings;
+        menu.worlds.default_creative = cli.creative;
         App {
             cli,
             window: None,
@@ -152,6 +153,8 @@ impl App {
                 eprintln!("{e}");
                 self.menu.error("Cannot host");
             }
+        } else if self.cli.world.is_some() {
+            self.start_single(opts);
         }
     }
 

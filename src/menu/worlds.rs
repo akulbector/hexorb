@@ -21,6 +21,7 @@ pub struct WorldsMenu {
     pub seed: String,
     /// index into `SIZES`
     pub size: usize,
+    pub default_creative: bool,
     creative: bool,
 }
 
@@ -77,7 +78,7 @@ impl Menu {
         self.worlds.new_name = format!("Planet {}", self.worlds.list.len() + 1);
         self.worlds.seed.clear();
         self.worlds.size = 1;
-        self.worlds.creative = false;
+        self.worlds.creative = self.worlds.default_creative;
         self.screen = Screen::Create;
         self.sel = 0;
         self.focus = Field::WorldName;
@@ -331,8 +332,10 @@ mod tests {
         m.activate(Btn::Size);
         m.activate(Btn::Size);
         m.worlds.seed = "77".into();
+        m.activate(Btn::Mode);
         match m.activate(Btn::CreateGo) {
             MenuAction::Play(p) => {
+                assert_eq!(p.about.mode, crate::world::CREATIVE);
                 assert_eq!((p.about.name.as_str(), p.about.seed, p.about.freq), ("Far", 77, 2560));
             }
             _ => panic!("create did not play"),

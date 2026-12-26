@@ -23,7 +23,7 @@ pub(super) struct Cli {
     pub(super) name: String,
     pub(super) port: u16,
     pub(super) pvp: bool,
-    creative: bool,
+    pub(super) creative: bool,
     pub(super) size: PlanetSize,
     pub(super) settings: GraphicsSettings,
     /// world to play, by name; created with `size` and `seed` if it does not exist
@@ -33,7 +33,10 @@ pub(super) struct Cli {
 
 impl Cli {
     pub(super) fn parse() -> Result<Cli, String> {
-        let args: Vec<String> = std::env::args().skip(1).collect();
+        Self::parse_args(&std::env::args().skip(1).collect::<Vec<_>>())
+    }
+
+    fn parse_args(args: &[String]) -> Result<Cli, String> {
         let mut c = Cli {
             smoke: false,
             realm_smoke: false,
@@ -200,6 +203,16 @@ fn parse_toggle(flag: &str, v: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_world_uses_the_requested_mode() {
+        let name = format!("CLI test {}", std::process::id());
+        for (mode, expected) in [("survival", world::SURVIVAL), ("creative", world::CREATIVE)] {
+            let cli = Cli::parse_args(&["--world".into(), name.clone(), "--mode".into(), mode.into()]).unwrap();
+            assert_eq!(cli.choose_place().unwrap().about.mode, expected);
+        }
+        assert!(Cli::parse_args(&["--mode".into(), "unknown".into()]).is_err());
+    }
 
     #[test]
     fn sizes_and_view_distances_parse_by_name_in_any_case() {
