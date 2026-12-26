@@ -14,7 +14,7 @@ const WORLD: &[(&str, &str)] = &[
     ("Space", "Jump / swim / rise"),
     ("Shift", "Descend"),
     ("Left click", "Hit / dig (hold)"),
-    ("Right click", "Place / furnace"),
+    ("Right click", "Place / use"),
     ("Hold right", "Draw sling / guard"),
     ("1-9 / wheel", "Select slot"),
     ("Q / Shift Q", "Drop one / stack"),

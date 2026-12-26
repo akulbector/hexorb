@@ -19,6 +19,12 @@ impl Game {
                 self.player.health = p[7];
             }
             self.inv.set_slots(st.slots);
+            if let Some(s) = st.spawn {
+                let dir = Vec3::new(s[0], s[1], s[2]);
+                if dir.length() > 0.5 {
+                    self.spawn = (dir.normalize(), s[3]);
+                }
+            }
             // A save made in mid-air (fly mode) must not drop the player to their death.
             let ground = self.world.surface_height(self.player.body.tile) as f32;
             if self.player.body.y > ground + 3.0 {
@@ -33,6 +39,7 @@ impl Game {
         world::SaveState {
             player: [p.x, p.y, p.z, h.x, h.y, h.z, self.time, self.player.health],
             slots: *self.inv.slots(),
+            spawn: Some([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]),
         }
     }
 

@@ -82,6 +82,7 @@ pub const RECIPES: &[Recipe] = &[
     pattern([LEATHER, WOOL, E, E, WOOL, E, E], SLING),
     mix([STONE, STONE, E, E, E, E, E], (SLING_STONE, 4)),
     mix([CINDER, STONE, E, E, E, E, E], (CINDER_SHOT, 4)),
+    pattern([E, WOOL, WOOL, PLANKS, PLANKS, PLANKS, WOOL], BED),
     hood(LEATHER, LEATHER_HOOD),
     jerkin(LEATHER, LEATHER_JERKIN),
     leggings(LEATHER, LEATHER_LEGGINGS),

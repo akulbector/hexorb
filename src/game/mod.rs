@@ -1,5 +1,6 @@
 mod actions;
 mod blast;
+mod rest;
 mod shots;
 mod drops;
 mod entities;
@@ -89,6 +90,9 @@ struct Game {
     mouse_right: bool,
     /// seconds the held launcher has been drawn
     drawn: f32,
+    /// lying in a bed; see rest.rs
+    sleeping: bool,
+    slept: f32,
     shots: shots::Shots,
     pending_place: bool,
     pending_attack: bool,
@@ -262,6 +266,8 @@ impl Game {
             mouse_left: false,
             mouse_right: false,
             drawn: 0.0,
+            sleeping: false,
+            slept: 0.0,
             shots: shots::Shots::default(),
             pending_place: false,
             pending_attack: false,
@@ -338,8 +344,7 @@ impl Game {
     }
 
     fn sun_dir(&self) -> Vec3 {
-        let a = self.time / DAY_LENGTH * std::f32::consts::TAU;
-        Vec3::new(a.cos(), 0.3, a.sin()).normalize()
+        rest::sun_at(self.time)
     }
 
     fn is_night(&self) -> bool {

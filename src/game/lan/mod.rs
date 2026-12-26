@@ -148,6 +148,7 @@ pub struct RemoteView {
     pub health: f32,
     pub armour: [craft::Item; craft::ARMOUR_SLOTS],
     pub guarding: bool,
+    pub sleeping: bool,
 }
 
 impl RemoteView {
@@ -167,10 +168,11 @@ impl RemoteView {
         self.health = p.health;
         self.armour = p.armour;
         self.guarding = p.flags >> GUARD_BIT & 1 != 0;
+        self.sleeping = p.flags >> SLEEP_BIT & 1 != 0;
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guarding: false }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guarding: false, sleeping: false }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)
@@ -186,6 +188,7 @@ pub enum Role {
 }
 
 /// Player flag bit set while falling fast enough for a stronger swing.
+pub(super) const SLEEP_BIT: u8 = 5;
 const GUARD_BIT: u8 = 6;
 const FALLING_BIT: u8 = 7;
 
@@ -216,6 +219,8 @@ pub struct Client {
     pub attack_cd: f32,
     /// invulnerable time left after the last hit on this guest
     pub guard: Guard,
+    /// the spawn point their bed set (direction xyz and layer)
+    pub bed: Option<[f32; 4]>,
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
@@ -299,8 +304,9 @@ impl Client {
     }
 }
 
-fn save_of(p: &NetPlayer, inv: &craft::Inventory) -> SaveState {
-    SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], slots: *inv.slots() }
+fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
+    let player = [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health];
+    SaveState { player, slots: *c.inv.slots(), spawn: c.bed }
 }
 
 impl Game {
@@ -311,6 +317,7 @@ impl Game {
             | ((self.player.hurt_timer > 0.15) as u8) << 2
             | (self.safe_hidden() as u8) << 3
             | ((self.safe > 0.0) as u8) << 4
+            | (self.sleeping as u8) << SLEEP_BIT
             | (self.guarding() as u8) << GUARD_BIT
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
@@ -448,7 +455,7 @@ impl Game {
         if let Role::Host(h) = &self.role {
             for c in &h.clients {
                 if let Some(p) = &c.last {
-                    m.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inv)));
+                    m.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, c)));
                 }
             }
         }

@@ -605,3 +605,45 @@ fn the_host_applies_a_guests_armour_and_everyone_sees_it_worn() {
     assert_eq!(seen(&h, gid).unwrap()[1], craft::IRON_CUIRASS);
     assert_eq!(seen(&g1, 0).unwrap()[0], craft::GLIMMER_HELM);
 }
+
+#[test]
+fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Erin", flat_world());
+    let ring = h.world.grid.ring(h.player.body.tile, 3);
+    let (hb, gb) = ((ring[8], 101), (ring[12], 101));
+    h.change_block(hb.0, hb.1, world::BED);
+    h.change_block(gb.0, gb.1, world::BED);
+    h.time = crate::game::noon_at(h.spawn.0) + crate::game::DAY_LENGTH * 0.5;
+    step_all(&mut [&mut h, &mut g], 30);
+    assert!(h.is_night() && g.is_night());
+    // the host alone in bed: the night goes on
+    h.use_bed(hb);
+    assert!(h.sleeping);
+    step_all(&mut [&mut h, &mut g], 150);
+    assert!(h.sleeping && h.is_night(), "one of two asleep");
+    // both asleep: morning comes for both and they wake
+    g.use_bed(gb);
+    let t = Instant::now();
+    while (h.is_night() || g.is_night()) && t.elapsed() < Duration::from_secs(5) {
+        step_all(&mut [&mut h, &mut g], 1);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    step_all(&mut [&mut h, &mut g], 2);
+    assert!(!h.is_night() && !g.is_night(), "morning for everyone");
+    assert!(!h.sleeping && !g.sleeping);
+    // each comes back at their own bed
+    let top = |w: &World, (t, k): (u32, i32)| (w.grid.centers[t as usize], k as f32 + 1.01);
+    assert_eq!(h.spawn, top(&h.world, hb));
+    assert_eq!(g.spawn, top(&g.world, gb));
+    h.respawn();
+    assert!(mobs::tangent_dist(h.player.body.dir, top(&h.world, hb).0) < 0.01);
+    // the host keeps the guest's bed for when they come back
+    g.guest_leave();
+    drop(g);
+    step_all(&mut [&mut h], 5);
+    let g = join(&mut h, &addr, "erin", flat_world());
+    assert_eq!(g.spawn, top(&g.world, gb));
+    assert!(h.all_player_saves().iter().any(|(n, s)| n == "Erin" && s.spawn.is_some()));
+}

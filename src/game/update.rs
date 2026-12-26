@@ -33,6 +33,7 @@ impl Game {
         // the world does not pause while crafting, so a hit closes the screen
         self.help = false;
         self.close_craft();
+        self.sleeping = false;
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;
         self.player.guard = combat::Guard(combat::RULES.player_invulnerable);
@@ -67,6 +68,7 @@ impl Game {
         self.mouse_left = false;
         self.mouse_right = false;
         self.drawn = 0.0;
+        self.sleeping = false;
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
@@ -85,6 +87,7 @@ impl Game {
         }
         let guest = self.role.is_guest();
         let input = self.input();
+        let input = self.update_sleep(input, dt);
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
         self.player.update(&self.world, &input, dt);
@@ -152,7 +155,7 @@ impl Game {
             bodies.extend(others.iter());
             let mut safe = vec![self.safe];
             safe.extend(others_safe);
-            let homes = [self.spawn.0];
+            let homes = self.homes();
             let spawning = mobs::Spawning { on: !self.smoke, hostile: self.time >= self.first_day_end, homes: &homes };
             let ev = self.mobs.update_safe(&self.world, &bodies, &safe, sun, &spawning, dt);
             // map player indices to guest ids for hits on guests

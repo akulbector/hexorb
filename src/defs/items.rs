@@ -214,6 +214,7 @@ items! {
     52 GLIMMER_CUIRASS armour("Glimmer cuirass", Body, GLIMMER_COLOUR, looks::GLIMMER_WORN, 8., 320);
     53 GLIMMER_GREAVES armour("Glimmer greaves", Legs, GLIMMER_COLOUR, looks::GLIMMER_WORN, 6., 320);
     54 GLIMMER_BOOTS armour("Glimmer boots", Feet, GLIMMER_COLOUR, looks::GLIMMER_WORN, 3., 320);
+    55 BED block_item("Bed", blocks::BED);
 }
 
 impl Item {

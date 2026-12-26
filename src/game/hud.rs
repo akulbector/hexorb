@@ -130,6 +130,9 @@ impl Game {
             if self.eye_fluid == Some(true) {
                 hud.rect(0.0, 0.0, w, h, [1.0, 0.35, 0.05, 0.45]);
             }
+            if self.sleeping {
+                hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);
+            }
             if self.player.hurt_timer > 0.0 {
                 hud.rect(0.0, 0.0, w, h, [0.8, 0.0, 0.0, 0.35 * self.player.hurt_timer / 0.45]);
             }

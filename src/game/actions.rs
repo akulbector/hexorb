@@ -172,6 +172,10 @@ impl Game {
             self.pending_place = false;
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+                if !shift && self.world.get(hit.0, hit.1) == world::BED {
+                    self.use_bed(hit);
+                    return;
+                }
                 if !shift && self.world.get(hit.0, hit.1) == world::FURNACE {
                     self.open_inventory(inv_ui::InvFocus::Craft);
                     self.inv_ui.station = Some(world::FURNACE);

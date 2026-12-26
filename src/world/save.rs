@@ -14,6 +14,9 @@
 //! - `slots`: exact slot inventories (item id, count, durability) for the
 //!   local player and every named LAN guest.
 //! - `entities`: u32 count then length-delimited snapshot entities.
+//! - `spawns`: u32 count, then a name and a spawn point (direction xyz and
+//!   layer, 4 floats) for each player who has one; "" is the local player.
+//!   Saves without it use the world's spawn point.
 //! - `edits`: u16 dimension (0 is the planet), u32 count, then a u32 cell
 //!   index and a u16 cell value for every cell changed since generation.
 //!   Edits of other dimensions are kept like unknown sections.
@@ -34,6 +37,7 @@ mod section {
     pub const PLAYERS: &str = "players";
     pub const SLOTS: &str = "slots";
     pub const ENTITIES: &str = "entities";
+    pub const SPAWNS: &str = "spawns";
     pub const EDITS: &str = "edits";
 }
 
@@ -42,6 +46,9 @@ mod section {
 pub struct SaveState {
     pub player: [f32; 8], // position xyz, heading xyz, time, health
     pub slots: [Option<Stack>; SLOTS],
+    /// where they come back after dying (direction xyz and layer), when a
+    /// bed set it; LAN messages do not carry it
+    pub spawn: Option<[f32; 4]>,
 }
 
 /// A save file: the world edits, the local player and every LAN guest by
@@ -103,7 +110,7 @@ pub fn get_state(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    Ok(SaveState { player, slots: get_slots(r)? })
+    Ok(SaveState { player, slots: get_slots(r)?, spawn: None })
 }
 
 /// Nine item ids (u16); ids this version does not know become empty.
@@ -162,7 +169,7 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     let hotbar = get_legacy_hotbar(r)?;
     let items = get_legacy_inventory(r)?;
     let inv = Inventory::from_legacy(&items, hotbar);
-    Ok(SaveState { player, slots: *inv.slots() })
+    Ok(SaveState { player, slots: *inv.slots(), spawn: None })
 }
 
 /// One section: name, then the body with its length.
@@ -193,6 +200,17 @@ impl World {
             for (name, st) in players {
                 w.str(name);
                 put_slots(w, &st.slots);
+            }
+        });
+        put_section(&mut out, section::SPAWNS, |w| {
+            let all = std::iter::once(("", state)).chain(players.iter().map(|(n, s)| (n.as_str(), s)));
+            let spawns: Vec<(&str, [f32; 4])> = all.filter_map(|(n, s)| Some((n, s.spawn?))).collect();
+            w.u32(spawns.len() as u32);
+            for (name, s) in spawns {
+                w.str(name);
+                for v in s {
+                    w.f32(v);
+                }
             }
         });
         put_section(&mut out, section::ENTITIES, |w| {
@@ -262,6 +280,7 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
     let (mut edits, mut players, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     let mut entities = Vec::new();
     let mut saved_slots: Option<([Option<Stack>; SLOTS], Vec<(String, [Option<Stack>; SLOTS])>)> = None;
+    let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
@@ -280,6 +299,12 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
                 let n = b.count(32).ok()?;
                 for _ in 0..n {
                     entities.push(get_entity(&mut b).ok()?);
+                }
+            }
+            section::SPAWNS => {
+                for _ in 0..b.count(18).ok()? {
+                    let name = b.str().ok()?;
+                    spawns.push((name, [b.f32().ok()?, b.f32().ok()?, b.f32().ok()?, b.f32().ok()?]));
                 }
             }
             section::SLOTS => {
@@ -312,6 +337,13 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
             }
         }
     }
+    for (name, s) in spawns.into_iter().filter(|(_, s)| s.iter().all(|v| v.is_finite())) {
+        if name.is_empty() {
+            state.spawn = Some(s);
+        } else if let Some((_, p)) = players.iter_mut().find(|(n, _)| *n == name) {
+            p.spawn = Some(s);
+        }
+    }
     Some(SaveFile { seed: seed?, state, edits, players, kept, entities })
 }
 
@@ -332,7 +364,7 @@ mod tests {
         slots[14] = Stack::new(craft::PLANKS, 5); // split stack in storage
         slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
         slots[craft::armour_slot(craft::ArmourSlot::Body)] = Stack::with_durability(craft::IRON_CUIRASS, 1, 77);
-        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots };
+        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots, spawn: Some([0.0, 1.0, 0.0, 42.01]) };
         (w, state)
     }
 
@@ -348,7 +380,7 @@ mod tests {
         gslots[0] = Stack::new(craft::SAND, 2);
         gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
         gslots[20] = Stack::new(craft::IRON_BAR, 16);
-        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots })];
+        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]) })];
         w.save(&path, &state, &others, &[]).unwrap();
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();

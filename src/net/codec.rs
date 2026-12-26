@@ -161,6 +161,7 @@ impl Msg {
             Msg::Bye => 19,
             Msg::InvAction { .. } => 20,
             Msg::Shoot { .. } => 21,
+            Msg::Bed { .. } => 22,
         }
     }
 
@@ -261,6 +262,7 @@ impl Msg {
                 w.u8(*slot);
                 w.v3(*from);
             }
+            Msg::Bed { cell } => w.u32(*cell),
             Msg::Shoot { slot, from, aim, power } => {
                 w.u8(*slot);
                 w.v3(*from);
@@ -431,6 +433,7 @@ impl Msg {
                 };
                 Msg::InvAction { action }
             }
+            22 => Msg::Bed { cell: r.u32()? },
             21 => Msg::Shoot { slot: r.u8()?, from: r.v3()?, aim: r.v3()?, power: r.f32()? },
             t => return Err(format!("unknown message type {t}")),
         };
@@ -453,7 +456,7 @@ mod tests {
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
         slots[8] = Stack::new(craft::GLIMMER, 3);
-        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots };
+        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None };
         vec![
             Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
             Msg::Refuse { reason: "Version mismatch".into() },
@@ -505,6 +508,7 @@ mod tests {
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
+            Msg::Bed { cell: 123_456 },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
             Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
@@ -518,7 +522,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 21, "a message type is missing from the test");
+        assert_eq!(tags.len(), 22, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();

@@ -140,4 +140,7 @@ pub enum Msg {
     /// guest -> host: throw from the launcher in hotbar `slot`, drawn to
     /// `power` (0..1); the host checks it and moves the projectile
     Shoot { slot: u8, from: [f32; 3], aim: [f32; 3], power: f32 },
+    /// guest -> host: the guest used the bed in `cell`, which is now their
+    /// spawn point
+    Bed { cell: u32 },
 }

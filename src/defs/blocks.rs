@@ -229,6 +229,16 @@ blocks! {
         sound: Sound::Stone,
         ..SOLID
     };
+    17 BED BlockDef {
+        name: "Bed",
+        hardness: 0.8,
+        tool: ToolClass::Axe,
+        drop: Some(items::BED),
+        look: Look::speckle([0.62, 0.16, 0.14], 0.85, 0.2).with(Pattern::Capped, [0.92, 0.9, 0.84], [0.6, 0.45, 0.28]),
+        icon: [0.62, 0.16, 0.14],
+        sound: Sound::Soft,
+        ..SOLID
+    };
 }
 
 impl Block {

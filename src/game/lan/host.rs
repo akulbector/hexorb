@@ -125,8 +125,9 @@ impl Game {
         }
         let id = h.next_id;
         h.next_id += 1;
-        let spawn = h.spawn_override.unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]);
         let saved = self.saved_players.get(&name.to_lowercase()).map(|s| s.1.clone());
+        let bed = saved.as_ref().and_then(|s| s.spawn);
+        let spawn = bed.or(h.spawn_override).unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]);
         let mut players = vec![(0u16, self.name.clone())];
         players.extend(h.clients.iter().map(|o| (o.id, o.name.clone())));
         c.send(&Msg::Welcome(Box::new(Welcome {
@@ -164,6 +165,7 @@ impl Game {
             inv,
             attack_cd: 0.0,
             guard: Guard::default(),
+            bed,
             joined: Instant::now(),
             join_ms: None,
         });
@@ -182,7 +184,7 @@ impl Game {
             o.conn.send(&Msg::PlayerLeft { id, reason: why.to_string() });
         }
         if let Some(p) = &c.last {
-            self.saved_players.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c.inv)));
+            self.saved_players.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c)));
         }
         self.remotes.retain(|r| r.id != id);
         self.say(format!("{} left", c.name));
@@ -250,6 +252,7 @@ impl Game {
                 }
                 c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
             }
+            Msg::Bed { cell } => self.guest_bed(id, cell),
             Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
             Msg::SetCell { cell, expect, to: block, slot } => {
                 self.host_set_cell(id, cell, expect, block, slot as usize);

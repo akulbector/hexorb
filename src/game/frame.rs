@@ -29,7 +29,15 @@ impl Game {
             }
             let feet = mobs::stance(&self.world, r.feet, r.tile, r.y);
             let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding };
-            mobs::mesh_player_into(&mut self.mob_buf, feet, r.up, r.heading, r.pitch, r.walk, outfit);
+            if r.sleeping {
+                // lying on the bed: the figure's up runs along the heading, face to the sky
+                let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
+                let s = planet::radius(r.y + 1.0) - planet::radius(r.y);
+                let feet = feet + (r.up * 0.12 - along * 0.9) * s;
+                mobs::mesh_player_into(&mut self.mob_buf, feet, along, r.up, 0.0, 0.0, outfit);
+            } else {
+                mobs::mesh_player_into(&mut self.mob_buf, feet, r.up, r.heading, r.pitch, r.walk, outfit);
+            }
         }
         for q in &self.particles {
             let up = q.pos.normalize();
