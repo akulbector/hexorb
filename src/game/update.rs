@@ -93,9 +93,11 @@ impl Game {
             self.smoke_net_step();
         }
         let guest = self.role.is_guest();
-        let input = self.input();
+        let input = if self.travel.is_some() { Input::none() } else { self.input() };
         let input = self.update_sleep(input, dt);
         self.move_player(&input, dt, guest);
+        self.check_well();
+        self.step_travel(dt);
         self.advance_world(guest, dt);
 
         self.update_mobs(dt, guest);
@@ -373,6 +375,7 @@ impl Game {
                     vents += (b == crate::defs::SCALD_VENT) as u32;
                 }
             }
+            self.well_ambience();
             let deep = if self.under_vault() { 1.0 } else { 0.0 };
             self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0, deep);
             if vents > 0 && crate::noise::hash01(self.sim_steps as i64, 0, 0, 7) < 0.3 {

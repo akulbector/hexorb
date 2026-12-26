@@ -20,6 +20,13 @@ impl Game {
             let id = self.realm.id;
             dirs.extend(h.clients.iter().filter(|c| c.realm == id).map(|c| c.body.as_ref().map_or(c.start_dir, |b| b.dir)));
         }
+        // the land a journey will arrive in loads before the player gets there
+        if let Some(tr) = &self.travel
+            && tr.to == self.realm.id
+            && tr.out.is_none()
+        {
+            dirs.push(tr.dir);
+        }
         dirs
     }
 

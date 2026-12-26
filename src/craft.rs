@@ -268,6 +268,8 @@ mod tests {
             for (want,give) in GOODS {
                 if have.contains(&want) {progress |= have.insert(give);}
             }
+            // the lens deal takes glimmer; once the lens is built, bells cost corestone (barter.rs)
+            if have.contains(&GLIMMER) && have.contains(&CORESTONE) {progress |= have.insert(DELVING_BELL);}
             if have.contains(&LINE) {
                 for b in crate::defs::biomes::BIOMES.iter().filter(|b| b.fish != NOTHING) {progress|=have.insert(b.fish);}
             }

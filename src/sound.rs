@@ -46,6 +46,12 @@ pub enum Sfx {
     ToolBreak,
     /// a scald vent letting off steam nearby
     VentHiss(f32),
+    /// a delving bell lighting a well, or a well reached
+    WellBell,
+    /// sinking into a lit well
+    WellDescend,
+    /// the hum of a lit well nearby, louder when closer
+    WellHum(f32),
 }
 
 struct Shared {
@@ -306,6 +312,28 @@ impl Synth {
                 n.lp = 0.4;
                 v.push(n);
                 v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
+            }
+            Sfx::WellBell => {
+                // a struck bell: a low note with two bright partials that die away sooner
+                for (f, dur, gain) in [(392.0, 0.95, 0.22), (988.0, 0.7, 0.1), (1572.0, 0.45, 0.06)] {
+                    let mut b = Self::voice(Wave::Sine, f, f, dur, gain);
+                    b.attack = 0.002;
+                    v.push(b);
+                }
+            }
+            Sfx::WellDescend => {
+                v.push(Self::voice(Wave::Sine, 740.0, 120.0, 0.95, 0.18));
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.95, 0.12);
+                n.lp = 0.18;
+                n.attack = 0.4;
+                v.push(n);
+            }
+            Sfx::WellHum(g) => {
+                for f in [110.0, 165.0] {
+                    let mut h = Self::voice(Wave::Sine, f, f, 0.7, 0.05 * g);
+                    h.attack = 0.25;
+                    v.push(h);
+                }
             }
             Sfx::VentHiss(g) => {
                 let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.9, 0.16 * g);
@@ -586,6 +614,9 @@ mod tests {
             Sfx::Splash,
             Sfx::ToolBreak,
             Sfx::VentHiss(1.0),
+            Sfx::WellBell,
+            Sfx::WellDescend,
+            Sfx::WellHum(1.0),
         ];
         for s in all {
             let (tx, rx) = channel();

@@ -306,6 +306,10 @@ items! {
     129 HEARTSTONE_SWORD sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0);
     130 HEARTSTONE_MANTLE armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700);
     131 WAYGLASS ItemDef { name: "Wayglass", icon: Icon::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN };
+    132 WELLSTONE block_item("Wellstone", blocks::WELLSTONE);
+    // rung at a ring of wellstone, a bell lights the well and is used up; only
+    // the Hexfolk make them, once their lens is built
+    133 DELVING_BELL ItemDef { name: "Delving bell", icon: Icon::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

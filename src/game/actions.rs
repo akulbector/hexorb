@@ -154,6 +154,9 @@ impl Game {
                             self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
                         }
                         self.change_block(cell.0, cell.1, AIR);
+                        if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
+                            self.well_stone_broken(cell);
+                        }
                         self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
                         self.wear_held_tool(1);
@@ -210,6 +213,7 @@ impl Game {
         if self.pending_place {
             self.pending_place = false;
             if self.open_deal(){return}
+            if self.ring_bell() { return; }
             if self.use_field() { return; }
             if let Some((hit, _)) = self.target {
                 let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);

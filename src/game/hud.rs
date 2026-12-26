@@ -141,7 +141,9 @@ impl Game {
         }
         if !self.orbit {
             self.draw_screen_tints_and_crosshair(hud);
+            self.draw_wayglass(hud);
         }
+        self.draw_travel(hud);
         let hotbar_top = self.draw_hotbar(hud);
         self.draw_health(hud);
         self.draw_needs(hud);

@@ -35,6 +35,10 @@ impl Court {
 
     pub fn quote(&self, d: Deal, name: &str) -> Option<Quote> {
         let job = self.people.iter().position(|&id| id != 0 && id == d.id)? % 6;
+        // once the lens is built, the lens makers cast bells for wells
+        if d.row == 3 && self.lenses >= 3 {
+            return Some(Quote { want: CORESTONE, need: 2, offer: DELVING_BELL, left: 1 });
+        }
         if d.row == 3 {
             return Some(Quote {
                 want: GLIMMER,
@@ -72,6 +76,11 @@ impl Court {
         let mut next = inv.clone();
         if !next.remove(q.want, d.give.into()) || next.add(q.offer, 1) != 0 {
             return false;
+        }
+        if q.offer == DELVING_BELL {
+            self.reward(name, 2);
+            *inv = next;
+            return true;
         }
         if d.row == 3 {
             self.lenses += 1;
@@ -133,10 +142,11 @@ impl Courts {
         let Some(c) = self.records.get_mut(&t) else {
             return false;
         };
+        let lenses = c.lenses;
         if !c.exchange(inv, d, name) {
             return false;
         }
-        if d.row == 3 && c.lenses == 3 {
+        if lenses < 3 && c.lenses == 3 {
             raise_lens(w, t);
         }
         true
@@ -332,6 +342,12 @@ mod tests {
         }
         assert!(!c.exchange(&mut supplies, lens, ""));
         assert_eq!(c.lenses, 3);
+        assert_eq!(c.quote(lens, "").unwrap().offer, DELVING_BELL, "a built lens turns the deal to bells");
+        supplies.add(CORESTONE, 4);
+        for _ in 0..2 {
+            assert!(c.exchange(&mut supplies, lens, ""));
+        }
+        assert_eq!((supplies.count(DELVING_BELL), supplies.count(CORESTONE), c.lenses), (2, 0, 3));
         for id in 1..=6 {
             c.standing.clear();
             c.reward("visitor", -6);

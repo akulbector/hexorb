@@ -17,12 +17,17 @@ fn pane(i: VOut, m: u32, n: vec3<f32>) -> vec4<f32> {
     let sheen = 0.08 * step(0.85, fract((i.uv.x + i.uv.y) * 1.5));
     let base = mix(l.a.rgb + sheen, l.b.rgb, frame);
     let sh = sample_shadow(wpos, nn, dist, i.clip.xy);
-    var col = shade_shadowed(wpos, n, base, 3.0, false, i.light, sh);
+    let glow = l.info.y == 1u;
+    var col = shade_shadowed(wpos, n, base, 3.0, glow, i.light, sh);
     if frame < 0.5 {
         let sky_refl = sky_color_lin(reflect(-v, nn)) * level(i.light.x);
         col = mix(col, sky_refl, fres * 0.45);
     }
-    let alpha = mix(clamp(0.22 + fres * 0.25, 0.20, 0.52), 1.0, frame);
+    var alpha = mix(clamp(0.22 + fres * 0.25, 0.20, 0.52), 1.0, frame);
+    if glow {
+        // a glowing pane (a lit well) shimmers in bands that climb its sides
+        alpha = 0.40 + 0.14 * sin(u.cam.w * 2.6 - i.uv.y * 6.28);
+    }
     return vec4<f32>(tone_map(col), alpha);
 }
 

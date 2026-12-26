@@ -7,6 +7,8 @@ mod blast;
 mod realm;
 mod realms;
 mod realm_save;
+mod travel;
+mod wells;
 mod rest;
 mod shots;
 mod drops;
@@ -90,6 +92,12 @@ struct Game {
     surface_freq: usize,
     /// the player changed realm: every chunk on the GPU belongs to the old one
     realm_changed: bool,
+    /// every lit well and its partner, in all realms
+    wells: wells::Wells,
+    /// a journey through a well under way
+    travel: Option<travel::Travel>,
+    /// the player arrived standing in well light and has not left it yet
+    well_lock: bool,
     player: Player,
     inv: Inventory,
     audio: Audio,
@@ -280,6 +288,9 @@ impl Game {
             world_seed: seed,
             surface_freq,
             realm_changed: false,
+            wells: Default::default(),
+            travel: None,
+            well_lock: false,
             player,
             inv: Inventory::new(),
             // the audio device opens after startup (see start_audio)

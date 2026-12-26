@@ -1,0 +1,286 @@
+//! The journey through a lit well. The player steps into the light and
+//! sinks for `DOWN` seconds while rings close in over the screen. Meanwhile
+//! the far realm loads the land round the arrival (`player_dirs` asks for
+//! it), and the journey holds in the dark until that land is there. Then
+//! the player arrives standing in the partner well, which is built if it
+//! is new or was damaged, and the rings open again over `OUT` seconds once
+//! the land round them is drawn.
+
+use super::*;
+use crate::defs::blocks::WELL_LIGHT;
+use crate::defs::realms::RealmId;
+use wells::Spot;
+
+/// Seconds of sinking before the player can arrive.
+const DOWN: f32 = 1.1;
+/// Seconds of the rings opening after arrival.
+const OUT: f32 = 1.1;
+/// Longest wait after arrival for the land round the player to be drawn.
+const DRAW_WAIT: f32 = 3.0;
+
+pub(super) struct Travel {
+    /// seconds of sinking, up to `DOWN`
+    pub t: f32,
+    pub from: Spot,
+    pub to: RealmId,
+    /// direction of the arrival in both realms: the partner well's, or the
+    /// well left
+    pub dir: Vec3,
+    pub partner: Option<Spot>,
+    /// seconds of the way out, once arrived
+    pub out: Option<f32>,
+    /// seconds spent waiting for the arrival to be drawn
+    pub wait: f32,
+    /// simulated seconds since stepping in, and of them the seconds held
+    /// in the dark for the far land to load
+    pub elapsed: f32,
+    pub held: f32,
+}
+
+impl Travel {
+    /// How dark the screen is, 0 to 1.
+    pub fn dark(&self) -> f32 {
+        match self.out {
+            None => (self.t / DOWN).clamp(0.0, 1.0),
+            Some(o) => 1.0 - (o / OUT).clamp(0.0, 1.0),
+        }
+    }
+}
+
+impl Game {
+    /// Each step: a player who steps into well light sets off, unless they
+    /// arrived in it and have not stepped out since.
+    pub(super) fn check_well(&mut self) {
+        if self.travel.is_some() || !self.here() {
+            return;
+        }
+        let b = &self.player.body;
+        let (t, k) = (b.tile, b.y.floor() as i32);
+        if self.realm.world.get(t, k) != WELL_LIGHT {
+            self.well_lock = false;
+            return;
+        }
+        if self.well_lock || self.role.is_guest() {
+            return;
+        }
+        let from = (self.realm.id, t, k);
+        let to = wells::far_realm(self.realm.id);
+        self.ensure_realm(to);
+        let partner = self.wells.get(from).and_then(|w| w.partner);
+        let here = self.realm.world.grid.center(t);
+        let dir = partner.and_then(|p| self.in_realm(to, |g| g.realm.world.grid.center(p.1))).unwrap_or(here);
+        self.audio.play(Sfx::WellDescend);
+        self.player.flying = false;
+        self.travel = Some(Travel { t: 0.0, from, to, dir, partner, out: None, wait: 0.0, elapsed: 0.0, held: 0.0 });
+        self.smoke_note(|| format!("stepped into the well at {t}/{k}"));
+    }
+
+    /// Each step of a journey. The player cannot move or be hurt.
+    pub(super) fn step_travel(&mut self, dt: f32) {
+        let Some(tr) = &mut self.travel else { return };
+        self.safe = self.safe.max(0.5);
+        tr.elapsed += dt;
+        match tr.out {
+            None => {
+                if tr.t >= DOWN {
+                    tr.held += dt;
+                }
+                tr.t = (tr.t + dt).min(DOWN);
+                if tr.t >= DOWN {
+                    self.arrive();
+                }
+            }
+            Some(o) => {
+                // the region the player stands in is on screen
+                let drawn = self.region_meshed.get(Grid::region_of(self.player.body.tile)).copied().unwrap_or(true);
+                if o == 0.0 && !drawn && tr.wait < DRAW_WAIT {
+                    tr.wait += dt;
+                } else {
+                    tr.out = Some(o + dt);
+                }
+                if o + dt >= OUT {
+                    let (secs, held, drawn) = (tr.elapsed, tr.held, tr.wait);
+                    let realm = tr.to.def().name;
+                    self.travel = None;
+                    self.smoke_note(|| format!("arrived in {realm}: {secs:.2} s after stepping in, {held:.2} s of it waiting for the land to load and {drawn:.2} s for it to be drawn"));
+                }
+            }
+        }
+    }
+
+    /// Arrive in the far realm if the land round the arrival is loaded.
+    fn arrive(&mut self) {
+        let Some(tr) = &self.travel else { return };
+        let (to, dir, partner, from) = (tr.to, tr.dir, tr.partner, tr.from);
+        let found = self.in_realm(to, |g| {
+            let w = &g.realm.world;
+            let t = w.grid.locate(dir);
+            if !(w.is_loaded(t) && w.grid.neighbors(t).into_iter().all(|n| w.is_loaded(n))) {
+                return None;
+            }
+            let c = match partner {
+                Some(p) => (p.1, p.2),
+                None => wells::site_near(w, dir),
+            };
+            Some((c, w.grid.center(c.0)))
+        });
+        let Some(Some((c, at))) = found else { return };
+        self.enter_realm(to, at, c.1 as f32 + 0.01);
+        self.build_well(c);
+        self.wells.link(from, (to, c.0, c.1));
+        self.player.flying = false;
+        self.well_lock = true;
+        self.audio.play(Sfx::WellBell);
+        if let Some(tr) = &mut self.travel {
+            tr.out = Some(0.0);
+        }
+    }
+
+    /// Rings closing in over the screen on the way down and opening on the
+    /// way out.
+    pub(super) fn draw_travel(&self, hud: &mut Hud) {
+        let Some(tr) = &self.travel else { return };
+        let (w, h) = (hud.w, hud.h);
+        let dark = tr.dark();
+        let g = crate::defs::blocks::WELL_GLOW;
+        hud.rect(0.0, 0.0, w, h, [0.01, 0.04, 0.035, dark * 0.94]);
+        let (cx, cy) = (w * 0.5, h * 0.5);
+        let reach = w.max(h) * 0.75;
+        // rings fall inward on the way down and spread out on the way out
+        let phase = match tr.out {
+            None => -tr.t * 0.9,
+            Some(o) => o * 0.9,
+        };
+        for j in 0..6 {
+            let f = (j as f32 / 6.0 + phase).rem_euclid(1.0);
+            let r = 8.0 + f * reach;
+            let a = dark * (1.0 - f) * 0.9;
+            let n = 72;
+            for i in 0..n {
+                let ang = i as f32 / n as f32 * std::f32::consts::TAU;
+                let (x, y) = (cx + r * ang.cos(), cy + r * ang.sin());
+                let s = 2.0 + 3.0 * (1.0 - f);
+                hud.rect(x - s, y - s, x + s, y + s, [g[0], g[1], g[2], a]);
+            }
+        }
+    }
+
+    /// The nearest well, lit or ruined, in the loaded land of this realm.
+    pub(super) fn nearest_well(&self) -> Option<Vec3> {
+        let w = &self.realm.world;
+        let me = self.player.body.dir;
+        let lit = self.wells.list.iter().filter(|x| x.at.0 == self.realm.id).map(|x| x.at.1);
+        let ruins = w.loaded_regions().flat_map(|r| w.region(r).into_iter().flat_map(|reg| reg.ruins.iter().map(|c| c.0)));
+        lit.chain(ruins).map(|t| w.grid.center(t)).min_by(|a, b| w.spec().blocks_between(*a, me).total_cmp(&w.spec().blocks_between(*b, me)))
+    }
+
+    /// With a wayglass held: a mark on a strip at the top of the screen,
+    /// left or right of centre as the nearest well lies, brighter when near.
+    pub(super) fn draw_wayglass(&self, hud: &mut Hud) {
+        if self.held() != craft::WAYGLASS || self.travel.is_some() {
+            return;
+        }
+        let s = hud.scale;
+        let (cx, top) = (hud.w * 0.5, 14.0 * s);
+        let half = 120.0 * s;
+        hud.rect(cx - half, top + 5.0 * s, cx + half, top + 7.0 * s, [0.0, 0.0, 0.0, 0.45]);
+        let Some(to) = self.nearest_well() else { return };
+        let up = self.player.up();
+        let flat = (to - up * to.dot(up)).normalize_or_zero();
+        let fwd = self.player.heading;
+        let angle = fwd.cross(flat).dot(up).atan2(fwd.dot(flat));
+        let x = cx - (angle / std::f32::consts::PI).clamp(-1.0, 1.0) * half;
+        let d = self.realm.world.spec().blocks_between(to, up);
+        let g = crate::defs::blocks::WELL_GLOW;
+        let a = if d < 6.0 { 1.0 } else { 0.85 };
+        hud.hex(x, top + 6.0 * s, 7.0 * s, [g[0], g[1], g[2], a]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defs::blocks::WELLSTONE;
+
+    fn game() -> Game {
+        Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true })
+    }
+
+    /// Run steps of the journey, streaming the realms as frames would and
+    /// giving the region workers time to run.
+    fn travel(g: &mut Game, steps: usize) {
+        for _ in 0..steps {
+            std::thread::sleep(Duration::from_millis(2));
+            g.stream_step();
+            g.check_well();
+            g.step_travel(STEP);
+            if g.travel.is_none() {
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn a_lit_well_takes_the_player_to_a_paired_well_and_back() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        for n in g.realm.world.grid.neighbors(t).into_iter().collect::<Vec<_>>() {
+            g.realm.world.set_edit(n, 51, WELLSTONE);
+        }
+        g.realm.world.set_edit(t, 51, WELL_LIGHT);
+        g.wells.record((RealmId::SURFACE, t, 51));
+        g.player.body.y = 51.0;
+        let hp = g.player.health;
+        travel(&mut g, 900);
+        assert_eq!(g.realm.id, RealmId::CORE);
+        assert!(g.travel.is_none(), "the journey ends");
+        let b = &g.player.body;
+        let (c, k) = (b.tile, b.y.floor() as i32);
+        assert_eq!(g.realm.world.get(c, k), WELL_LIGHT, "arrived in the partner well");
+        assert!(g.realm.world.get(c, k - 1).is_solid(), "standing on ground");
+        assert_eq!(wells::missing_stones(&g.realm.world, c, k), Some(0));
+        let partner = g.wells.get((RealmId::SURFACE, t, 51)).and_then(|w| w.partner);
+        assert_eq!(partner, Some((RealmId::CORE, c, k)));
+        assert_eq!(g.player.health, hp);
+        travel(&mut g, 30);
+        assert_eq!(g.realm.id, RealmId::CORE, "standing in the light one arrived in does not send the player back");
+        // step out and back in
+        g.player.body.y = 60.0;
+        g.check_well();
+        g.player.body.y = k as f32;
+        travel(&mut g, 900);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert_eq!((g.player.body.tile, g.player.body.y.floor() as i32), (t, 51), "back in the first well");
+    }
+
+    #[test]
+    fn arrival_waits_in_the_dark_until_the_far_land_is_loaded() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 51, WELL_LIGHT);
+        g.player.body.y = 51.0;
+        g.check_well();
+        for _ in 0..120 {
+            g.step_travel(STEP);
+        }
+        assert_eq!(g.realm.id, RealmId::SURFACE, "nothing of the core is loaded without streaming");
+        assert_eq!(g.travel.as_ref().map(Travel::dark), Some(1.0));
+        travel(&mut g, 900);
+        assert_eq!(g.realm.id, RealmId::CORE);
+    }
+
+    #[test]
+    fn the_wayglass_points_at_the_nearest_well_of_this_realm() {
+        let mut g = game();
+        let me = g.player.body.tile;
+        let near = g.realm.world.grid.neighbors(me).into_iter().next().unwrap();
+        let far = g.realm.world.grid.locate(-g.player.up());
+        g.wells.record((RealmId::SURFACE, far, 51));
+        g.wells.record((RealmId::CORE, me, 51));
+        let to = g.nearest_well().unwrap();
+        assert!(to.dot(g.realm.world.grid.center(far)) > 0.999, "the only well of this realm");
+        g.wells.record((RealmId::SURFACE, near, 51));
+        let to = g.nearest_well().unwrap();
+        assert!(to.dot(g.realm.world.grid.center(near)) > 0.999999, "the nearer of two");
+    }
+}

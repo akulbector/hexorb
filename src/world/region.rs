@@ -8,6 +8,8 @@ use crate::planet::{GROUPS_PER_REGION, SLOTS};
 #[derive(Clone)]
 pub struct Region {
     pub sites: Vec<structures::Site>,
+    /// centres of the ruined wells the generator left in this region
+    pub ruins: Vec<(u32, i32)>,
     /// `SLOTS * layers` cells, column by column
     pub cells: Vec<Voxel>,
     /// generated surface layer per slot
@@ -34,6 +36,7 @@ impl Region {
     pub fn blank(layers: usize) -> Region {
         Region {
             sites:Vec::new(),
+            ruins: Vec::new(),
             // block 0 is air, so zeroed memory is all air and comes from the system already zeroed
             cells: bytemuck::zeroed_vec(SLOTS * layers),
             heights: vec![0; SLOTS],

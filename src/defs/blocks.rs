@@ -189,6 +189,8 @@ const STONE_GREY: [f32; 3] = [0.50, 0.50, 0.52];
 const CINDER_RED: [f32; 3] = [0.36, 0.20, 0.16];
 const HEART_RED: [f32; 3] = [1.0, 0.24, 0.30];
 const SEAM_GOLD: [f32; 3] = [1.0, 0.76, 0.34];
+/// the glow of a lit well, its light and the wayglass
+pub const WELL_GLOW: [f32; 3] = [0.45, 1.0, 0.82];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 const fn plant(name: &'static str, seed: Item, colour: [f32;3], shape: f32, tick: (u32,u32,Tick)) -> BlockDef {
@@ -640,6 +642,9 @@ blocks! {
     78 SCALD_VENT BlockDef {name:"Scald vent",hardness:3.0,tool:ToolClass::Pick,light:6,spawn_on:false,scalds:2.0,look:Look::flat([0.95,0.45,0.12]).with(Pattern::Molten,[1.0,0.78,0.40],[0.;3]).glowing(),icon:[0.95,0.45,0.12],sound:Sound::Stone,..SOLID};
     79 CINDER_BRICK BlockDef {name:"Cinder brick",drop:Some(items::CINDER_BRICK),hardness:4.0,tool:ToolClass::Pick,min_tier:1,look:Look::speckle(CINDER_RED,0.9,0.1).with(Pattern::Bricks,[0.16,0.10,0.09],[0.;3]),icon:CINDER_RED,sound:Sound::Stone,..SOLID};
     80 SEAM_LAMP BlockDef {name:"Seam lamp",drop:Some(items::SEAM_LAMP),hardness:1.2,light:15,look:Look::speckle(SEAM_GOLD,0.92,0.1).with(Pattern::Bricks,[0.30,0.14,0.08],[0.;3]).glowing(),icon:SEAM_GOLD,sound:Sound::Stone,..SOLID};
+    // A ring of wellstone round one open cell is a well; a bell lights it (game/wells.rs).
+    81 WELLSTONE BlockDef {name:"Wellstone",drop:Some(items::WELLSTONE),hardness:5.0,tool:ToolClass::Pick,min_tier:2,look:Look::speckle([0.34,0.40,0.42],0.86,0.14).with(Pattern::Bricks,[0.14,0.20,0.22],[0.;3]),icon:[0.34,0.40,0.42],sound:Sound::Stone,..SOLID};
+    82 WELL_LIGHT BlockDef {name:"Well light",solid:false,opaque:false,translucent:true,spawn_on:false,dim:0,light:15,hardness:UNBREAKABLE,look:Look::flat(WELL_GLOW).with(Pattern::Pane,WELL_GLOW,[0.;3]).glowing(),icon:WELL_GLOW,..SOLID};
 }
 
 impl Block {

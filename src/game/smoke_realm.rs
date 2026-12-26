@@ -1,41 +1,53 @@
-//! The short smoke run of the core realm (`--smoke-realm`): go down to
-//! the core, stand in each of its biomes for a picture, walk a while to
-//! time frames there, then come back up to the surface.
+//! The short smoke run of the realms (`--smoke-realm`): look at a ruined
+//! well, build a well near the spawn point, light it with a bell and go
+//! down through it to the core. There, stand in each of its biomes for a
+//! picture and walk a while to time frames, then go back to the arrival
+//! well and up through it to the surface.
 
 use super::smoke::footprint_mb;
 use super::*;
 use crate::defs::biomes::{self, Biome};
+use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
 use crate::defs::realms::RealmId;
 
-const CORE_BIOMES: [Biome; 4] = [
-    biomes::EMBER_FLATS,
-    biomes::SHARD_GROVE,
-    biomes::ASH_DUNES,
-    biomes::VENT_RIDGES,
-];
+const CORE_BIOMES: [Biome; 4] = [biomes::EMBER_FLATS, biomes::SHARD_GROVE, biomes::ASH_DUNES, biomes::VENT_RIDGES];
 /// Frames to wait for a place to load before going on without it.
 const LOAD_WAIT: u32 = 900;
 /// Frames walked in the core to time it.
 const WALK_FRAMES: u32 = 300;
+/// Seconds into the way down when the picture of the journey is taken.
+const TRAVEL_SHOT_AT: f32 = 0.8;
 
-/// What the realm run is doing.
+/// What the realm run is doing; `since` is the frame the stage began.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 enum Stage {
     #[default]
     Start,
-    /// going to biome n of `CORE_BIOMES`, sent at frame `since`
-    Biome {
-        n: usize,
-        since: u32,
-        landed: bool,
-    },
-    Walk {
-        since: u32,
-    },
-    Home {
-        since: u32,
-    },
+    Ruin { since: u32 },
+    /// a ring of wellstone round `centre`, not lit yet
+    Build { since: u32, centre: Cell },
+    Light { since: u32, centre: Cell },
+    /// going through the well to realm `to`; `shot` once the journey is pictured
+    Through { since: u32, to: RealmId, shot: bool },
+    Arrived { since: u32 },
+    /// going to biome n of `CORE_BIOMES`
+    Biome { n: usize, since: u32, landed: bool },
+    Walk { since: u32 },
+    /// back to the arrival well to go home through it
+    Return { since: u32 },
+    Home { since: u32 },
     Done,
+}
+
+/// Something done on the frame after a picture, so the picture shows the
+/// moment before it.
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    BuildRing(Cell),
+    Light(Cell),
+    StepIn(Cell),
+    CoreBiome(usize),
+    ToArrivalWell,
 }
 
 #[derive(Default)]
@@ -45,7 +57,9 @@ pub(super) struct RealmRun {
     /// picture to take after this frame
     pub shot: Option<String>,
     stage: Stage,
+    act: Option<Act>,
     walk_ms: Vec<f32>,
+    travel_ms: Vec<f32>,
     peak_core: f64,
 }
 
@@ -60,67 +74,178 @@ impl Game {
 
     /// The regions round the player are loaded and meshed.
     fn place_ready(&self) -> bool {
-        self.realm.world.is_loaded(self.player.body.tile)
-            && self.remesh_new.is_empty()
-            && self.region_pending.is_empty()
-            && self.realm.stream.as_ref().is_none_or(|s| s.idle())
+        self.realm.world.is_loaded(self.player.body.tile) && self.remesh_new.is_empty() && self.region_pending.is_empty() && self.realm.stream.as_ref().is_none_or(|s| s.idle())
+    }
+
+    /// Ready for a picture `wait` frames or more after frame `since`.
+    fn settled(&self, since: u32, wait: u32) -> bool {
+        let n = self.frame_no;
+        (self.place_ready() || n > since + LOAD_WAIT) && n >= since + wait
+    }
+
+    /// Hover `back` blocks from cell `c` and at least `rise` layers above
+    /// it, looking straight at it.
+    fn view_cell(&mut self, c: Cell, back: f32, rise: f32) {
+        let w = &self.realm.world;
+        let centre = w.grid.center(c.0);
+        let away = planet::tangent_frame(centre).0;
+        let pos = (centre + away * (back / w.spec().r_sea)).normalize();
+        let ground = w.surface_height(w.grid.locate(pos)) as f32 + 1.0;
+        let y = ground.max(c.1 as f32 + rise);
+        self.player = Player::new(w, pos, y + 0.01);
+        self.player.flying = true;
+        let up = self.player.up();
+        let to = centre - pos;
+        self.player.heading = (to - up * to.dot(up)).normalize_or(away);
+        self.player.fix_heading();
+        self.player.pitch = (c.1 as f32 + 0.5 - (y + player::EYE)).atan2(back);
     }
 
     /// One frame of the realm run.
     pub(super) fn realm_script(&mut self) {
+        if let Some(a) = self.smoke_state.realm.act.take() {
+            match a {
+                Act::BuildRing(c) => self.build_test_ring(c),
+                Act::Light(c) => self.light_test_well(c),
+                Act::StepIn(c) => self.step_into(c),
+                Act::CoreBiome(i) => self.go_to_core_biome(i),
+                Act::ToArrivalWell => self.back_to_arrival_well(),
+            }
+            return;
+        }
         let n = self.frame_no;
         let stage = self.smoke_state.realm.stage;
         let next = match stage {
-            Stage::Start if n >= 10 => Some(Stage::Biome {
-                n: 0,
-                since: n,
-                landed: false,
+            Stage::Start => (n >= 10).then(|| self.go_to_ruin()),
+            Stage::Ruin { since } => self.settled(since, 3).then(|| {
+                let centre = self.test_ring_site();
+                self.shoot_then("realm_ruin.png", Act::BuildRing(centre));
+                Stage::Build { since: n + 1, centre }
             }),
-            Stage::Start => None,
-            Stage::Biome {
-                n: i,
-                since,
-                landed,
-            } => self.realm_biome_step(i, since, landed),
+            Stage::Build { since, centre } => self.settled(since, 3).then(|| {
+                self.shoot_then("realm_well_unlit.png", Act::Light(centre));
+                Stage::Light { since: n + 1, centre }
+            }),
+            Stage::Light { since, centre } => (n >= since + 30).then(|| {
+                self.shoot_then("realm_well_lit.png", Act::StepIn(centre));
+                Stage::Through { since: n + 1, to: RealmId::CORE, shot: false }
+            }),
+            Stage::Through { since, to, shot } => self.through_step(since, to, shot),
+            Stage::Arrived { since } => self.settled(since, 3).then(|| {
+                let (_, peak) = footprint_mb();
+                self.smoke_note(|| format!("arrival: peak memory {peak:.0} MB"));
+                self.shoot_then("realm_arrival.png", Act::CoreBiome(0));
+                Stage::Biome { n: 0, since: n + 1, landed: false }
+            }),
+            Stage::Biome { n: i, since, landed } => self.realm_biome_step(i, since, landed),
             Stage::Walk { since } => {
                 if let Some(&ms) = self.smoke_state.frame_times.last() {
                     self.smoke_state.realm.walk_ms.push(ms);
                 }
                 (n >= since + WALK_FRAMES).then(|| {
                     self.realm_walk_results();
-                    let dir = self.spawn.0;
-                    self.enter_realm(RealmId::SURFACE, dir, self.spawn.1);
-                    Stage::Home { since: n }
+                    self.smoke_state.realm.act = Some(Act::ToArrivalWell);
+                    Stage::Return { since: n + 1 }
                 })
             }
-            Stage::Home { since } => {
-                ((self.place_ready() || n > since + LOAD_WAIT) && n > since + 2).then(|| {
-                    self.smoke_state.realm.shot = Some("realm_home.png".into());
-                    let (_, peak) = footprint_mb();
-                    self.smoke_note(|| {
-                        format!("realm run done: back on the surface, peak memory {peak:.0} MB")
-                    });
-                    self.smoke_state.realm.done = true;
-                    Stage::Done
-                })
-            }
+            Stage::Return { since } => self.return_step(since),
+            Stage::Home { since } => self.settled(since, 3).then(|| self.home_step()),
             Stage::Done => None,
         };
         if let Some(s) = next {
-            if let Stage::Biome { n: i, .. } = s
-                && !matches!(stage, Stage::Biome { n: j, .. } if j == i)
-            {
-                self.go_to_core_biome(i);
-            }
             self.smoke_state.realm.stage = s;
         }
+    }
+
+    /// Take picture `name` after this frame and do `then` on the next.
+    fn shoot_then(&mut self, name: &str, then: Act) {
+        self.smoke_state.realm.shot = Some(name.into());
+        self.smoke_state.realm.act = Some(then);
+    }
+
+    /// Stand by the nearest ruined well on the surface.
+    fn go_to_ruin(&mut self) -> Stage {
+        let n = self.frame_no;
+        match self.nearest_well() {
+            Some(dir) => {
+                let t = self.realm.world.grid.locate(dir);
+                let k = self.realm.world.region(Grid::region_of(t)).and_then(|r| r.ruins.iter().find(|c| c.0 == t)).map_or(self.realm.world.surface_height(t), |c| c.1);
+                self.view_cell((t, k), 6.0, 3.0);
+                self.smoke_note(|| format!("ruined well at tile {t}"));
+            }
+            None => self.smoke_note(|| "no ruined well in the loaded land".into()),
+        }
+        Stage::Ruin { since: n }
+    }
+
+    /// Level ground near the spawn point for the run's well.
+    fn test_ring_site(&self) -> Cell {
+        let w = &self.realm.world;
+        let ahead = (self.spawn.0 + planet::tangent_frame(self.spawn.0).1 * (12.0 / w.spec().r_sea)).normalize();
+        wells::site_near(w, ahead)
+    }
+
+    /// A ring of wellstone round `centre`, not lit.
+    fn build_test_ring(&mut self, (t, k): Cell) {
+        let w = &self.realm.world;
+        let cells: Vec<(u32, i32, world::Block)> = wells::well_cells(w, (t, k)).into_iter().map(|(c, l, b)| (c, l, if b == WELL_LIGHT { AIR } else { b })).collect();
+        for (c, l, b) in cells {
+            self.change_block(c, l, b);
+        }
+        self.view_cell((t, k), 5.0, 7.0);
+        let stones = self.realm.world.grid.neighbors(t).into_iter().filter(|&c| self.realm.world.get(c, k) == WELLSTONE).count();
+        self.smoke_note(|| format!("built a ring of {stones} wellstone round {t}/{k}"));
+    }
+
+    /// Ring a bell at the ring round `centre`, as a player would.
+    fn light_test_well(&mut self, centre: Cell) {
+        self.inv.add(craft::DELVING_BELL, 1);
+        if let Some(slot) = (0..9).find(|&i| self.inv.hotbar_item(i) == craft::DELVING_BELL) {
+            self.hotbar = slot;
+        }
+        self.target = Some(((centre.0, centre.1 - 1), None));
+        let lit = self.ring_bell() && self.realm.world.get(centre.0, centre.1) == WELL_LIGHT;
+        self.smoke_note(|| format!("rang the bell: well lit {lit}"));
+    }
+
+    /// Put the player in the well light at `centre`, which sends them off.
+    fn step_into(&mut self, centre: Cell) {
+        let dir = self.realm.world.grid.center(centre.0);
+        self.player = Player::new(&self.realm.world, dir, centre.1 as f32 + 0.01);
+        self.player.pitch = -0.2;
+        self.well_lock = false;
+        self.smoke_state.realm.travel_ms.clear();
+    }
+
+    /// A journey to realm `to` under way: picture it, time its frames, and
+    /// note when it is over.
+    fn through_step(&mut self, since: u32, to: RealmId, shot: bool) -> Option<Stage> {
+        let n = self.frame_no;
+        if let Some(&ms) = self.smoke_state.frame_times.last() {
+            self.smoke_state.realm.travel_ms.push(ms);
+        }
+        let t = self.travel.as_ref().map(|tr| tr.t);
+        if !shot && t.is_some_and(|t| t >= TRAVEL_SHOT_AT) {
+            let name = if to == RealmId::CORE { "realm_travel.png" } else { "realm_travel_home.png" };
+            self.smoke_state.realm.shot = Some(name.into());
+            return Some(Stage::Through { since, to, shot: true });
+        }
+        let arrived = self.travel.is_none() && self.realm.id == to;
+        if !arrived && n < since + LOAD_WAIT {
+            return None;
+        }
+        let ms = &self.smoke_state.realm.travel_ms;
+        let worst = ms.iter().copied().fold(0.0, f32::max);
+        let frames = ms.len();
+        self.smoke_note(|| format!("journey to {}: {frames} frames, worst frame {worst:.1} ms, arrived {arrived}", to.def().name));
+        self.player.pitch = -0.3;
+        Some(if to == RealmId::CORE { Stage::Arrived { since: n } } else { Stage::Home { since: n } })
     }
 
     fn go_to_core_biome(&mut self, i: usize) {
         let spec = RealmId::CORE.spec(self.surface_freq);
         let seed = RealmId::CORE.seed(self.world_seed);
-        let dir =
-            crate::world::core::find_biome(&spec, seed, CORE_BIOMES[i]).unwrap_or(self.player.up());
+        let dir = crate::world::core::find_biome(&spec, seed, CORE_BIOMES[i]).unwrap_or(self.player.up());
         self.enter_realm(RealmId::CORE, dir, spec.layers as f32 - 6.0);
         self.player.flying = true;
     }
@@ -136,35 +261,22 @@ impl Game {
             let dir = self.player.up();
             self.player = Player::new(&self.realm.world, dir, h + 1.01);
             self.player.pitch = -0.32;
-            self.smoke_note(|| {
-                format!(
-                    "core {}: loaded after {} frames",
-                    CORE_BIOMES[i].name(),
-                    n - since
-                )
-            });
-            return Some(Stage::Biome {
-                n: i,
-                since: n,
-                landed: true,
-            });
+            self.smoke_note(|| format!("core {}: loaded after {} frames", CORE_BIOMES[i].name(), n - since));
+            return Some(Stage::Biome { n: i, since: n, landed: true });
         }
-        if !(self.place_ready() || n > since + LOAD_WAIT) || n < since + 3 {
+        if !self.settled(since, 3) {
             return None;
         }
         let slug = CORE_BIOMES[i].name().replace(' ', "_").to_lowercase();
-        self.smoke_state.realm.shot = Some(format!("realm_biome_{slug}.png"));
         let (_, peak) = footprint_mb();
         self.smoke_state.realm.peak_core = self.smoke_state.realm.peak_core.max(peak);
-        Some(if i + 1 < CORE_BIOMES.len() {
-            Stage::Biome {
-                n: i + 1,
-                since: n,
-                landed: false,
-            }
-        } else {
-            Stage::Walk { since: n }
-        })
+        let name = format!("realm_biome_{slug}.png");
+        if i + 1 < CORE_BIOMES.len() {
+            self.shoot_then(&name, Act::CoreBiome(i + 1));
+            return Some(Stage::Biome { n: i + 1, since: n + 1, landed: false });
+        }
+        self.smoke_state.realm.shot = Some(name);
+        Some(Stage::Walk { since: n + 1 })
     }
 
     fn realm_walk_results(&mut self) {
@@ -175,5 +287,39 @@ impl Game {
         let loaded = self.realm.world.loaded_count();
         let biomes_peak = r.peak_core;
         self.smoke_note(|| format!("core walk: avg frame {avg:.2} ms, worst {worst:.1} ms, {loaded} regions loaded, memory now {now:.0} MB, peak {peak:.0} MB ({biomes_peak:.0} MB by the last biome)"));
+    }
+
+    /// Fly to the core end of the well the run came down, to go back up.
+    fn back_to_arrival_well(&mut self) {
+        let well = self.wells.list.iter().find(|w| w.at.0 == RealmId::CORE).map(|w| w.at);
+        if let Some((_, t, k)) = well {
+            let dir = self.realm.world.grid.center(t);
+            self.enter_realm(RealmId::CORE, dir, k as f32 + 0.01);
+            self.player.flying = true;
+            self.well_lock = false;
+        }
+    }
+
+    /// Waiting at the core well for its land to load and the journey home
+    /// to start.
+    fn return_step(&mut self, since: u32) -> Option<Stage> {
+        if self.travel.is_some() {
+            self.smoke_state.realm.travel_ms.clear();
+            return Some(Stage::Through { since: self.frame_no, to: RealmId::SURFACE, shot: false });
+        }
+        (self.frame_no > since + LOAD_WAIT).then(|| {
+            self.smoke_note(|| "the core well never sent the player home".into());
+            Stage::Home { since: self.frame_no }
+        })
+    }
+
+    /// Home on the surface: the last picture, and the run is over.
+    fn home_step(&mut self) -> Stage {
+        self.smoke_state.realm.shot = Some("realm_home.png".into());
+        let (_, peak) = footprint_mb();
+        let realm = self.realm.id.def().name;
+        self.smoke_note(|| format!("realm run done: in {realm}, peak memory {peak:.0} MB"));
+        self.smoke_state.realm.done = true;
+        Stage::Done
     }
 }

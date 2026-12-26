@@ -86,30 +86,75 @@ impl Site {
     }
 }
 
-pub fn sites(ctx: &GenCtx, region: usize, mut visit: impl FnMut(Site)) {
+/// Every point of the site grid shifted by `shift` steps whose plan, up to
+/// `reach` steps from it, could touch `region`.
+fn grid_points(ctx: &GenCtx, region: usize, shift: i32, reach: i32, mut visit: impl FnMut(Pt)) {
     let (f, x, y) = ctx.lat.region_block(region);
+    let first = MARGIN + shift;
     let range = |a: usize| {
         let start = (a * REGION_STEPS) as i32;
-        let low = (start - REACH - MARGIN + STEP - 1).max(0) / STEP;
-        (low..=(start + REGION_STEPS as i32 + REACH - MARGIN) / STEP).map(|i| MARGIN + i * STEP)
+        let low = (start - reach - first + STEP - 1).max(0) / STEP;
+        (low..=(start + REGION_STEPS as i32 + reach - first) / STEP).map(move |i| first + i * STEP)
     };
     for i in range(x) {
         for j in range(y) {
             if i + j + MARGIN > ctx.lat.n as i32 {
                 continue;
             }
-            if let Some(site) = Site::survey(
-                ctx,
-                Pt {
-                    f,
-                    i: i as u32,
-                    j: j as u32,
-                },
-            ) {
-                visit(site)
-            }
+            visit(Pt {
+                f,
+                i: i as u32,
+                j: j as u32,
+            })
         }
     }
+}
+
+pub fn sites(ctx: &GenCtx, region: usize, mut visit: impl FnMut(Site)) {
+    grid_points(ctx, region, 0, REACH, |p| {
+        if let Some(site) = Site::survey(ctx, p) {
+            visit(site)
+        }
+    })
+}
+
+/// Ruined wells stand on a grid of points halfway between village sites,
+/// so the two never meet: a village reaches `REACH` steps from its centre
+/// and a ruin `RUIN_REACH`, less than half a `STEP` together.
+const RUIN_REACH: i32 = 2;
+/// One point in this many on dry, level ground holds a ruin.
+const RUIN_ODDS: u64 = 5;
+
+/// A ruined well at grid point `origin`, if the ground there is dry, level
+/// and the point's hash picks it.
+fn ruin_at(ctx: &GenCtx, origin: Pt) -> Option<Site> {
+    let lat = &ctx.lat;
+    let hash = crate::noise::splitmix(ctx.seed ^ 0x3E11 ^ lat.tile_id(origin) as u64);
+    if !hash.is_multiple_of(RUIN_ODDS) {
+        return None;
+    }
+    let sample = |p: Pt| ctx.terrain.clim.sample(lat.legacy(p), lat.position(p).as_vec3());
+    let c = sample(origin);
+    if c.height <= ctx.spec.sea_level || c.height + 6 >= ctx.spec.layers {
+        return None;
+    }
+    let site = Site { origin, turn: ((hash >> 8) % 6) as u8, floor: c.height, biome: c.biome };
+    for offset in disk(RUIN_REACH) {
+        let h = sample(lat.point_of_tile(site.tile(lat, offset))?).height;
+        if h <= ctx.spec.sea_level || (h - c.height).abs() > 2 {
+            return None;
+        }
+    }
+    Some(site)
+}
+
+/// The ruined wells whose ground could touch `region`.
+pub fn ruins(ctx: &GenCtx, region: usize, mut visit: impl FnMut(Site)) {
+    grid_points(ctx, region, STEP / 2, RUIN_REACH, |p| {
+        if let Some(site) = ruin_at(ctx, p) {
+            visit(site)
+        }
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -288,6 +333,23 @@ impl Builder<'_> {
         }
         self.place(&POST, rotate((1, 2), arm), k, arm);
     }
+    /// A paved floor with the broken ring of an old well on it: four of its
+    /// six stones are left, the two missing ones side by side.
+    fn ruined_well(&mut self) {
+        let k = self.site.floor;
+        for p in disk(RUIN_REACH) {
+            self.level(p, k, BRICK);
+        }
+        self.level((0, 0), k, WELLSTONE);
+        for arm in 2..6 {
+            self.put(rotate((1, 0), arm + self.site.turn), k + 1, WELLSTONE);
+        }
+        let t = self.site.tile(&self.ctx.lat, (0, 0));
+        if Grid::region_of(t) == self.region {
+            self.out.ruins.push((t, k + 1));
+        }
+    }
+
     fn square(&mut self) {
         let k = self.site.floor;
         for p in disk(2) {
@@ -307,7 +369,8 @@ pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region) {
             out,
         }
         .village()
-    })
+    });
+    ruins(ctx, region, |site| Builder { site, ctx, region, out }.ruined_well());
 }
 
 #[cfg(test)]
@@ -357,6 +420,27 @@ mod tests {
                 })
             }
             assert!(!centers.is_empty(), "{}", size.name)
+        }
+    }
+
+    #[test]
+    fn ruined_wells_stand_apart_from_villages_on_dry_level_ground() {
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let ctx = GenCtx::new(&w.grid, 20261225);
+        let mut village = HashSet::new();
+        let mut ruins = Vec::new();
+        for r in w.loaded_regions() {
+            sites(&ctx, r, |s| village.extend(disk(REACH).map(|p| s.tile(&ctx.lat, p))));
+            ruins.extend(w.region(r).unwrap().ruins.iter().copied());
+        }
+        assert!(ruins.len() >= 5, "only {} ruined wells", ruins.len());
+        for (t, k) in ruins {
+            assert!(!village.contains(&t));
+            assert_eq!(w.get(t, k), AIR, "the centre is open");
+            assert_eq!(w.get(t, k - 1), WELLSTONE);
+            let stones = w.grid.neighbors(t).into_iter().filter(|&n| w.get(n, k) == WELLSTONE).count();
+            assert_eq!(stones, 4, "four stones left of six");
+            assert!(k - 1 > w.spec().sea_level);
         }
     }
 }

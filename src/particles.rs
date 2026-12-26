@@ -82,10 +82,12 @@ pub enum ParticleKind {
     AshMote = 13,
     /// steam rising from a scald vent
     VentSteam = 14,
+    /// sparks rising out of a lit well
+    WellGlow = 15,
 }
 
 impl ParticleKind {
-    pub const ALL: [ParticleKind; 15] = [
+    pub const ALL: [ParticleKind; 16] = [
         Self::DigChip,
         Self::BlockBreak,
         Self::Footstep,
@@ -101,6 +103,7 @@ impl ParticleKind {
         Self::Snow,
         Self::AshMote,
         Self::VentSteam,
+        Self::WellGlow,
     ];
 
     #[inline]
@@ -302,6 +305,19 @@ pub const PARTICLE_TABLE: &[ParticleSpec] = &[
         size: (0.12, 0.34),
         light: ParticleLight::WorldLit,
         shape: ParticleShape::Soft,
+        roof_stop: false,
+        ambient: true,
+    },
+    // WellGlow
+    ParticleSpec {
+        look: ParticleLook::Fixed([0.45, 1.00, 0.82]),
+        count: 3,
+        speed: (0.25, 1.6),
+        gravity: -0.6,
+        lifetime: (0.8, 1.6),
+        size: (0.045, 0.02),
+        light: ParticleLight::Emissive,
+        shape: ParticleShape::Spark,
         roof_stop: false,
         ambient: true,
     },
