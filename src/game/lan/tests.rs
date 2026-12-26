@@ -699,3 +699,46 @@ fn the_host_times_eating_and_ignores_claimed_food() {
     assert_eq!(g.inv.count(craft::LOAF),1);
     assert!((56. ..58.).contains(&g.needs.vitals.food));
 }
+
+#[test]
+fn a_guest_works_out_the_same_light_as_the_host() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let lit = || {
+        let mut w = flat_world();
+        w.relight();
+        w
+    };
+    let (mut h, addr) = host_of(lit());
+    let t0 = h.player.body.tile;
+    let ring = h.world.grid.ring(t0, 9);
+    // a roofed hall with a lamp in it, built before the guest joins
+    for &t in &ring[30..] {
+        h.world.set_edit(t, 104, world::STONE);
+    }
+    h.world.set_edit(ring[40], 101, world::LAMP);
+    let mut g = join(&mut h, &addr, "Alice", lit());
+    step_all(&mut [&mut h, &mut g], 20);
+    // then a torch the guest puts on the floor and a hole the host opens in the roof
+    let id = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(id, craft::PITCH_TORCH, 1);
+    step_all(&mut [&mut h, &mut g], 10);
+    g.hotbar = 0;
+    g.inv.take_from_slot(0, 1);
+    g.change_block(ring[70], 101, world::Voxel::new(world::PITCH_TORCH, 0));
+    h.change_block(ring[100], 104, world::AIR);
+    step_all(&mut [&mut h, &mut g], 30);
+    settle(&mut [&mut h, &mut g]);
+    step_all(&mut [&mut h, &mut g], 5);
+    assert_eq!(g.world.get(ring[70], 101), world::PITCH_TORCH);
+    assert_eq!(g.world.block_light(ring[70], 101), 13);
+    assert_eq!((h.world.light_pending(), g.world.light_pending()), (0, 0));
+    assert!(ring[30..].iter().any(|&t| h.world.sky_light(t, 101) < 14), "the roof shades the hall");
+    for t in h.world.grid.ring(t0, 14) {
+        for k in 96..110 {
+            assert_eq!(h.world.light(t, k), g.world.light(t, k), "cell ({t}, {k})");
+        }
+    }
+}
