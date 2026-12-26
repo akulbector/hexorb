@@ -1,0 +1,289 @@
+//! Ground stacks use the same collision and radial gravity as other bodies.
+//! Only the authority steps physics, removes stacks or changes inventories.
+use super::*;
+use crate::craft::Stack;
+use crate::mobs::Entity;
+use crate::player::Body;
+
+pub(super) const LIFETIME: f32 = 300.;
+pub(super) type Drop = Entity<GroundStack>;
+pub(super) struct GroundStack {
+    pub stack: Stack,
+    pub age: f32,
+    pub delay: f32,
+}
+
+#[derive(Default)]
+pub(super) struct Drops {
+    pub list: Vec<Drop>,
+    next: u32,
+    merge_timer: f32,
+}
+
+impl Drops {
+    pub fn spawn(&mut self, w: &World, pos: Vec3, stack: Stack) -> &mut Drop {
+        let mut body = Body::new(w, pos.normalize(), planet::layer_of_radius(pos.length()), 0.13, 0.30);
+        body.step_up = false;
+        // Keep the high bit for drops so creature and item ids never alias.
+        self.next = self.next.wrapping_add(1);
+        self.list.push(Entity {
+            id: self.next | 1 << 31,
+            body,
+            state: GroundStack { stack, age: 0., delay: 0. },
+        });
+        self.list.last_mut().unwrap()
+    }
+
+    pub fn mined(&mut self, w: &World, (tile, k): Cell, item: Item) {
+        let pos = w.grid.centers[tile as usize] * planet::radius(k as f32 + 0.32);
+        self.spawn(w, pos, Stack::new(item, 1).unwrap());
+    }
+
+    pub fn toss(&mut self, w: &World, p: &Body, heading: Vec3, inv: &mut Inventory, slot: usize, all: bool) {
+        if slot >= craft::HOTBAR_SLOTS {
+            return;
+        }
+        let Some(stack) = inv.take_from_slot(slot, if all { u16::MAX } else { 1 }) else {
+            return;
+        };
+        let d = self.spawn(w, p.world_at(1.15), stack);
+        d.body.vel = (heading - p.dir * heading.dot(p.dir)).normalize_or(planet::tangent_frame(p.dir).0) * 8.;
+        d.body.vy = 2.;
+        d.state.delay = 1.;
+    }
+
+    fn tick(&mut self, w: &World, dt: f32) {
+        self.list.retain_mut(|d| {
+            d.state.age += dt;
+            d.state.delay = (d.state.delay - dt).max(0.);
+            let b = &mut d.body;
+            // Wake a resting stack if its floor changes.
+            if !b.on_ground || b.vel.length_squared() > 0.0001 || !w.get(b.tile, b.y.floor() as i32 - 1).is_solid() {
+                b.step(
+                    w,
+                    Vec3::ZERO,
+                    if b.on_ground { 11. } else { 1. },
+                    if b.in_water { 5. } else { 22. },
+                    None,
+                    None,
+                    dt,
+                );
+            }
+            d.state.age < LIFETIME && !world::fluid_at(w, b.tile, b.y).is_some_and(|(lava, _)| lava)
+        });
+        self.merge_timer -= dt;
+        if self.merge_timer <= 0. && self.list.len() > 1 {
+            self.merge_timer = 0.25;
+            self.merge(w);
+        }
+    }
+
+    fn merge(&mut self, w: &World) {
+        // Only a stack in the same or an adjacent hex can be within reach.
+        let mut buckets: HashMap<(u32, Item), Vec<usize>> = HashMap::new();
+        for i in 0..self.list.len() {
+            let (prev, rest) = self.list.split_at_mut(i);
+            let d = &mut rest[0];
+            let stack = &mut d.state.stack;
+            let max = stack.item.def().max_stack;
+            if stack.count == max || d.state.delay > 0. {
+                continue;
+            }
+            let tile = d.body.tile;
+            for &t in std::iter::once(&tile).chain(w.grid.neighbors(tile)) {
+                let Some(ids) = buckets.get(&(t, stack.item)) else { continue };
+                for &j in ids {
+                    let other = &mut prev[j];
+                    if distance2(&d.body, &other.body) > 0.8 * 0.8 {
+                        continue;
+                    }
+                    let n = stack.count.min(max - other.state.stack.count);
+                    other.state.stack.count += n;
+                    stack.count -= n;
+                    if n > 0 {
+                        other.state.age = other.state.age.min(d.state.age);
+                    }
+                    if stack.count == 0 {
+                        break;
+                    }
+                }
+                if stack.count == 0 {
+                    break;
+                }
+            }
+            if stack.count > 0 {
+                buckets.entry((tile, stack.item)).or_default().push(i);
+            }
+        }
+        self.list.retain(|d| d.state.stack.count > 0);
+    }
+
+    pub fn mesh(&self, time: f32, out: &mut Vec<mesh::Vertex>) {
+        use crate::defs::looks::*;
+        for d in &self.list {
+            let b = &d.body;
+            let s = planet::radius(b.y + 1.) - planet::radius(b.y);
+            let phase = time * 2. + (d.id & 255) as f32;
+            let (a, z) = planet::tangent_frame(b.dir);
+            let x = (a * phase.cos() + z * phase.sin()) * s;
+            let y = b.dir * s;
+            let z = x.cross(b.dir);
+            let c = b.feet_world() + y * (0.21 + 0.035 * phase.sin());
+            let item = d.state.stack.item.def();
+            let mut draw = |at: Vec3, h: [f32; 3], look| mesh::push_cube(out, at, [x * h[0], y * h[1], z * h[2]], look);
+            if let Some(block) = item.places {
+                draw(c, [0.15; 3], block.material());
+            } else {
+                let look = drop_material(d.state.stack.item);
+                match item.icon {
+                    Icon::Stick => draw(c, [0.027, 0.16, 0.027], look),
+                    Icon::Sword(_) | Icon::Pick(_) | Icon::Shovel(_) | Icon::Axe(_) => {
+                        draw(c - y * 0.04, [0.025, 0.15, 0.025], HOOF);
+                        let shape = match item.icon {
+                            Icon::Sword(_) => [0.039, 0.145, 0.025],
+                            Icon::Axe(_) => [0.083, 0.077, 0.033],
+                            Icon::Shovel(_) => [0.06, 0.062, 0.023],
+                            _ => [0.135, 0.044, 0.033],
+                        };
+                        draw(c + y * 0.105, shape, look);
+                    }
+                    Icon::Ingot(_) => draw(c, [0.14, 0.063, 0.075], look),
+                    _ => draw(c, [0.117, 0.10, 0.077], look),
+                }
+            }
+        }
+    }
+}
+
+fn distance2(a: &Body, b: &Body) -> f32 {
+    a.dir.distance_squared(b.dir) * R_SEA * R_SEA + (a.y - b.y).powi(2)
+}
+
+impl Game {
+    pub(super) fn drop_held(&mut self, all: bool) {
+        if self.role.is_guest() {
+            self.send_inv_action(crate::net::InvAction::Drop { slot: self.hotbar as u8, all });
+        } else {
+            self.drops
+                .toss(&self.world, &self.player.body, self.player.heading, &mut self.inv, self.hotbar, all);
+        }
+    }
+
+    pub(super) fn update_drops(&mut self, dt: f32) {
+        if self.role.is_guest() || self.drops.list.is_empty() {
+            return;
+        }
+        self.drops.tick(&self.world, dt);
+        let mut players = vec![(0, &self.player.body, &mut self.inv, false)];
+        if let Role::Host(h) = &mut self.role {
+            for c in &mut h.clients {
+                if let Some(b) = &c.body {
+                    players.push((c.id, b, &mut c.inv, false));
+                }
+            }
+        }
+        self.drops.list.retain_mut(|d| {
+            if d.state.delay > 0. {
+                return true;
+            }
+            // Resolve a contested pickup once, closest first, stable id on ties.
+            players.sort_unstable_by(|a, b| distance2(a.1, &d.body).total_cmp(&distance2(b.1, &d.body)).then(a.0.cmp(&b.0)));
+            for (_, p, inv, dirty) in &mut players {
+                if distance2(p, &d.body) > 2.55 * 2.55 {
+                    break;
+                }
+                let old = d.state.stack;
+                let left = inv.add_stack(old);
+                *dirty |= left != Some(old);
+                let Some(left) = left else { return false };
+                d.state.stack = left;
+            }
+            true
+        });
+        let changed: Vec<_> = players.into_iter().filter(|p| p.3).map(|p| p.0).collect();
+        if let Role::Host(h) = &mut self.role {
+            for c in &mut h.clients {
+                if changed.contains(&c.id) {
+                    c.conn.send(&crate::net::Msg::Inventory {
+                        slots: Box::new(*c.inv.slots()),
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn game() -> Game {
+        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        g.player = Player::new(&g.world, g.player.up(), 101.01);
+        g
+    }
+
+    #[test]
+    fn merge_caps_pickup_keeps_overflow_and_despawns() {
+        let mut g = game();
+        let pos = g.player.body.world_at(0.6);
+        g.inv = Inventory::from_slots([Stack::new(craft::STONE, 64); craft::INV_SLOTS]);
+        for count in [60, 12] {
+            g.drops.spawn(&g.world, pos, Stack::new(craft::DIRT, count).unwrap());
+        }
+        for _ in 0..30 {
+            g.update_drops(STEP);
+        }
+        assert_eq!(g.drops.list.len(), 2);
+        assert_eq!(g.drops.list[0].state.stack.count, 64);
+        assert_eq!(g.drops.list[1].state.stack.count, 8);
+        assert!(g.drops.list[0].body.on_ground);
+        g.inv.take_from_slot(0, 64);
+        g.update_drops(STEP);
+        assert_eq!(g.inv.count(craft::DIRT), 64);
+        assert_eq!(g.drops.list.len(), 1);
+        g.drops.list[0].state.age = LIFETIME;
+        g.update_drops(STEP);
+        assert!(g.drops.list.is_empty());
+    }
+
+    #[test]
+    fn a_throw_lands_outside_pickup_range() {
+        let mut g=game();
+        g.inv.add(craft::BRICK,1);
+        g.drop_held(false);
+        for _ in 0..100 {g.update_drops(STEP);}
+        assert_eq!(g.drops.list.len(),1);
+        assert!(g.drops.list[0].body.on_ground);
+    }
+
+    #[test]
+    fn toss_one_or_all_preserves_wear_and_lava_burns_items() {
+        let mut g = game();
+        g.inv.add(craft::DIRT, 5);
+        g.drop_held(false);
+        g.drop_held(true);
+        assert_eq!(g.inv.count(craft::DIRT), 0);
+        let tool = Stack::with_durability(craft::IRON_PICK, 1, 24).unwrap();
+        g.inv.add_stack(tool);
+        g.drop_held(false);
+        g.update_drops(STEP);
+        let d = &g.drops.list;
+        assert_eq!((d[0].state.stack.count, d[1].state.stack.count, d[2].state.stack), (1, 4, tool));
+        g.world.set_edit(d[0].body.tile, d[0].body.y.floor() as i32, world::LAVA);
+        g.update_drops(STEP);
+        assert!(g.drops.list.is_empty());
+    }
+
+    #[test]
+    fn death_rolls_once_per_row_and_honours_chances() {
+        let mut g = game();
+        let n = (0..1000).filter(|_| g.mobs.loot(Kind::Gloomstalker).next().is_some()).count();
+        assert!((190..310).contains(&n));
+        let i = g.mobs.spawn(&g.world, Kind::Sheep, g.player.up(), g.player.body.y);
+        g.mobs.hit(i, 100., g.player.up());
+        g.update(STEP);
+        g.update(STEP);
+        assert_eq!(g.inv.count(craft::WOOL), 2);
+        assert_eq!(g.inv.count(craft::RAW_MEAT), 1);
+    }
+}

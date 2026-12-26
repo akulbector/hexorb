@@ -1,4 +1,5 @@
 mod actions;
+mod drops;
 mod app;
 mod chunks;
 mod frame;
@@ -55,6 +56,7 @@ struct Game {
     world: World,
     player: Player,
     mobs: Mobs,
+    drops:drops::Drops,
     inv: Inventory,
     audio: Audio,
     keys: HashSet<KeyCode>,
@@ -226,6 +228,7 @@ impl Game {
             world,
             player,
             mobs: Mobs::new(SEED),
+            drops: drops::Drops::default(),
             inv: Inventory::new(),
             audio,
             keys: HashSet::new(),

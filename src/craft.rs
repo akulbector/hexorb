@@ -141,6 +141,7 @@ impl Inventory {
     }
 
     /// True if `n` of `item` can all fit without overflowing the inventory.
+    #[cfg(test)]
     pub fn can_add(&self, item: Item, n: u32) -> bool {
         if item == NOTHING || n == 0 {
             return true;

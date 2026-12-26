@@ -144,18 +144,13 @@ impl Game {
                     if prog >= 1.0 {
                         let def = b.def();
                         let drop = craft::block_drop(b, held);
-                        if let Some(item) = drop {
-                            if !self.inv.can_add(item, 1) {
-                                self.say("Inventory full");
-                                self.dig = None;
-                                return;
-                            }
-                        }
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
                         if let Some(item) = drop {
-                            self.inv.add(item, 1);
+                            if !self.role.is_guest() {
+                                self.drops.mined(&self.world,cell,item);
+                            }
                         } else if def.drop.is_some() {
                             self.say(format!("Needs a tier {} tool", def.min_tier));
                         }
@@ -303,18 +298,18 @@ mod tests {
         g.hotbar = 0;
         g.dig_block(5.0);
         assert_eq!(g.world.get(t, 50), AIR);
-        assert_eq!(g.inv.count(craft::STONE), 1);
+        assert_eq!(g.drops.list[0].state.stack,craft::Stack::new(craft::STONE,1).unwrap());
         assert_eq!(g.inv.slot(0), None, "pick broke at 0 durability");
         assert!(g.message.0.contains("Wood pick broke"), "got: {}", g.message.0);
-        // full inventory refuses to break a block that would drop an unstackable/new item
+        // Full slots leave loot on the ground.
         g.inv = Inventory::new();
         for _ in 0..craft::INV_SLOTS {
             assert_eq!(g.inv.add(craft::SAND, 64), 0);
         }
         g.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
-        assert_eq!(g.world.get(t, 50), world::DIRT, "full inventory must not consume the block");
-        assert!(g.message.0.contains("Inventory full"));
+        assert_eq!(g.world.get(t, 50), AIR);
+        assert_eq!(g.drops.list[1].state.stack.item,craft::DIRT);
     }
 
     #[test]

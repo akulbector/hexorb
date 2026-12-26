@@ -217,6 +217,11 @@ impl Game {
                 let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
                 let mut notice: Option<String> = None;
                 match action {
+                    net::InvAction::Drop{slot,all}=>{
+                        if let (Some(b),Some(last))=(&c.body,&c.last){
+                            self.drops.toss(world,b,Vec3::from(last.heading),&mut c.inv,slot as usize,all);
+                        }
+                    }
                     net::InvAction::Swap { a, b } => {
                         c.inv.swap(a as usize, b as usize);
                     }
@@ -391,18 +396,13 @@ impl Game {
                 if bb == world::AIR {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
-                        let drop = craft::block_drop(cb, held);
-                        if drop.is_some_and(|item| !c.inv.can_add(item, 1)) {
-                            notice = Some("Inventory full".into());
-                        } else {
-                            apply = true;
-                            if let Some(item) = drop {
-                                c.inv.add(item, 1);
-                            }
-                            if slot < craft::HOTBAR_SLOTS {
-                                if let Some(broken) = c.inv.damage_slot(slot, 1) {
-                                    notice = Some(format!("{} broke", broken.name()));
-                                }
+                        apply = true;
+                        if let Some(item)=craft::block_drop(cb,held) {
+                            self.drops.mined(&self.world,(t,k),item);
+                        }
+                        if slot < craft::HOTBAR_SLOTS {
+                            if let Some(broken) = c.inv.damage_slot(slot, 1) {
+                                notice = Some(format!("{} broke", broken.name()));
                             }
                         }
                     }

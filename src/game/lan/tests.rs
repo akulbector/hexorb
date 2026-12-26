@@ -204,7 +204,7 @@ fn rejoin_restores_player_state() {
     assert!(g.craft(0)); // 1 log -> 4 planks
     assert!(g.inv_split(0, 12)); // split 7 bricks -> 3 in slot 0, 4 in slot 12
     g.hotbar = 1; // stone pick
-    let dig_tile = h.world.grid.ring(h.player.body.tile, 4)[10];
+    let dig_tile = h.world.grid.neighbors(g.player.body.tile)[0];
     g.change_block(dig_tile, 100, world::AIR);
     step_all(&mut [&mut h, &mut g], 30);
     let expected_dur = craft::STONE_PICK.def().durability - 1;

@@ -36,6 +36,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 | Left click | Hit a creature |
 | Right mouse | Place the selected block, or open a Furnace |
 | 1–9 or wheel | Select a hotbar slot |
+| Q / Shift+Q | Toss one held item / the entire stack |
 | E | Inventory and crafting (focus on slots; click/Enter pick/swap, RMB/X split, 1–9 quick-swap, Tab switch pane) |
 | C | Inventory and crafting (focus on recipes; Up/Down or mouse to choose, Enter or click to make) |
 | F | Fly mode |
@@ -49,6 +50,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 - **A round world.** 256,002 columns, 128 layers deep, about 835 blocks around. Walking straight brings you back to where you started in about three minutes.
 - **Terrain.** Oceans, beaches, hills, stone peaks, snow, trees, caves, iron ore and deep glimmer ore.
 - **Digging, tools and building.** Blocks take time to dig according to tool class (pick, axe, shovel) and tier (wood, stone, iron, glimmer). Hard blocks and ores require a minimum tool tier to drop items. Tools and swords wear out with use and break at zero durability.
+- **Ground items.** Walk near mined blocks and creature loot to collect them. Excess stays on the ground, even when digging with a full inventory. Items sink in water, burn in lava and expire after five minutes.
 - **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 24 recipes, and a Furnace block for smelting iron ore into iron bars.
 - **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
@@ -79,7 +81,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 67 tests
+cargo test                        # 71 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

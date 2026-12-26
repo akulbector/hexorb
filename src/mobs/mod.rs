@@ -94,6 +94,13 @@ impl Mobs {
         (self.rng >> 40) as f32 / (1u64 << 24) as f32
     }
 
+    pub fn loot(&mut self, kind: Kind) -> impl Iterator<Item = crate::craft::Stack> + '_ {
+        kind.def()
+            .drops
+            .iter()
+            .filter_map(|&(item, n, chance)| if self.rand() < chance { crate::craft::Stack::new(item, n) } else { None })
+    }
+
     pub fn spawn(&mut self, world: &World, kind: Kind, dir: Vec3, y: f32) -> usize {
         let (hw, h) = (kind.def().half_width, kind.def().height);
         let body = Body::new(world, dir, y, hw, h);

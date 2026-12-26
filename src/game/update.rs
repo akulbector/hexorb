@@ -76,6 +76,7 @@ impl Game {
         }
 
         self.update_mobs(dt, guest);
+        self.update_drops(dt);
         self.update_targets();
         self.attack(dt);
         self.dig_block(dt);
@@ -143,7 +144,10 @@ impl Game {
                     self.broadcast_mob_sound(kind, pos);
                     self.hear_mob_call(kind, pos);
                 }
-                MobEvent::Died { kind, .. } => {
+                MobEvent::Died { kind, pos } => {
+                    for stack in self.mobs.loot(kind) {
+                        self.drops.spawn(&self.world,pos,stack);
+                    }
                     self.kills += 1;
                     self.audio.play(Sfx::MobHurt);
                     if self.smoke {

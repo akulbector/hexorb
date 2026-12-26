@@ -57,7 +57,15 @@ const MAGENTA: [f32; 3] = [1.0, 0.0, 1.0];
 
 impl Look {
     pub const fn speckle(a: [f32; 3], lo: f32, amp: f32) -> Look {
-        Look { pattern: Pattern::Speckle, a, b: MAGENTA, c: MAGENTA, lo, amp, glow: false }
+        Look {
+            pattern: Pattern::Speckle,
+            a,
+            b: MAGENTA,
+            c: MAGENTA,
+            lo,
+            amp,
+            glow: false,
+        }
     }
     pub const fn flat(a: [f32; 3]) -> Look {
         Look::speckle(a, 1.0, 0.0)
@@ -96,30 +104,30 @@ pub const CREAM: Material = 224;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
-    (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)),  // Mossback body
+    (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
     (HOOF, Look::flat([0.40, 0.32, 0.22])),                // Mossback legs
-    (EYE, Look::flat([0.05, 0.05, 0.05])),                // eyes
+    (EYE, Look::flat([0.05, 0.05, 0.05])),                 // eyes
     (DUSK, Look::speckle([0.20, 0.12, 0.28], 0.85, 0.25)), // Gloomstalker body and limbs
-    (SPINE, Look::flat([0.70, 0.55, 0.95])),                // Gloomstalker spines
-    (EMBER, Look::flat([1.0, 0.25, 0.15]).glowing()),       // Gloomstalker eyes
-    (FLASH, Look::flat([0.95, 0.25, 0.2])),                 // any creature while hurt
-    (SHIRT, Look::flat([0.18, 0.36, 0.72])),                // player shirt
-    (TROUSERS, Look::flat([0.36, 0.26, 0.18])),                // player trousers
+    (SPINE, Look::flat([0.70, 0.55, 0.95])),               // Gloomstalker spines
+    (EMBER, Look::flat([1.0, 0.25, 0.15]).glowing()),      // Gloomstalker eyes
+    (FLASH, Look::flat([0.95, 0.25, 0.2])),                // any creature while hurt
+    (SHIRT, Look::flat([0.18, 0.36, 0.72])),               // player shirt
+    (TROUSERS, Look::flat([0.36, 0.26, 0.18])),            // player trousers
     (SKIN, Look::flat([0.86, 0.68, 0.52])),                // player skin
-    (VISOR, Look::flat([0.08, 0.08, 0.10])),                // player eye band
-    (CAP, Look::flat([0.90, 0.20, 0.20])),                // player caps, one per player id
+    (VISOR, Look::flat([0.08, 0.08, 0.10])),               // player eye band
+    (CAP, Look::flat([0.90, 0.20, 0.20])),                 // player caps, one per player id
     (214, Look::flat([0.95, 0.80, 0.20])),
     (215, Look::flat([0.25, 0.80, 0.35])),
-    (FLEECE, Look::speckle([0.98,0.92,0.8],0.91,0.14)),
-    (PATCH, Look::speckle([0.2,0.105,0.06],0.91,0.14)),
-    (ROSE, Look::speckle([0.98,0.55,0.46],0.91,0.14)),
-    (SNOUT, Look::speckle([0.78,0.31,0.32],0.91,0.14)),
-    (GOLD, Look::speckle([1.,0.62,0.09],0.91,0.14)),
-    (COMB, Look::speckle([0.94,0.13,0.08],0.91,0.14)),
-    (SLATE, Look::speckle([0.25,0.23,0.27],0.91,0.14)),
-    (CREAM, Look::speckle([1.,0.94,0.83],0.91,0.14)),
+    (FLEECE, Look::speckle([0.98, 0.92, 0.8], 0.91, 0.14)),
+    (PATCH, Look::speckle([0.2, 0.105, 0.06], 0.91, 0.14)),
+    (ROSE, Look::speckle([0.98, 0.55, 0.46], 0.91, 0.14)),
+    (SNOUT, Look::speckle([0.78, 0.31, 0.32], 0.91, 0.14)),
+    (GOLD, Look::speckle([1., 0.62, 0.09], 0.91, 0.14)),
+    (COMB, Look::speckle([0.94, 0.13, 0.08], 0.91, 0.14)),
+    (SLATE, Look::speckle([0.25, 0.23, 0.27], 0.91, 0.14)),
+    (CREAM, Look::speckle([1., 0.94, 0.83], 0.91, 0.14)),
     (216, Look::flat([0.85, 0.40, 0.90])),
 ];
 
@@ -141,8 +149,41 @@ impl GpuLook {
         let [ar, ag, ab] = l.a;
         let [br, bg, bb] = l.b;
         let [cr, cg, cb] = l.c;
-        GpuLook { a: [ar, ag, ab, l.lo], b: [br, bg, bb, l.amp], c: [cr, cg, cb, 0.0], info: [l.pattern as u32, l.glow as u32, 0, 0] }
+        GpuLook {
+            a: [ar, ag, ab, l.lo],
+            b: [br, bg, bb, l.amp],
+            c: [cr, cg, cb, 0.0],
+            info: [l.pattern as u32, l.glow as u32, 0, 0],
+        }
     }
+}
+
+// Loose items share a palette entry whenever their icon colours match.
+const DROP_BASE: usize = 225;
+static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync::LazyLock::new(|| {
+    use super::items::{Icon::*, ITEMS};
+    let mut colours = Vec::new();
+    let mut ids = Vec::new();
+    for item in ITEMS {
+        let rgb = match item.icon {
+            Block | Stick => {
+                ids.push(HOOF);
+                continue;
+            }
+            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) => c,
+        };
+        let index = colours.iter().position(|&c| c == rgb).unwrap_or_else(|| {
+            colours.push(rgb);
+            colours.len() - 1
+        });
+        ids.push((DROP_BASE + index) as u8);
+    }
+    assert!(DROP_BASE + colours.len() <= CRACK_MATERIAL_BASE);
+    (ids, colours.into_iter().map(|c| Look::speckle(c, 0.9, 0.15)).collect())
+});
+
+pub fn drop_material(item: super::items::Item) -> Material {
+    DROP_COLOURS.0[item.0 as usize]
 }
 
 /// The whole palette, from the block table and `FIGURE_LOOKS`; unused
@@ -150,7 +191,13 @@ impl GpuLook {
 pub fn palette() -> Vec<GpuLook> {
     let mut p = vec![GpuLook::of(&Look::flat(MAGENTA)); PALETTE_SIZE];
     for (entry, def) in p.iter_mut().zip(super::BLOCKS) {
-        *entry = GpuLook::of(&Look { glow: def.look.glow || def.light > 0, ..def.look });
+        *entry = GpuLook::of(&Look {
+            glow: def.look.glow || def.light > 0,
+            ..def.look
+        });
+    }
+    for (slot, look) in p[DROP_BASE..].iter_mut().zip(&DROP_COLOURS.1) {
+        *slot = GpuLook::of(look);
     }
     for (m, look) in FIGURE_LOOKS {
         p[*m as usize] = GpuLook::of(look);
