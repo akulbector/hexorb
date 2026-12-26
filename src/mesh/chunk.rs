@@ -251,7 +251,7 @@ fn emit_prism(c: &CellMeshCtx<'_>, col: &[crate::world::Voxel], fluid_top: Optio
 }
 
 pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData {
-    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), cutout: Vec::new(), center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
+    let mut out = MeshData { opaque: Vec::new(), water: Vec::new(), cutout: Vec::new(), near: mode == MeshMode::Full, center: Vec3::ZERO, radius: 0.0, max_r: 0.0, ang_r: 0.0 };
     if mode == MeshMode::Surface && chunk_is_sealed_deep(world, key) {
         return out;
     }

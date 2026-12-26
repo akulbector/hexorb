@@ -108,6 +108,9 @@ pub struct MeshData {
     /// apart so the shader for every other block has no `discard`, which
     /// lets the GPU skip hidden fragments
     pub cutout: Vec<Vertex>,
+    /// meshed in full detail, so near enough to the camera that its
+    /// see-through quads may need sorting
+    pub near: bool,
     pub center: Vec3,
     pub radius: f32,
     pub max_r: f32,

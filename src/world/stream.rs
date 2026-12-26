@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 /// Regions reaching within this many blocks of a player are loaded.
 pub const LOAD_BLOCKS: f32 = 192.0;
 /// Regions with no tile within this many blocks of any player are dropped.
-pub const UNLOAD_BLOCKS: f32 = 256.0;
+pub const UNLOAD_BLOCKS: f32 = 224.0;
 /// Most regions loaded at once for each player (430 KB of cells each, plus
 /// their meshes).
 pub const MAX_LOADED: usize = 220;

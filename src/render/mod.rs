@@ -50,7 +50,8 @@ struct GpuChunk {
     opaque: Option<SlabAlloc>,
     cutout: Option<SlabAlloc>,
     water: Option<SlabAlloc>,
-    /// CPU copy of translucent quads for exact near/pane back-to-front sorting.
+    /// CPU copy of translucent quads for exact near/pane back-to-front sorting;
+    /// empty for far chunks of water alone, which are never sorted.
     water_cpu: Vec<Vertex>,
     /// True if any quad in `water_cpu` is a non-water see-through block (glass/window).
     has_pane: bool,
