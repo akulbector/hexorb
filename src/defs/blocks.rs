@@ -8,7 +8,7 @@ use super::items::{self, Item};
 /// forever; new blocks take the next free id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable)]
 #[repr(transparent)]
-pub struct Block(pub u8);
+pub struct Block(pub u16);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fluid {
@@ -196,7 +196,7 @@ blocks! {
 impl Block {
     #[inline]
     pub fn def(self) -> &'static BlockDef {
-        &BLOCKS[crate::world::canonical(self).0 as usize]
+        &BLOCKS[self.0 as usize]
     }
     pub fn name(self) -> &'static str {
         self.def().name
@@ -211,7 +211,7 @@ impl Block {
     }
     /// Palette entry the shader draws this block with.
     pub fn material(self) -> Material {
-        self.0
+        self.0 as Material
     }
 }
 

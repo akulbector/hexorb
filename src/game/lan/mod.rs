@@ -289,13 +289,14 @@ impl Game {
     }
 
     /// Change a block because this player dug or placed it.
-    pub fn change_block(&mut self, t: u32, k: i32, b: world::Block) {
+    pub fn change_block(&mut self, t: u32, k: i32, b: impl Into<world::Voxel>) {
+        let b = b.into();
         if let Role::Guest(g) = &mut self.role {
             if !(0..planet::LAYERS).contains(&k) {
                 return;
             }
             let i = world::cell_index(t, k) as u32;
-            let old = self.world.get(t, k);
+            let old = self.world.voxel(t, k);
             self.world.set_synced(i, b);
             g.conn.send(&Msg::SetBlock { cell: i, expect: old, block: b });
         } else {
@@ -519,7 +520,7 @@ pub fn region_hash(world: &World, t: u32) -> u64 {
     let mut h = net::Hasher64::new();
     for t in tiles {
         let base = t as usize * planet::LAYERS as usize;
-        h.bytes(bytemuck::cast_slice(&world.blocks[base + 70..base + planet::LAYERS as usize]));
+        h.voxels(&world.cells[base + 70..base + planet::LAYERS as usize]);
     }
     h.finish()
 }

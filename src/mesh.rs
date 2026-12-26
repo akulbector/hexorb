@@ -154,10 +154,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
     let k0 = key.cy as i32 * CL;
     let k1 = k0 + CL;
     let lay = LAYERS as usize;
-    let blocks = &world.blocks;
+    let cells = &world.cells;
     let any = tiles.iter().any(|&t| {
         let base = t as usize * lay + k0 as usize;
-        blocks[base..base + CL as usize].iter().any(|&b| b != AIR)
+        cells[base..base + CL as usize].iter().any(|v| v.block() != AIR)
     });
     if !any {
         return out;
@@ -173,7 +173,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         } else if k >= LAYERS {
             0
         } else {
-            blocks[t as usize * lay + k as usize].is_opaque() as u32
+            cells[t as usize * lay + k as usize].block().is_opaque() as u32
         }
     };
     for &t in tiles {
@@ -191,15 +191,16 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         let nb = &g.nbr[t as usize];
         let uv_tab: &[u32] = if n == 6 { hex_uv } else { pent_uv };
         let t_base = t as usize * lay;
-        let col = &blocks[t_base..t_base + lay];
+        let col = &cells[t_base..t_base + lay];
         for k in k_start..k1 {
-            let b = col[k as usize];
+            let cell = col[k as usize];
+            let b = cell.block();
             if b == AIR {
                 continue;
             }
             let fluid = is_fluid(b);
             let m = b.material();
-            let top_h = if fluid { fluid_surface(world, t, k, b) } else { 1.0 };
+            let top_h = if fluid { fluid_surface(world, t, k, cell) } else { 1.0 };
             let rb = radii[k as usize];
             let rt = if fluid && top_h != 1.0 {
                 planet::radius(k as f32 + top_h)
@@ -209,14 +210,14 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let target = if is_water(b) { &mut out.water } else { &mut out.opaque };
             let ao_ok = !fluid;
             // top
-            let above = if k + 1 < LAYERS { col[k as usize + 1] } else { AIR };
+            let above = if k + 1 < LAYERS { col[k as usize + 1].block() } else { AIR };
             if face_visible(b, above) || (fluid && top_h < 1.0 && !above.is_opaque()) {
                 let mut v = [Vertex::zeroed(); 6];
                 if ao_ok && k + 1 < LAYERS {
                     let kp1 = (k + 1) as usize;
                     let mut nb_op = [0u32; 6];
                     for i in 0..n {
-                        nb_op[i] = blocks[nb[i] as usize * lay + kp1].is_opaque() as u32;
+                        nb_op[i] = cells[nb[i] as usize * lay + kp1].block().is_opaque() as u32;
                     }
                     for i in 0..n {
                         let a1 = nb_op[(i + n - 1) % n];
@@ -233,7 +234,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             }
             // bottom
             if k > 0 {
-                let below = col[k as usize - 1];
+                let below = col[k as usize - 1].block();
                 if face_visible(b, below) {
                     let mut v = [Vertex::zeroed(); 6];
                     for i in 0..n {
@@ -250,7 +251,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             };
             for i in 0..n {
                 let other = nb[i];
-                let nbb = blocks[other as usize * lay + k as usize];
+                let nbb = cells[other as usize * lay + k as usize].block();
                 if !face_visible(b, nbb) {
                     continue;
                 }
@@ -260,8 +261,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                     let right = nb[j];
                     let up = op(other, k + 1);
                     let dn = op(other, k - 1);
-                    let l = blocks[left as usize * lay + k as usize].is_opaque() as u32;
-                    let r = blocks[right as usize * lay + k as usize].is_opaque() as u32;
+                    let l = cells[left as usize * lay + k as usize].block().is_opaque() as u32;
+                    let r = cells[right as usize * lay + k as usize].block().is_opaque() as u32;
                     let f = |a: u32, c: u32| 3 - a - c - (a & c);
                     (f(dn, l), f(dn, r), f(up, r), f(up, l))
                 } else {

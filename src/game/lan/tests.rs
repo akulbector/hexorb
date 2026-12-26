@@ -97,14 +97,14 @@ fn host_and_guests_reach_the_same_world() {
     h.world.set_edit(ring[40], 100, world::AIR);
     // a guest whose generated world differs in one chunk gets it fixed
     let mut gw = flat_world();
-    gw.blocks[world::cell_index(ring[50], 60)] = world::DIRT;
+    gw.cells[world::cell_index(ring[50], 60)] = world::DIRT.into();
     let mut g1 = join(&mut h, &addr, "Alice", gw);
     match &g1.role {
         Role::Guest(g) => assert_eq!(g.mismatched_chunks, 1, "{}", g.world_check),
         _ => unreachable!(),
     }
     step_all(&mut [&mut h, &mut g1], 20);
-    assert_eq!(h.world.blocks, g1.world.blocks, "guest has the edited world after joining");
+    assert_eq!(h.world.cells, g1.world.cells, "guest has the edited world after joining");
     // edits from both sides
     g1.change_block(ring[60], 101, world::LAMP);
     g1.change_block(ring[61], 100, world::AIR);
@@ -130,7 +130,7 @@ fn host_and_guests_reach_the_same_world() {
     let wet = ring.iter().filter(|&&t| world::is_water(h.world.get(t, 101))).count();
     assert!(wet > 5, "water flowed on the host ({wet} cells)");
     for g in [&g1, &g2, &g3] {
-        assert_eq!(h.world.blocks, g.world.blocks, "{} sees the same blocks", g.name);
+        assert_eq!(h.world.cells, g.world.cells, "{} sees the same blocks", g.name);
         assert_eq!(g.world.get(ring[60], 101), world::LAMP);
         assert!(!g.world.get(ring[61], 100).is_solid(), "the dug cell is open (water may have run in)");
         let hh = mob_health(&h, mid);
@@ -149,12 +149,12 @@ fn host_and_guests_reach_the_same_world() {
     assert!((seen - hp).length() < 0.5);
     // a refused change is corrected
     let bed = world::cell_index(ring[5], 0) as u32;
-    g1.world.set_synced(bed, world::AIR);
+    g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
-        g.conn.send(&Msg::SetBlock { cell: bed, expect: world::BEDROCK, block: world::AIR });
+        g.conn.send(&Msg::SetBlock { cell: bed, expect: world::BEDROCK.into(), block: world::AIR.into() });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
-    assert_eq!(g1.world.blocks[bed as usize], world::BEDROCK);
+    assert_eq!(g1.world.cells[bed as usize].block(), world::BEDROCK);
     // the host leaving is reported to every guest
     h.host_shutdown();
     drop(h);

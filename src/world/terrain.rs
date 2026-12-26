@@ -38,7 +38,7 @@ impl Terrain {
         b.abs() < 0.075
     }
 
-    fn fill_column(&self, t: u32, d: Vec3, col: &mut [Block], seed: u64, cave_radii: &[f32; LAYERS as usize]) -> u8 {
+    fn fill_column(&self, t: u32, d: Vec3, col: &mut [Voxel], seed: u64, cave_radii: &[f32; LAYERS as usize]) -> u8 {
         let h = self.height(d);
         let fill_top = h.max(SEA_LEVEL);
         let h_sub3 = h - 3;
@@ -70,7 +70,7 @@ impl Terrain {
             } else {
                 WATER
             };
-            col[k as usize] = b;
+            col[k as usize] = b.into();
         }
         // caves, kept away from the sea floor so they do not flood;
         // the deepest cave cells hold still lava pools
@@ -91,7 +91,7 @@ impl Terrain {
                     let kj = k + j;
                     let p = d * cave_radii[kj];
                     if self.pc2.noise(p.x, p.y, p.z).abs() < 0.075 {
-                        col[kj] = if kj <= 22 { LAVA } else { AIR };
+                        col[kj] = if kj <= 22 { LAVA } else { AIR }.into();
                     }
                 }
             }
@@ -100,7 +100,7 @@ impl Terrain {
         while k < k_end {
             let p = d * cave_radii[k];
             if self.cave_scaled(p) {
-                col[k] = if k <= 22 { LAVA } else { AIR };
+                col[k] = if k <= 22 { LAVA } else { AIR }.into();
             }
             k += 1;
         }
@@ -119,7 +119,7 @@ impl World {
         }
         let per = TILE_COUNT.div_ceil(threads.max(1));
         let lay = LAYERS as usize;
-        let mut iter = w.blocks.chunks_mut(per * lay).zip(w.heights.chunks_mut(per)).enumerate();
+        let mut iter = w.cells.chunks_mut(per * lay).zip(w.heights.chunks_mut(per)).enumerate();
         let first = iter.next();
         let grid = &w.grid;
         let terrain_ref = &terrain;
@@ -182,7 +182,8 @@ mod tests {
     /// order, and of the surface heights.
     fn world_hash(w: &World) -> u64 {
         let mut h = crate::net::Hasher64::new();
-        let ids: Vec<u8> = (0..TILE_COUNT as u32).flat_map(|t| (0..LAYERS).map(move |k| (t, k))).map(|(t, k)| w.get(t, k).0).collect();
+        let ids: Vec<u8> = w.cells.iter().map(|v| v.block().0 as u8).collect();
+        assert!(w.cells.iter().all(|v| v.state() == 0 && v.block().0 < 256), "generated cells have no state");
         h.bytes(&ids);
         h.bytes(&w.heights);
         h.finish()

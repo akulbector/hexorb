@@ -1,6 +1,6 @@
 use super::*;
 use crate::craft::{Item, NOTHING};
-use crate::world::{item_from_legacy, legacy_item_id};
+use crate::world::{item_from_legacy, legacy_item_id, legacy_voxel, voxel_from_legacy};
 
 #[derive(Default)]
 pub struct W(pub Vec<u8>);
@@ -229,7 +229,7 @@ impl Msg {
                 w.u32(cells.len() as u32);
                 for &(c, b) in cells {
                     w.u32(c);
-                    w.u8(b.0);
+                    w.u8(legacy_voxel(b));
                 }
             }
             Msg::InitDone | Msg::Bye => {}
@@ -279,8 +279,8 @@ impl Msg {
             }
             Msg::SetBlock { cell, expect, block } => {
                 w.u32(*cell);
-                w.u8(expect.0);
-                w.u8(block.0);
+                w.u8(legacy_voxel(*expect));
+                w.u8(legacy_voxel(*block));
             }
             Msg::HitMob { id, damage, from } => {
                 w.u32(*id);
@@ -361,7 +361,7 @@ impl Msg {
                 let n = r.count(5)?;
                 let mut cells = Vec::with_capacity(n);
                 for _ in 0..n {
-                    cells.push((r.u32()?, Block(r.u8()?)));
+                    cells.push((r.u32()?, voxel_from_legacy(r.u8()?)));
                 }
                 Msg::Blocks { cells }
             }
@@ -402,7 +402,7 @@ impl Msg {
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
             12 => Msg::Inventory { items: get_inventory(&mut r)?, hotbar: get_items(&mut r)? },
-            13 => Msg::SetBlock { cell: r.u32()?, expect: Block(r.u8()?), block: Block(r.u8()?) },
+            13 => Msg::SetBlock { cell: r.u32()?, expect: voxel_from_legacy(r.u8()?), block: voxel_from_legacy(r.u8()?) },
             14 => Msg::HitMob { id: r.u32()?, damage: r.f32()?, from: r.v3()? },
             15 => Msg::HitPlayer { id: r.u16()?, damage: r.f32()?, from: r.v3()? },
             16 => {
@@ -426,6 +426,7 @@ impl Msg {
 mod tests {
     use super::*;
     use crate::craft;
+    use crate::world;
 
     fn every_message() -> Vec<Msg> {
         let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5 };
@@ -455,7 +456,7 @@ mod tests {
                 pvp: false,
                 players: vec![],
             })),
-            Msg::Blocks { cells: vec![(0, Block(0)), (12345678, Block(14)), (u32::MAX, Block(255))] },
+            Msg::Blocks { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u32::MAX, world::water_flow(4))] },
             Msg::InitDone,
             Msg::RequestChunks { ids: vec![0, 6743] },
             Msg::ChunkData { id: 42, data: rle_encode(&[1, 1, 1, 0, 0, 5]) },
@@ -469,7 +470,7 @@ mod tests {
             Msg::PlayerLeft { id: 4, reason: "quit".into() },
             Msg::PlayerState { t: 3.25, p },
             Msg::Inventory { items: vec![(craft::SAND, 64)], hotbar: [craft::SAND, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING] },
-            Msg::SetBlock { cell: 77, expect: Block(3), block: Block(0) },
+            Msg::SetBlock { cell: 77, expect: Voxel(3), block: Voxel(0) },
             Msg::HitMob { id: 9, damage: 4.0, from: [0.0, 1.0, 0.0] },
             Msg::HitPlayer { id: 1, damage: 2.0, from: [0.0, 0.0, 1.0] },
             Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]) },
@@ -504,7 +505,7 @@ mod tests {
         // known bytes: the layout must not depend on the platform
         let hello = Msg::Hello { protocol: 1, version: "v".into(), name: "n".into(), grid_hash: 2 }.encode();
         assert_eq!(hello, [23, 0, 0, 0, 1, b'H', b'X', b'R', b'B', 1, 0, 0, 0, 1, 0, b'v', 1, 0, b'n', 2, 0, 0, 0, 0, 0, 0, 0]);
-        let blocks = Msg::Blocks { cells: vec![(0x01020304, Block(9))] }.encode();
+        let blocks = Msg::Blocks { cells: vec![(0x01020304, Voxel(9))] }.encode();
         assert_eq!(blocks, [10, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 9]);
         let f = Msg::HitMob { id: 1, damage: 1.0, from: [0.0, -2.0, 0.5] }.encode();
         assert_eq!(&f[9..13], &[0, 0, 0x80, 0x3f]);

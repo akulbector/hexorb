@@ -223,7 +223,7 @@ impl Game {
                     if cells.len() == n {
                         let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
                         for (i, b) in idx.into_iter().zip(cells) {
-                            self.world.set_synced(i as u32, world::Block(b));
+                            self.world.set_synced(i as u32, world::voxel_from_legacy(b));
                         }
                     }
                 }

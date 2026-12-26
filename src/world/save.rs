@@ -23,7 +23,7 @@ const LEGACY_ITEMS: [(u8, Item); 6] = [
 
 pub fn legacy_item_id(i: Item) -> u8 {
     match i.def().places {
-        Some(b) => b.0,
+        Some(b) => b.0 as u8,
         None => LEGACY_ITEMS.iter().find(|(_, it)| *it == i).map_or(0, |(id, _)| *id),
     }
 }
@@ -32,8 +32,30 @@ pub fn legacy_item_id(i: Item) -> u8 {
 pub fn item_from_legacy(id: u8) -> Option<Item> {
     match id {
         0 => Some(craft::NOTHING),
-        1..64 => Item::placing(Block(id)),
+        1..64 => Item::placing(Block(id as u16)),
         _ => LEGACY_ITEMS.iter().find(|(l, _)| *l == id).map(|(_, i)| *i),
+    }
+}
+
+/// One cell as formats 1 and 2 wrote it: the block id, except flowing
+/// water of level 1..=7 as 15 + level and flowing lava of level 1..=3 as
+/// 23 + level.
+/// Values no block ever had become air.
+pub fn voxel_from_legacy(b: u8) -> Voxel {
+    match b {
+        16..=22 => water_flow(b - 15),
+        24..=26 => lava_flow(b - 23),
+        _ if b <= LAVA.0 as u8 => Block(b as u16).into(),
+        _ => AIR.into(),
+    }
+}
+
+pub fn legacy_voxel(v: Voxel) -> u8 {
+    let b = v.block();
+    match b.def().fluid {
+        Some(Fluid::Water) if v.state() > 0 => 15 + v.state(),
+        Some(Fluid::Lava) if v.state() > 0 => 23 + v.state(),
+        _ => b.0 as u8,
     }
 }
 
@@ -42,7 +64,7 @@ pub fn item_from_legacy(id: u8) -> Option<Item> {
 pub struct SaveFile {
     pub seed: u64,
     pub state: SaveState,
-    pub edits: Vec<(u32, Block)>,
+    pub edits: Vec<(u32, Voxel)>,
     pub players: Vec<(String, SaveState)>,
 }
 
@@ -57,11 +79,11 @@ impl World {
         let mut out = w.0;
         out.extend_from_slice(&(self.edits.len() as u32).to_le_bytes());
         // sorted so the file does not depend on hash map order
-        let mut edits: Vec<(u32, Block)> = self.edits.iter().map(|(&i, &b)| (i, b)).collect();
+        let mut edits: Vec<(u32, Voxel)> = self.edits.iter().map(|(&i, &v)| (i, v)).collect();
         edits.sort_unstable_by_key(|e| e.0);
-        for (i, b) in edits {
+        for (i, v) in edits {
             out.extend_from_slice(&i.to_le_bytes());
-            out.push(b.0);
+            out.push(legacy_voxel(v));
         }
         let mut w = crate::net::W(out);
         w.u32(players.len() as u32);
@@ -99,7 +121,7 @@ impl World {
         for _ in 0..ne {
             let i = r.u32().ok()?;
             let b = r.u8().ok()?;
-            edits.push((i, Block(b)));
+            edits.push((i, voxel_from_legacy(b)));
         }
         let mut players = Vec::new();
         if version >= 2 {
@@ -113,18 +135,17 @@ impl World {
         Some(SaveFile { seed, state, edits, players })
     }
 
-    pub fn apply_edits(&mut self, edits: &[(u32, Block)]) {
-        for &(i, b) in edits {
-            if (i as usize) < self.blocks.len() {
-                self.blocks[i as usize] = b;
-                self.edits.insert(i, b);
+    pub fn apply_edits(&mut self, edits: &[(u32, Voxel)]) {
+        for &(i, v) in edits {
+            if (i as usize) < self.cells.len() {
+                self.cells[i as usize] = v;
+                self.edits.insert(i, v);
                 if let Some(d) = &mut self.net_dirty {
                     d.push(i);
                 }
-                let t = i / LAYERS as u32;
-                let k = (i % LAYERS as u32) as i32;
-                self.note_edit_visibility(t, k, b);
-                if is_fluid(b) && !is_source(b) {
+                let (t, k) = cell_of(i);
+                self.note_edit_visibility(t, k, v.block());
+                if is_fluid(v.block()) && !is_source(v) {
                     self.wake(t, k);
                 }
             }
@@ -168,7 +189,7 @@ mod tests {
         assert_eq!(w2.get(5, 41), BRICK);
         assert_eq!(w2.get(77, 40), AIR);
         assert_eq!(w2.get(1000, 45), LAMP);
-        assert_eq!(w2.blocks, w.blocks);
+        assert_eq!(w2.cells, w.cells);
     }
 
     /// A file written by the single-player game before LAN play existed.
@@ -186,14 +207,14 @@ mod tests {
         data.extend_from_slice(&2u32.to_le_bytes());
         for (i, b) in [(5u32, BRICK), (900u32, AIR)] {
             data.extend_from_slice(&i.to_le_bytes());
-            data.push(b.0);
+            data.push(b.0 as u8);
         }
         let f = World::parse_save(&data).unwrap();
         assert_eq!(f.seed, 77);
         assert_eq!(f.state.player[6], 55.0);
         assert_eq!(f.state.inventory, vec![(craft::PLANKS, 12)]);
         assert_eq!(f.state.hotbar[1], craft::WOOD_PICK);
-        assert_eq!(f.edits, vec![(5, BRICK), (900, AIR)]);
+        assert_eq!(f.edits, vec![(5, BRICK.into()), (900, AIR.into())]);
         assert!(f.players.is_empty());
         assert!(World::parse_save(&data[..data.len() - 1]).is_none());
     }
@@ -204,7 +225,7 @@ mod tests {
     fn reads_old_fixture_files() {
         let v1 = World::parse_save(include_bytes!("fixtures/save_v1.bin")).unwrap();
         let v2 = World::parse_save(include_bytes!("fixtures/save_v2.bin")).unwrap();
-        let edits: Vec<(u32, Block)> = vec![(5, BRICK), (900, AIR), (12_345, LAMP), (40_001, WATER), (40_002, Block(18)), (40_003, LAVA), (40_004, Block(25)), (2_000_000, PLANKS)];
+        let edits: Vec<(u32, Voxel)> = vec![(5, BRICK.into()), (900, AIR.into()), (12_345, LAMP.into()), (40_001, WATER.into()), (40_002, water_flow(3)), (40_003, LAVA.into()), (40_004, lava_flow(2)), (2_000_000, PLANKS.into())];
         use craft::{GLIMMER, NOTHING, STICK, STONE_PICK, WOOD_PICK};
         let state = SaveState {
             player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
@@ -231,8 +252,23 @@ mod tests {
             assert_eq!(item_from_legacy(old), Some(item), "{}", item.name());
         }
         assert_eq!(legacy_item_id(craft::GLIMMER), 105);
-        assert_eq!(legacy_item_id(craft::BRICK), BRICK.0);
-        assert_eq!(item_from_legacy(GRASS.0), None);
+        assert_eq!(legacy_item_id(craft::BRICK), BRICK.0 as u8);
+        assert_eq!(item_from_legacy(GRASS.0 as u8), None);
         assert_eq!(item_from_legacy(106), None);
+    }
+
+    /// Flowing fluid levels, stored as extra block ids in formats 1 and 2,
+    /// come back as the fluid block with the level in its state.
+    #[test]
+    fn old_fluid_ids_become_state() {
+        assert_eq!(voxel_from_legacy(18), water_flow(3));
+        assert_eq!(fluid_level(voxel_from_legacy(18)), 3);
+        assert_eq!(voxel_from_legacy(25), lava_flow(2));
+        assert_eq!(voxel_from_legacy(WATER.0 as u8), Voxel::from(WATER));
+        for b in (0..=14u8).chain(16..=22).chain(24..=26) {
+            assert_eq!(legacy_voxel(voxel_from_legacy(b)), b);
+        }
+        assert_eq!(voxel_from_legacy(15), Voxel::from(AIR));
+        assert_eq!(voxel_from_legacy(200), Voxel::from(AIR));
     }
 }

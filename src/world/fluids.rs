@@ -1,15 +1,5 @@
 use super::*;
 
-/// The table row for a block id: flowing fluid ids use their source's row.
-pub fn canonical(b: Block) -> Block {
-    if (WATER_FLOW_MIN..=WATER_FLOW_MAX).contains(&b) {
-        WATER
-    } else if (LAVA_FLOW_MIN..=LAVA_FLOW_MAX).contains(&b) {
-        LAVA
-    } else {
-        b
-    }
-}
 pub fn is_water(b: Block) -> bool {
     b.def().fluid == Some(Fluid::Water)
 }
@@ -19,37 +9,40 @@ pub fn is_lava(b: Block) -> bool {
 pub fn is_fluid(b: Block) -> bool {
     b.def().fluid.is_some()
 }
-pub fn is_source(b: Block) -> bool {
-    b == WATER || b == LAVA
+/// A fluid cell that does not drain away: flow level 0 in its state.
+pub fn is_source(v: Voxel) -> bool {
+    is_fluid(v.block()) && v.state() == 0
 }
-pub fn fluid_level(b: Block) -> u8 {
-    match b {
-        WATER => WATER_SOURCE_LEVEL,
-        LAVA => LAVA_SOURCE_LEVEL,
-        _ if is_water(b) => b.0 - 15,
-        _ if is_lava(b) => b.0 - 23,
-        _ => 0,
+/// Flow level of a fluid cell: the source level for a source, otherwise
+/// the level in its state; 0 for anything that is not fluid.
+pub fn fluid_level(v: Voxel) -> u8 {
+    match v.block().def().fluid {
+        Some(Fluid::Water) if v.state() == 0 => WATER_SOURCE_LEVEL,
+        Some(Fluid::Lava) if v.state() == 0 => LAVA_SOURCE_LEVEL,
+        Some(_) => v.state(),
+        None => 0,
     }
 }
-pub fn water_flow(level: u8) -> Block {
-    Block(15 + level.clamp(1, 7))
+pub fn water_flow(level: u8) -> Voxel {
+    Voxel::new(WATER, level.clamp(1, WATER_SOURCE_LEVEL - 1))
 }
-pub fn lava_flow(level: u8) -> Block {
-    Block(23 + level.clamp(1, 3))
+pub fn lava_flow(level: u8) -> Voxel {
+    Voxel::new(LAVA, level.clamp(1, LAVA_SOURCE_LEVEL - 1))
 }
 /// Height of a fluid surface within its cell, 0..1: 1 when the same fluid
 /// is above, 0.88 for a source, otherwise in proportion to the flow level.
 /// The water and lava meshes are drawn at this height.
-pub fn fluid_surface(world: &World, t: u32, k: i32, b: Block) -> f32 {
+pub fn fluid_surface(world: &World, t: u32, k: i32, v: Voxel) -> f32 {
+    let b = v.block();
     let above = world.get(t, k + 1);
     if (is_water(b) && is_water(above)) || (is_lava(b) && is_lava(above)) {
         return 1.0;
     }
-    if is_source(b) {
+    if is_source(v) {
         return 0.88;
     }
-    let max = if is_water(b) { 8.0 } else { 4.0 };
-    (fluid_level(b) as f32 / max * 0.88).max(0.12)
+    let max = if is_water(b) { WATER_SOURCE_LEVEL } else { LAVA_SOURCE_LEVEL } as f32;
+    (fluid_level(v) as f32 / max * 0.88).max(0.12)
 }
 
 /// Fluid at layer coordinate `y` in column `t`, if `y` is below that
@@ -67,7 +60,7 @@ pub fn fluid_at(world: &World, t: u32, y: f32) -> Option<(bool, f32)> {
     while top < k + 8 && same(world.get(t, top + 1)) {
         top += 1;
     }
-    let surface = top as f32 + fluid_surface(world, t, top, world.get(t, top));
+    let surface = top as f32 + fluid_surface(world, t, top, world.voxel(t, top));
     if y < surface { Some((lava, surface)) } else { None }
 }
 
@@ -136,29 +129,23 @@ impl World {
         }
         self.fluid_updates_last += cells.len();
         // compute all new states first so the update order does not matter
-        let mut writes: Vec<(u32, i32, Block)> = Vec::new();
+        let mut writes: Vec<(u32, i32, Voxel)> = Vec::new();
         for &c in &cells {
-            let t = c / LAYERS as u32;
-            let k = (c % LAYERS as u32) as i32;
-            let cur = self.get(t, k);
+            let (t, k) = cell_of(c);
+            let cur = self.voxel(t, k);
             let new = self.fluid_target(t, k, cur, lava);
             if new != cur {
                 writes.push((t, k, new));
             }
         }
-        for (t, k, b) in writes {
+        for (t, k, v) in writes {
             let old = self.get(t, k);
+            let b = v.block();
             if b == STONE && is_lava(old) {
                 self.stone_made += 1;
             }
-            self.set_raw(t, k, b);
-            let ci = cell_index(t, k) as u32;
-            self.edits.insert(ci, b);
-            if let Some(d) = &mut self.net_dirty {
-                d.push(ci);
-            }
-            self.note_edit_visibility(t, k, b);
-            self.changed.push((t, k));
+            self.set_raw(t, k, v);
+            self.record_change(cell_index(t, k) as u32, v);
             let mut around = [(0u32, 0i32); 9];
             around[0] = (t, k);
             around[1] = (t, k + 1);
@@ -173,7 +160,7 @@ impl World {
                     continue;
                 }
                 let i = cell_index(c, kk) as u32;
-                let nb = self.blocks[i as usize];
+                let nb = self.cells[i as usize].block();
                 if is_water(b) || is_water(old) || is_water(nb) {
                     self.water_active.insert(i);
                 }
@@ -191,32 +178,33 @@ impl World {
         self.grid.neighbors(t).iter().any(|&n| is_water(self.get(n, k)))
     }
 
-    /// The block a cell should hold after one flow step.
-    fn fluid_target(&self, t: u32, k: i32, cur: Block, lava: bool) -> Block {
+    /// What a cell should hold after one flow step.
+    fn fluid_target(&self, t: u32, k: i32, v: Voxel, lava: bool) -> Voxel {
+        let cur = v.block();
         if lava {
             if is_lava(cur) && self.touches_water(t, k) {
-                return STONE;
+                return STONE.into();
             }
-            if cur == LAVA || !(cur == AIR || is_lava(cur) || is_water(cur)) {
-                return cur;
+            if (is_lava(cur) && is_source(v)) || !(cur == AIR || is_fluid(cur)) {
+                return v;
             }
             let level = self.inflow(t, k, true);
             if level == 0 {
-                return if is_lava(cur) { AIR } else { cur };
+                return if is_lava(cur) { AIR.into() } else { v };
             }
             if is_water(cur) || self.touches_water(t, k) {
-                return STONE;
+                return STONE.into();
             }
             lava_flow(level)
         } else {
             if is_lava(cur) {
-                return if self.touches_water(t, k) { STONE } else { cur };
+                return if self.touches_water(t, k) { STONE.into() } else { v };
             }
-            if cur == WATER || !(cur == AIR || is_water(cur)) {
-                return cur;
+            if is_source(v) || !(cur == AIR || is_water(cur)) {
+                return v;
             }
             let level = self.inflow(t, k, false);
-            if level == 0 { AIR } else { water_flow(level) }
+            if level == 0 { AIR.into() } else { water_flow(level) }
         }
     }
 
@@ -229,16 +217,16 @@ impl World {
         }
         let mut best = 0u8;
         for &n in self.grid.neighbors(t) {
-            let b = self.get(n, k);
-            if !same(b) {
+            let v = self.voxel(n, k);
+            if !same(v.block()) {
                 continue;
             }
             // a fluid cell spreads sideways only when something holds it up
-            let below = self.get(n, k - 1);
-            if below == AIR || (same(below) && !is_source(below) && !is_source(b)) {
+            let below = self.voxel(n, k - 1);
+            if below.block() == AIR || (same(below.block()) && !is_source(below) && !is_source(v)) {
                 continue;
             }
-            let l = fluid_level(b);
+            let l = fluid_level(v);
             if l >= 2 {
                 best = best.max(l - 1);
             }
@@ -266,7 +254,7 @@ mod tests {
         run(&mut w, 12, false);
         let ring1 = w.grid.neighbors(t).to_vec();
         for &n in &ring1 {
-            assert_eq!(fluid_level(w.get(n, 51)), 7, "first ring level");
+            assert_eq!(fluid_level(w.voxel(n, 51)), 7, "first ring level");
             assert!(is_water(w.get(n, 51)));
         }
         let far = w.grid.ring(t, 7);

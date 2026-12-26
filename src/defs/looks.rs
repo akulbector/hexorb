@@ -118,11 +118,8 @@ impl GpuLook {
 /// entries are magenta so a missing look is easy to spot.
 pub fn palette() -> Vec<GpuLook> {
     let mut p = vec![GpuLook::of(&Look::flat(MAGENTA)); PALETTE_SIZE];
-    for (i, entry) in p.iter_mut().enumerate().take(FIGURE_MATERIAL_BASE) {
-        let b = crate::world::canonical(super::Block(i as u8));
-        if let Some(def) = super::BLOCKS.get(b.0 as usize) {
-            *entry = GpuLook::of(&Look { glow: def.look.glow || def.light > 0, ..def.look });
-        }
+    for (entry, def) in p.iter_mut().zip(super::BLOCKS) {
+        *entry = GpuLook::of(&Look { glow: def.look.glow || def.light > 0, ..def.look });
     }
     for (m, look) in FIGURE_LOOKS {
         p[*m as usize] = GpuLook::of(look);

@@ -14,12 +14,42 @@ pub use save::*;
 
 pub use crate::defs::blocks::*;
 
-/// Flowing water with level 1..=7 is block 15 + level.
-pub const WATER_FLOW_MIN: Block = Block(16);
-pub const WATER_FLOW_MAX: Block = Block(22);
-/// Flowing lava with level 1..=3 is block 23 + level.
-pub const LAVA_FLOW_MIN: Block = Block(24);
-pub const LAVA_FLOW_MAX: Block = Block(26);
+/// What one cell holds: a block id in the low `ID_BITS` bits and state
+/// bits above it. The state means different things for different blocks;
+/// a block that uses it says how in its row. Fluids keep their flow level
+/// there (0 for a source). The 6 bits leave room for a facing (tile edge
+/// 0 to 5) and an open flag, or a growth stage.
+///
+/// Two bytes per cell keep the whole planet (32.7 million cells) at 65 MB
+/// and let meshing, collision and fluid flow read a cell with one load and
+/// a mask, without looking anything up.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
+#[repr(transparent)]
+pub struct Voxel(pub u16);
+
+/// Bits of the block id; the other 6 of the 16 hold the state.
+pub const ID_BITS: u32 = 10;
+const ID_MASK: u16 = (1 << ID_BITS) - 1;
+
+impl Voxel {
+    pub const fn new(b: Block, state: u8) -> Voxel {
+        Voxel((b.0 & ID_MASK) | ((state as u16) << ID_BITS))
+    }
+    #[inline]
+    pub const fn block(self) -> Block {
+        Block(self.0 & ID_MASK)
+    }
+    #[inline]
+    pub const fn state(self) -> u8 {
+        (self.0 >> ID_BITS) as u8
+    }
+}
+
+impl From<Block> for Voxel {
+    fn from(b: Block) -> Voxel {
+        Voxel::new(b, 0)
+    }
+}
 
 pub const WATER_SOURCE_LEVEL: u8 = 8;
 pub const LAVA_SOURCE_LEVEL: u8 = 4;
@@ -29,10 +59,18 @@ pub fn cell_index(t: u32, k: i32) -> usize {
     t as usize * LAYERS as usize + k as usize
 }
 
+/// Tile and layer of a cell index.
+#[inline]
+pub fn cell_of(i: u32) -> (u32, i32) {
+    (i / LAYERS as u32, (i % LAYERS as u32) as i32)
+}
+
 pub struct World {
     pub grid: Grid,
-    pub blocks: Vec<Block>,
-    pub edits: HashMap<u32, Block>,
+    /// every cell of the planet, by `cell_index`
+    pub cells: Vec<Voxel>,
+    /// every cell changed since generation, with what it holds now
+    pub edits: HashMap<u32, Voxel>,
     pub seed: u64,
     /// generated surface layer per tile
     pub heights: Vec<u8>,
@@ -66,7 +104,7 @@ impl World {
         let gcount = grid.groups.len();
         World {
             grid,
-            blocks: vec![AIR; TILE_COUNT * LAYERS as usize],
+            cells: vec![Voxel::from(AIR); TILE_COUNT * LAYERS as usize],
             edits: HashMap::new(),
             seed,
             heights: vec![0; TILE_COUNT],
@@ -90,7 +128,7 @@ impl World {
         let mut w = World::empty(grid, 1);
         for t in 0..TILE_COUNT as u32 {
             for k in 0..=top {
-                w.blocks[cell_index(t, k)] = STONE;
+                w.cells[cell_index(t, k)] = STONE.into();
             }
             w.heights[t as usize] = top as u8;
         }
@@ -142,57 +180,67 @@ impl World {
         }
     }
 
+    /// The block in cell (t, k): bedrock below the planet, air above it.
     #[inline]
     pub fn get(&self, t: u32, k: i32) -> Block {
-        if k < 0 {
-            return BEDROCK;
-        }
-        if k >= LAYERS || t == planet::NONE {
-            return AIR;
-        }
-        self.blocks[cell_index(t, k)]
+        self.voxel(t, k).block()
     }
 
-    pub fn set_raw(&mut self, t: u32, k: i32, b: Block) -> bool {
+    /// The block and state in cell (t, k), like `get`.
+    #[inline]
+    pub fn voxel(&self, t: u32, k: i32) -> Voxel {
+        if k < 0 {
+            return BEDROCK.into();
+        }
+        if k >= LAYERS || t == planet::NONE {
+            return AIR.into();
+        }
+        self.cells[cell_index(t, k)]
+    }
+
+    pub fn set_raw(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
         if !(0..LAYERS).contains(&k) || t == planet::NONE {
             return false;
         }
-        self.blocks[cell_index(t, k)] = b;
+        self.cells[cell_index(t, k)] = v.into();
         true
     }
 
-    /// Set a block as a lasting change: recorded for saving, remeshed and
+    /// Set a cell as a lasting change: recorded for saving, remeshed and
     /// fluids around it are woken up.
-    pub fn set_edit(&mut self, t: u32, k: i32, b: Block) -> bool {
-        if !self.set_raw(t, k, b) {
+    pub fn set_edit(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
+        let v = v.into();
+        if !self.set_raw(t, k, v) {
             return false;
         }
-        let i = cell_index(t, k) as u32;
-        self.edits.insert(i, b);
-        if let Some(d) = &mut self.net_dirty {
-            d.push(i);
-        }
-        self.note_edit_visibility(t, k, b);
-        self.changed.push((t, k));
+        self.record_change(cell_index(t, k) as u32, v);
         self.wake(t, k);
         true
     }
 
-    /// Set a block that the LAN host decided (or that this guest just
+    /// Note a change already written to cell `i`: keep it for saving and
+    /// for the LAN guests, and remesh around it.
+    fn record_change(&mut self, i: u32, v: Voxel) {
+        self.edits.insert(i, v);
+        if let Some(d) = &mut self.net_dirty {
+            d.push(i);
+        }
+        let (t, k) = cell_of(i);
+        self.note_edit_visibility(t, k, v.block());
+        self.changed.push((t, k));
+    }
+
+    /// Set a cell that the LAN host decided (or that this guest just
     /// changed and told the host about). Guests do not run fluid flow, so
     /// nothing is woken.
-    pub fn set_synced(&mut self, i: u32, b: Block) -> bool {
-        if i as usize >= self.blocks.len() {
+    pub fn set_synced(&mut self, i: u32, v: Voxel) -> bool {
+        if i as usize >= self.cells.len() || self.cells[i as usize] == v {
             return false;
         }
-        let t = i / LAYERS as u32;
-        let k = (i % LAYERS as u32) as i32;
-        if self.blocks[i as usize] == b {
-            return false;
-        }
-        self.blocks[i as usize] = b;
-        self.edits.insert(i, b);
-        self.note_edit_visibility(t, k, b);
+        self.cells[i as usize] = v;
+        let (t, k) = cell_of(i);
+        self.edits.insert(i, v);
+        self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
         true
     }
@@ -230,7 +278,7 @@ impl World {
         let mut h = crate::net::Hasher64::new();
         for &t in &self.grid.groups[g] {
             let base = t as usize * LAYERS as usize + cy * cl;
-            h.bytes(bytemuck::cast_slice(&self.blocks[base..base + cl]));
+            h.voxels(&self.cells[base..base + cl]);
         }
         h.finish()
     }

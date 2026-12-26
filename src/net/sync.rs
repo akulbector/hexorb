@@ -10,6 +10,7 @@ impl Hasher64 {
     pub fn word(&mut self, w: u64) {
         self.0 = (self.0 ^ w).wrapping_mul(0x0000_0100_0000_01B3 ^ 0xFF51_AFD7_ED55_8CCD).rotate_left(29);
     }
+    #[cfg(test)]
     pub fn bytes(&mut self, b: &[u8]) {
         let mut it = b.chunks_exact(8);
         for c in &mut it {
@@ -20,6 +21,20 @@ impl Hasher64 {
             let mut last = [0u8; 8];
             last[..rem.len()].copy_from_slice(rem);
             self.word(u64::from_le_bytes(last) ^ ((rem.len() as u64) << 56));
+        }
+    }
+    /// Cells four to a word, so the hash does not depend on byte order.
+    pub fn voxels(&mut self, v: &[crate::world::Voxel]) {
+        let mut it = v.chunks_exact(4);
+        for c in &mut it {
+            self.word(c[0].0 as u64 | (c[1].0 as u64) << 16 | (c[2].0 as u64) << 32 | (c[3].0 as u64) << 48);
+        }
+        let mut last = 0u64;
+        for (j, c) in it.remainder().iter().enumerate() {
+            last |= (c.0 as u64) << (16 * j);
+        }
+        if !it.remainder().is_empty() {
+            self.word(last ^ ((it.remainder().len() as u64) << 62));
         }
     }
     pub fn finish(&self) -> u64 {

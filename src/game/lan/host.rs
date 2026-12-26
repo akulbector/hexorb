@@ -141,7 +141,7 @@ impl Game {
             players,
         })));
         // every change since the world was generated, sorted by cell
-        let mut edits: Vec<(u32, world::Block)> = self.world.edits.iter().map(|(&i, _)| (i, self.world.blocks[i as usize])).collect();
+        let mut edits: Vec<(u32, world::Voxel)> = self.world.edits.iter().map(|(&i, _)| (i, self.world.cells[i as usize])).collect();
         edits.sort_unstable_by_key(|e| e.0);
         for part in edits.chunks(100_000) {
             c.send(&Msg::Blocks { cells: part.to_vec() });
@@ -219,14 +219,15 @@ impl Game {
                 }
             }
             Msg::SetBlock { cell, expect, block } => {
-                if cell as usize >= self.world.blocks.len() {
+                if cell as usize >= self.world.cells.len() {
                     return;
                 }
-                let t = cell / planet::LAYERS as u32;
-                let k = (cell % planet::LAYERS as u32) as i32;
-                let cur = self.world.get(t, k);
-                let same = cur == expect || (world::is_fluid(cur) && world::is_fluid(expect)) || (cur == world::AIR && world::is_fluid(expect));
-                let legal = cur.def().breakable() && (block == world::AIR || craft::Item::placing(block).is_some());
+                let (t, k) = world::cell_of(cell);
+                let cur = self.world.voxel(t, k);
+                let (cb, eb, bb) = (cur.block(), expect.block(), block.block());
+                // fluid may have flowed in or out since the guest looked
+                let same = cur == expect || (world::is_fluid(cb) && world::is_fluid(eb)) || (cb == world::AIR && world::is_fluid(eb));
+                let legal = cb.def().breakable() && (bb == world::AIR || craft::Item::placing(bb).is_some());
                 if same && legal {
                     if cur != block {
                         self.world.set_edit(t, k, block);
@@ -260,7 +261,7 @@ impl Game {
                 let mut out = Vec::new();
                 for cid in ids.into_iter().take(count) {
                     if (cid as usize) < count {
-                        let data: Vec<u8> = self.world.chunk_cells(cid as usize).map(|i| self.world.blocks[i].0).collect();
+                        let data: Vec<u8> = self.world.chunk_cells(cid as usize).map(|i| world::legacy_voxel(self.world.cells[i])).collect();
                         out.push(Msg::ChunkData { id: cid, data: net::rle_encode(&data) });
                     }
                 }
@@ -294,7 +295,7 @@ impl Game {
             if !d.is_empty() {
                 d.sort_unstable();
                 d.dedup();
-                cells = d.iter().map(|&i| (i, self.world.blocks[i as usize])).collect();
+                cells = d.iter().map(|&i| (i, self.world.cells[i as usize])).collect();
                 d.clear();
             }
         }
