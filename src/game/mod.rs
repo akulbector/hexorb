@@ -15,7 +15,7 @@ mod smoke;
 mod update;
 
 pub(crate) use app::run;
-use crate::{craft, mesh, mobs, planet, player, render, sound, text, world};
+use crate::{combat, craft, mesh, mobs, planet, player, render, sound, text, world};
 
 use craft::{Icon, Inventory, Item, NOTHING, RECIPES};
 use glam::{Mat4, Vec3};
@@ -93,7 +93,7 @@ struct Game {
     dig_shot_done: bool,
     attack_cd: f32,
     lava_cd: f32,
-    regen: f32,
+    recovery: combat::Recovery,
     ambience_timer: f32,
     smoke_log: Vec<String>,
     remesh: BTreeSet<ChunkKey>,
@@ -259,7 +259,7 @@ impl Game {
             dig_shot_done: false,
             attack_cd: 0.0,
             lava_cd: 0.0,
-            regen: 0.0,
+            recovery: combat::Recovery::default(),
             ambience_timer: 0.0,
             smoke_log: Vec::new(),
             remesh: BTreeSet::new(),

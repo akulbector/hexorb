@@ -15,6 +15,19 @@ pub enum Habitat {
     NightOrCave,
 }
 
+/// How a creature hurts players. Every strike follows `windup` seconds
+/// in a pose the player can see, so they can step out of `reach`.
+#[derive(Clone, Copy)]
+pub struct Attack {
+    pub damage: f32,
+    pub reach: f32,
+    pub windup: f32,
+    pub cooldown: f32,
+    pub knockback: f32,
+}
+
+const HARMLESS: Attack = Attack { damage: 0., reach: 0., windup: 1., cooldown: 1., knockback: 0. };
+
 pub struct CreatureDef {
     pub name: &'static str,
     pub half_width: f32,
@@ -23,7 +36,11 @@ pub struct CreatureDef {
     pub speed: f32,
     pub behaviour: Behaviour,
     pub habitat: Habitat,
-    pub call: fn(f32) -> Sfx,
+    /// sound it makes now and then; quiet creatures have none
+    pub call: Option<fn(f32) -> Sfx>,
+    /// sound at the start of every wind-up
+    pub warn: Option<fn(f32) -> Sfx>,
+    pub attack: Attack,
     pub drops: &'static [(Item, u16, f32)],
     pub model: &'static [Part],
 }
@@ -34,6 +51,10 @@ pub struct Part {
     pub look: Material,
     pub pair: bool,
     pub stride: f32,
+    /// forward swing in radians about the top of the part at the end of a wind-up
+    pub raise: f32,
+    /// growth of the part at the end of a wind-up, as a fraction of its size
+    pub swell: f32,
 }
 
 const fn part(center: [f32; 3], half: [f32; 3], look: Material) -> Part {
@@ -43,6 +64,13 @@ const fn part(center: [f32; 3], half: [f32; 3], look: Material) -> Part {
         look,
         pair: false,
         stride: 0.,
+        raise: 0.,
+        swell: 0.,
+    }
+}
+impl Part {
+    const fn raised(self, raise: f32) -> Part {
+        Part { raise, ..self }
     }
 }
 const fn pair(center: [f32; 3], half: [f32; 3], look: Material) -> Part {
@@ -70,7 +98,7 @@ macro_rules! creatures {
             pub fn from_net_kind(k:u16)->Option<Self> { Self::ALL.get(k as usize).copied() }
             pub fn def(self)->&'static CreatureDef { &ROWS[self as usize] }
             pub fn name(self)->&'static str { self.def().name }
-            pub fn hostile(self)->bool { self.def().behaviour==Behaviour::Chase }
+            pub fn hostile(self)->bool { self.def().behaviour!=Behaviour::Wander }
         }
     }
 }
@@ -78,7 +106,7 @@ macro_rules! creatures {
 creatures! {
     0 Mossback CreatureDef {
         name:"Mossback",half_width:0.42,height:1.,health:8.,speed:1.4,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::MossbackCall,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::MossbackCall),warn:None,attack:HARMLESS,
         drops:&[(LEAVES,2,1.)],
         model:&[
             part([0.,0.5,0.],[0.38,0.22,0.5],SHELL),
@@ -91,14 +119,15 @@ creatures! {
     };
     1 Gloomstalker CreatureDef {
         name:"Gloomstalker",half_width:0.3,height:1.9,health:12.,speed:3.3,
-        behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,call:Sfx::StalkerGrowl,
+        behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,call:Some(Sfx::StalkerGrowl),warn:None,
+        attack:Attack{damage:3.,reach:1.25,windup:0.3,cooldown:1.,knockback:7.},
         drops:&[(GLIMMER,1,0.25)],
         model:&[
             part([0.,1.25,0.],[0.22,0.395,0.14],DUSK),
             part([0.,1.78,0.02],[0.17,0.15,0.15],DUSK),
             pair([0.07,1.8,0.175],[0.04,0.025,0.01],EMBER),
             limb([0.1,0.44,0.],[0.07,0.44,0.07],DUSK,1.),
-            limb([0.26,1.15,0.035],[0.065,0.4,0.065],DUSK,-1.),
+            limb([0.26,1.15,0.035],[0.065,0.4,0.065],DUSK,-1.).raised(1.3),
             part([0.,1.5,-0.2],[0.06,0.06,0.09],SPINE),
             part([0.,1.3,-0.2],[0.05,0.05,0.09],SPINE),
             part([0.,1.1,-0.2],[0.04,0.04,0.09],SPINE),
@@ -106,7 +135,7 @@ creatures! {
     };
     2 Cow CreatureDef {
         name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Moo,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Moo),warn:None,attack:HARMLESS,
         drops:&[(RAW_MEAT,2,1.),(LEATHER,1,0.8)],
         model:&[
             part([0.,0.86,0.],[0.39,0.34,0.62],CREAM),
@@ -125,7 +154,7 @@ creatures! {
     };
     3 Sheep CreatureDef {
         name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Bleat,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Bleat),warn:None,attack:HARMLESS,
         drops:&[(WOOL,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.7,0.],[0.383,0.335,0.495],FLEECE),
@@ -143,7 +172,7 @@ creatures! {
     };
     4 Pig CreatureDef {
         name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Grunt,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Grunt),warn:None,attack:HARMLESS,
         drops:&[(RAW_MEAT,2,1.)],
         model:&[
             part([0.,0.512,0.],[0.342,0.265,0.486],ROSE),
@@ -160,7 +189,7 @@ creatures! {
     };
     5 Chicken CreatureDef {
         name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
-        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Cluck,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Some(Sfx::Cluck),warn:None,attack:HARMLESS,
         drops:&[(FEATHER,2,1.),(RAW_MEAT,1,1.)],
         model:&[
             part([0.,0.389,0.],[0.18,0.174,0.242],CREAM),
@@ -183,6 +212,11 @@ pub fn check() -> Result<(), String> {
         ensure!(
             d.health > 0. && d.speed > 0. && d.half_width > 0. && d.height > 0. && !d.model.is_empty(),
             "bad dimensions {k:?}"
+        );
+        let a = d.attack;
+        ensure!(
+            !k.hostile() || (a.damage > 0. && a.reach > 0. && a.windup > 0. && a.cooldown > 0. && a.knockback >= 0.),
+            "bad attack {k:?}"
         );
         for p in d.model {
             ensure!(

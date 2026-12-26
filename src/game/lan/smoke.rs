@@ -126,7 +126,7 @@ impl Game {
                             self.pending_attack = true;
                         } else if j == 126 && self.attack_cd <= 0.0 {
                             // the ray missed: hit it directly so the test goes on
-                            self.hit_mob(i, 2.0);
+                            self.strike_mob(i, crate::combat::swing(craft::NOTHING, false, self.player.up()));
                         }
                     }
                 }
@@ -187,7 +187,7 @@ impl Game {
                             if self.target_mob == Some(i) {
                                 self.pending_attack = true;
                             } else {
-                                self.hit_mob(i, 2.0);
+                                self.strike_mob(i, crate::combat::swing(craft::NOTHING, false, self.player.up()));
                             }
                             self.net_log(format!("guest hit mob {}", self.mobs.list[i].id));
                         }

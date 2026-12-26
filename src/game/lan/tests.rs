@@ -134,9 +134,11 @@ fn host_and_guests_reach_the_same_world() {
     step_all(&mut [&mut h, &mut g1], 30);
     let gi = g1.mobs.index_of(mid).expect("guest sees the mob");
     g1.hotbar = 1;
-    g1.hit_mob(gi, 4.0);
+    g1.strike_mob(gi, combat::swing(craft::NOTHING, false, g1.player.up()));
+    // a second hit within the creature's invulnerable time would not count
+    step_all(&mut [&mut h, &mut g1], 30);
     let hi = h.mobs.index_of(mid).unwrap();
-    h.hit_mob(hi, 3.0);
+    h.strike_mob(hi, combat::swing(craft::NOTHING, false, h.player.up()));
     // a second and a third guest join late
     let mut g2 = join(&mut h, &addr, "Bob", flat_world());
     let mut g3 = join(&mut h, &addr, "Cleo", flat_world());
@@ -153,7 +155,7 @@ fn host_and_guests_reach_the_same_world() {
         let gh = mob_health(g, mid);
         assert!(hh.is_some() && gh.is_some(), "mob alive on both");
         assert!((hh.unwrap() - gh.unwrap()).abs() < 0.5, "mob health {hh:?} vs {gh:?}");
-        assert!(hh.unwrap() < 8.0 - 6.9, "both hits landed: {hh:?}");
+        assert!(hh.unwrap() < 8.0 - 3.9, "both hits landed: {hh:?}");
         assert!((g.time - h.time).abs() < 0.5, "time of day {} vs {}", g.time, h.time);
         assert_eq!(g.remotes.len(), 3, "{} sees the other three players", g.name);
     }
@@ -292,7 +294,7 @@ fn respawn_is_safe_and_closes_crafting() {
 
     // a hit while crafting closes the crafting screen
     h.craft_open = true;
-    h.damage(1.0, None);
+    h.hurt(1.0, None);
     assert!(!h.craft_open && h.regrab, "a hit closes crafting");
 
     // the host dies with the crafting screen open and stalkers at the spawn point
@@ -418,7 +420,8 @@ fn creatures_round_trip_as_entities() {
     let i = mobs.spawn(&world, Kind::Gloomstalker, world.grid.centers[500], 101.01);
     mobs.list[i].state.health = 6.5;
     mobs.list[i].state.hurt_flash = 0.25;
-    let e = mob_entity(&mobs.list[i]);
+    mobs.list[i].state.charge = 0.5;
+    let e = mob_entity(&mobs.list[i], false);
     let one = Msg::Snapshot {
         host_t: 1.0,
         time: 2.0,
@@ -431,7 +434,7 @@ fn creatures_round_trip_as_entities() {
     };
     let (kind, pose) = mob_pose(&entities[0]).expect("a creature");
     assert_eq!(kind, Kind::Gloomstalker);
-    assert_eq!((pose.health, pose.hurt), (6.5, 0.25));
+    assert_eq!((pose.health, pose.hurt, pose.charge), (6.5, 0.25, 0.5), "guests see the wind-up");
     assert!((pose.pos - mobs.list[i].body.feet_world()).length() < 1e-4);
     assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }).is_none(), "unknown kind");
     assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }).is_none(), "short body");

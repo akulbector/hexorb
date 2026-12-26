@@ -254,7 +254,7 @@ impl Msg {
                 w.u8(*slot);
                 w.v3(*from);
             }
-            Msg::Hurt { damage, from } => {
+            Msg::Hurt { damage, from, knockback } => {
                 w.f32(*damage);
                 match from {
                     Some(f) => {
@@ -263,10 +263,12 @@ impl Msg {
                     }
                     None => w.u8(0),
                 }
+                w.f32(*knockback);
             }
-            Msg::EntitySound { kind, pos } => {
+            Msg::EntitySound { kind, pos, cry } => {
                 w.u16(*kind);
                 w.v3(*pos);
+                w.u8(*cry);
             }
             Msg::InvAction { action } => match *action {
                 InvAction::Drop { slot, all } => {
@@ -395,9 +397,9 @@ impl Msg {
             16 => {
                 let damage = r.f32()?;
                 let from = if r.u8()? == 1 { Some(r.v3()?) } else { None };
-                Msg::Hurt { damage, from }
+                Msg::Hurt { damage, from, knockback: r.f32()? }
             }
-            17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()? },
+            17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()?, cry: r.u8()? },
             18 => Msg::Notice { text: r.str()? },
             19 => Msg::Bye,
             20 => {
@@ -478,9 +480,9 @@ mod tests {
             Msg::SetCell { cell: 77, expect: Voxel(3), to: world::water_flow(1), slot: 2 },
             Msg::HitEntity { id: 9, slot: 1, from: [0.0, 1.0, 0.0] },
             Msg::HitPlayer { id: 1, slot: 0, from: [0.0, 0.0, 1.0] },
-            Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]) },
-            Msg::Hurt { damage: 1.0, from: None },
-            Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5] },
+            Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]), knockback: 7.0 },
+            Msg::Hurt { damage: 1.0, from: None, knockback: 0.0 },
+            Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5], cry: 1 },
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },

@@ -1,3 +1,4 @@
+mod combat;
 mod craft;
 mod defs;
 mod game;

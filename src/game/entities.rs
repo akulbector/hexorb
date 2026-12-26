@@ -1,5 +1,6 @@
 //! One entity representation for snapshots and the optional v3 section.
-//! The LAN creature prefix stays unchanged. Saves append simulation timers.
+//! A creature body starts with health, hurt flash and speed. Snapshots add
+//! the wind-up progress; saves add the simulation timers instead.
 use super::drops::{Drop, GroundStack, LIFETIME};
 use super::lan::Pose;
 use super::*;
@@ -8,13 +9,21 @@ use crate::net::{NetEntity, R, W};
 
 const ITEM_KIND: u16 = 255;
 
-/// A creature as a snapshot entity; its body is health, hurt flash and
-/// speed.
-pub(super) fn mob_entity(m: &Mob) -> NetEntity {
+/// Bytes of the creature body that snapshots and saves share.
+const MOB_PREFIX: usize = 12;
+
+/// A creature as an entity. A save stores its motion and timers; a
+/// snapshot stores only what a guest draws.
+pub(super) fn mob_entity(m: &Mob, saving: bool) -> NetEntity {
     let mut body = W::default();
     body.f32(m.state.health);
     body.f32(m.state.hurt_flash);
     body.f32(m.body.vel.length());
+    if saving {
+        m.write_motion(&mut body);
+    } else {
+        body.f32(m.state.charge);
+    }
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
@@ -24,11 +33,13 @@ pub(super) fn mob_entity(m: &Mob) -> NetEntity {
     }
 }
 
-/// The creature kind and pose in a snapshot entity, if it is a creature.
+/// The creature kind and pose in a snapshot or saved entity, if it is a
+/// creature. Only a snapshot has the wind-up progress.
 pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     let kind = Kind::from_net_kind(e.kind)?;
     let mut r = R::new(&e.body);
     let (health, hurt, speed) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?);
+    let charge = if e.body.len() == MOB_PREFIX + 4 { r.f32().ok()?.clamp(0.0, 1.0) } else { 0.0 };
     Some((
         kind,
         Pose {
@@ -39,6 +50,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
             hurt,
             speed,
             flags: 0,
+            charge,
         },
     ))
 }
@@ -94,15 +106,7 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
 
 impl Game {
     pub(super) fn entities(&self, saving: bool) -> Vec<NetEntity> {
-        let creatures = self.mobs.list.iter().map(|m| {
-            let mut e = mob_entity(m);
-            if saving {
-                let mut body = W(e.body);
-                m.write_motion(&mut body);
-                e.body = body.0;
-            }
-            e
-        });
+        let creatures = self.mobs.list.iter().map(|m| mob_entity(m, saving));
         creatures.chain(self.drops.list.iter().map(drop_entity)).collect()
     }
 
@@ -131,7 +135,7 @@ impl Game {
                     p.speed,
                     planet::NONE,
                 );
-                if m.read_motion(&mut R::new(&e.body[12..])).is_ok() {
+                if m.read_motion(&mut R::new(&e.body[MOB_PREFIX..])).is_ok() {
                     self.mobs.restore(m);
                 }
             }

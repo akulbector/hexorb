@@ -10,6 +10,7 @@
 //! (20 Hz) the host sends a snapshot of players, mobs and time, plus every
 //! block that changed, and each guest sends its own player state.
 
+use crate::combat::{self, Blow, Guard};
 use crate::craft;
 use super::entities::{mob_pose, read_drop};
 #[cfg(test)]
@@ -74,6 +75,8 @@ pub struct Pose {
     pub hurt: f32,
     pub speed: f32,
     pub flags: u8,
+    /// creature wind-up progress, 0 to 1
+    pub charge: f32,
 }
 
 impl Pose {
@@ -86,10 +89,11 @@ impl Pose {
             hurt: self.hurt + (b.hurt - self.hurt) * f,
             speed: self.speed + (b.speed - self.speed) * f,
             flags: b.flags,
+            charge: self.charge + (b.charge - self.charge) * f,
         }
     }
     fn of_player(p: &NetPlayer) -> Pose {
-        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags }
+        Pose { pos: Vec3::from(p.pos), heading: Vec3::from(p.heading), pitch: p.pitch, health: p.health, hurt: if p.flags & 4 != 0 { 0.3 } else { 0.0 }, speed: 0.0, flags: p.flags, charge: 0.0 }
     }
 }
 
@@ -174,6 +178,9 @@ pub enum Role {
     Guest(Box<GuestNet>),
 }
 
+/// Player flag bit set while falling fast enough for a stronger swing.
+const FALLING_BIT: u8 = 7;
+
 /// Respawn safety a guest reports in its player flags, in the units of
 /// `Game::safe`: bit 3 = mobs ignore them, bit 4 = no stalkers spawn near them.
 fn guest_safe(flags: u8) -> f32 {
@@ -199,6 +206,8 @@ pub struct Client {
     pub inv: craft::Inventory,
     /// Remaining weapon swing cooldown on the host for this guest.
     pub attack_cd: f32,
+    /// invulnerable time left after the last hit on this guest
+    pub guard: Guard,
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
@@ -267,6 +276,21 @@ pub fn default_name() -> String {
     clean_name(&std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "Player".into()))
 }
 
+impl Client {
+    /// The blow of a swing this guest made with hotbar `slot`, or None
+    /// while their weapon is still recovering. The host's cooldown is a
+    /// little shorter than the guest's so network jitter does not eat swings.
+    fn guest_swing(&mut self, slot: usize, from: Vec3) -> Option<Blow> {
+        if self.attack_cd > 0.0 {
+            return None;
+        }
+        let held = if slot < craft::HOTBAR_SLOTS { self.inv.hotbar_item(slot) } else { craft::NOTHING };
+        self.attack_cd = held.def().attack_cooldown * 0.85;
+        let falling = self.last.as_ref().is_some_and(|p| p.flags >> FALLING_BIT & 1 != 0);
+        Some(combat::swing(held, falling, from))
+    }
+}
+
 fn save_of(p: &NetPlayer, inv: &craft::Inventory) -> SaveState {
     SaveState { player: [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health], slots: *inv.slots() }
 }
@@ -278,7 +302,8 @@ impl Game {
             | (self.player.body.in_water as u8) << 1
             | ((self.player.hurt_timer > 0.15) as u8) << 2
             | (self.safe_hidden() as u8) << 3
-            | ((self.safe > 0.0) as u8) << 4;
+            | ((self.safe > 0.0) as u8) << 4
+            | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         NetPlayer { id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags }
     }
 
@@ -329,36 +354,26 @@ impl Game {
         left
     }
 
-    /// Damage a mob this player hit.
-    pub fn hit_mob(&mut self, i: usize, dmg: f32) {
-        self.hit_mob_with(i, dmg, 6.0);
-    }
-
-    /// Damage a mob with an explicit knockback impulse.
-    pub fn hit_mob_with(&mut self, i: usize, dmg: f32, knockback: f32) {
-        let from = self.player.up();
+    /// Hit a creature this player aimed at. A guest only shows the hit and
+    /// tells the host, which works out the blow from the guest's own slot.
+    pub fn strike_mob(&mut self, i: usize, blow: Blow) {
         if let Role::Guest(g) = &mut self.role {
             let m = &mut self.mobs.list[i];
             m.state.hurt_flash = 0.3;
-            g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: from.into() });
+            g.conn.send(&Msg::HitEntity { id: m.id, slot: self.hotbar as u8, from: blow.from.into() });
         } else {
-            self.mobs.hit_with_knockback(i, dmg, from, knockback);
+            self.mobs.strike(i, &blow);
         }
     }
 
     /// Hit another player (only when the host allows it).
-    pub fn hit_player(&mut self, id: u16, dmg: f32) {
+    pub fn hit_player(&mut self, id: u16, blow: Blow) {
         if !self.pvp {
             return;
         }
-        let from = self.player.up();
         match &mut self.role {
-            Role::Guest(g) => g.conn.send(&Msg::HitPlayer { id, slot: self.hotbar as u8, from: from.into() }),
-            Role::Host(h) => {
-                if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                    c.conn.send(&Msg::Hurt { damage: dmg, from: Some(from.into()) });
-                }
-            }
+            Role::Guest(g) => g.conn.send(&Msg::HitPlayer { id, slot: self.hotbar as u8, from: blow.from.into() }),
+            Role::Host(_) => self.hurt_guest(id, blow),
             Role::Single => {}
         }
     }
@@ -383,20 +398,22 @@ impl Game {
         (b, ids, safe)
     }
 
-    pub fn hurt_guest(&mut self, id: u16, damage: f32, from: Vec3) {
+    /// The host decides a hit on a guest: none while they are newly
+    /// respawned or still invulnerable from the last hit.
+    pub fn hurt_guest(&mut self, id: u16, blow: Blow) {
         if let Role::Host(h) = &mut self.role {
             if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
-                if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) {
+                if c.last.as_ref().is_some_and(|p| p.flags & 8 != 0) || !c.guard.admit(combat::RULES.player_invulnerable) {
                     return;
                 }
-                c.conn.send(&Msg::Hurt { damage, from: Some(from.into()) });
+                c.conn.send(&Msg::Hurt { damage: blow.damage, from: Some(blow.from.into()), knockback: blow.knockback });
             }
         }
     }
 
-    pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3) {
+    pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
         if let Role::Host(h) = &mut self.role {
-            let m = Msg::EntitySound { kind: kind.net_kind(), pos: pos.into() };
+            let m = Msg::EntitySound { kind: kind.net_kind(), pos: pos.into(), cry: cry as u8 };
             for c in &mut h.clients {
                 c.conn.send(&m);
             }
@@ -433,6 +450,7 @@ impl Game {
         if let Role::Host(h) = &mut self.role {
             for c in &mut h.clients {
                 c.attack_cd = (c.attack_cd - crate::game::STEP).max(0.0);
+                c.guard.tick(crate::game::STEP);
             }
         }
         if self.sim_steps % SEND_EVERY != 0 {
@@ -503,7 +521,8 @@ impl Game {
                         let Some(p) = mt.track.at(rt - RENDER_DELAY) else { continue };
                         let dir = p.pos.normalize_or(Vec3::Y);
                         let y = planet::layer_of_radius(p.pos.length());
-                        let m = mobs::Mobs::from_net(&self.world, *id, mt.kind, dir, y, p.heading, p.health, p.hurt, p.speed, mt.tile);
+                        let mut m = mobs::Mobs::from_net(&self.world, *id, mt.kind, dir, y, p.heading, p.health, p.hurt, p.speed, mt.tile);
+                        m.state.charge = p.charge;
                         mt.tile = m.body.tile;
                         list.push(m);
                     }

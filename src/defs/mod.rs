@@ -31,6 +31,7 @@ macro_rules! ensure {
 }
 
 pub mod blocks;
+pub mod combat;
 pub mod creatures;
 pub mod items;
 pub mod looks;

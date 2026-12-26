@@ -53,11 +53,14 @@ impl Mobs {
                 s,
                 flash,
             };
+            let charge = m.state.charge;
             for part in m.state.kind.def().model {
+                let grow = 1. + part.swell * charge;
+                let half = part.half.map(|h| h * grow);
                 for sign in [1., -1.].into_iter().take(if part.pair { 2 } else { 1 }) {
                     let mut c = part.center;
                     c[0] *= sign;
-                    rig.draw(out, c, part.half, part.look, sign * walk * part.stride, part.half[1]);
+                    rig.draw(out, c, half, part.look, sign * walk * part.stride + charge * part.raise, half[1]);
                 }
             }
         }

@@ -9,7 +9,8 @@
 //! layout in every version, so two different versions can always tell each
 //! other that they do not match.
 //!
-//! Protocol 3 sends cells as u16 values (block id and state bits, see
+//! Protocol 4 adds knockback to hits on players and the kind of sound to
+//! entity sounds. Protocol 3 sends cells as u16 values (block id and state bits, see
 //! `world::Voxel`), items as u16 ids, and authoritative 36-slot inventories
 //! (item, count, durability) from host to guest while guests send inventory,
 //! crafting, block and hit actions with their selected hotbar slot. Creatures
@@ -39,7 +40,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -127,9 +128,9 @@ pub enum Msg {
     HitEntity { id: u32, slot: u8, from: [f32; 3] },
     /// guest -> host player hit using hotbar `slot`
     HitPlayer { id: u16, slot: u8, from: [f32; 3] },
-    Hurt { damage: f32, from: Option<[f32; 3]> },
-    /// the sound an entity kind makes, heard at `pos`
-    EntitySound { kind: u16, pos: [f32; 3] },
+    Hurt { damage: f32, from: Option<[f32; 3]>, knockback: f32 },
+    /// sound `cry` (see `mobs::Cry`) of an entity kind, heard at `pos`
+    EntitySound { kind: u16, pos: [f32; 3], cry: u8 },
     Notice { text: String },
     Bye,
     /// guest -> host slot swap/merge/split or craft request

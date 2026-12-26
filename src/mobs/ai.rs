@@ -48,28 +48,53 @@ fn choose_heading(m: &mut Mob, player: &Body, r: [f32; 3]) -> f32 {
     }
 }
 
-pub(super) fn chase(m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, r: [f32; 3], events: &mut Vec<MobEvent>) -> f32 {
+pub(super) fn chase(m: &mut Mob, players: &[&Body], prey: Option<(usize, f32)>, r: [f32; 3], dt: f32, events: &mut Vec<MobEvent>) -> f32 {
     let Some((target, dist)) = prey.filter(|(_, d)| *d < 22.) else {
+        m.state.charge = 0.;
         if m.state.think <= 0. {
             turn(m, r);
         }
         return 1.6;
     };
-    let p = players[target];
-    m.state.heading = toward(m.body.dir, p.dir);
-    if dist < 1.25 && (p.y - m.body.y).abs() < 1.6 && m.state.attack_cd <= 0. {
-        m.state.attack_cd = 1.;
-        events.push(MobEvent::HitPlayer {
-            target,
-            damage: 3.,
-            from: m.body.dir,
-        });
+    m.state.heading = toward(m.body.dir, players[target].dir);
+    if melee(m, players[target], target, dist, dt, events) {
+        return 0.;
     }
     if dist > 1. {
         m.state.kind.def().speed
     } else {
         0.
     }
+}
+
+/// Start a wind-up when `target` (player index `who`, `dist` blocks away)
+/// is in reach, and strike when it ends if they are still close. Returns
+/// true while winding up; the creature stands still then.
+pub(super) fn melee(m: &mut Mob, target: &Body, who: usize, dist: f32, dt: f32, events: &mut Vec<MobEvent>) -> bool {
+    let a = m.state.kind.def().attack;
+    let level = (target.y - m.body.y).abs() < 1.6;
+    if m.state.charge > 0. {
+        m.state.charge += dt / a.windup;
+        if m.state.charge < 1. {
+            return true;
+        }
+        m.state.charge = 0.;
+        m.state.attack_cd = a.cooldown;
+        // stepping back a little during the wind-up is enough to dodge
+        if dist < a.reach * 1.2 && level {
+            let blow = crate::combat::Blow { damage: a.damage, knockback: a.knockback, from: m.body.dir };
+            events.push(MobEvent::HitPlayer { target: who, blow });
+        }
+        return false;
+    }
+    if dist < a.reach && level && m.state.attack_cd <= 0. {
+        m.state.charge = dt / a.windup;
+        if m.state.kind.def().warn.is_some() {
+            events.push(m.cry(Cry::Warn));
+        }
+        return true;
+    }
+    false
 }
 
 pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {

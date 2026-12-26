@@ -374,13 +374,14 @@ pub struct Player {
     pub stride: f32,
     /// rising from a jump that started in water (normal gravity applies)
     pub launched: bool,
+    pub guard: crate::combat::Guard,
 }
 
 impl Player {
     pub fn new(world: &World, dir: Vec3, y: f32) -> Self {
         let body = Body::new(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT);
         let (e1, _) = tangent_frame(body.dir);
-        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false }
+        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false, guard: Default::default() }
     }
 
     pub fn up(&self) -> Vec3 {
@@ -488,6 +489,7 @@ impl Player {
             self.stride += before.angle_between(self.body.dir) * R_SEA;
         }
         self.hurt_timer = (self.hurt_timer - dt).max(0.0);
+        self.guard.tick(dt);
     }
 
     /// Swimming against a bank or ledge with Space held: the upward speed that

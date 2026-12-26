@@ -163,6 +163,7 @@ impl Game {
             last: None,
             inv,
             attack_cd: 0.0,
+            guard: Guard::default(),
             joined: Instant::now(),
             join_ms: None,
         });
@@ -257,19 +258,12 @@ impl Game {
                 let hit = {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    if c.attack_cd > 0.0 {
-                        None
-                    } else {
-                        let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
-                        let def = held.def();
-                        c.attack_cd = def.attack_cooldown * 0.85;
-                        Some((def.damage, def.knockback))
-                    }
+                    c.guest_swing(slot, Vec3::from(from))
                 };
-                if let (Some((damage, knockback)), Some(i)) = (hit, self.mobs.index_of(mid)) {
-                    self.mobs.hit_with_knockback(i, damage, Vec3::from(from), knockback);
+                if let (Some(blow), Some(i)) = (hit, self.mobs.index_of(mid)) {
+                    self.mobs.strike(i, &blow);
                     if self.smoke {
-                        self.net_log(format!("guest hit mob {mid} for {damage}: health {:.0}", self.mobs.list[i].state.health.max(0.0)));
+                        self.net_log(format!("guest hit mob {mid} for {}: health {:.0}", blow.damage, self.mobs.list[i].state.health.max(0.0)));
                     }
                     let Role::Host(h) = &mut self.role else { return };
                     if let Some(c) = h.clients.iter_mut().find(|c| c.id == id) {
@@ -287,27 +281,22 @@ impl Game {
                     return;
                 }
                 let slot = slot as usize;
-                let damage = {
+                let blow = {
                     let Role::Host(h) = &mut self.role else { return };
                     let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-                    if c.attack_cd > 0.0 {
-                        return;
-                    }
-                    let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
-                    let def = held.def();
-                    c.attack_cd = def.attack_cooldown * 0.85;
+                    let Some(blow) = c.guest_swing(slot, Vec3::from(from)) else { return };
                     if slot < craft::HOTBAR_SLOTS {
                         if let Some(broken) = c.inv.damage_slot(slot, 1) {
                             c.conn.send(&Msg::Notice { text: format!("{} broke", broken.name()) });
                         }
                     }
                     c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
-                    def.damage
+                    blow
                 };
                 if target == 0 {
-                    self.damage(damage, Some(Vec3::from(from)));
+                    self.strike(blow);
                 } else {
-                    self.hurt_guest(target, damage, Vec3::from(from));
+                    self.hurt_guest(target, blow);
                 }
             }
             Msg::RequestChunks { ids } => {

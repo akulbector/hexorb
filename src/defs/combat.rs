@@ -1,0 +1,30 @@
+//! Numbers for the combat rules in `combat.rs`. Weapon numbers are in the
+//! item table and creature attacks in the creature table.
+
+pub struct Rules {
+    /// seconds a player ignores further hits after one lands
+    pub player_invulnerable: f32,
+    /// seconds a creature ignores further hits after one lands; shorter
+    /// than every weapon's cooldown, so a held button never wastes a swing
+    pub creature_invulnerable: f32,
+    /// damage multiplier for a swing made while falling onto the target
+    pub falling_bonus: f32,
+    /// the attacker is falling below this vertical speed, in layers per second
+    pub falling_speed: f32,
+    /// upward speed every knockback adds, in layers per second
+    pub knock_lift: f32,
+    /// seconds without giving or taking a hit before health comes back
+    pub calm_after: f32,
+    /// seconds per point of health regained while calm
+    pub regen_every: f32,
+}
+
+pub const RULES: Rules = Rules {
+    player_invulnerable: 0.5,
+    creature_invulnerable: 0.25,
+    falling_bonus: 1.5,
+    falling_speed: -2.5,
+    knock_lift: 5.0,
+    calm_after: 6.0,
+    regen_every: 2.0,
+};

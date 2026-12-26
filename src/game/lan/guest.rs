@@ -281,10 +281,10 @@ impl Game {
                 self.inv.set_slots(*slots);
                 self.reconcile_grid();
             }
-            Msg::Hurt { damage, from } => self.damage(damage, from.map(Vec3::from)),
-            Msg::EntitySound { kind, pos } => {
-                if let Some(kind) = Kind::from_net_kind(kind) {
-                    self.hear_mob_call(kind, Vec3::from(pos));
+            Msg::Hurt { damage, from, knockback } => self.hurt(damage, from.map(|f| (Vec3::from(f), knockback))),
+            Msg::EntitySound { kind, pos, cry } => {
+                if let (Some(kind), Some(cry)) = (Kind::from_net_kind(kind), mobs::Cry::from_u8(cry)) {
+                    self.hear_mob(kind, Vec3::from(pos), cry);
                 }
             }
             Msg::Notice { text } => self.say(text),

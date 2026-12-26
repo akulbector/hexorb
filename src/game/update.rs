@@ -1,17 +1,23 @@
 use super::*;
 
 impl Game {
-    /// Play a creature's call, quieter with distance from the camera.
-    pub(super) fn hear_mob_call(&mut self, kind: Kind, pos: Vec3) {
+    /// Play a creature's sound, quieter with distance from the camera.
+    pub(super) fn hear_mob(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
         let d = (pos - self.player.eye_world()).length();
         let g = (1.0 - d / 30.0).max(0.0);
-        if g > 0.0 {
-            self.audio.play((kind.def().call)(g));
+        if let Some(s) = cry.sound(kind, g).filter(|_| g > 0.0) {
+            self.audio.play(s);
         }
     }
 
-    pub(super) fn damage(&mut self, amount: f32, from: Option<Vec3>) {
-        if self.player.flying && !self.smoke || self.safe_hidden() {
+    fn can_be_hurt(&self) -> bool {
+        !(self.player.flying && !self.smoke || self.safe_hidden())
+    }
+
+    /// Lose health from any cause, pushed away from `push` (a direction
+    /// and a knockback). On a guest the host has already checked the hit.
+    pub(super) fn hurt(&mut self, amount: f32, push: Option<(Vec3, f32)>) {
+        if !self.can_be_hurt() {
             return;
         }
         // the world does not pause while crafting, so a hit closes the screen
@@ -19,13 +25,22 @@ impl Game {
         self.close_craft();
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;
-        self.regen = 0.0;
+        self.player.guard = combat::Guard(combat::RULES.player_invulnerable);
+        self.recovery.fought();
         self.audio.play(Sfx::Hurt);
-        if let Some(f) = from {
-            let away = -mobs::toward(self.player.up(), f);
-            self.player.body.vel += away * 7.0;
-            self.player.body.vy = 5.0;
+        if let Some((from, knockback)) = push {
+            combat::knock(&mut self.player.body, from, knockback);
         }
+    }
+
+    /// A hit from a creature or another player, ignored while the player
+    /// is still invulnerable from the last one. Returns whether it landed.
+    pub(super) fn strike(&mut self, blow: combat::Blow) -> bool {
+        if !self.can_be_hurt() || !self.player.guard.admit(combat::RULES.player_invulnerable) {
+            return false;
+        }
+        self.hurt(blow.damage, Some((blow.from, blow.knockback)));
+        true
     }
 
     pub(super) fn respawn(&mut self) {
@@ -57,7 +72,7 @@ impl Game {
         self.player.update(&self.world, &input, dt);
         let p = &self.player.body;
         if p.on_ground && !self.player.flying && vy_before < -17.0 {
-            self.damage((-vy_before - 17.0) * 0.6, None);
+            self.hurt((-vy_before - 17.0) * 0.6, None);
         }
         if self.player.body.in_water && !was_in_water && vy_before < -4.0 {
             self.audio.play(Sfx::Splash);
@@ -65,7 +80,7 @@ impl Game {
         self.lava_cd = (self.lava_cd - dt).max(0.0);
         if self.player.body.in_lava && self.lava_cd <= 0.0 {
             self.lava_cd = 0.5;
-            self.damage(2.0, None);
+            self.hurt(2.0, None);
         }
         // only the host (or a single player) runs time, fluids and mobs
         let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help { 40.0 } else { 1.0 };
@@ -100,11 +115,7 @@ impl Game {
             }
             self.respawn();
         }
-        self.regen += dt;
-        if self.regen > 5.0 && self.player.health < MAX_HEALTH {
-            self.player.health = (self.player.health + 1.0).min(MAX_HEALTH);
-            self.regen = 4.0;
-        }
+        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH);
 
         self.update_ambience(dt);
         self.message.1 -= dt;
@@ -125,8 +136,8 @@ impl Game {
             // map player indices to guest ids for hits on guests
             ev.into_iter()
                 .filter_map(|e| match e {
-                    MobEvent::HitPlayer { target, damage, from } if target > 0 => {
-                        self.hurt_guest(ids[target - 1], damage, from);
+                    MobEvent::HitPlayer { target, blow } if target > 0 => {
+                        self.hurt_guest(ids[target - 1], blow);
                         None
                     }
                     e => Some(e),
@@ -135,15 +146,14 @@ impl Game {
         };
         for e in events {
             match e {
-                MobEvent::HitPlayer { damage, from, .. } => {
-                    self.damage(damage, Some(from));
-                    if self.smoke {
-                        self.smoke_log.push(format!("gloomstalker hit the player: health {:.0}", self.player.health));
+                MobEvent::HitPlayer { blow, .. } => {
+                    if self.strike(blow) && self.smoke {
+                        self.smoke_log.push(format!("creature hit the player: health {:.0}", self.player.health));
                     }
                 }
-                MobEvent::Call { kind, pos } => {
-                    self.broadcast_mob_sound(kind, pos);
-                    self.hear_mob_call(kind, pos);
+                MobEvent::Call { kind, pos, cry } => {
+                    self.broadcast_mob_sound(kind, pos, cry);
+                    self.hear_mob(kind, pos, cry);
                 }
                 MobEvent::Died { kind, pos } => {
                     for stack in self.mobs.loot(kind) {

@@ -1,6 +1,7 @@
 //! Creature simulation. Physical entities share position and stable identity,
 //! while their typed payloads keep unrelated simulation loops independent.
 pub use crate::defs::creatures::Kind;
+use crate::combat::{Blow, Guard, RULES};
 use crate::defs::creatures::{Behaviour, Habitat};
 use crate::defs::looks::*;
 use crate::mesh::{emit_quad, vert, Vertex};
@@ -38,6 +39,32 @@ pub struct Creature {
     pub hurt_flash: f32,
     call_timer: f32,
     pub alive: bool,
+    guard: Guard,
+    /// progress of the current wind-up, 0 when not winding up, up to 1
+    pub charge: f32,
+}
+
+/// Which of a creature's sounds an event plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Cry {
+    Call = 0,
+    Warn = 1,
+}
+
+impl Cry {
+    pub fn from_u8(v: u8) -> Option<Cry> {
+        [Cry::Call, Cry::Warn].into_iter().find(|c| *c as u8 == v)
+    }
+    /// The sound `kind` makes for this cry, `gain` 0 to 1.
+    pub fn sound(self, kind: Kind, gain: f32) -> Option<crate::sound::Sfx> {
+        let d = kind.def();
+        match self {
+            Cry::Call => d.call,
+            Cry::Warn => d.warn,
+        }
+        .map(|f| f(gain))
+    }
 }
 
 /// Things that happened during a mob update, for the game to act on.
@@ -46,12 +73,12 @@ pub enum MobEvent {
     /// `target` indexes the player list passed to `update`
     HitPlayer {
         target: usize,
-        damage: f32,
-        from: Vec3,
+        blow: Blow,
     },
     Call {
         kind: Kind,
         pos: Vec3,
+        cry: Cry,
     },
     Died {
         kind: Kind,
@@ -79,6 +106,10 @@ pub fn toward(from: Vec3, to: Vec3) -> Vec3 {
 }
 
 impl Mob {
+    fn cry(&self, cry: Cry) -> MobEvent {
+        MobEvent::Call { kind: self.state.kind, pos: self.body.world_at(self.body.height * 0.7), cry }
+    }
+
     pub fn write_motion(&self, w: &mut crate::net::W) {
         let a = &self.state;
         w.v3(self.body.vel.into());
@@ -153,6 +184,8 @@ impl Mobs {
                 hurt_flash: 0.0,
                 call_timer: 2.0 + think * 3.0,
                 alive: true,
+                guard: Guard::default(),
+                charge: 0.0,
             },
         });
         self.list.len() - 1
@@ -179,6 +212,8 @@ impl Mobs {
                 hurt_flash: hurt,
                 call_timer: 0.0,
                 alive: true,
+                guard: Guard::default(),
+                charge: 0.0,
             },
         }
     }
@@ -276,6 +311,7 @@ impl Mobs {
             let r = [self.rand(), self.rand(), self.rand()];
             let m = &mut self.list[i];
             m.state.attack_cd = (m.state.attack_cd - dt).max(0.0);
+            m.state.guard.tick(dt);
             m.state.hurt_flash = (m.state.hurt_flash - dt).max(0.0);
             m.state.flee = (m.state.flee - dt).max(0.0);
             m.state.think -= dt;
@@ -302,15 +338,14 @@ impl Mobs {
                     if m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32 {
                         m.state.health -= dt * 1.5;
                     }
-                    ai::chase(m, players, prey, r, &mut events)
+                    ai::chase(m, players, prey, r, dt, &mut events)
                 }
             };
             if m.state.call_timer <= 0. {
                 m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
-                events.push(MobEvent::Call {
-                    kind: m.state.kind,
-                    pos: m.body.world_at(m.body.height * 0.7),
-                });
+                if m.state.kind.def().call.is_some() {
+                    events.push(m.cry(Cry::Call));
+                }
             }
             ai::advance(m, world, speed, dt);
             if m.body.in_lava {
@@ -349,21 +384,24 @@ impl Mobs {
 
     /// Damage mob i and knock it away from `from` (a direction).
     #[cfg(test)]
-    pub fn hit(&mut self, i: usize, damage: f32, from: Vec3) {
-        self.hit_with_knockback(i, damage, from, 6.0);
+    pub fn hit(&mut self, i: usize, damage: f32, from: Vec3) -> bool {
+        self.strike(i, &Blow { damage, knockback: 6.0, from })
     }
 
-    /// Damage mob i with an explicit horizontal knockback impulse.
-    pub fn hit_with_knockback(&mut self, i: usize, damage: f32, from: Vec3, knockback: f32) {
+    /// Hit mob i unless it is still invulnerable from the last hit.
+    /// Returns whether the blow landed.
+    pub fn strike(&mut self, i: usize, blow: &Blow) -> bool {
         let m = &mut self.list[i];
-        m.state.health -= damage;
+        if !m.state.guard.admit(RULES.creature_invulnerable) {
+            return false;
+        }
+        m.state.health -= blow.damage;
         m.state.hurt_flash = 0.3;
-        let away = -toward(m.body.dir, from);
-        m.body.vel += away * knockback;
-        m.body.vy = 5.0;
+        crate::combat::knock(&mut m.body, blow.from, blow.knockback);
         if !m.state.kind.hostile() {
             m.state.flee = 3.0;
         }
+        true
     }
 }
 mod ai;
@@ -399,12 +437,49 @@ mod tests {
         }
         assert!(hits >= 3, "stalker hit the player {hits} times");
         // hitting a mob enough kills it
-        for _ in 0..6 {
-            mobs.hit(0, 3.0, pd);
-        }
+        assert!(mobs.hit(0, 18.0, pd));
         let ev = mobs.update_safe(&world, &[&player], &[], -pd, false, 1.0 / 60.0);
         assert!(ev.iter().any(|e| matches!(e, MobEvent::Died { .. })));
         assert_eq!(mobs.list.len(), 1);
+    }
+
+    #[test]
+    fn a_wind_up_comes_before_every_strike_and_stepping_back_dodges_it() {
+        let world = World::flat(Grid::new(), 50);
+        let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
+        let (e1, _) = tangent_frame(pd);
+        let at = |d: f32| Quat::from_axis_angle(pd.cross(e1).normalize(), d / R_SEA) * pd;
+        let attack = Kind::Gloomstalker.def().attack;
+        for dodge in [false, true] {
+            let mut mobs = Mobs::new(4);
+            mobs.spawn(&world, Kind::Gloomstalker, at(1.0), 51.01);
+            let mut player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
+            let (mut wound_up, mut hits, mut steps) = (false, 0, 0);
+            while hits == 0 && steps < 120 {
+                steps += 1;
+                let ev = mobs.update_safe(&world, &[&player], &[], -pd, false, 1.0 / 60.0);
+                hits += ev.iter().filter(|e| matches!(e, MobEvent::HitPlayer { .. })).count();
+                let charge = mobs.list[0].state.charge;
+                if charge > 0. && !wound_up {
+                    wound_up = true;
+                    assert_eq!(hits, 0, "no strike before the wind-up");
+                    if dodge {
+                        player = Body::new(&world, at(-2.0), 51.0001, 0.3, 1.8);
+                    }
+                }
+                assert!(charge < 1.0);
+                if wound_up && charge == 0. {
+                    break;
+                }
+            }
+            assert!(wound_up, "the stalker wound up");
+            if dodge {
+                assert_eq!(hits, 0, "stepping back during the wind-up dodges the strike");
+            } else {
+                assert_eq!(hits, 1);
+                assert!(steps as f32 / 60. >= attack.windup, "the strike came after the wind-up");
+            }
+        }
     }
 
     #[test]
