@@ -237,6 +237,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
+        InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
         InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u64(cell); }
         InvAction::Swap { a, b } => {
@@ -268,6 +269,11 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        8 => {
+            let (id,row,give)=(r.u32()?,r.u8()?,r.u8()?);
+            if id==0 || row>3 || !(1..=32).contains(&give){return Err("Invalid barter".into())}
+            Ok(InvAction::Barter{id,row,give})
+        }
         7 => Ok(InvAction::Tend{slot:hotbar(r)?,id:r.u32()?}),
         6 => {
             let slot=r.u8()?;
@@ -360,6 +366,7 @@ impl Msg {
             Msg::Shoot { .. } => 21,
             Msg::Bed { .. } => 22,
             Msg::Weather { .. } => 25,
+            Msg::Courts(_) => 26,
         }
     }
 
@@ -431,6 +438,7 @@ impl Msg {
                 w.f32(*power);
             }
             Msg::Bed { cell } => w.u64(*cell),
+            Msg::Courts(data)=>w.bytes(data),
             Msg::Weather { wet, target } => {
                 w.f32(*wet);
                 w.f32(*target);
@@ -498,6 +506,7 @@ impl Msg {
             23 => Msg::RegionDone { region: r.u32()? },
             24 => Msg::RegionGone { region: r.u32()? },
             25 => get_weather(&mut r)?,
+            26 => Msg::Courts(r.bytes()?),
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
@@ -537,6 +546,7 @@ mod tests {
             put_player(&mut w,&bad);
             assert!(get_player(&mut R::new(&w.0)).is_err());
         }
+        for bad in [[8,1,0,0,0,4,1],[8,1,0,0,0,1,0],[8,1,0,0,0,1,33]]{assert!(get_inv_action(&mut R::new(&bad)).is_err());}
         assert!(get_inv_action(&mut R::new(&[7,9,0,0,0,0])).is_err());
     }
 
@@ -602,6 +612,8 @@ mod tests {
             Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
             Msg::Bed { cell: 9_000_000_000 },
             Msg::Weather { wet: 0.75, target: 1.0 },
+            Msg::Courts(vec![1]),
+            Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
             Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
             Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
@@ -617,7 +629,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 25, "a message type is missing from the test");
+        assert_eq!(tags.len(), 26, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();

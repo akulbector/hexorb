@@ -1,7 +1,7 @@
-//! World folders: save format 6.
+//! World folders: save format 7.
 //!
 //! Each world is a folder under `worlds/`:
-//! - `world.bin`: `HEXD0006`, then sections as in format 5. `about` holds
+//! - `world.bin`: `HEXD0007`, then sections as in format 5. `about` holds
 //!   the name, planet size (freq, u32), seed (u64), generator version
 //!   (u32), when it was last played (u64 seconds since 1970) and the game
 //!   mode (u8, 0 for survival).
@@ -30,7 +30,7 @@ pub const GROUP_REGIONS: usize = 16;
 pub const SURVIVAL: u8 = 0;
 /// Longest world name.
 pub const NAME_MAX: usize = 24;
-const ABOUT_MAGIC: &[u8; 8] = b"HEXD0006";
+const ABOUT_MAGIC: &[u8; 8] = b"HEXD0007";
 const ENTITIES_MAGIC: &[u8; 8] = b"HEXE0006";
 const GROUP_MAGIC: &[u8; 8] = b"HEXG0006";
 const ABOUT: &str = "about";
@@ -99,7 +99,7 @@ impl About {
     /// Read `world.bin`. Sections other than `about` are skipped.
     pub fn parse(data: &[u8]) -> Option<About> {
         let (magic, body) = data.split_at_checked(8)?;
-        if magic != ABOUT_MAGIC {
+        if magic != ABOUT_MAGIC && magic!=b"HEXD0006" {
             return None;
         }
         let mut r = R::new(body);
@@ -317,6 +317,13 @@ mod tests {
         assert_eq!(w.get(t, 90), BRICK);
     }
 
+    #[test]
+    fn version_six_about_still_loads(){
+        let about=About::new("Older",160,7);
+        let mut bytes=about.encode();
+        bytes[..8].copy_from_slice(b"HEXD0006");
+        assert_eq!(About::parse(&bytes),Some(about));
+    }
     #[test]
     fn damaged_world_files_are_refused() {
         let good = about(160).encode();

@@ -20,6 +20,7 @@ impl Game {
             self.say("World rebuilt");
             return;
         }
+        self.load_courts();
         self.world.apply_edits(&f.edits);
         println!("Loaded save: {} edited blocks", f.edits.len());
         for (n, st) in f.players {

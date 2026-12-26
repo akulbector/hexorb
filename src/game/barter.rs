@@ -148,7 +148,7 @@ impl Game {
         let Some(m) = self.target_mob.and_then(|i| self.mobs.list.get(i)) else {
             return false;
         };
-        if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. || self.role.is_guest() {
+        if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. {
             return false;
         }
         let id = m.id;
@@ -181,6 +181,13 @@ impl Game {
                 } else {
                     (d.give + 1).min(32)
                 };
+            } else if (x - 130.).abs() < 55. && !right && self.role.is_guest() {
+                self.send_inv_action(crate::net::InvAction::Barter {
+                    id: d.id,
+                    row: d.row,
+                    give: d.give,
+                });
+                d.give = 1;
             } else if (x - 130.).abs() < 55.
                 && !right
                 && self.courts.trade(

@@ -742,3 +742,30 @@ fn a_guest_works_out_the_same_light_as_the_host() {
         }
     }
 }
+
+#[test]
+fn host_requotes_each_guest_offer_before_moving_goods(){
+    let _lock=NET_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let (mut h,addr)=host();
+    let mut g=join(&mut h,&addr,"Tess",flat_world());
+    let Role::Host(host)=&h.role else{unreachable!()};
+    let player=host.clients[0].id;
+    let p=&g.player.body;
+    let i=h.mobs.spawn(&h.world,Kind::CordSpinner,p.dir,p.y);
+    let id=h.mobs.list[i].id;
+    let t=p.tile;
+    h.courts.records.insert(t,crate::game::court::Court{
+        people:[id,100,101,102,103,104,0],food:3,lenses:0,stock:[4;6],restock:0.,growth:0.,
+        standing:Default::default(),biome:world::biomes::MEADOW
+    });
+    h.give_guest_item(player,craft::WOOL,8);
+    settle(&mut [&mut h,&mut g]);
+    for (id,give) in [(999,4),(id,1),(id,4),(id,4)]{
+        g.send_inv_action(net::InvAction::Barter{id,row:0,give});
+    }
+    settle(&mut [&mut h,&mut g]);
+    assert_eq!(g.inv.count(craft::LOOP_LINE),1);
+    assert_eq!(g.inv.count(craft::WOOL),4);
+    assert_eq!(g.courts.records[&t].stock[0],3);
+    assert_eq!(h.courts.records[&t].score("tess"),1);
+}

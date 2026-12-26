@@ -264,6 +264,12 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::Barter{id,row,give}=>{
+                if let Some(body)=&c.body {
+                    self.courts.trade(&mut self.world,&self.mobs,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
+                    c.conn.send(&Msg::Courts(self.courts.encode(Some((&c.name.to_lowercase(),body,&self.world)))));
+                }
+            }
             net::InvAction::Tend{slot,id}=>{
                 if let Some(body)=&c.body {self.mobs.tend(world,&mut c.inv,slot as usize,body,id);}
             }
@@ -435,6 +441,9 @@ impl Game {
             }
             if let Some(ref wm) = weather_msg {
                 c.conn.send(wm);
+            }
+            if self.sim_steps.is_multiple_of(30) && let Some(body)=&c.body && !self.courts.records.is_empty(){
+                c.conn.send(&Msg::Courts(self.courts.encode(Some((&c.name.to_lowercase(),body,&self.world)))));
             }
             c.conn.send(&snap);
             c.conn.flush();

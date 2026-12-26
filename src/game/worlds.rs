@@ -128,6 +128,7 @@ impl Game {
     /// folder and is renamed so it is not listed twice.
     pub(super) fn write_place(&mut self) -> Result<(), String> {
         let Some(place) = self.place.clone() else { return Ok(()) };
+        self.save_courts();
         let players = self.all_player_saves();
         let mut entities = self.entities(true);
         entities.extend(self.parked_entities.values().flatten().cloned());

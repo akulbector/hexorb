@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 12;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -109,6 +109,7 @@ pub struct Welcome {
 /// An inventory or crafting request sent from a guest to the authoritative host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
+    Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},
     Use { slot:u8, cell:u64 },
     Drop { slot: u8, all: bool },
@@ -162,5 +163,6 @@ pub enum Msg {
     /// spawn point
     Bed { cell: u64 },
     /// host -> guest: authoritative planet weather intensity and target (0..=1)
+    Courts(Vec<u8>),
     Weather { wet: f32, target: f32 },
 }
