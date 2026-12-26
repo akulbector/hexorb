@@ -1,0 +1,133 @@
+use super::*;
+
+impl Game {
+    fn collect_changes(&mut self) {
+        let changed = std::mem::take(&mut self.world.changed);
+        for (t, k) in changed {
+            let mut tiles = [0u32; 7];
+            tiles[0] = t;
+            let nbs = self.world.grid.neighbors(t);
+            tiles[1..1 + nbs.len()].copy_from_slice(nbs);
+            for &tt in &tiles[..1 + nbs.len()] {
+                for dk in -1..=1 {
+                    if let Some(key) = ChunkKey::of_cell(&self.world, tt, k + dk) {
+                        self.remesh.insert(key);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn desired_mesh_mode(world: &World, player_dir: Vec3, player_y: f32, key: ChunkKey) -> Option<MeshMode> {
+        let gi = key.group as usize;
+        if world.group_edited[gi] {
+            return Some(MeshMode::Full);
+        }
+        let near_cos = (52.0f32 / planet::R_SEA).cos();
+        let near_horiz = world.grid.group_dirs[gi].dot(player_dir) >= near_cos;
+        let cy_bot = key.cy as i32 * mesh::CL;
+        let cy_top = cy_bot + mesh::CL;
+        let near_vert = cy_top as f32 >= player_y - 36.0 && cy_bot as f32 <= player_y + 36.0;
+        if near_horiz && near_vert {
+            Some(MeshMode::Full)
+        } else if mesh::chunk_is_sealed_deep(world, key) {
+            None
+        } else {
+            Some(MeshMode::Surface)
+        }
+    }
+
+    fn update_chunk_detail(&mut self, renderer: &mut Renderer) {
+        let pdir = self.player.up();
+        let py = self.player.body.y;
+        let moved_horiz = pdir.dot(self.last_detail_dir) < (8.0f32 / planet::R_SEA).cos();
+        let moved_vert = (py - self.last_detail_y).abs() >= 6.0;
+        if !moved_horiz && !moved_vert {
+            return;
+        }
+        self.last_detail_dir = pdir;
+        self.last_detail_y = py;
+        let near_cos = (52.0f32 / planet::R_SEA).cos();
+        let far_cos = (76.0f32 / planet::R_SEA).cos();
+        for gi in 0..self.world.grid.groups.len() {
+            let d = self.world.grid.group_dirs[gi].dot(pdir);
+            let edited = self.world.group_edited[gi];
+            if d >= near_cos {
+                for cy in 0..CHUNKS_Y as u8 {
+                    let cy_bot = cy as i32 * mesh::CL;
+                    let cy_top = cy_bot + mesh::CL;
+                    if cy_top as f32 >= py - 36.0 && cy_bot as f32 <= py + 36.0 {
+                        let key = ChunkKey { group: gi as u32, cy };
+                        if self.chunk_mode[key.id()] != 2 {
+                            self.remesh_lazy.insert(key);
+                        }
+                    }
+                }
+            } else if d < far_cos && !edited {
+                for cy in 0..CHUNKS_Y as u8 {
+                    let key = ChunkKey { group: gi as u32, cy };
+                    let id = key.id();
+                    if self.chunk_mode[id] == 2 && mesh::chunk_is_sealed_deep(&self.world, key) {
+                        renderer.unload_chunk(key);
+                        self.chunk_mode[id] = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    fn remesh_some(&mut self, renderer: &mut Renderer, limit: usize) {
+        if self.remesh.is_empty() && self.remesh_lazy.is_empty() {
+            return;
+        }
+        let pdir = self.player.up();
+        let py = self.player.body.y;
+        let mut jobs: Vec<(ChunkKey, MeshMode)> = Vec::with_capacity(limit);
+        let urgent_keys: Vec<ChunkKey> = self.remesh.iter().take(limit).copied().collect();
+        for key in urgent_keys {
+            self.remesh.remove(&key);
+            self.remesh_lazy.remove(&key);
+            match Self::desired_mesh_mode(&self.world, pdir, py, key) {
+                Some(mode) => jobs.push((key, mode)),
+                None => {
+                    renderer.unload_chunk(key);
+                    self.chunk_mode[key.id()] = 0;
+                }
+            }
+        }
+        if jobs.is_empty() && !self.remesh_lazy.is_empty() {
+            let lazy_keys: Vec<ChunkKey> = self.remesh_lazy.iter().take(LAZY_REMESH_PER_FRAME).copied().collect();
+            for key in lazy_keys {
+                self.remesh_lazy.remove(&key);
+                if self.chunk_mode[key.id()] == 2 {
+                    continue;
+                }
+                if let Some(mode) = Self::desired_mesh_mode(&self.world, pdir, py, key) {
+                    jobs.push((key, mode));
+                }
+            }
+        }
+        if jobs.len() >= 3 {
+            let meshes = mesh::mesh_many_modes(&self.world, &jobs, THREADS.min(jobs.len()));
+            for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
+                renderer.upload_chunk(key, m);
+                self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+            }
+        } else {
+            for (key, mode) in jobs {
+                let m = mesh::mesh_chunk_mode(&self.world, key, mode);
+                renderer.upload_chunk(key, m);
+                self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+            }
+        }
+    }
+
+    /// Once per frame after the simulation steps: rebuild changed meshes.
+    pub(super) fn after_steps(&mut self, renderer: &mut Renderer) {
+        let tr = Instant::now();
+        self.update_chunk_detail(renderer);
+        self.collect_changes();
+        self.remesh_some(renderer, REMESH_PER_FRAME);
+        self.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
+    }
+}

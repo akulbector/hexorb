@@ -1,0 +1,517 @@
+use super::*;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use winit::application::ApplicationHandler;
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::PhysicalKey;
+use winit::window::{CursorGrabMode, Window, WindowId};
+use crate::{menu, net};
+use super::smoke::{footprint_mb, rss_mb, smoke_results};
+use cli::{Cli, NetSmoke};
+use net_smoke::{ChildGuard, net_smoke_results};
+
+mod cli;
+mod input;
+mod net_smoke;
+
+type WorldJob = std::thread::JoinHandle<(World, f64, f64)>;
+
+fn spawn_worldgen(seed: u64) -> WorldJob {
+    std::thread::spawn(move || {
+        let t = Instant::now();
+        let grid = Grid::new();
+        let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
+        let t = Instant::now();
+        let world = World::generate(grid, seed, THREADS);
+        let gen_ms = t.elapsed().as_secs_f64() * 1000.0;
+        (world, grid_ms, gen_ms)
+    })
+}
+
+struct App {
+    cli: Cli,
+    window: Option<Arc<Window>>,
+    renderer: Option<Renderer>,
+    game: Option<Game>,
+    menu: menu::Menu,
+    world_job: Option<WorldJob>,
+    /// a freshly generated world kept for a join attempt
+    spare_world: Option<World>,
+    joining: Option<lan::Joining>,
+    child: ChildGuard,
+    started: bool,
+    done: bool,
+    gen_ms: f64,
+    mesh_ms: f64,
+    grid_ms: f64,
+    startup: Instant,
+    startup_ms: f64,
+    menu_last: Instant,
+    hud_buf: Vec<render::HudVertex>,
+    cursor: (f32, f32),
+}
+
+impl App {
+    fn new(cli: Cli, startup: Instant) -> App {
+        let name = cli.name.clone();
+        App {
+            cli,
+            window: None,
+            renderer: None,
+            game: None,
+            menu: menu::Menu::new(name),
+            world_job: None,
+            spare_world: None,
+            joining: None,
+            child: ChildGuard(None),
+            started: false,
+            done: false,
+            gen_ms: 0.0,
+            mesh_ms: 0.0,
+            grid_ms: 0.0,
+            startup,
+            startup_ms: 0.0,
+            menu_last: Instant::now(),
+            hud_buf: Vec::new(),
+            cursor: (0.0, 0.0),
+        }
+    }
+
+    /// Create the renderer (with a window, or headless when `window` is None)
+    /// and start whatever the command line asked for.
+    fn begin(&mut self, window: Option<Arc<Window>>) {
+        // grid + world generation overlaps GPU init, on THREADS workers
+        self.world_job = Some(spawn_worldgen(SEED));
+        let renderer = Renderer::new(window.clone(), (1280, 720), 0, self.cli.any_smoke(), self.cli.uncapped);
+        self.window = window;
+        self.renderer = Some(renderer);
+        self.started = true;
+        let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: !self.cli.any_smoke() };
+        if self.cli.smoke {
+            self.start_single(opts);
+        } else if self.cli.net_smoke == Some(NetSmoke::Host) {
+            match self.start_host("127.0.0.1:0".parse().unwrap(), None, opts) {
+                Ok(()) => self.spawn_smoke_guest(),
+                Err(e) => {
+                    println!("[host] FAILED: {e}");
+                    self.done = true;
+                }
+            }
+        } else if let Some(addr) = self.cli.join.clone() {
+            self.begin_join(&addr);
+        } else if self.cli.host {
+            let bind = SocketAddr::from(([0, 0, 0, 0], self.cli.port));
+            if let Err(e) = self.start_host(bind, Some(Vec::new()), opts) {
+                eprintln!("{e}");
+                self.menu.error(e);
+            }
+        }
+    }
+
+    fn take_world(&mut self) -> World {
+        if let Some(w) = self.spare_world.take() {
+            return w;
+        }
+        let job = self.world_job.take().unwrap_or_else(|| spawn_worldgen(SEED));
+        let (w, g, ge) = job.join().expect("worldgen thread");
+        self.grid_ms = g;
+        self.gen_ms = ge;
+        w
+    }
+
+    /// Mesh the whole world on worker threads and start playing.
+    fn start_game(&mut self, mut game: Game) {
+        let Some(renderer) = &mut self.renderer else { return };
+        renderer.set_chunk_count(mesh::chunk_count(&game.world));
+        let t = Instant::now();
+        let pdir = game.player.up();
+        let py = game.player.body.y;
+        game.last_detail_dir = pdir;
+        game.last_detail_y = py;
+        let jobs: Vec<(ChunkKey, MeshMode)> = (0..mesh::chunk_count(&game.world))
+            .map(ChunkKey::from_id)
+            .filter_map(|k| Game::desired_mesh_mode(&game.world, pdir, py, k).map(|m| (k, m)))
+            .collect();
+        // Mesh on 4 worker threads and pack directly into mapped_at_creation GPU slabs
+        // (zero staging copies, bounded in-flight memory, single thread spawn).
+        {
+            let world_ref = &game.world;
+            let jobs_ref = &jobs;
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<(ChunkKey, MeshMode, mesh::MeshData)>>(4);
+            std::thread::scope(|s| {
+                let per = jobs_ref.len().div_ceil(THREADS).max(1);
+                for part in jobs_ref.chunks(per) {
+                    let tx = tx.clone();
+                    s.spawn(move || {
+                        for small in part.chunks(32) {
+                            let mut batch = Vec::with_capacity(small.len());
+                            for &(k, mode) in small {
+                                batch.push((k, mode, mesh::mesh_chunk_mode(world_ref, k, mode)));
+                            }
+                            if tx.send(batch).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                }
+                drop(tx);
+                for batch in rx {
+                    for (k, mode, m) in batch {
+                        renderer.upload_chunk_bulk(k, m);
+                        game.chunk_mode[k.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+                    }
+                }
+            });
+            renderer.finish_bulk_upload();
+        }
+        game.world.changed.clear();
+        self.mesh_ms = t.elapsed().as_secs_f64() * 1000.0;
+        self.startup_ms = self.startup.elapsed().as_secs_f64() * 1000.0;
+        println!(
+            "startup {:.0} ms: grid {:.0} ms, world {:.0} ms, meshed {} chunks ({} groups x {} layers) in {:.0} ms",
+            self.startup_ms,
+            self.grid_ms,
+            self.gen_ms,
+            renderer.loaded_chunks(),
+            game.world.grid.groups.len(),
+            CHUNKS_Y,
+            self.mesh_ms
+        );
+        game.start_audio();
+        game.last = Instant::now();
+        self.menu.busy = false;
+        self.game = Some(game);
+    }
+
+    fn start_single(&mut self, opts: GameOpts) {
+        let w = self.take_world();
+        let mut g = Game::new(w, opts);
+        g.name = self.menu.name.clone();
+        self.start_game(g);
+    }
+
+    fn start_host(&mut self, bind: SocketAddr, beacon: Option<Vec<SocketAddr>>, opts: GameOpts) -> Result<(), String> {
+        // bind first, so a busy port leaves the menu and the world untouched
+        let listener = net::listen(bind)?;
+        let w = self.take_world();
+        let hashes = w.chunk_hashes(THREADS);
+        let gh = w.grid_hash();
+        let mut g = Game::new(w, opts);
+        g.grid_hash = gh;
+        g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
+        g.start_hosting(listener, beacon, self.cli.pvp, hashes);
+        if let Role::Host(h) = &g.role {
+            println!("Hosting a LAN game at {} as {}", h.address, g.name);
+        }
+        if self.cli.net_smoke == Some(NetSmoke::Host) {
+            g.smoke_net = Some(lan::SmokeNet::new(true));
+            // the guest appears 4 blocks in front of the host, facing it
+            let d = g.ahead(4.0, 0.0);
+            let t = g.world.grid.locate(d);
+            let y = g.world.surface_height(t) as f32 + 1.01;
+            if let Role::Host(h) = &mut g.role {
+                h.spawn_override = Some([d.x, d.y, d.z, y]);
+            }
+        }
+        self.start_game(g);
+        Ok(())
+    }
+
+    fn begin_join(&mut self, addr: &str) {
+        let w = self.take_world();
+        let gh = w.grid_hash();
+        self.spare_world = Some(w);
+        self.joining = Some(lan::Joining::start(addr, &self.menu.name, gh));
+        self.menu.busy = true;
+        self.menu.info(format!("Connecting to {addr} ..."));
+    }
+
+    /// Drop the current game and show the start screen again.
+    fn back_to_menu(&mut self, msg: Option<String>) {
+        if let Some(g) = &mut self.game {
+            g.guest_leave();
+            g.host_shutdown();
+        }
+        self.game = None;
+        if let Some(r) = &mut self.renderer {
+            r.unload_all();
+        }
+        self.world_job = Some(spawn_worldgen(SEED));
+        self.menu.busy = false;
+        // back to the main screen, as the prompt says, not the join list
+        self.menu.close_join();
+        self.set_grab(false);
+        match msg {
+            Some(m) => self.menu.error(m),
+            None => self.menu.info(""),
+        }
+    }
+
+    fn quit(&mut self) {
+        if let Some(g) = &mut self.game {
+            g.save();
+            g.host_shutdown();
+            g.guest_leave();
+        }
+        self.done = true;
+    }
+
+    fn menu_action(&mut self, a: menu::MenuAction) {
+        let opts = GameOpts { smoke: false, load_save: true };
+        match a {
+            menu::MenuAction::None => {}
+            menu::MenuAction::Quit => self.done = true,
+            menu::MenuAction::Single => self.start_single(opts),
+            menu::MenuAction::Host => {
+                let bind = SocketAddr::from(([0, 0, 0, 0], self.cli.port));
+                if let Err(e) = self.start_host(bind, Some(Vec::new()), opts) {
+                    self.menu.error(e);
+                }
+            }
+            menu::MenuAction::Join(addr) => self.begin_join(&addr),
+        }
+    }
+
+    /// One frame. Returns false when the program should exit.
+    fn tick(&mut self) -> bool {
+        if self.done {
+            return false;
+        }
+        if self.game.is_some() {
+            self.game_frame();
+        } else {
+            self.menu_frame();
+        }
+        !self.done
+    }
+
+    fn menu_frame(&mut self) {
+        let start = Instant::now();
+        let _dt = (start - self.menu_last).as_secs_f32();
+        self.menu_last = start;
+        self.menu.poll();
+        if let Some(j) = &mut self.joining {
+            match j.poll() {
+                lan::JoinPoll::Waiting(m) => self.menu.info(m),
+                lan::JoinPoll::Failed(e) => {
+                    self.joining = None;
+                    if self.cli.net_smoke.is_some() {
+                        println!("[guest] FAILED to join: {e}");
+                        self.done = true;
+                        return;
+                    }
+                    eprintln!("{e}");
+                    self.menu.error(e);
+                }
+                lan::JoinPoll::Ready => {
+                    let j = self.joining.take().unwrap();
+                    let mut w = self.take_world();
+                    if let Some(seed) = j.seed() {
+                        if seed != w.seed {
+                            // the host uses another seed: build that world instead
+                            w = World::generate(Grid::new(), seed, THREADS);
+                        }
+                    }
+                    let opts = GameOpts { smoke: self.cli.any_smoke(), load_save: false };
+                    let mut g = Game::new_guest(w, j, opts);
+                    if self.cli.net_smoke == Some(NetSmoke::Guest) {
+                        g.smoke_net = Some(lan::SmokeNet::new(false));
+                    }
+                    self.start_game(g);
+                    return;
+                }
+            }
+        }
+        let Some(renderer) = &mut self.renderer else { return };
+        if self.cli.headless() {
+            // nothing to show; wait for the join without spinning
+            std::thread::sleep(Duration::from_millis(5));
+            return;
+        }
+        let (w, h) = (renderer.config.width as f32, renderer.config.height as f32);
+        let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
+        self.menu.draw(&mut hud);
+        self.hud_buf = hud.v;
+        // a sky behind the menu
+        let up = Vec3::new(0.2, 0.3, 1.0).normalize();
+        let eye = up * planet::radius(planet::SEA_LEVEL as f32 + 20.0);
+        let fwd = planet::tangent_frame(up).0;
+        let dir = (fwd + up * 0.25).normalize();
+        let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), w / h.max(1.0), 0.05);
+        let vp = proj * view;
+        let t = noon_at(up) - DAY_LENGTH * 0.1;
+        let a = t / DAY_LENGTH * std::f32::consts::TAU;
+        let sun = Vec3::new(a.cos(), 0.3, a.sin()).normalize();
+        let frame = Frame {
+            uniforms: Uniforms {
+                view_proj: vp.to_cols_array_2d(),
+                inv_view_proj: vp.inverse().to_cols_array_2d(),
+                cam: [eye.x, eye.y, eye.z, t],
+                sun: [sun.x, sun.y, sun.z, 0.0],
+                params: [0.0, 0.0, planet::R_SEA, 0.0],
+            },
+            view_proj: vp,
+            cam: eye,
+            outline: &[],
+            crack: &[],
+            mobs: &[],
+            hud: &self.hud_buf,
+        };
+        if !renderer.render(&frame) {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+
+    fn game_frame(&mut self) {
+        if let Some(g) = &mut self.game {
+            if std::mem::take(&mut g.regrab) {
+                self.set_grab(true);
+            }
+        }
+        let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return };
+        let start = Instant::now();
+        let fixed = game.smoke && game.smoke_net.is_none();
+        let dt = if fixed { STEP } else { (start - game.last).as_secs_f32().min(0.25) };
+        game.last = start;
+        game.screen = (renderer.config.width as f32, renderer.config.height as f32);
+        game.net_frame_begin();
+        // fixed-rate simulation: the number of steps depends on real time only
+        let steps = if fixed {
+            1
+        } else {
+            game.acc += dt;
+            let n = (game.acc / STEP).floor() as u32;
+            game.acc -= n as f32 * STEP;
+            n.min(15)
+        };
+        for _ in 0..steps {
+            game.update(STEP);
+            game.net_step();
+        }
+        game.after_steps(renderer);
+        game.net_frame_end();
+        let aspect = renderer.aspect();
+        let (u, vp, eye) = game.frame_data(aspect);
+        game.hud(renderer.config.width as f32, renderer.config.height as f32);
+        game.mesh_figures();
+        game.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
+        let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+        let presented = renderer.render(&frame);
+        game.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
+        game.acquire_times.push(renderer.last_acquire_ms);
+        game.encode_times.push(renderer.last_encode_ms);
+        game.drawn_quads_hist.push(renderer.drawn_quads as f32);
+
+        let shot = if fixed {
+            match game.frame_no {
+                225 => Some("smoke_ground.png"),
+                240 => Some("smoke_craft.png"),
+                262 => Some("smoke_mob.png"),
+                440 => Some("smoke_fluids.png"),
+                570 => Some("smoke_horizon.png"),
+                585 => Some("smoke_orbit.png"),
+                _ => game.smoke_shot.take(),
+            }
+        } else {
+            game.smoke_net.as_mut().and_then(|s| s.shot.take())
+        };
+        if let (true, Some(name)) = (game.smoke, shot) {
+            // the ground and crafting shots are also taken at 706 x 881, the
+            // narrow window size from the playtest
+            let narrow = match name {
+                "smoke_ground.png" => Some("smoke_ground_706.png"),
+                "smoke_craft.png" => Some("smoke_craft_706.png"),
+                _ => None,
+            };
+            for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(narrow.map(|n| (n, 706, 881))) {
+                let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
+                game.hud(sw as f32, sh as f32);
+                let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+                match renderer.screenshot(&frame, sw, sh, name) {
+                    Ok(()) => println!("{}screenshot saved: {name}", if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }),
+                    Err(e) => println!("screenshot failed: {e}"),
+                }
+            }
+        }
+
+        game.frame_no += 1;
+        game.fps_frames += 1;
+        game.title_timer += dt;
+        if game.title_timer > 1.0 {
+            if let Some(window) = &self.window {
+                window.set_title(&format!("Hexorb | {} fps", game.fps_frames));
+            }
+            game.title_timer = 0.0;
+            game.fps_frames = 0;
+        }
+
+        if fixed && game.frame_no >= SMOKE_FRAMES {
+            smoke_results((self.startup_ms, self.grid_ms, self.gen_ms, self.mesh_ms), game, renderer);
+            self.done = true;
+            return;
+        }
+        let lost = game.lost_reason().map(|s| s.to_string());
+        let frame_ms = game.frame_times.last().copied().unwrap_or(0.0);
+        if let Some(sn) = &mut game.smoke_net {
+            // the frame without the screenshot work
+            sn.frame_times.push(frame_ms);
+            if sn.finished || lost.is_some() || sn.started.elapsed() > Duration::from_secs(75) {
+                if let Some(l) = lost {
+                    if !sn.finished {
+                        println!("[guest] FAILED: {l}");
+                    }
+                }
+                net_smoke_results(game, self.startup_ms);
+                if game.role.is_guest() {
+                    game.guest_leave();
+                } else {
+                    game.host_shutdown();
+                    match self.child.wait(Duration::from_secs(15)) {
+                        Some(st) => println!("[host] guest process exited: {st}"),
+                        None => println!("[host] guest process did not exit in time; killing it"),
+                    }
+                }
+                self.done = true;
+                return;
+            }
+        }
+        if !presented || self.cli.headless() && game.smoke_net.is_some() {
+            let el = start.elapsed();
+            if el < Duration::from_millis(16) {
+                std::thread::sleep(Duration::from_millis(16) - el);
+            }
+        }
+    }
+}
+
+pub(crate) fn run() {
+    let startup = Instant::now();
+    let cli = match Cli::parse() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let headless = cli.headless();
+    let mut app = App::new(cli, startup);
+    if headless {
+        // Smoke tests: no window, no event loop, no audio device. Frames are
+        // rendered into an offscreen texture.
+        app.begin(None);
+        while app.tick() {}
+        return;
+    }
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "macos")]
+    if app.cli.any_smoke() {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        builder.with_activation_policy(ActivationPolicy::Accessory);
+        builder.with_activate_ignoring_other_apps(false);
+    }
+    let event_loop = builder.build().expect("event loop");
+    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.run_app(&mut app).expect("run app");
+}

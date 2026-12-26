@@ -108,12 +108,12 @@ impl Game {
 
     /// Build a guest game from a finished join. `world` must be freshly
     /// generated (no edits) with the host's seed.
-    pub fn new_guest(world: World, j: Joining, opts: crate::GameOpts) -> Game {
+    pub fn new_guest(world: World, j: Joining, opts: crate::game::GameOpts) -> Game {
         let Joining { conn, welcome, early, started, name, .. } = j;
         let mut conn = conn.expect("joined");
         let wl = welcome.expect("joined");
         // compare the freshly generated world with the host's, chunk by chunk
-        let mine = world.chunk_hashes(crate::THREADS);
+        let mine = world.chunk_hashes(crate::game::THREADS);
         let grid_hash = world.grid_hash();
         let mut game = Game::new(world, opts);
         game.grid_hash = grid_hash;

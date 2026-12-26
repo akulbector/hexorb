@@ -1,0 +1,71 @@
+use super::*;
+
+impl Game {
+    fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
+        let (eye, dir, up) = if self.orbit {
+            let up = self.player.up();
+            let eye = up * planet::R_SEA * 3.4;
+            (eye, -up, self.player.heading)
+        } else {
+            (self.player.eye_world(), self.player.look_dir(), self.player.up())
+        };
+        let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), aspect, 0.05);
+        let top = planet::radius(planet::LAYERS as f32);
+        let alt = ((eye.length() - top) / (planet::R_SEA * 1.2)).clamp(0.0, 1.0);
+        (proj * view, eye, alt)
+    }
+
+    /// Mob and player-figure geometry for this frame.
+    pub(super) fn mesh_figures(&mut self) {
+        self.mobs.mesh_into(self.time, &mut self.mob_buf);
+        let eye = self.player.eye_world();
+        for r in &self.remotes {
+            // A figure standing where the camera is would fill the view with its inside.
+            if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
+                continue;
+            }
+            mobs::mesh_player_into(&mut self.mob_buf, r.feet, r.up, r.heading, r.pitch, r.walk, (r.id % 4) as u8, r.hurt);
+        }
+        for q in &self.particles {
+            let up = q.pos.normalize();
+            let (e1, e2) = planet::tangent_frame(up);
+            let s = 0.07 * (q.life / 0.4).min(1.0);
+            mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.b);
+        }
+    }
+
+    pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {
+        let (vp, eye, alt) = self.camera(aspect);
+        let sun = self.sun_dir();
+        // tint only while the eye itself is below a water or lava surface
+        self.eye_fluid = if self.orbit {
+            None
+        } else {
+            let t = self.world.grid.locate_from(eye.normalize(), self.player.body.tile);
+            world::eye_fluid(&self.world, t, planet::layer_of_radius(eye.length()), self.eye_fluid)
+        };
+        let under = match self.eye_fluid {
+            None => 0.0,
+            Some(false) => 1.0,
+            Some(true) => 2.0,
+        };
+        self.last_vp = vp;
+        let u = Uniforms {
+            view_proj: vp.to_cols_array_2d(),
+            inv_view_proj: vp.inverse().to_cols_array_2d(),
+            cam: [eye.x, eye.y, eye.z, self.time],
+            sun: [sun.x, sun.y, sun.z, 0.0],
+            params: [alt, under, planet::R_SEA, 0.0],
+        };
+        match (self.target, self.target_mob) {
+            (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.world, t, k, &mut self.outline_buf),
+            _ => self.outline_buf.clear(),
+        }
+        match self.dig {
+            Some(((t, k), p)) if !self.orbit => mesh::cell_crack_into(&self.world, t, k, mesh::dig_stage(p), &mut self.crack_buf),
+            _ => self.crack_buf.clear(),
+        }
+        (u, vp, eye)
+    }
+}

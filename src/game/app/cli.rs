@@ -1,0 +1,68 @@
+use super::*;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum NetSmoke {
+    Host,
+    Guest,
+}
+
+/// Command-line options.
+pub(super) struct Cli {
+    pub(super) smoke: bool,
+    pub(super) uncapped: bool,
+    /// show a window during smoke tests (default: headless, nothing on screen)
+    pub(super) window: bool,
+    pub(super) net_smoke: Option<NetSmoke>,
+    pub(super) host: bool,
+    pub(super) join: Option<String>,
+    pub(super) name: String,
+    pub(super) port: u16,
+    pub(super) pvp: bool,
+}
+
+impl Cli {
+    pub(super) fn parse() -> Result<Cli, String> {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let mut c = Cli { smoke: false, uncapped: false, window: false, net_smoke: None, host: false, join: None, name: lan::default_name(), port: net::DEFAULT_PORT, pvp: false };
+        let mut i = 0;
+        while i < args.len() {
+            let a = args[i].as_str();
+            let mut value = || -> Result<String, String> {
+                i += 1;
+                args.get(i).cloned().ok_or_else(|| format!("{a} needs a value"))
+            };
+            match a {
+                "--smoke-test" => c.smoke = true,
+                "--uncapped" => c.uncapped = true,
+                "--window" => c.window = true,
+                "--smoke-test-net" => c.net_smoke = Some(NetSmoke::Host),
+                "--smoke-test-net-guest" => c.net_smoke = Some(NetSmoke::Guest),
+                "--host" => c.host = true,
+                "--join" => c.join = Some(value()?),
+                "--name" => c.name = lan::clean_name(&value()?),
+                "--port" => c.port = value()?.parse().map_err(|_| "--port needs a number".to_string())?,
+                "--pvp" => c.pvp = true,
+                "--version" => {
+                    println!("Hexorb {} (LAN protocol {})", net::GAME_VERSION, net::PROTOCOL);
+                    std::process::exit(0);
+                }
+                "--help" | "-h" => {
+                    println!("hexorb [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
+                    println!("       hexorb --smoke-test | --smoke-test-net   (scripted tests; no window unless --window)");
+                    std::process::exit(0);
+                }
+                _ => return Err(format!("unknown option {a} (try --help)")),
+            }
+            i += 1;
+        }
+        Ok(c)
+    }
+
+    pub(super) fn any_smoke(&self) -> bool {
+        self.smoke || self.net_smoke.is_some()
+    }
+
+    pub(super) fn headless(&self) -> bool {
+        self.any_smoke() && !self.window
+    }
+}

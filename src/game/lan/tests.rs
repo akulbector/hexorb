@@ -1,6 +1,6 @@
 use super::*;
 use crate::planet::Grid;
-use crate::{GameOpts, STEP};
+use crate::game::{GameOpts, STEP};
 use std::sync::Mutex;
 
 /// The network tests each hold several worlds; run them one at a time.
@@ -223,7 +223,7 @@ fn respawn_is_safe_and_closes_crafting() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
     let mut g = join(&mut h, &addr, "Dana", flat_world());
-    h.time = crate::noon_at(h.spawn.0) + crate::DAY_LENGTH * 0.5;
+    h.time = crate::game::noon_at(h.spawn.0) + crate::game::DAY_LENGTH * 0.5;
     step_all(&mut [&mut h, &mut g], 10);
     assert!(h.is_night() && g.is_night(), "night on both sides");
 

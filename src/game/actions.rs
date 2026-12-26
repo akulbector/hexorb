@@ -1,0 +1,238 @@
+use super::*;
+
+/// Dig progress after `dt` more seconds of digging `cell`, which takes
+/// `need` seconds. Progress starts over when the target changes.
+fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f32 {
+    match prev {
+        Some((c, p)) if c == cell => p + dt / need,
+        _ => dt / need,
+    }
+}
+
+/// March along a world-space ray through the block cells.
+fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<(Cell, Option<Cell>)> {
+    let mut prev: Option<Cell> = None;
+    let mut tile = hint;
+    let mut t = 0.0;
+    while t < max {
+        let p = origin + dir * t;
+        tile = world.grid.locate_from(p.normalize(), tile);
+        let k = planet::layer_of_radius(p.length()).floor() as i32;
+        let cell = (tile, k);
+        if Some(cell) != prev {
+            let b = world.get(tile, k);
+            if b != AIR && !is_fluid(b) {
+                return Some((cell, prev));
+            }
+            prev = Some(cell);
+        }
+        t += 0.02;
+    }
+    None
+}
+
+impl Game {
+    pub(super) fn craft(&mut self, r: usize) -> bool {
+        let ok = self.inv.craft(&RECIPES[r]);
+        if ok {
+            self.audio.play(Sfx::Craft);
+            let (i, c) = RECIPES[r].output;
+            self.say(format!("Made {c} {}", craft::item_name(i)));
+        } else {
+            self.say("Not enough materials");
+        }
+        ok
+    }
+
+    pub(super) fn update_targets(&mut self) {
+        let eye = self.player.eye_world();
+        let look = self.player.look_dir();
+        let scale = planet::radius(self.player.body.y + 1.0) - planet::radius(self.player.body.y);
+        let reach = 6.0 * scale;
+        self.target = if self.orbit { None } else { raycast(&self.world, eye, look, reach, self.player.body.tile) };
+        let block_dist = self.target.map(|((t, k), _)| {
+            (self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5) - eye).length()
+        });
+        self.target_mob = if self.orbit {
+            None
+        } else {
+            self.mobs
+                .ray_hit(eye, look, 4.0 * scale)
+                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
+                .map(|(i, _)| i)
+        };
+        self.target_player = None;
+        if self.pvp && !self.orbit && self.target_mob.is_none() {
+            let mut best: Option<(u16, f32)> = None;
+            for r in &self.remotes {
+                if let Some(d) = mobs::ray_hits_figure(eye, look, 4.0 * scale, r.feet, r.up) {
+                    if block_dist.is_none_or(|bd| d < bd) && best.is_none_or(|b| d < b.1) {
+                        best = Some((r.id, d));
+                    }
+                }
+            }
+            self.target_player = best.map(|b| b.0);
+        }
+    }
+
+    pub(super) fn attack(&mut self, dt: f32) {
+        self.attack_cd = (self.attack_cd - dt).max(0.0);
+        if self.pending_attack {
+            self.pending_attack = false;
+            let dmg = match self.held() {
+                craft::GLIMMER_PICK => 5.0,
+                h if craft::is_tool(h) => 4.0,
+                _ => 2.0,
+            };
+            if let (None, Some(pid)) = (self.target_mob, self.target_player) {
+                if self.attack_cd <= 0.0 {
+                    self.attack_cd = 0.3;
+                    self.hit_player(pid, dmg);
+                    self.audio.play(Sfx::MobHurt);
+                }
+            }
+            if let Some(i) = self.target_mob {
+                if self.attack_cd <= 0.0 {
+                    self.attack_cd = 0.3;
+                    let kind = self.mobs.list[i].kind;
+                    let was = self.mobs.list[i].health;
+                    self.hit_mob(i, dmg);
+                    self.audio.play(Sfx::MobHurt);
+                    if self.smoke {
+                        self.smoke_log.push(format!("player hit {} for {dmg}: health {:.0}", kind.name(), (was - dmg).max(0.0)));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn dig_block(&mut self, dt: f32) {
+        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
+        match (digging, self.target) {
+            (true, Some((cell, _))) => {
+                let b = self.world.get(cell.0, cell.1);
+                if b == world::BEDROCK {
+                    self.dig = None;
+                } else {
+                    let need = craft::dig_time(b, self.held());
+                    let prog = dig_progress(self.dig, cell, dt, need);
+                    if prog >= 1.0 {
+                        self.change_block(cell.0, cell.1, AIR);
+                        self.audio.play(Sfx::Break(brightness(b)));
+                        self.burst(cell, b);
+                        if let Some(item) = craft::drop_of(b) {
+                            self.inv.add(item, 1);
+                        }
+                        self.dig = None;
+                        if self.smoke {
+                            self.smoke_log.push(format!(
+                                "dug {} at {cell:?} in {need:.2} s, inventory now has {} x{}",
+                                world::block_name(b),
+                                craft::drop_of(b).map(craft::item_name).unwrap_or("-"),
+                                craft::drop_of(b).map(|i| self.inv.count(i)).unwrap_or(0)
+                            ));
+                        }
+                    } else {
+                        self.dig = Some((cell, prog));
+                    }
+                }
+            }
+            _ => self.dig = None,
+        }
+    }
+
+    pub(super) fn place_block(&mut self) {
+        if self.pending_place {
+            self.pending_place = false;
+            let item = self.held();
+            if let Some((_, Some(cell))) = self.target {
+                if !craft::is_block_item(item) {
+                    if item != NOTHING {
+                        self.say(format!("{} cannot be placed", craft::item_name(item)));
+                    }
+                } else if self.player.body.intersects_cell(&self.world, cell.0, cell.1) {
+                    if self.smoke {
+                        self.smoke_log.push("place: cell overlaps player".into());
+                    }
+                } else if self.mobs.list.iter().any(|m| m.body.intersects_cell(&self.world, cell.0, cell.1)) {
+                    self.say("A creature is in the way");
+                } else if self.remotes.iter().any(|r| r.body(&self.world).intersects_cell(&self.world, cell.0, cell.1)) {
+                    self.say("Another player is in the way");
+                } else if self.lost_reason().is_some() {
+                    self.say("Not connected to the host");
+                } else if self.inv.remove(item, 1) {
+                    self.change_block(cell.0, cell.1, item);
+                    self.audio.play(Sfx::Place);
+                    if self.smoke {
+                        let got = self.world.get(cell.0, cell.1);
+                        self.smoke_log.push(format!("placed {} at {cell:?}, world now has block {got}", craft::item_name(item)));
+                    }
+                }
+            } else if self.smoke {
+                self.smoke_log.push("place: no target".into());
+            }
+        }
+    }
+
+    /// A few small bits of block `b` flying out of cell `c` when it breaks.
+    fn burst(&mut self, c: Cell, b: world::Block) {
+        let up = self.world.grid.centers[c.0 as usize];
+        let centre = up * planet::radius(c.1 as f32 + 0.5);
+        let (e1, e2) = planet::tangent_frame(up);
+        for i in 0..10 {
+            let a = i as f32 * 2.4 + self.frame_no as f32 * 0.37;
+            let side = e1 * a.cos() + e2 * a.sin();
+            let r = (i as f32 * 0.618).fract();
+            self.particles.push(Particle { pos: centre + side * 0.25 * r, vel: side * (1.0 + 1.5 * r) + up * (2.5 + 2.0 * r), life: 0.5 + 0.3 * r, b });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dig_damage_grows_in_stages_and_resets() {
+        use mesh::{dig_stage, DIG_STAGES};
+        let a: Cell = (10, 50);
+        let b: Cell = (11, 50);
+        let need = 1.0;
+        let dt = 1.0 / 60.0;
+        let mut dig: Option<(Cell, f32)> = None;
+        let mut stages = Vec::new();
+        for _ in 0..59 {
+            let p = dig_progress(dig, a, dt, need);
+            dig = Some((a, p));
+            stages.push(dig_stage(p));
+        }
+        assert!(stages.windows(2).all(|w| w[0] <= w[1]), "stages went backwards");
+        assert_eq!(stages[0], 0);
+        assert_eq!(*stages.last().unwrap(), DIG_STAGES - 1);
+        let distinct: std::collections::BTreeSet<_> = stages.iter().collect();
+        assert_eq!(distinct.len(), DIG_STAGES as usize);
+        assert_eq!(dig_stage(0.5), 5);
+        // a different block starts over
+        let p = dig_progress(dig, b, dt, need);
+        assert!(p < 0.02 && dig_stage(p) == 0);
+        // releasing the button clears `dig`, and the next press starts over
+        assert!(dig_progress(None, a, dt, need) < 0.02);
+    }
+
+    #[test]
+    fn crack_overlay_covers_the_visible_faces_just_outside_the_block() {
+        let mut world = World::flat(Grid::new(), 50);
+        let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        let mut v = Vec::new();
+        // only the top is open: a hexagon top is two quads
+        mesh::cell_crack_into(&world, t, 50, 3, &mut v);
+        assert_eq!(v.len(), 8);
+        let top = planet::radius(51.0);
+        assert!(v.iter().all(|q| Vec3::from(q.pos).length() > top));
+        assert!(v.iter().all(|q| (q.data & 255) as u8 == mesh::CRACK_ID + 3));
+        // open one neighbour and its side face appears too
+        world.set_raw(world.grid.neighbors(t)[0], 50, AIR);
+        mesh::cell_crack_into(&world, t, 50, 3, &mut v);
+        assert_eq!(v.len(), 12);
+    }
+}

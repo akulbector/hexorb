@@ -16,7 +16,7 @@ use crate::net::{self, Conn, Msg, NetMob, NetPlayer, Welcome};
 use crate::planet;
 use crate::player::{Body, PLAYER_HALF_W, PLAYER_HEIGHT};
 use crate::world::{self, SaveState, World};
-use crate::{Game, MAX_HEALTH};
+use crate::game::{Game, MAX_HEALTH};
 use glam::Vec3;
 use std::collections::{HashMap, VecDeque};
 use std::net::{SocketAddr, TcpListener};
