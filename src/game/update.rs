@@ -1,12 +1,16 @@
 use super::*;
 
 impl Game {
-    /// Play a creature's sound, quieter with distance from the camera.
+    /// Play a creature's sound, quieter with distance from the camera, and
+    /// show the shards of a burst. Host and guests both call this.
     pub(super) fn hear_mob(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {
         let d = (pos - self.player.eye_world()).length();
         let g = (1.0 - d / 30.0).max(0.0);
         if let Some(s) = cry.sound(kind, g).filter(|_| g > 0.0) {
             self.audio.play(s);
+        }
+        if cry == mobs::Cry::Release && kind.def().behaviour == crate::defs::creatures::Behaviour::Ambush {
+            self.scatter(pos, crate::defs::looks::SHARD_GLOW, 24, 2.2);
         }
     }
 
@@ -157,6 +161,7 @@ impl Game {
                     self.broadcast_mob_sound(kind, pos, cry);
                     self.hear_mob(kind, pos, cry);
                 }
+                MobEvent::Burst { pos, radius, damage, knockback } => self.blast(pos, radius, damage, knockback),
                 MobEvent::Died { kind, pos } => {
                     for stack in self.mobs.loot(kind) {
                         self.drops.spawn(&self.world, pos, stack);

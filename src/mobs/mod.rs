@@ -49,11 +49,12 @@ pub struct Creature {
 pub enum Cry {
     Call = 0,
     Warn = 1,
+    Release = 2,
 }
 
 impl Cry {
     pub fn from_u8(v: u8) -> Option<Cry> {
-        [Cry::Call, Cry::Warn].into_iter().find(|c| *c as u8 == v)
+        [Cry::Call, Cry::Warn, Cry::Release].into_iter().find(|c| *c as u8 == v)
     }
     /// The sound `kind` makes for this cry, `gain` 0 to 1.
     pub fn sound(self, kind: Kind, gain: f32) -> Option<crate::sound::Sfx> {
@@ -61,6 +62,7 @@ impl Cry {
         match self {
             Cry::Call => d.call,
             Cry::Warn => d.warn,
+            Cry::Release => d.release,
         }
         .map(|f| f(gain))
     }
@@ -82,6 +84,14 @@ pub enum MobEvent {
     Died {
         kind: Kind,
         pos: Vec3,
+    },
+    /// a blast that hurts every player within `radius` blocks of `pos`,
+    /// less with distance
+    Burst {
+        pos: Vec3,
+        radius: f32,
+        damage: f32,
+        knockback: f32,
     },
 }
 
@@ -317,6 +327,7 @@ impl Mobs {
                 Behaviour::Wander => ai::wander(m, world, player, r),
                 Behaviour::Chase => ai::chase(m, players, prey, r, dt, &mut events),
                 Behaviour::Plod => plod::step(m, &s, &mut events),
+                Behaviour::Ambush => ambush::step(m, &s, &mut events),
             };
             if m.state.call_timer <= 0. {
                 m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -374,6 +385,11 @@ impl Mobs {
         }
         m.state.health -= blow.damage;
         m.state.hurt_flash = 0.3;
+        let attack = m.state.kind.def().attack;
+        if attack.interrupt && m.state.charge > 0.0 {
+            m.state.charge = 0.0;
+            m.state.attack_cd = attack.cooldown;
+        }
         crate::combat::knock(&mut m.body, blow.from, blow.knockback);
         if !m.state.kind.hostile() {
             m.state.flee = 3.0;
@@ -383,6 +399,7 @@ impl Mobs {
 }
 mod ai;
 mod figure;
+mod ambush;
 mod plod;
 mod spawn;
 pub use figure::{mesh_player_into, ray_hits_figure, stance};

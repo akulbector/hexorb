@@ -1,4 +1,5 @@
 mod actions;
+mod blast;
 mod drops;
 mod entities;
 mod app;
@@ -47,12 +48,12 @@ const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);
 
-/// A bit of a broken block.
+/// A bit of a broken block or of a burst.
 struct Particle {
     pos: Vec3,
     vel: Vec3,
     life: f32,
-    b: world::Block,
+    look: crate::defs::looks::Material,
 }
 
 struct Game {

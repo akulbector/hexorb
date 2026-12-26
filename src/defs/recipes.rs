@@ -63,6 +63,7 @@ pub const RECIPES: &[Recipe] = &[
     axe(GLIMMER, GLIMMER_AXE),
     sword(GLIMMER, GLIMMER_SWORD),
     kiln(RAW_IRON, PEAT, IRON_BAR),
+    mix([SHARD, PLANKS, E, E, E, E, E], (LAMP, 1)),
 ];
 
 impl Recipe {

@@ -156,6 +156,7 @@ items! {
     35 WOOL ItemDef { name: "Wool", icon: Icon::Chunk([0.94,0.88,0.76]), ..PLAIN };
     36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
     37 PEAT ItemDef { name: "Peat", icon: Icon::Chunk([0.24,0.17,0.1]), ..PLAIN };
+    38 SHARD ItemDef { name: "Shard", icon: Icon::Gem([0.6,0.95,1.]), ..PLAIN };
 }
 
 impl Item {

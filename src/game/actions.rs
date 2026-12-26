@@ -213,15 +213,22 @@ impl Game {
     }
 
     /// A few small bits of block `b` flying out of cell `c` when it breaks.
-    fn burst(&mut self, c: Cell, b: world::Block) {
+    pub(super) fn burst(&mut self, c: Cell, b: world::Block) {
         let up = self.world.grid.centers[c.0 as usize];
-        let centre = up * planet::radius(c.1 as f32 + 0.5);
+        self.scatter(up * planet::radius(c.1 as f32 + 0.5), b.material(), 10, 1.0);
+    }
+
+    /// `n` bits of `look` flying out from `centre`, `force` times as fast
+    /// as the bits of a broken block.
+    pub(super) fn scatter(&mut self, centre: Vec3, look: crate::defs::looks::Material, n: usize, force: f32) {
+        let up = centre.normalize();
         let (e1, e2) = planet::tangent_frame(up);
-        for i in 0..10 {
+        for i in 0..n {
             let a = i as f32 * 2.4 + self.frame_no as f32 * 0.37;
             let side = e1 * a.cos() + e2 * a.sin();
             let r = (i as f32 * 0.618).fract();
-            self.particles.push(Particle { pos: centre + side * 0.25 * r, vel: side * (1.0 + 1.5 * r) + up * (2.5 + 2.0 * r), life: 0.5 + 0.3 * r, b });
+            let vel = (side * (1.0 + 1.5 * r) + up * (2.5 + 2.0 * r)) * force;
+            self.particles.push(Particle { pos: centre + side * 0.25 * r, vel, life: 0.5 + 0.3 * r, look });
         }
     }
 }

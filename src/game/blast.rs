@@ -1,0 +1,92 @@
+//! Bursts from creatures. The host (or a single player) hurts every player
+//! in range, less with distance, and breaks a few soft blocks right at the
+//! burst. Only blocks the world generated break: a block a player placed
+//! is never damaged.
+use super::*;
+use combat::Blow;
+
+/// Blocks no harder than this can break in a burst.
+const SOFT: f32 = 1.0;
+/// Most blocks one burst breaks.
+const MAX_BROKEN: usize = 4;
+/// Cells whose centre is this close to the burst can break.
+const BREAK_RADIUS: f32 = 1.6;
+
+impl Game {
+    pub(super) fn blast(&mut self, pos: Vec3, radius: f32, damage: f32, knockback: f32) {
+        let blow = |at: Vec3| {
+            let d = (at - pos).length();
+            (d < radius).then(|| Blow { damage: damage * (1.0 - d / radius), knockback, from: pos.normalize() })
+        };
+        if let Some(b) = blow(self.player.body.world_at(0.9)) {
+            if self.strike(b) && self.smoke {
+                self.smoke_log.push(format!("burst hit the player for {:.1}: health {:.0}", b.damage, self.player.health));
+            }
+        }
+        let (bodies, ids, _) = self.guest_bodies();
+        for (body, id) in bodies.iter().zip(ids) {
+            if let Some(b) = blow(body.world_at(0.9)) {
+                self.hurt_guest(id, b);
+            }
+        }
+        self.shatter(pos);
+    }
+
+    fn shatter(&mut self, pos: Vec3) {
+        let t0 = self.world.grid.locate(pos.normalize());
+        let k0 = planet::layer_of_radius(pos.length()).floor() as i32;
+        let mut broken = 0;
+        for t in self.world.grid.ring(t0, 1) {
+            for k in k0 - 1..=k0 + 1 {
+                let centre = self.world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
+                let b = self.world.get(t, k);
+                let d = b.def();
+                let natural = !self.world.edits.contains_key(&(world::cell_index(t, k) as u32));
+                if (centre - pos).length() > BREAK_RADIUS || !natural || !d.solid || !d.breakable() || d.hardness > SOFT {
+                    continue;
+                }
+                self.world.set_edit(t, k, AIR);
+                self.burst((t, k), b);
+                broken += 1;
+                if broken == MAX_BROKEN {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_burst_hurts_less_with_distance_and_spares_placed_blocks() {
+        let mut g = Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false });
+        g.player = Player::new(&g.world, g.player.up(), 101.01);
+        let t = g.player.body.tile;
+        let ring = g.world.grid.ring(t, 1);
+        for &n in &ring {
+            g.world.set_raw(n, 100, world::DIRT);
+        }
+        // one neighbour holds a block the player placed
+        g.world.set_edit(ring[1], 101, world::DIRT);
+        let centre = g.player.body.world_at(0.5);
+        g.blast(centre, 4.8, 9.0, 12.0);
+        let near = 20.0 - g.player.health;
+        assert!(near > 7.0 && near < 9.0, "near the centre: {near}");
+        assert_eq!(g.world.get(ring[1], 101), world::DIRT, "a placed block stays");
+        let open = ring.iter().filter(|&&n| g.world.get(n, 100) == AIR).count();
+        assert!((1..=MAX_BROKEN).contains(&open), "{open} natural blocks broke");
+        // farther away, after the invulnerable time, less damage; out of range none
+        g.player.health = 20.0;
+        g.player.guard = combat::Guard::default();
+        let side = g.ahead(3.0, 0.0) * planet::radius(101.5);
+        g.blast(side, 4.8, 9.0, 12.0);
+        let far = 20.0 - g.player.health;
+        assert!(far > 0.0 && far < near / 2.0, "farther away: {far}");
+        g.player.guard = combat::Guard::default();
+        g.blast(g.ahead(6.0, 0.0) * planet::radius(101.5), 4.8, 9.0, 12.0);
+        assert_eq!(20.0 - g.player.health, far, "out of range");
+    }
+}

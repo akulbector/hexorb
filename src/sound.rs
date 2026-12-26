@@ -23,6 +23,10 @@ pub enum Sfx {
     MireDrone(f32),
     /// Mirehulk wind-up: a rising groan
     MireHeave(f32),
+    /// Shardbloom wind-up: clicks that speed up and rise in pitch
+    ShardRattle(f32),
+    /// Shardbloom burst: a crack and falling chimes
+    ShardBurst(f32),
     Moo(f32),
     Bleat(f32),
     Grunt(f32),
@@ -300,6 +304,26 @@ impl Synth {
                 n.attack = 0.2;
                 v.push(n);
             }
+            Sfx::ShardRattle(g) => {
+                let mut t = 0.0;
+                for i in 0..12 {
+                    let pitch = 900.0 + 90.0 * i as f32;
+                    let mut click = Self::voice(Wave::Square, pitch, pitch * 0.8, 0.035, 0.07 * g);
+                    click.delay = t;
+                    v.push(click);
+                    t += 0.19 * 0.8f32.powi(i);
+                }
+            }
+            Sfx::ShardBurst(g) => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.3, 0.45 * g);
+                n.lp = 0.7;
+                v.push(n);
+                for (delay, pitch) in [(0.02, 1760.0), (0.09, 1320.0), (0.17, 990.0)] {
+                    let mut chime = Self::voice(Wave::Sine, pitch, pitch * 0.92, 0.35, 0.12 * g);
+                    chime.delay = delay;
+                    v.push(chime);
+                }
+            }
             Sfx::Moo(g) => {
                 let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35 * g);
                 low.attack = 0.17;
@@ -446,6 +470,8 @@ mod tests {
             Sfx::StalkerGrowl(1.0),
             Sfx::MireDrone(1.0),
             Sfx::MireHeave(1.0),
+            Sfx::ShardRattle(1.0),
+            Sfx::ShardBurst(1.0),
             Sfx::Craft,
             Sfx::Splash,
             Sfx::ToolBreak,

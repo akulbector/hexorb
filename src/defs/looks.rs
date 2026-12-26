@@ -85,6 +85,10 @@ pub const MIRE_MOSS: Material = 161;
 pub const LICHEN: Material = 162;
 pub const MIRE_EYE: Material = 163;
 pub const MIRE_FACE: Material = 164;
+pub const BLOOM_MOSS: Material = 165;
+pub const BLOOM_SKIN: Material = 166;
+pub const SHARD_GLOW: Material = 167;
+pub const BLOOM_EYE: Material = 168;
 pub const SHELL: Material = 200;
 pub const MOSS: Material = 201;
 pub const BEAK: Material = 202;
@@ -116,6 +120,10 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (MIRE_MOSS, Look::speckle([0.25, 0.33, 0.13], 0.6, 0.55)), // Mirehulk back
     (LICHEN, Look::flat([0.62, 0.95, 0.72]).glowing()),       // Mirehulk lichen spots
     (MIRE_EYE, Look::flat([0.95, 0.62, 0.18]).glowing()),     // Mirehulk eyes
+    (BLOOM_MOSS, Look::speckle([0.27, 0.47, 0.2], 0.75, 0.4)), // Shardbloom mound, close to grass
+    (BLOOM_SKIN, Look::speckle([0.36, 0.27, 0.42], 0.8, 0.3)), // Shardbloom bulb and feet
+    (SHARD_GLOW, Look::flat([0.6, 0.95, 1.0]).glowing()),     // Shardbloom shards
+    (BLOOM_EYE, Look::flat([0.92, 0.62, 1.0]).glowing()),     // Shardbloom eyes
     (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head

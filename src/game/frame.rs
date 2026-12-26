@@ -33,7 +33,7 @@ impl Game {
             let up = q.pos.normalize();
             let (e1, e2) = planet::tangent_frame(up);
             let s = 0.07 * (q.life / 0.4).min(1.0);
-            mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.b.material());
+            mesh::push_cube(&mut self.mob_buf, q.pos, [e1 * s, up * s, e2 * s], q.look);
         }
     }
 
