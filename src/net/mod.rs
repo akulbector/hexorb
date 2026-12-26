@@ -135,4 +135,7 @@ pub enum Msg {
     Bye,
     /// guest -> host slot swap/merge/split or craft request
     InvAction { action: InvAction },
+    /// guest -> host: throw from the launcher in hotbar `slot`, drawn to
+    /// `power` (0..1); the host checks it and moves the projectile
+    Shoot { slot: u8, from: [f32; 3], aim: [f32; 3], power: f32 },
 }

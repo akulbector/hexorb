@@ -10,7 +10,7 @@ fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f3
 }
 
 /// March along a world-space ray through the block cells.
-fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<(Cell, Option<Cell>)> {
+pub(super) fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<(Cell, Option<Cell>)> {
     let mut prev: Option<Cell> = None;
     let mut tile = hint;
     let mut t = 0.0;
@@ -180,6 +180,10 @@ impl Game {
                 }
             }
             let item = self.held();
+            // the right button draws a launcher instead
+            if item.def().draw > 0.0 {
+                return;
+            }
             if let Some((_, Some(cell))) = self.target {
                 let Some(block) = item.def().places else {
                     if item != NOTHING {

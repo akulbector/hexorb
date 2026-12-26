@@ -18,6 +18,9 @@
 //!
 //! To add a recipe: add one row to `RECIPES` in `recipes.rs`.
 //!
+//! To add a projectile: add a row to `shots!` in `shots.rs`. Ammunition
+//! for a launcher names it in the item's `ammo`.
+//!
 //! Ids of blocks and items are stored in save files and sent over the
 //! network, so never renumber or remove a row.
 
@@ -36,6 +39,7 @@ pub mod creatures;
 pub mod items;
 pub mod looks;
 pub mod recipes;
+pub mod shots;
 
 pub use blocks::*;
 
@@ -46,6 +50,7 @@ pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
     creatures::check()?;
+    shots::check()?;
     recipes::check()
 }
 

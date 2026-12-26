@@ -1,0 +1,151 @@
+use super::*;
+use crate::net::Msg;
+use crate::planet::Grid;
+
+fn game() -> Game {
+    Game::new(World::flat(Grid::new(), 100), GameOpts { smoke: true, load_save: false })
+}
+
+/// A cow standing `blocks` away from the player, and the point to aim at.
+fn cow_ahead(g: &mut Game, blocks: f32) -> (usize, Vec3) {
+    let up = g.player.up();
+    let angle = blocks * block_size(up * planet::radius(101.0)) / planet::radius(101.0);
+    let dir = (up * angle.cos() + planet::tangent_frame(up).0 * angle.sin()).normalize();
+    let i = g.mobs.spawn(&g.world, Kind::Cow, dir, 101.01);
+    let m = &g.mobs.list[i];
+    (i, m.body.world_at(m.body.height * 0.5))
+}
+
+fn fly(g: &mut Game, seconds: f32) {
+    for _ in 0..(seconds / STEP) as usize {
+        g.update_shots(STEP);
+    }
+}
+
+#[test]
+fn holding_and_releasing_a_sling_throws_one_stone() {
+    let mut g = game();
+    g.inv = Inventory::new();
+    g.inv.add(craft::SLING, 1);
+    g.inv.add(craft::SLING_STONE, 3);
+    g.hotbar = 0;
+    let wear = g.inv.slot(0).unwrap().durability;
+    // a tap is too short to throw
+    g.mouse_right = true;
+    g.aim(STEP);
+    g.mouse_right = false;
+    g.aim(STEP);
+    assert!(g.shots.list.is_empty());
+    assert_eq!(g.inv.count(craft::SLING_STONE), 3);
+    // a full draw throws at full power
+    g.mouse_right = true;
+    for _ in 0..90 {
+        g.aim(STEP);
+    }
+    assert!((g.draw_fraction() - 1.0).abs() < 1e-6, "the draw stops at full");
+    g.mouse_right = false;
+    g.aim(STEP);
+    assert_eq!(g.shots.list.len(), 1);
+    let s = &g.shots.list[0];
+    assert_eq!((s.kind, s.owner, s.damage), (Shot::SlingStone, Owner::Player(0), Shot::SlingStone.def().damage));
+    assert_eq!(g.inv.count(craft::SLING_STONE), 2);
+    assert_eq!(g.inv.slot(0).unwrap().durability, wear - 1, "the sling wears");
+    // with no ammunition the sling does not draw
+    g.inv.remove(craft::SLING_STONE, 2);
+    g.mouse_right = true;
+    g.aim(1.0);
+    assert_eq!(g.draw_fraction(), 0.0);
+}
+
+#[test]
+fn a_stone_hits_the_creature_in_its_path_and_pushes_it() {
+    let mut g = game();
+    let (i, at) = cow_ahead(&mut g, 6.0);
+    let eye = g.player.eye_world();
+    let id = g.mobs.list[i].id;
+    let before = g.mobs.list[i].state.health;
+    g.shots.fire(Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
+    fly(&mut g, 0.6);
+    assert!(g.shots.list.is_empty(), "the stone stopped at the cow");
+    let m = &g.mobs.list[g.mobs.index_of(id).unwrap()];
+    assert_eq!(m.state.health, before - Shot::SlingStone.def().damage);
+    assert!(m.body.vel.dot(at - eye) > 0.0, "pushed along the throw");
+}
+
+#[test]
+fn a_wall_stops_a_stone_and_a_miss_falls_and_expires() {
+    let mut g = game();
+    let (i, at) = cow_ahead(&mut g, 6.0);
+    let eye = g.player.eye_world();
+    let before = g.mobs.list[i].state.health;
+    let mid = g.world.grid.locate((eye + at) * 0.5);
+    for k in 101..105 {
+        g.world.set_raw(mid, k, world::STONE);
+    }
+    g.shots.fire(Shot::SlingStone, eye, at - eye, 1.0, Owner::Player(0));
+    fly(&mut g, 0.6);
+    assert!(g.shots.list.is_empty(), "the wall stopped the stone");
+    assert_eq!(g.mobs.list[i].state.health, before);
+    for k in 101..105 {
+        g.world.set_raw(mid, k, world::AIR);
+    }
+    // thrown up and away from the cow: it slows, turns and falls apart
+    let away = g.player.up() * 3.0 - (at - eye).normalize();
+    g.shots.fire(Shot::SlingStone, eye, away, 0.5, Owner::Player(0));
+    let vy = |s: &Flying| s.vel.dot(s.pos.normalize());
+    let rising = vy(&g.shots.list[0]);
+    fly(&mut g, 0.5);
+    assert!(vy(&g.shots.list[0]) < rising, "gravity pulls it down");
+    fly(&mut g, Shot::SlingStone.def().lifetime);
+    assert!(g.shots.list.is_empty());
+    assert_eq!(g.mobs.list[i].state.health, before);
+}
+
+#[test]
+fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
+    let mut g = game();
+    let feet = g.player.feet_world();
+    let eye = g.player.eye_world();
+    // straight down from the eyes: through the thrower and into the ground
+    g.shots.fire(Shot::SlingStone, eye, -g.player.up(), 1.0, Owner::Player(0));
+    fly(&mut g, 0.3);
+    assert!(g.shots.list.is_empty());
+    assert_eq!(g.player.health, MAX_HEALTH);
+    // a creature's stone hits the player
+    g.shots.fire(Shot::SlingStone, eye + (eye - feet), -g.player.up(), 1.0, Owner::Creature(7));
+    fly(&mut g, 0.3);
+    assert!(g.player.health < MAX_HEALTH);
+    // another player's stone passes through unless pvp is on
+    let targets = g.shot_targets();
+    let s = Flying { id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
+    let down = -g.player.up();
+    assert_eq!(first_hit(&g.world, &g.mobs, &targets, &s, down, 4.0, false).map(|h| h.1), Some(Struck::Terrain));
+    assert_eq!(first_hit(&g.world, &g.mobs, &targets, &s, down, 4.0, true).map(|h| h.1), Some(Struck::Player(0)));
+}
+
+#[test]
+fn shots_survive_a_save_and_a_snapshot() {
+    let mut g = game();
+    let eye = g.player.eye_world();
+    g.shots.fire(Shot::SlingStone, eye, g.player.look_dir(), 0.7, Owner::Player(2));
+    g.shots.fire(Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Creature(9));
+    fly(&mut g, 0.1);
+    let saved = g.entities(true);
+    let path = std::env::temp_dir().join(format!("hexorb-shots-{}.bin", std::process::id()));
+    let path = path.to_str().unwrap();
+    g.world.save(path, &g.save_state(), &[], &saved).unwrap();
+    let file = World::read_save(path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let before = g.shots.list.clone();
+    g.shots = Shots::default();
+    g.restore_entities(&file.entities);
+    assert_eq!(g.shots.list, before);
+    assert_ne!(g.shots.fire(Shot::SlingStone, eye, g.player.up(), 1.0, Owner::Player(0)).id, before[1].id);
+    let snap = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: saved.clone() }.encode();
+    let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&snap[4..]) else { panic!("snapshot did not decode") };
+    let seen: Vec<Flying> = entities.iter().filter_map(read_shot).collect();
+    assert_eq!(seen, before);
+    let e = shot_entity(&before[0]);
+    assert!(read_shot(&NetEntity { body: vec![0, 2, 0, 0, 0, 0], ..e.clone() }).is_none(), "short body");
+    assert!(read_shot(&NetEntity { id: 5, ..e }).is_none(), "not a projectile id");
+}

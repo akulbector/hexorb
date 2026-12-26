@@ -1,0 +1,322 @@
+//! Projectiles in flight. Only the host (or a single player) moves them
+//! and decides what they hit; a guest draws the copies in each snapshot
+//! and moves them on between snapshots. Speeds and damage come from the
+//! projectile table in `defs::shots`.
+use super::actions::raycast;
+use super::*;
+use crate::craft::Inventory;
+use crate::defs::shots::Shot;
+use crate::net::{NetEntity, R, W};
+
+pub(super) const SHOT_KIND: u16 = 254;
+/// The oldest projectile goes when a new one would pass this.
+const MAX_SHOTS: usize = 64;
+/// Ids of projectiles have both top bits set, so they never match the id
+/// of a creature (top bit clear) or a ground stack (top bit only).
+const SHOT_ID_BITS: u32 = 3 << 30;
+/// A release before this fraction of the full draw throws nothing.
+pub(super) const MIN_POWER: f32 = 0.2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Owner {
+    /// the host is player 0
+    Player(u16),
+    Creature(u32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flying {
+    pub id: u32,
+    pub kind: Shot,
+    pub pos: Vec3,
+    /// world units per second
+    pub vel: Vec3,
+    pub owner: Owner,
+    pub damage: f32,
+    pub age: f32,
+}
+
+/// What a projectile ran into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Struck {
+    Terrain,
+    Creature(usize),
+    Player(u16),
+}
+
+#[derive(Default)]
+pub(super) struct Shots {
+    pub list: Vec<Flying>,
+    next: u32,
+}
+
+fn block_size(pos: Vec3) -> f32 {
+    let y = planet::layer_of_radius(pos.length());
+    planet::radius(y + 1.0) - planet::radius(y)
+}
+
+/// Take one round of ammunition for the launcher in hotbar `slot` and wear
+/// the launcher. Single player and the host (for a guest) both use this.
+/// Returns the projectile and the launcher if it broke.
+pub(super) fn load(inv: &mut Inventory, slot: usize) -> Option<(Shot, Option<Item>)> {
+    if slot >= craft::HOTBAR_SLOTS || inv.hotbar_item(slot).def().draw <= 0.0 {
+        return None;
+    }
+    let (ammo, shot) = inv.items().into_iter().find_map(|(item, _)| Some((item, item.def().ammo?)))?;
+    inv.remove(ammo, 1);
+    Some((shot, inv.damage_slot(slot, 1)))
+}
+
+impl Shots {
+    /// Throw a `kind` projectile from `pos` along `aim` at `power` (0..1)
+    /// of its full speed and damage.
+    pub fn fire(&mut self, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &Flying {
+        if self.list.len() >= MAX_SHOTS {
+            self.list.remove(0);
+        }
+        let d = kind.def();
+        let power = power.clamp(MIN_POWER, 1.0);
+        self.next = (self.next + 1) & !SHOT_ID_BITS;
+        self.list.push(Flying {
+            id: SHOT_ID_BITS | self.next,
+            kind,
+            pos,
+            vel: aim.normalize_or(pos.normalize()) * d.speed * power * block_size(pos),
+            owner,
+            damage: d.damage * power,
+            age: 0.0,
+        });
+        self.list.last().unwrap()
+    }
+
+    pub fn restore(&mut self, s: Flying) {
+        self.next = self.next.max(s.id & !SHOT_ID_BITS);
+        self.list.push(s);
+    }
+
+    /// Gravity and age only, for a guest between snapshots.
+    pub fn coast(&mut self, dt: f32) {
+        for s in &mut self.list {
+            fall(s, dt);
+            s.pos += s.vel * dt;
+        }
+        self.list.retain(|s| s.age < s.kind.def().lifetime);
+    }
+
+    pub fn mesh(&self, out: &mut Vec<mesh::Vertex>) {
+        for s in &self.list {
+            let up = s.pos.normalize();
+            let fwd = s.vel.normalize_or(planet::tangent_frame(up).0);
+            let side = fwd.cross(up).normalize_or(planet::tangent_frame(up).1);
+            let h = s.kind.def().size * block_size(s.pos);
+            mesh::push_cube(out, s.pos, [fwd * h * 1.3, side.cross(fwd) * h, side * h], s.kind.def().look);
+        }
+    }
+}
+
+fn fall(s: &mut Flying, dt: f32) {
+    s.age += dt;
+    s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * block_size(s.pos) * dt;
+}
+
+/// The first thing on the segment from `from` along `dir` for `len`, and
+/// how far along it is. Players are `(id, feet, up)`. A projectile never
+/// hits its owner, and one a player threw hits other players only when
+/// `pvp` is on.
+fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flying, dir: Vec3, len: f32, pvp: bool) -> Option<(f32, Struck)> {
+    let mut best: Option<(f32, Struck)> = None;
+    let mut keep = |d: f32, what: Struck| {
+        if best.is_none_or(|b| d < b.0) {
+            best = Some((d, what));
+        }
+    };
+    let hint = world.grid.locate(s.pos);
+    if let Some(((t, k), _)) = raycast(world, s.pos, dir, len, hint) {
+        let centre = world.grid.centers[t as usize] * planet::radius(k as f32 + 0.5);
+        keep(((centre - s.pos).dot(dir) - 0.5 * block_size(centre)).max(0.0), Struck::Terrain);
+    }
+    for (i, m) in mobs.list.iter().enumerate() {
+        if s.owner == Owner::Creature(m.id) {
+            continue;
+        }
+        if let Some(d) = mobs.ray_dist(i, s.pos, dir, len) {
+            keep(d, Struck::Creature(i));
+        }
+    }
+    for &(id, feet, up) in players {
+        let thrower = matches!(s.owner, Owner::Player(_));
+        if s.owner == Owner::Player(id) || thrower && !pvp {
+            continue;
+        }
+        if let Some(d) = mobs::ray_hits_figure(s.pos, dir, len, feet, up) {
+            keep(d, Struck::Player(id));
+        }
+    }
+    best
+}
+
+impl Game {
+    /// Everyone a projectile can hit, as `(id, feet, up)`.
+    fn shot_targets(&self) -> Vec<(u16, Vec3, Vec3)> {
+        let mut v = vec![(0, self.player.feet_world(), self.player.up())];
+        if let Role::Host(h) = &self.role {
+            v.extend(h.clients.iter().filter_map(|c| c.body.as_ref().map(|b| (c.id, b.feet_world(), b.dir))));
+        }
+        v
+    }
+
+    pub(super) fn update_shots(&mut self, dt: f32) {
+        if self.role.is_guest() {
+            self.shots.coast(dt);
+            return;
+        }
+        let targets = self.shot_targets();
+        let mut hits = Vec::new();
+        let (world, mobs, pvp) = (&self.world, &self.mobs, self.pvp);
+        self.shots.list.retain_mut(|s| {
+            fall(s, dt);
+            let step = s.vel * dt;
+            let len = step.length();
+            if let Some((d, what)) = first_hit(world, mobs, &targets, s, step / len.max(1e-6), len, pvp) {
+                let at = s.pos + step * (d / len.max(1e-6));
+                hits.push((what, s.clone(), at));
+                return false;
+            }
+            s.pos += step;
+            s.age < s.kind.def().lifetime
+        });
+        for (what, s, at) in hits {
+            self.shot_landed(what, &s, at);
+        }
+    }
+
+    fn shot_landed(&mut self, what: Struck, s: &Flying, at: Vec3) {
+        let from = (at - s.vel.normalize_or(Vec3::ZERO) * 2.0).normalize();
+        let blow = combat::Blow { damage: s.damage, knockback: s.kind.def().knockback, from };
+        self.scatter(at, s.kind.def().look, 4, 0.6);
+        match what {
+            Struck::Terrain => {}
+            Struck::Creature(i) => {
+                let landed = self.mobs.strike(i, &blow);
+                if landed && s.owner == Owner::Player(0) {
+                    self.recovery.fought();
+                    self.audio.play(Sfx::MobHurt);
+                }
+                if self.smoke && landed {
+                    let m = &self.mobs.list[i];
+                    self.smoke_log.push(format!("projectile hit {}: health {:.0}", m.state.kind.name(), m.state.health.max(0.0)));
+                }
+            }
+            Struck::Player(0) => {
+                self.strike(blow);
+            }
+            Struck::Player(id) => self.hurt_guest(id, blow),
+        }
+    }
+
+    /// Draw the held launcher while the right button is down and throw on
+    /// release. A guest asks the host to throw.
+    pub(super) fn aim(&mut self, dt: f32) {
+        let def = self.held().def();
+        if def.draw <= 0.0 || self.craft_open || self.lost_reason().is_some() {
+            self.drawn = 0.0;
+            return;
+        }
+        if self.mouse_right {
+            if self.inv.items().iter().any(|(i, _)| i.def().ammo.is_some()) {
+                self.drawn = (self.drawn + dt).min(def.draw);
+            }
+            return;
+        }
+        let power = self.drawn / def.draw;
+        self.drawn = 0.0;
+        if power < MIN_POWER {
+            return;
+        }
+        let (eye, look) = (self.player.eye_world(), self.player.look_dir());
+        self.audio.play(Sfx::Sling);
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power });
+            return;
+        }
+        if let Some((shot, broken)) = load(&mut self.inv, self.hotbar) {
+            self.shots.fire(shot, eye, look, power, Owner::Player(0));
+            if let Some(b) = broken {
+                self.audio.play(Sfx::ToolBreak);
+                self.say(format!("{} broke", b.name()));
+            }
+        }
+    }
+
+    /// The host checks a guest's throw: a launcher in that slot, ammunition,
+    /// a full minimum draw since the last throw, and a start near the
+    /// guest's eyes. The host then moves the projectile like its own.
+    pub(super) fn guest_shoot(&mut self, id: u16, slot: usize, from: Vec3, aim: Vec3, power: f32) {
+        let Role::Host(h) = &mut self.role else { return };
+        let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        let Some(body) = &c.body else { return };
+        let near = from.is_finite() && from.distance(body.world_at(player::EYE)) < 3.0 * block_size(from);
+        if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
+            return;
+        }
+        let Some((shot, broken)) = load(&mut c.inv, slot) else { return };
+        c.attack_cd = c.inv.hotbar_item(slot).def().draw.max(0.5) * MIN_POWER * 0.85;
+        if let Some(b) = broken {
+            c.conn.send(&crate::net::Msg::Notice { text: format!("{} broke", b.name()) });
+        }
+        c.conn.send(&crate::net::Msg::Inventory { slots: Box::new(*c.inv.slots()) });
+        self.shots.fire(shot, from, aim, power, Owner::Player(id));
+        if self.smoke {
+            self.net_log(format!("guest {id} threw a {}", shot.def().name));
+        }
+    }
+
+    /// How far the held launcher is drawn, 0..1, for the HUD.
+    pub(super) fn draw_fraction(&self) -> f32 {
+        let d = self.held().def().draw;
+        if d > 0.0 { self.drawn / d } else { 0.0 }
+    }
+}
+
+pub(super) fn shot_entity(s: &Flying) -> NetEntity {
+    let mut w = W::default();
+    w.u8(s.kind as u8);
+    match s.owner {
+        Owner::Player(id) => {
+            w.u8(0);
+            w.u32(id as u32);
+        }
+        Owner::Creature(id) => {
+            w.u8(1);
+            w.u32(id);
+        }
+    }
+    w.f32(s.damage);
+    w.f32(s.age);
+    NetEntity { id: s.id, kind: SHOT_KIND, pos: s.pos.into(), heading: s.vel.into(), body: w.0 }
+}
+
+pub(super) fn read_shot(e: &NetEntity) -> Option<Flying> {
+    if e.kind != SHOT_KIND || e.id & SHOT_ID_BITS != SHOT_ID_BITS {
+        return None;
+    }
+    let mut r = R::new(&e.body);
+    let kind = Shot::from_u8(r.u8().ok()?)?;
+    let owner = match (r.u8().ok()?, r.u32().ok()?) {
+        (0, id) => Owner::Player(u16::try_from(id).ok()?),
+        (1, id) => Owner::Creature(id),
+        _ => return None,
+    };
+    let (damage, age) = (r.f32().ok()?, r.f32().ok()?);
+    let (pos, vel) = (Vec3::from(e.pos), Vec3::from(e.heading));
+    let sane = pos.is_finite() && vel.is_finite() && (0.0..kind.def().lifetime).contains(&age);
+    let y = planet::layer_of_radius(pos.length());
+    if !sane || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
+        return None;
+    }
+    Some(Flying { id: e.id, kind, pos, vel, owner, damage, age })
+}
+
+#[cfg(test)]
+#[path = "shots_tests.rs"]
+mod tests;

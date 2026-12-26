@@ -107,7 +107,8 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
 impl Game {
     pub(super) fn entities(&self, saving: bool) -> Vec<NetEntity> {
         let creatures = self.mobs.list.iter().map(|m| mob_entity(m, saving));
-        creatures.chain(self.drops.list.iter().map(drop_entity)).collect()
+        let shots = self.shots.list.iter().map(shots::shot_entity);
+        creatures.chain(self.drops.list.iter().map(drop_entity)).chain(shots).collect()
     }
 
     pub(super) fn restore_entities(&mut self, entities: &[NetEntity]) {
@@ -118,6 +119,8 @@ impl Game {
             }
             if let Some(d) = read_drop(&self.world, e) {
                 self.drops.restore(d);
+            } else if let Some(s) = shots::read_shot(e) {
+                self.shots.restore(s);
             } else if let Some((kind, p)) = mob_pose(e) {
                 let y = planet::layer_of_radius(p.pos.length());
                 if e.id >> 31 != 0 || !(0.0..=player::MAX_FLY_LAYER + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {

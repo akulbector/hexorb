@@ -15,9 +15,9 @@ const WORLD: &[(&str, &str)] = &[
     ("Shift", "Descend"),
     ("Left click", "Hit / dig (hold)"),
     ("Right click", "Place / furnace"),
+    ("Hold right", "Draw sling"),
     ("1-9 / wheel", "Select slot"),
-    ("Q", "Drop one"),
-    ("Shift Q", "Drop stack"),
+    ("Q / Shift Q", "Drop one / stack"),
     ("E / C", "Inventory / craft"),
     ("Esc", "Release mouse"),
     ("Esc twice", "Save and quit"),
@@ -46,6 +46,8 @@ impl Game {
             self.pending_attack = false;
             self.pending_place = false;
             self.mouse_left = false;
+            self.mouse_right = false;
+            self.drawn = 0.0;
             return true;
         }
         if key == KeyCode::F3 && !self.help {

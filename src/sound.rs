@@ -27,6 +27,8 @@ pub enum Sfx {
     ShardRattle(f32),
     /// Shardbloom burst: a crack and falling chimes
     ShardBurst(f32),
+    /// a sling released: a short airy whoosh
+    Sling,
     Moo(f32),
     Bleat(f32),
     Grunt(f32),
@@ -362,6 +364,12 @@ impl Synth {
                 n.lp = 0.25;
                 v.push(n);
             }
+            Sfx::Sling => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.22, 0.3);
+                n.lp = 0.4;
+                v.push(n);
+                v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
+            }
             Sfx::ToolBreak => {
                 let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
                 n.lp = 0.65;
@@ -472,6 +480,7 @@ mod tests {
             Sfx::MireHeave(1.0),
             Sfx::ShardRattle(1.0),
             Sfx::ShardBurst(1.0),
+            Sfx::Sling,
             Sfx::Craft,
             Sfx::Splash,
             Sfx::ToolBreak,

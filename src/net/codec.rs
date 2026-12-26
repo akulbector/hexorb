@@ -149,6 +149,7 @@ impl Msg {
             Msg::Notice { .. } => 18,
             Msg::Bye => 19,
             Msg::InvAction { .. } => 20,
+            Msg::Shoot { .. } => 21,
         }
     }
 
@@ -248,6 +249,12 @@ impl Msg {
                 w.u32(*id);
                 w.u8(*slot);
                 w.v3(*from);
+            }
+            Msg::Shoot { slot, from, aim, power } => {
+                w.u8(*slot);
+                w.v3(*from);
+                w.v3(*aim);
+                w.f32(*power);
             }
             Msg::HitPlayer { id, slot, from } => {
                 w.u16(*id);
@@ -413,6 +420,7 @@ impl Msg {
                 };
                 Msg::InvAction { action }
             }
+            21 => Msg::Shoot { slot: r.u8()?, from: r.v3()?, aim: r.v3()?, power: r.f32()? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {
@@ -485,6 +493,7 @@ mod tests {
             Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5], cry: 1 },
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
+            Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
             Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
             Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
             Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
@@ -498,7 +507,7 @@ mod tests {
         let all = every_message();
         let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
         tags.dedup();
-        assert_eq!(tags.len(), 20, "a message type is missing from the test");
+        assert_eq!(tags.len(), 21, "a message type is missing from the test");
         let mut stream = Vec::new();
         for m in &all {
             let one = m.encode();

@@ -53,6 +53,8 @@ impl Game {
         self.player.health = MAX_HEALTH;
         self.dig = None;
         self.mouse_left = false;
+        self.mouse_right = false;
+        self.drawn = 0.0;
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
@@ -97,8 +99,10 @@ impl Game {
 
         self.update_mobs(dt, guest);
         self.update_drops(dt);
+        self.update_shots(dt);
         self.update_targets();
         self.attack(dt);
+        self.aim(dt);
         self.dig_block(dt);
         self.place_block();
 

@@ -1,0 +1,58 @@
+//! The projectile table: everything that flies. Append a row to `shots!`
+//! with the next free id; ids are saved and sent over the network. A
+//! player's ammunition names its row in the item table (`ammo`), and a
+//! creature that shoots names its row in the creature table.
+use super::looks::*;
+
+pub struct ShotDef {
+    pub name: &'static str,
+    /// launch speed at full draw, in blocks per second
+    pub speed: f32,
+    /// fraction of normal gravity that pulls it down
+    pub gravity: f32,
+    /// seconds before it falls apart in the air
+    pub lifetime: f32,
+    /// damage on a hit at full draw
+    pub damage: f32,
+    pub knockback: f32,
+    /// collision radius in blocks
+    pub radius: f32,
+    /// drawn as a cube of this half size, in blocks
+    pub size: f32,
+    pub look: Material,
+}
+
+macro_rules! shots {
+    ($($id:literal $kind:ident $row:expr;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[repr(u8)]
+        pub enum Shot { $($kind = $id,)* }
+        static ROWS: &[ShotDef] = &[$($row,)*];
+        impl Shot {
+            pub const ALL: &[Shot] = &[$(Shot::$kind,)*];
+            pub fn from_u8(v: u8) -> Option<Shot> { Self::ALL.get(v as usize).copied() }
+            pub fn def(self) -> &'static ShotDef { &ROWS[self as usize] }
+        }
+    };
+}
+
+shots! {
+    0 SlingStone ShotDef {
+        name: "Sling stone", speed: 26., gravity: 0.45, lifetime: 4., damage: 5., knockback: 5.,
+        radius: 0.12, size: 0.07, look: PEBBLE,
+    };
+}
+
+pub fn check() -> Result<(), String> {
+    for (i, &s) in Shot::ALL.iter().enumerate() {
+        let d = s.def();
+        ensure!(s as usize == i, "bad projectile id {s:?}");
+        ensure!(
+            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && d.damage > 0. && d.radius > 0. && d.size > 0.,
+            "bad projectile {}",
+            d.name
+        );
+        ensure!(FIGURE_LOOKS.iter().any(|(m, _)| *m == d.look), "{}: no look", d.name);
+    }
+    Ok(())
+}

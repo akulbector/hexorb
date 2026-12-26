@@ -89,6 +89,7 @@ pub const BLOOM_MOSS: Material = 165;
 pub const BLOOM_SKIN: Material = 166;
 pub const SHARD_GLOW: Material = 167;
 pub const BLOOM_EYE: Material = 168;
+pub const PEBBLE: Material = 169;
 pub const SHELL: Material = 200;
 pub const MOSS: Material = 201;
 pub const BEAK: Material = 202;
@@ -124,6 +125,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (BLOOM_SKIN, Look::speckle([0.36, 0.27, 0.42], 0.8, 0.3)), // Shardbloom bulb and feet
     (SHARD_GLOW, Look::flat([0.6, 0.95, 1.0]).glowing()),     // Shardbloom shards
     (BLOOM_EYE, Look::flat([0.92, 0.62, 1.0]).glowing()),     // Shardbloom eyes
+    (PEBBLE, Look::speckle([0.58, 0.57, 0.6], 0.8, 0.3)),     // sling stones in flight
     (SHELL, Look::speckle([0.72, 0.62, 0.45], 0.9, 0.15)), // Mossback body
     (MOSS, Look::speckle([0.30, 0.55, 0.22], 0.75, 0.4)),  // Mossback moss
     (BEAK, Look::flat([0.58, 0.48, 0.34])),                // Mossback head
@@ -190,7 +192,7 @@ static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync
                 ids.push(HOOF);
                 continue;
             }
-            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) => c,
+            Pick(c) | Shovel(c) | Axe(c) | Sword(c) | Gem(c) | Chunk(c) | Ingot(c) | Sling(c) => c,
         };
         let index = colours.iter().position(|&c| c == rgb).unwrap_or_else(|| {
             colours.push(rgb);

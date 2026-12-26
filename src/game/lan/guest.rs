@@ -246,6 +246,7 @@ impl Game {
                     rp.track.push(t, Pose::of_player(p));
                 }
                 self.drops.list = entities.iter().filter_map(|e| read_drop(&self.world, e)).collect();
+                self.shots.list = entities.iter().filter_map(crate::game::shots::read_shot).collect();
                 g.mob_ids.clear();
                 for e in &entities {
                     let Some((kind, pose)) = mob_pose(e) else { continue };

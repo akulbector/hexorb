@@ -354,20 +354,24 @@ impl Mobs {
     /// Index of the first mob hit by a ray, with its distance.
     pub fn ray_hit(&self, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
-        for (i, m) in self.list.iter().enumerate() {
-            let scale = planet::radius(m.body.y + 1.0) - planet::radius(m.body.y);
-            let c = m.body.world_at(m.body.height * 0.5);
-            let rad = (m.body.half_w + 0.25).max(m.body.height * 0.45) * scale;
-            let t = (c - origin).dot(dir);
-            if t < 0.0 || t > max {
-                continue;
-            }
-            let d = (origin + dir * t - c).length();
-            if d < rad && best.is_none_or(|(_, bt)| t < bt) {
-                best = Some((i, t));
+        for i in 0..self.list.len() {
+            if let Some(t) = self.ray_dist(i, origin, dir, max) {
+                if best.is_none_or(|(_, bt)| t < bt) {
+                    best = Some((i, t));
+                }
             }
         }
         best
+    }
+
+    /// How far along a ray mob i is, if the ray passes through it.
+    pub fn ray_dist(&self, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<f32> {
+        let m = &self.list[i];
+        let scale = planet::radius(m.body.y + 1.0) - planet::radius(m.body.y);
+        let c = m.body.world_at(m.body.height * 0.5);
+        let rad = (m.body.half_w + 0.25).max(m.body.height * 0.45) * scale;
+        let t = (c - origin).dot(dir);
+        ((0.0..=max).contains(&t) && (origin + dir * t - c).length() < rad).then_some(t)
     }
 
     /// Damage mob i and knock it away from `from` (a direction).

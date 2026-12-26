@@ -54,6 +54,15 @@ impl Game {
                 let hi = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
                 hud.rect(x + 2.0 * u, y + 2.2 * u, x + 6.0 * u, y + 3.2 * u, hi);
             }
+            Icon::Sling(c) => {
+                let cord = [0.82, 0.78, 0.7, 1.0];
+                for i in 0..4 {
+                    let f = i as f32;
+                    hud.rect(x + (1.0 + f) * u, y + (1.0 + f) * u, x + (1.8 + f) * u, y + (1.8 + f) * u, cord);
+                    hud.rect(x + (6.2 - f) * u, y + (1.0 + f) * u, x + (7.0 - f) * u, y + (1.8 + f) * u, cord);
+                }
+                hud.rect(x + 2.6 * u, y + 4.6 * u, x + 5.4 * u, y + 6.8 * u, rgba(c));
+            }
         }
     }
 
@@ -113,10 +122,17 @@ impl Game {
             let cc = if self.target_mob.is_some() { [1.0, 0.4, 0.3, 0.95] } else { [1.0, 1.0, 1.0, 0.85] };
             hud.rect(cx - l, cy - t, cx + l, cy + t, cc);
             hud.rect(cx - t, cy - l, cx + t, cy + l, cc);
-            if let Some((_, p)) = self.dig {
+            // dig progress, or how far a launcher is drawn (white when a throw would fly)
+            let bar = match self.dig {
+                Some((_, p)) => Some((p, [1.0, 0.85, 0.3, 0.95])),
+                None => Some(self.draw_fraction()).filter(|&f| f > 0.0).map(|f| {
+                    (f, if f >= shots::MIN_POWER { [1.0, 1.0, 1.0, 0.95] } else { [0.6, 0.6, 0.6, 0.8] })
+                }),
+            };
+            if let Some((p, colour)) = bar {
                 let bw = 60.0 * s;
                 hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx + bw * 0.5, cy + 24.0 * s, [0.0, 0.0, 0.0, 0.6]);
-                hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx - bw * 0.5 + bw * p, cy + 24.0 * s, [1.0, 0.85, 0.3, 0.95]);
+                hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx - bw * 0.5 + bw * p, cy + 24.0 * s, colour);
             }
         }
         // hotbar

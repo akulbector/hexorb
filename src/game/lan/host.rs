@@ -250,6 +250,7 @@ impl Game {
                 }
                 c.conn.send(&Msg::Inventory { slots: Box::new(*c.inv.slots()) });
             }
+            Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
             Msg::SetCell { cell, expect, to: block, slot } => {
                 self.host_set_cell(id, cell, expect, block, slot as usize);
             }

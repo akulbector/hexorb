@@ -20,6 +20,7 @@ impl Game {
     pub(super) fn mesh_figures(&mut self) {
         self.mobs.mesh_into(&self.world, self.time, &mut self.mob_buf);
         self.drops.mesh(self.time, &mut self.mob_buf);
+        self.shots.mesh(&mut self.mob_buf);
         let eye = self.player.eye_world();
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.

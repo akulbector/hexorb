@@ -3,6 +3,7 @@
 //! in `places`. See `defs/mod.rs` for how to add an item.
 
 use super::blocks::{self, Block, ToolClass};
+use super::shots::Shot;
 
 /// An item id. Ids are saved in world files, so an item keeps its id
 /// forever; new items take the next free id.
@@ -41,6 +42,8 @@ pub enum Icon {
     Chunk([f32; 3]),
     /// a smelted metal bar
     Ingot([f32; 3]),
+    /// a cord with a pouch of this colour
+    Sling([f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -59,6 +62,10 @@ pub struct ItemDef {
     /// uses before it breaks, 0 if it never wears out
     pub durability: u16,
     pub icon: Icon,
+    /// seconds to draw it fully when it is a launcher, 0 otherwise
+    pub draw: f32,
+    /// what it flies as when a launcher throws it
+    pub ammo: Option<Shot>,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -71,6 +78,8 @@ const PLAIN: ItemDef = ItemDef {
     max_stack: 64,
     durability: 0,
     icon: Icon::Block,
+    draw: 0.0,
+    ammo: None,
 };
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
@@ -157,6 +166,8 @@ items! {
     36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
     37 PEAT ItemDef { name: "Peat", icon: Icon::Chunk([0.24,0.17,0.1]), ..PLAIN };
     38 SHARD ItemDef { name: "Shard", icon: Icon::Gem([0.6,0.95,1.]), ..PLAIN };
+    39 SLING ItemDef { name: "Sling", icon: Icon::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
+    40 SLING_STONE ItemDef { name: "Sling stone", icon: Icon::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
 }
 
 impl Item {
@@ -211,8 +222,12 @@ pub fn check() -> Result<(), String> {
                     ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
                 }
             }
-            None => ensure!(d.durability == 0, "{n}: only tools wear out"),
+            None => ensure!(d.durability == 0 || d.draw > 0.0, "{n}: only tools and launchers wear out"),
         }
+        if d.draw > 0.0 {
+            ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none(), "{n}: a launcher does not stack and wears out");
+        }
+        ensure!(d.ammo.is_none() || (d.max_stack > 1 && d.places.is_none()), "{n}: ammunition stacks and places nothing");
     }
     Ok(())
 }

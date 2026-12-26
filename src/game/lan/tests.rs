@@ -509,3 +509,50 @@ fn host_checks_recipe_id_materials_and_furnace_before_crafting() {
     assert_eq!(g.inv.count(craft::LOG), 0);
     assert_eq!(g.inv.count(craft::PLANKS), 5);
 }
+
+#[test]
+fn the_host_checks_and_moves_a_guests_sling_stones() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g1 = join(&mut h, &addr, "Alice", flat_world());
+    step_all(&mut [&mut h, &mut g1], 20);
+    let gid = match &h.role {
+        Role::Host(x) => x.clients[0].id,
+        _ => unreachable!(),
+    };
+    h.give_guest_item(gid, craft::SLING, 1);
+    h.give_guest_item(gid, craft::SLING_STONE, 2);
+    let up = g1.player.up();
+    let ahead = (up + planet::tangent_frame(up).0 * 0.025).normalize();
+    let mi = h.mobs.spawn(&h.world, Kind::Cow, ahead, 101.01);
+    let mid = h.mobs.list[mi].id;
+    step_all(&mut [&mut h, &mut g1], 20);
+    let send = |g: &mut Game, h: &Game, slot: u8, from: Vec3| {
+        let m = &h.mobs.list[h.mobs.index_of(mid).unwrap()];
+        let aim = m.body.world_at(m.body.height * 0.5) - from;
+        if let Role::Guest(c) = &mut g.role {
+            c.conn.send(&Msg::Shoot { slot, from: from.into(), aim: aim.into(), power: 1.0 });
+        }
+    };
+    let eye = g1.player.eye_world();
+    // refused: an empty slot, and a start far from the guest
+    send(&mut g1, &h, 5, eye);
+    send(&mut g1, &h, 0, eye + up * 20.0);
+    step_all(&mut [&mut h, &mut g1], 30);
+    assert_eq!(mob_health(&h, mid), Some(Kind::Cow.def().health));
+    assert_eq!(g1.inv.count(craft::SLING_STONE), 2);
+    // a real throw: the host takes the stone and decides the hit
+    send(&mut g1, &h, 0, eye);
+    step_all(&mut [&mut h, &mut g1], 40);
+    let hit = Kind::Cow.def().health - crate::defs::shots::Shot::SlingStone.def().damage;
+    assert_eq!(mob_health(&h, mid), Some(hit));
+    // guests draw creatures a little behind the host, by the clock
+    let t = Instant::now();
+    while mob_health(&g1, mid) != Some(hit) && t.elapsed() < Duration::from_secs(3) {
+        step_all(&mut [&mut h, &mut g1], 1);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(mob_health(&g1, mid), Some(hit), "the guest sees the host's result");
+    assert_eq!(g1.inv.count(craft::SLING_STONE), 1);
+    assert!(h.shots.list.is_empty() && g1.shots.list.is_empty());
+}

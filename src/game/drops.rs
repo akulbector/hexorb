@@ -157,6 +157,10 @@ impl Drops {
                         draw(c + y * 0.105, shape, look);
                     }
                     Icon::Ingot(_) => draw(c, [0.14, 0.063, 0.075], look),
+                    Icon::Sling(_) => {
+                        draw(c, [0.07, 0.03, 0.06], look);
+                        draw(c + y * 0.1, [0.012, 0.1, 0.012], HOOF);
+                    }
                     _ => draw(c, [0.117, 0.10, 0.077], look),
                 }
             }

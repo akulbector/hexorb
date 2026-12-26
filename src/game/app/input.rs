@@ -15,6 +15,9 @@ impl App {
             window.set_cursor_visible(true);
             game.grabbed = false;
             game.mouse_left = false;
+            // letting go of the window puts a drawn launcher down unthrown
+            game.mouse_right = false;
+            game.drawn = 0.0;
         }
     }
 
@@ -190,7 +193,11 @@ impl ApplicationHandler for App {
                         g.pending_attack = true;
                     }
                     (MouseButton::Left, ElementState::Released) => g.mouse_left = false,
-                    (MouseButton::Right, ElementState::Pressed) => g.pending_place = true,
+                    (MouseButton::Right, ElementState::Pressed) => {
+                        g.pending_place = true;
+                        g.mouse_right = true;
+                    }
+                    (MouseButton::Right, ElementState::Released) => g.mouse_right = false,
                     _ => {}
                 }
             }

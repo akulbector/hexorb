@@ -1,5 +1,6 @@
 mod actions;
 mod blast;
+mod shots;
 mod drops;
 mod entities;
 mod app;
@@ -84,6 +85,11 @@ struct Game {
     target: Option<(Cell, Option<Cell>)>,
     target_mob: Option<usize>,
     mouse_left: bool,
+    /// the right button is held, which draws a launcher
+    mouse_right: bool,
+    /// seconds the held launcher has been drawn
+    drawn: f32,
+    shots: shots::Shots,
     pending_place: bool,
     pending_attack: bool,
     dig: Option<(Cell, f32)>,
@@ -254,6 +260,9 @@ impl Game {
             target: None,
             target_mob: None,
             mouse_left: false,
+            mouse_right: false,
+            drawn: 0.0,
+            shots: shots::Shots::default(),
             pending_place: false,
             pending_attack: false,
             dig: None,
