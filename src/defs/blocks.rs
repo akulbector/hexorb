@@ -80,6 +80,10 @@ pub struct BlockDef {
     pub drop_chance: f32,
     /// light given off, 0 to 15; blocks with light > 0 are drawn at full brightness
     pub light: u8,
+    /// light lost passing into this block on top of the one level every
+    /// step loses; `BLOCKS_LIGHT` (15) stops light. Sky light falls through
+    /// blocks with 0 at full strength.
+    pub dim: u8,
     pub look: Look,
     /// colour of the inventory icon
     pub icon: [f32; 3],
@@ -91,6 +95,8 @@ pub struct BlockDef {
 }
 
 pub const UNBREAKABLE: f32 = f32::INFINITY;
+/// `dim` of a block that no light passes through.
+pub const BLOCKS_LIGHT: u8 = 15;
 
 impl BlockDef {
     pub fn breakable(&self) -> bool {
@@ -120,6 +126,7 @@ const SOLID: BlockDef = BlockDef {
     sapling: None,
     drop_chance: 1.0,
     light: 0,
+    dim: BLOCKS_LIGHT,
     look: Look::flat([1.0, 0.0, 1.0]),
     icon: [1.0, 0.0, 1.0],
     sound: Sound::Soft,
@@ -127,7 +134,8 @@ const SOLID: BlockDef = BlockDef {
     soil: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
-const PLANT: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.01, spawn_on: false, ..SOLID };
+// Plants dim nothing: any dimming would leave a dark patch on the ground under every tuft.
+const PLANT: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.01, spawn_on: false, dim: 0, ..SOLID };
 
 /// Defines a constant per block and the `BLOCKS` table in id order. The
 /// ids are written out so that a row moved by mistake fails to compile
@@ -160,7 +168,7 @@ const fn furrow(name: &'static str, colour: [f32;3]) -> BlockDef {
 }
 use super::biomes;
 blocks! {
-    0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, ..SOLID };
+    0 AIR BlockDef { name: "Air", solid: false, opaque: false, spawn_on: false, dim: 0, ..SOLID };
     1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
     2 DIRT BlockDef { tick: Some((300, 900, Tick::Spread)), name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, soil: true, ..SOLID };
     3 GRASS BlockDef {
@@ -174,7 +182,7 @@ blocks! {
         ..SOLID
     };
     4 SAND BlockDef { name: "Sand", drop: Some(items::SAND), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.86, 0.80, 0.55], 0.92, 0.12), icon: [0.86, 0.80, 0.55], sound: Sound::Sand, ..SOLID };
-    5 WATER BlockDef { name: "Water", fluid: Some(Fluid::Water), look: Look::flat([0.20, 0.40, 0.80]), icon: [0.20, 0.40, 0.80], ..FLUID };
+    5 WATER BlockDef { name: "Water", fluid: Some(Fluid::Water), dim: 1, look: Look::flat([0.20, 0.40, 0.80]), icon: [0.20, 0.40, 0.80], ..FLUID };
     6 LOG BlockDef {
         name: "Log",
         drop: Some(items::LOG),
@@ -186,7 +194,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    7 LEAVES BlockDef { sapling:Some(items::BROAD_SAPLING), name: "Leaves", drop: Some(items::LEAVES), hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
+    7 LEAVES BlockDef { sapling:Some(items::BROAD_SAPLING), dim: 1, name: "Leaves", drop: Some(items::LEAVES), hardness: 0.3, look: Look::speckle([0.20, 0.48, 0.18], 0.6, 0.5), icon: [0.20, 0.48, 0.18], spawn_on: false, ..SOLID };
     8 SNOW BlockDef { name: "Snow", drop: Some(items::SNOW), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle([0.93, 0.95, 0.98], 0.95, 0.06), icon: [0.95, 0.96, 0.98], sound: Sound::Sand, ..SOLID };
     9 BEDROCK BlockDef { name: "Bedrock", hardness: UNBREAKABLE, look: Look::speckle([0.15, 0.15, 0.16], 0.6, 0.6), icon: [0.15, 0.15, 0.16], sound: Sound::Stone, ..SOLID };
     10 PLANKS BlockDef {
@@ -236,6 +244,7 @@ blocks! {
         name: "Lava",
         fluid: Some(Fluid::Lava),
         light: 15,
+        dim: 2,
         look: Look::flat([0.85, 0.22, 0.03]).with(Pattern::Molten, [1.0, 0.75, 0.2], [0.0; 3]),
         icon: [1.0, 0.45, 0.10],
         ..FLUID
@@ -376,7 +385,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    28 PINE_NEEDLES BlockDef { sapling:Some(items::PINE_SAPLING),
+    28 PINE_NEEDLES BlockDef { sapling:Some(items::PINE_SAPLING), dim: 1,
         name: "Frostpine needles",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -396,7 +405,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    30 SCRUB_LEAVES BlockDef { sapling:Some(items::SCRUB_SAPLING),
+    30 SCRUB_LEAVES BlockDef { sapling:Some(items::SCRUB_SAPLING), dim: 1,
         name: "Scrub leaves",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -405,7 +414,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    31 FEN_LEAVES BlockDef { sapling:Some(items::FEN_SAPLING),
+    31 FEN_LEAVES BlockDef { sapling:Some(items::FEN_SAPLING), dim: 1,
         name: "Fen leaves",
         drop: Some(items::LEAVES),
         hardness: 0.3,
@@ -414,7 +423,7 @@ blocks! {
         spawn_on: false,
         ..SOLID
     };
-    32 PRISM_CRYSTAL BlockDef { sapling:Some(items::PRISM_SAPLING),
+    32 PRISM_CRYSTAL BlockDef { sapling:Some(items::PRISM_SAPLING), dim: 1,
         name: "Prism crystal",
         drop: Some(items::SHARD),
         drop_chance: 0.5,
@@ -525,8 +534,8 @@ blocks! {
     51 SCRUB_SAPLING plant("Scrub sapling",items::SCRUB_SAPLING,[0.45,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::OCHRE_SCRUB)));
     52 FEN_SAPLING plant("Fen sapling",items::FEN_SAPLING,[0.56,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::MIRE_FEN)));
     53 PRISM_SAPLING plant("Prism sapling",items::PRISM_SAPLING,[0.67,0.72,0.34],10.,(1800,2100,Tick::Tree(biomes::PRISM_REACH)));
-    54 FENCE BlockDef {name:"Rail fence",rail:true,opaque:false,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::FENCE),look:Look::flat([0.54,0.32,0.17]),icon:[0.54,0.32,0.17],sound:Sound::Wood,..SOLID};
-    55 GATE BlockDef {name:"Swing gate",gate:true,rail:true,opaque:false,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::GATE),look:Look::flat([0.82,0.49,0.21]),icon:[0.82,0.49,0.21],sound:Sound::Wood,..SOLID};
+    54 FENCE BlockDef {name:"Rail fence",rail:true,opaque:false,dim:0,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::FENCE),look:Look::flat([0.54,0.32,0.17]),icon:[0.54,0.32,0.17],sound:Sound::Wood,..SOLID};
+    55 GATE BlockDef {name:"Swing gate",gate:true,rail:true,opaque:false,dim:0,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::GATE),look:Look::flat([0.82,0.49,0.21]),icon:[0.82,0.49,0.21],sound:Sound::Wood,..SOLID};
 }
 
 impl Block {
@@ -586,6 +595,8 @@ pub fn check() -> Result<(), String> {
         ensure!(i < FIGURE_MATERIAL_BASE, "{n}: id {i} does not fit the shader palette");
         ensure!(BLOCKS.iter().filter(|o| o.name == n).count() == 1, "{n}: block names must be unique");
         ensure!(d.light <= 15, "{n}: light above 15");
+        ensure!(d.dim <= BLOCKS_LIGHT, "{n}: dim above {BLOCKS_LIGHT}");
+        ensure!(d.opaque || d.dim < BLOCKS_LIGHT, "{n}: a see-through block must let light through");
         ensure!(d.hardness > 0.0, "{n}: hardness must be positive");
         ensure!((0.0..=1.0).contains(&d.drop_chance), "{n}: drop_chance out of range");
         ensure!(!d.opaque || d.solid, "{n}: opaque blocks must be solid");

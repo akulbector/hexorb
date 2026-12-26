@@ -237,6 +237,7 @@ impl World {
         for &(i, v) in edits {
             self.apply_edit(i, v);
         }
+        self.settle_light();
         self.dirty_groups.clear();
     }
 

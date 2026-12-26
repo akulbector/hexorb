@@ -376,8 +376,9 @@ pub fn generate_all(world: &mut World, threads: usize) {
         let geo = w.grid.region_geo(r).cloned()?;
         let base = w.region(r)?;
         let mut region = base.clone();
-        let mut s = Scratch::new(&ctx, geo, Some(&shared));
+        let mut s = Scratch::new(&ctx, geo.clone(), Some(&shared));
         finish_region(&mut s, &mut region);
+        super::light::light_region(&mut region, &geo, ctx.spec.layers as usize);
         let cells = std::mem::take(&mut region.cells);
         region.gen_hash = Region::hash_cells(&cells);
         let changed: Vec<(usize, Voxel)> = cells.iter().zip(&base.cells).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (&a, _))| (i, a)).collect();
@@ -393,6 +394,7 @@ pub fn generate_all(world: &mut World, threads: usize) {
         tables.cells = std::mem::take(&mut region.cells);
         world.install_region(r, tables, geo);
     }
+    world.settle_light();
 }
 
 /// `f` of every region number below `count`, on `threads` threads, in order.

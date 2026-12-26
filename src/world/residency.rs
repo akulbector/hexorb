@@ -24,7 +24,12 @@ impl World {
     }
 
     /// Put a generated region in place with its edits, scheduled ticks and moving fluid.
-    pub fn install_region(&mut self, r: usize, region: Region, geo: Arc<RegionGeo>) {
+    pub fn install_region(&mut self, r: usize, mut region: Region, geo: Arc<RegionGeo>) {
+        if !region.lit {
+            self.apply_region_edits(r, &mut region);
+            light::light_region(&mut region, &geo, self.spec().layers as usize);
+        }
+        self.light.live = true;
         let tiles = geo.tiles.clone();
         self.grid.set_geometry(r, geo);
         self.regions[r] = Some(Box::new(region));
@@ -53,6 +58,21 @@ impl World {
             }
         }
         self.join_borders(r, &tiles);
+        self.light_join(r, &tiles);
+    }
+
+    /// The edits of region `r`, by cell, as they stand now.
+    pub fn region_edits(&self, r: usize) -> Vec<(Cell, Voxel)> {
+        self.edits.range(self.region_cells(r)).map(|(&i, &v)| (i, v)).collect()
+    }
+
+    /// Write the edits of region `r` straight into `region`'s cells.
+    fn apply_region_edits(&self, r: usize, region: &mut Region) {
+        let lay = self.spec().layers as usize;
+        for (&i, &v) in self.edits.range(self.region_cells(r)) {
+            let (t, k) = self.cell_of(i);
+            region.cells[slot(t) * lay + k as usize] = v;
+        }
     }
 
     /// Let edits and fluid in loaded regions next to region `r` see it, and
@@ -112,6 +132,9 @@ impl World {
         }
         let ticks = self.ticks.take_range(cells.clone());
         self.parked.insert(r, Parked { ticks, water, lava });
+        if let Some(geo) = self.grid.region_geo(r).cloned() {
+            self.light_unjoin(r, &geo.tiles);
+        }
         self.regions[r] = None;
         self.grid.forget_geometry(r);
     }

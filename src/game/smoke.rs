@@ -482,6 +482,9 @@ pub(super) fn smoke_results(t: (f64, f64, f64, f64), game: &mut Game, renderer: 
         println!("  layer cy={cy} (k={}..{}): chunks={cnt}, opaque_quads={oq}, water_quads={wq}", cy * 16, (cy + 1) * 16);
     }
     println!("mobs alive {}, sound: {}", game.mobs.list.len(), game.audio.status);
+    let regions = game.world.loaded_count().max(1);
+    let bytes = game.world.light_bytes();
+    println!("light: {:.1} MB for {regions} regions ({:.0} KB each), {} cells waiting", bytes as f64 / 1048576.0, bytes as f64 / 1024.0 / regions as f64, game.world.light_pending());
     if let Some(mb) = rss_mb() {
         let (cur, peak) = footprint_mb();
         println!("resident memory {mb:.0} MB, phys_footprint {cur:.0} MB (peak {peak:.0} MB)");

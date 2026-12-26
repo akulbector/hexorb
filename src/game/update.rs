@@ -116,6 +116,8 @@ impl Game {
         self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH, self.needs.vitals.food);
         self.update_ambience(dt);
         self.message.1 -= dt;
+        // last, so light from this step's edits is ready for this frame's meshes
+        self.world.update_light(world::light::STEP_BUDGET);
     }
 
     fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {

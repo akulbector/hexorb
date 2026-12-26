@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub mod caves;
 pub mod climate;
 pub mod flora;
+pub mod light;
 pub mod farm;
 mod fluids;
 mod ticks;
@@ -104,6 +105,8 @@ pub struct World {
     pub edit_rev: u64,
     /// true once any edit placed a light-emitting block (lets meshing skip scanning `edits` otherwise)
     pub has_light_edits: bool,
+    /// light changes still to spread, see `light`
+    pub(crate) light: light::Queue,
     /// what unloaded regions were doing
     parked: HashMap<usize, residency::Parked>,
     /// region file groups with edits not yet saved
@@ -140,6 +143,7 @@ impl World {
             edits: BTreeMap::new(),
             edit_rev: 0,
             has_light_edits: false,
+            light: light::Queue::default(),
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
             seed,
@@ -354,13 +358,13 @@ impl World {
             return false;
         }
         let lay = self.spec().layers as usize;
-        match self.region_mut(Grid::region_of(t)) {
-            Some(r) => {
-                r.cells[slot(t) * lay + k as usize] = v.into();
-                true
-            }
-            None => false,
-        }
+        let v = v.into();
+        let Some(r) = self.region_mut(Grid::region_of(t)) else {
+            return false;
+        };
+        let old = std::mem::replace(&mut r.cells[slot(t) * lay + k as usize], v);
+        self.light_edit(t, k, old.block().def(), v.block().def());
+        true
     }
 
     /// Set a cell as a lasting change: recorded for saving, remeshed and

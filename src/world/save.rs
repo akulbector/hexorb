@@ -341,6 +341,7 @@ impl World {
                 self.apply_edit(i, v);
             }
         }
+        self.settle_light();
     }
 }
 

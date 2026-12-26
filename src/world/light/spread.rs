@@ -1,0 +1,262 @@
+//! Changing light after edits and across region borders.
+
+use super::*;
+use crate::planet::{self, Grid};
+use crate::world::{region::slot, World};
+use std::collections::VecDeque;
+
+/// Light still to be spread or taken away.
+#[derive(Default)]
+pub struct Queue {
+    /// true once the world's light has been worked out; until then edits
+    /// change no light (tests build worlds cell by cell, then light them)
+    pub(in crate::world) live: bool,
+    /// cells whose light should spread to their neighbours
+    add: VecDeque<(u32, u8)>,
+    /// cells whose light went down, with what they held before: light their
+    /// neighbours got from them must go too
+    remove: VecDeque<(u32, u8, Light)>,
+}
+
+impl Queue {
+    pub fn pending(&self) -> usize {
+        self.add.len() + self.remove.len()
+    }
+}
+
+/// The cells next to (t, k): side neighbours, below and above, with true
+/// for the one below. Returns them in a fixed array and how many there are.
+fn around(world: &World, t: u32, k: i32) -> ([(u32, i32, bool); 8], usize) {
+    let mut out = [(0u32, 0i32, false); 8];
+    let mut n = 0;
+    for nb in world.grid.neighbors(t) {
+        out[n] = (nb, k, false);
+        n += 1;
+    }
+    if k > 0 {
+        out[n] = (t, k - 1, true);
+        n += 1;
+    }
+    if k + 1 < world.spec().layers {
+        out[n] = (t, k + 1, false);
+        n += 1;
+    }
+    (out, n)
+}
+
+impl World {
+    /// Light of cell (t, k). Above the planet is open sky; below it, and
+    /// in regions that are not loaded, is dark.
+    #[inline]
+    pub fn light(&self, t: u32, k: i32) -> Light {
+        if k >= self.spec().layers {
+            return OPEN_SKY;
+        }
+        if k < 0 || t == planet::NONE {
+            return 0;
+        }
+        self.region(Grid::region_of(t)).map_or(0, |r| r.light.get(slot(t), k as usize))
+    }
+
+    /// Sky light of cell (t, k).
+    #[cfg(test)]
+    pub fn sky_light(&self, t: u32, k: i32) -> u8 {
+        sky(self.light(t, k))
+    }
+
+    /// Block light of cell (t, k).
+    #[cfg(test)]
+    pub fn block_light(&self, t: u32, k: i32) -> u8 {
+        block(self.light(t, k))
+    }
+
+    /// Cells still waiting for their light to settle.
+    pub fn light_pending(&self) -> usize {
+        self.light.pending()
+    }
+
+    /// Bytes the light of the loaded regions takes.
+    pub fn light_bytes(&self) -> usize {
+        self.regions.iter().flatten().map(|r| r.light.bytes()).sum()
+    }
+
+    fn set_light(&mut self, t: u32, k: i32, v: Light) {
+        let Some(r) = self.region_mut(Grid::region_of(t)) else { return };
+        r.light.set(slot(t), k as usize, v);
+    }
+
+    /// Cell (t, k) changed from block `old` to `new`: queue the light changes.
+    pub(in crate::world) fn light_edit(&mut self, t: u32, k: i32, old: &BlockDef, new: &BlockDef) {
+        if !self.light.live || same_light(old, new) {
+            return;
+        }
+        let before = self.light(t, k);
+        let own = source(new, k == self.spec().layers - 1);
+        self.set_light(t, k, own);
+        let gone = pack(if sky(before) > sky(own) { sky(before) } else { 0 }, if block(before) > block(own) { block(before) } else { 0 });
+        if gone != 0 {
+            self.light.remove.push_back((t, k as u8, gone));
+        }
+        if own != 0 {
+            self.light.add.push_back((t, k as u8));
+        }
+        let (nbrs, n) = around(self, t, k);
+        for &(nt, nk, _) in &nbrs[..n] {
+            self.light.add.push_back((nt, nk as u8));
+        }
+    }
+
+    /// Settle at most `budget` cells of queued light changes; returns how
+    /// many were handled. Light taken away goes first, so light spread
+    /// afterwards never comes from a cell about to go dark.
+    pub fn update_light(&mut self, budget: usize) -> usize {
+        let mut done = 0;
+        while done < budget {
+            if let Some((t, k, gone)) = self.light.remove.pop_front() {
+                self.take_away(t, k as i32, gone);
+            } else if let Some((t, k)) = self.light.add.pop_front() {
+                self.spread_from(t, k as i32);
+            } else {
+                break;
+            }
+            done += 1;
+        }
+        done
+    }
+
+    /// Settle every queued light change.
+    pub fn settle_light(&mut self) {
+        while self.update_light(usize::MAX) > 0 {}
+    }
+
+    fn spread_from(&mut self, t: u32, k: i32) {
+        if !self.is_loaded(t) {
+            return;
+        }
+        let v = self.light(t, k);
+        if v == 0 {
+            return;
+        }
+        let (nbrs, n) = around(self, t, k);
+        for &(nt, nk, down) in &nbrs[..n] {
+            if !self.is_loaded(nt) {
+                continue;
+            }
+            let cur = self.light(nt, nk);
+            let next = brighter(cur, spread(v, self.get(nt, nk).def(), down));
+            if next != cur {
+                self.set_light(nt, nk, next);
+                self.light.add.push_back((nt, nk as u8));
+            }
+        }
+    }
+
+    /// Cell (t, k) lost the light in `gone`. Neighbours whose light may have
+    /// come from it lose that channel too; brighter ones spread theirs again.
+    fn take_away(&mut self, t: u32, k: i32, gone: Light) {
+        let (nbrs, n) = around(self, t, k);
+        let top = self.spec().layers - 1;
+        for &(nt, nk, down) in &nbrs[..n] {
+            if !self.is_loaded(nt) {
+                continue;
+            }
+            let cur = self.light(nt, nk);
+            let d = self.get(nt, nk).def();
+            let own = source(d, nk == top);
+            let (mut keep, mut lost, mut again) = ([sky(cur), block(cur)], [0u8; 2], false);
+            for (ch, was) in [sky(gone), block(gone)].into_iter().enumerate() {
+                let c = keep[ch];
+                if was == 0 || c == 0 {
+                    continue;
+                }
+                let from_it = c < was || (ch == 0 && down && was == 15 && c == 15 && d.dim == 0);
+                if from_it {
+                    lost[ch] = c;
+                    keep[ch] = [sky(own), block(own)][ch];
+                    again |= keep[ch] > 0;
+                } else {
+                    again = true;
+                }
+            }
+            if lost != [0, 0] {
+                self.set_light(nt, nk, pack(keep[0], keep[1]));
+                self.light.remove.push_back((nt, nk as u8, pack(lost[0], lost[1])));
+            }
+            if again {
+                self.light.add.push_back((nt, nk as u8));
+            }
+        }
+    }
+
+    /// Region `r` was just installed: queue the light that crosses between
+    /// it and the loaded regions around it.
+    pub(in crate::world) fn light_join(&mut self, r: usize, tiles: &[u32]) {
+        let layers = self.spec().layers;
+        for &t in tiles {
+            for nb in self.grid.neighbors(t) {
+                if Grid::region_of(nb) == r || !self.is_loaded(nb) {
+                    continue;
+                }
+                for k in 0..layers {
+                    let (a, b) = (self.light(t, k), self.light(nb, k));
+                    if a == b {
+                        continue;
+                    }
+                    if raises(a, self.get(nb, k).def(), false, b) {
+                        self.light.add.push_back((t, k as u8));
+                    }
+                    if raises(b, self.get(t, k).def(), false, a) {
+                        self.light.add.push_back((nb, k as u8));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Region `r` is about to unload: the light its cells gave the loaded
+    /// regions around it must go.
+    pub(in crate::world) fn light_unjoin(&mut self, r: usize, tiles: &[u32]) {
+        let layers = self.spec().layers;
+        for &t in tiles {
+            for nb in self.grid.neighbors(t) {
+                if Grid::region_of(nb) == r || !self.is_loaded(nb) {
+                    continue;
+                }
+                for k in 0..layers {
+                    let (a, b) = (self.light(t, k), self.light(nb, k));
+                    let lost = |ch: fn(Light) -> u8| if ch(b) > 0 && ch(b) < ch(a) { ch(b) } else { 0 };
+                    let gone = pack(lost(sky), lost(block));
+                    if gone == 0 {
+                        continue;
+                    }
+                    let own = source(self.get(nb, k).def(), k == layers - 1);
+                    let keep = pack(if sky(gone) > 0 { sky(own) } else { sky(b) }, if block(gone) > 0 { block(own) } else { block(b) });
+                    self.set_light(nb, k, keep);
+                    self.light.remove.push_back((nb, k as u8, gone));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl World {
+    /// Light every loaded region from scratch, for worlds built cell by cell.
+    pub fn relight(&mut self) {
+        let layers = self.spec().layers as usize;
+        let loaded: Vec<usize> = self.loaded_regions().collect();
+        for &r in &loaded {
+            let Some(geo) = self.grid.region_geo(r).cloned() else { continue };
+            if let Some(reg) = self.regions[r].as_deref_mut() {
+                super::light_region(reg, &geo, layers);
+            }
+        }
+        self.light = Queue { live: true, ..Queue::default() };
+        for &r in &loaded {
+            if let Some(geo) = self.grid.region_geo(r).cloned() {
+                self.light_join(r, &geo.tiles);
+            }
+        }
+        self.settle_light();
+    }
+}

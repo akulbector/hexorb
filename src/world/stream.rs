@@ -26,6 +26,21 @@ const MAX_PENDING: usize = 3 * WORKERS;
 
 type Made = (usize, Region, Arc<RegionGeo>);
 
+/// A region to generate, with the edits it holds.
+type Job = (usize, Vec<(Cell, Voxel)>);
+
+/// Generate region `r`, put `edits` in it and light it.
+pub fn make_region(ctx: &GenCtx, r: usize, edits: &[(Cell, Voxel)]) -> Made {
+    let (mut region, geo) = generate_region(ctx, r);
+    let lay = ctx.spec.layers as usize;
+    for &(i, v) in edits {
+        let (t, k) = ((i / lay as Cell) as u32, (i % lay as Cell) as usize);
+        region.cells[region::slot(t) * lay + k] = v;
+    }
+    super::light::light_region(&mut region, &geo, lay);
+    (r, region, geo)
+}
+
 /// Middle direction and angular reach of every region of a planet, indexed
 /// with 20 face bounding cones so `within` skips far faces.
 pub struct RegionMap {
@@ -96,7 +111,7 @@ impl RegionMap {
 /// Worker threads generating regions on request.
 pub struct Streamer {
     pub map: RegionMap,
-    jobs: Option<Sender<usize>>,
+    jobs: Option<Sender<Job>>,
     done: Receiver<Made>,
     workers: Vec<std::thread::JoinHandle<()>>,
     pending: HashSet<usize>,
@@ -107,7 +122,7 @@ pub struct Streamer {
 impl Streamer {
     pub fn new(world: &World) -> Streamer {
         let ctx = Arc::new(GenCtx::new(&world.grid, world.seed));
-        let (jobs, inbox) = channel::<usize>();
+        let (jobs, inbox) = channel::<Job>();
         let inbox = Arc::new(Mutex::new(inbox));
         let (outbox, done) = channel::<Made>();
         let workers = (0..WORKERS)
@@ -115,9 +130,8 @@ impl Streamer {
                 let (ctx, inbox, outbox) = (ctx.clone(), inbox.clone(), outbox.clone());
                 std::thread::spawn(move || loop {
                     let job = inbox.lock().ok().and_then(|rx| rx.recv().ok());
-                    let Some(r) = job else { return };
-                    let (region, geo) = generate_region(&ctx, r);
-                    if outbox.send((r, region, geo)).is_err() {
+                    let Some((r, edits)) = job else { return };
+                    if outbox.send(make_region(&ctx, r, &edits)).is_err() {
                         return;
                     }
                 })
@@ -137,7 +151,7 @@ impl Streamer {
         let missing: Vec<usize> = want.into_iter().filter(|&r| world.region(r).is_none() && !self.pending.contains(&r)).take(take).collect();
         for r in missing {
             if let Some(jobs) = &self.jobs
-                && jobs.send(r).is_ok()
+                && jobs.send((r, world.region_edits(r))).is_ok()
             {
                 self.pending.insert(r);
             }
@@ -183,20 +197,18 @@ impl World {
     /// Generate and install the regions within `blocks` of `dirs` now, on
     /// `threads` threads. Used before play starts.
     pub fn load_near(&mut self, map: &RegionMap, dirs: &[Vec3], blocks: f32, threads: usize) {
-        let want: Vec<usize> = map.within(self.spec(), dirs, blocks).into_iter().filter(|&r| self.region(r).is_none()).collect();
+        let want: Vec<Job> = map.within(self.spec(), dirs, blocks).into_iter().filter(|&r| self.region(r).is_none()).map(|r| (r, self.region_edits(r))).collect();
         let ctx = GenCtx::new(&self.grid, self.seed);
         let per = want.len().div_ceil(threads.max(1)).max(1);
         let made: Vec<Made> = std::thread::scope(|s| {
             let ctx = &ctx;
-            let parts: Vec<_> = want
-                .chunks(per)
-                .map(|part| s.spawn(move || part.iter().map(|&r| (r, generate_region(ctx, r))).map(|(r, (g, geo))| (r, g, geo)).collect::<Vec<_>>()))
-                .collect();
+            let parts: Vec<_> = want.chunks(per).map(|part| s.spawn(move || part.iter().map(|(r, edits)| make_region(ctx, *r, edits)).collect::<Vec<_>>())).collect();
             parts.into_iter().flat_map(|p| p.join().unwrap_or_default()).collect()
         });
         for (r, region, geo) in made {
             self.install_region(r, region, geo);
         }
+        self.settle_light();
     }
 }
 

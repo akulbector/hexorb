@@ -1,6 +1,7 @@
 //! One region's blocks: a square block of tiles stored together.
 
 use super::*;
+use super::light::LightStore;
 use crate::planet::{GROUPS_PER_REGION, SLOTS};
 
 /// The cells and column data of one loaded region, by tile slot.
@@ -21,6 +22,11 @@ pub struct Region {
     /// hash of the cells as generated, before any edits; a LAN guest
     /// compares it with the host's to see that both made the same region
     pub gen_hash: u64,
+    /// light of every cell, see `light`
+    pub light: LightStore,
+    /// whether `light` was worked out for these cells (a blank region is
+    /// lit as open sky)
+    pub lit: bool,
 }
 
 impl Region {
@@ -34,6 +40,8 @@ impl Region {
             group_min_surface: [0; GROUPS_PER_REGION],
             group_edited: [false; GROUPS_PER_REGION],
             gen_hash: 0,
+            light: LightStore::filled(layers, super::light::OPEN_SKY),
+            lit: false,
         }
     }
 
