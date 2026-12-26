@@ -24,9 +24,11 @@ impl Game {
     fn roof_cost(&mut self, c: u32) {
         let hall = self.realm.world.grid.ring(c, 12);
         let inside: HashSet<u32> = self.realm.world.grid.ring(c, 11).into_iter().collect();
-        // on top of the highest ground there, with open sky above
-        let floor = hall.iter().map(|&t| self.realm.world.surface_height(t)).max().unwrap_or(0) + 1;
-        let roof = floor + 12;
+        // on top of the highest ground there, but low enough that the roof
+        // is inside the planet with open sky above it
+        let ground = hall.iter().map(|&t| self.realm.world.surface_height(t)).max().unwrap_or(0) + 1;
+        let roof = (ground + 12).min(self.realm.world.spec().layers - 2);
+        let floor = roof - 12;
         for &t in &hall {
             for k in floor..roof + 16 {
                 let wall = k == floor || k == roof || (k < roof && !inside.contains(&t));
@@ -46,12 +48,13 @@ impl Game {
             worst = worst.max(step.elapsed().as_secs_f64() * 1000.);
             steps += 1;
         }
+        let lit = self.realm.world.sky_light(c, floor + 1);
         println!(
-            "light: taking the {}-cell roof off a dark hall settles in {steps} steps, {:.1} ms in all, worst step {worst:.1} ms; sky light on its floor {dark} -> {}",
+            "light: taking the {}-cell roof off a dark hall settles in {steps} steps, {:.1} ms in all, worst step {worst:.1} ms; sky light on its floor {dark} -> {lit}",
             hall.len(),
             start.elapsed().as_secs_f64() * 1000.,
-            self.realm.world.sky_light(c, floor + 1)
         );
+        assert_eq!((dark, lit), (0, 15), "the hall must be dark under its roof and lit without it");
     }
 
     /// The tile `steps` tiles from `t` toward `toward`.
