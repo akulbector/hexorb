@@ -628,6 +628,7 @@ impl App {
             if !game.smoke_state.size.done {
                 return false;
             }
+            game.huge_distance_gallery(renderer);
             println!("--- size run results ---");
             println!("planet {} tiles, {} regions; startup {startup_ms:.0} ms", game.world.spec().tile_count(), game.world.grid.region_count());
             for l in &game.smoke_state.log {

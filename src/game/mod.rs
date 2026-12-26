@@ -18,6 +18,7 @@ mod save;
 mod smoke;
 mod smoke_field;
 mod smoke_biomes;
+mod smoke_coarse;
 mod smoke_combat;
 mod smoke_size;
 mod update;

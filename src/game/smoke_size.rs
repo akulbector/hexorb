@@ -26,6 +26,8 @@ pub(super) struct SizeRun {
     pub shot: Option<String>,
     fly_from: Option<(Instant, u64)>,
     worst_ms: f32,
+    sum_ms: f32,
+    count_ms: u32,
     most_loaded: usize,
     /// blocks flown, and where the player was last frame
     flown: f32,
@@ -90,6 +92,8 @@ impl Game {
         let run = &mut self.smoke_state.size;
         if let Some(ms) = last {
             run.worst_ms = run.worst_ms.max(ms);
+            run.sum_ms += ms;
+            run.count_ms += 1;
         }
         run.flown += run.last_dir.map_or(0.0, |d| spec.blocks_between(d, dir));
         run.last_dir = Some(dir);
@@ -118,7 +122,8 @@ impl Game {
             made as f64 / secs.max(1e-3),
             r.unloaded_frames
         ));
-        log.push(format!("size flight: worst frame {:.1} ms, memory now {now:.0} MB, peak {peak:.0} MB", r.worst_ms));
+        let avg_ms = if r.count_ms > 0 { r.sum_ms / r.count_ms as f32 } else { 0.0 };
+        log.push(format!("size flight: avg frame {avg_ms:.2} ms, worst frame {:.1} ms, memory now {now:.0} MB, peak {peak:.0} MB", r.worst_ms));
         self.smoke_state.log.extend(log);
     }
 
