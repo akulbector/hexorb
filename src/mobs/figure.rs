@@ -47,8 +47,7 @@ impl Mobs {
             let base = stance(world, feet, m.body.tile, m.body.y);
             let flash = m.state.hurt_flash > 0.0;
             let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
-            let sleeping=m.state.kind.def().behaviour==Behaviour::Resident && m.state.charge>0.5;
-            let (base,up,fwd)=if sleeping {
+            let (base,up,fwd)=if m.asleep() {
                 (base+up*s*0.31-fwd*s*0.74,fwd,-up)
             }else{(base,up,fwd)};
             let rig = Rig {

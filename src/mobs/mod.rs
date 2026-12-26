@@ -235,6 +235,12 @@ pub fn toward(from: Vec3, to: Vec3) -> Vec3 {
 }
 
 impl Mob {
+    /// A court resident lying in bed for the night; the court sets its
+    /// `charge` to 1 then.
+    pub fn asleep(&self) -> bool {
+        self.state.kind.def().behaviour == Behaviour::Resident && self.state.charge > 0.5
+    }
+
     fn cry(&self, spec: &PlanetSpec, cry: Cry) -> MobEvent {
         MobEvent::Call { kind: self.state.kind, pos: self.body.world_at(spec, self.body.height * 0.7), cry }
     }

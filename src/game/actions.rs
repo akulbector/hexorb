@@ -15,10 +15,12 @@ fn dig_progress(prev: Option<(Cell, f32)>, cell: Cell, dt: f32, need: f32) -> f3
 
 /// March along a world-space ray through the block cells.
 pub(super) fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<(Cell, Option<Cell>)> {
-    trace(world,origin,dir,max,hint,false)
+    trace(world, origin, dir, max, hint, false).map(|(hit, before, _)| (hit, before))
 }
 
-pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:bool)->Option<(Cell,Option<Cell>)>{
+/// The first block along the ray, the cell before it, and how far along
+/// the ray the block starts.
+pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:bool)->Option<(Cell,Option<Cell>,f32)>{
     let mut prev: Option<Cell> = None;
     let mut tile = hint;
     let mut t = 0.0;
@@ -30,7 +32,7 @@ pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:b
         if Some(cell) != prev {
             let b = world.get(tile, k);
             if b != AIR && (!is_fluid(b) || (sources && world::is_source(world.voxel(tile,k)))) {
-                return Some((cell, prev));
+                return Some((cell, prev, t));
             }
             prev = Some(cell);
         }
@@ -62,10 +64,11 @@ impl Game {
         let scale = self.realm.world.spec().radius(self.player.body.y + 1.0) - self.realm.world.spec().radius(self.player.body.y);
         let reach = BLOCK_REACH * scale;
         let hit_reach = ATTACK_REACH * scale;
-        self.target = if self.orbit { None } else { raycast(&self.realm.world, eye, look, reach, self.player.body.tile) };
-        let block_dist = self.target.map(|((t, k), _)| {
-            (self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.5) - eye).length()
-        });
+        let hit = if self.orbit { None } else { trace(&self.realm.world, eye, look, reach, self.player.body.tile, false) };
+        self.target = hit.map(|(cell, before, _)| (cell, before));
+        // a creature or player is targeted only in front of the block's face,
+        // so none is reached through a window or a wall
+        let block_dist = hit.map(|(_, _, d)| d);
         self.target_mob = if self.orbit {
             None
         } else {

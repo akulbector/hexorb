@@ -130,6 +130,7 @@ impl Courts {
         let actor = &m.list[i];
         if !JOBS.contains(&actor.state.kind)
             || actor.state.herd.young > 0.
+            || actor.asleep()
             || actor.state.health <= 0.
             || w.spec().blocks_between(actor.body.dir, p.dir) > 5.
             || (actor.body.y - p.y).abs() > 3.
@@ -158,7 +159,7 @@ impl Game {
         let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else {
             return false;
         };
-        if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. {
+        if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. || m.asleep() {
             return false;
         }
         let id = m.id;
@@ -318,6 +319,46 @@ pub(super) fn raise_lens(w: &mut World, t: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn barter_needs_an_awake_resident_in_plain_sight() {
+        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let mut g = Game::new(world, GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.body.dir, 51.0);
+        let p = g.player.body.tile;
+        let w = &g.realm.world;
+        let between = w.grid.neighbors(p)[0];
+        let away = |t: u32| w.grid.center(t).dot(w.grid.center(p));
+        let far = w.grid.neighbors(between).into_iter().min_by(|a, b| away(*a).total_cmp(&away(*b))).unwrap();
+        let dir = w.grid.center(far);
+        let i = g.realm.mobs.spawn(&g.realm.world, crate::mobs::Kind::CordSpinner, dir, 51.0);
+        let id = g.realm.mobs.list[i].id;
+        g.realm.courts.records.insert(p, Court {
+            people: [id, 100, 101, 102, 103, 104, 0],
+            food: 3,
+            lenses: 0,
+            stock: [4; 6],
+            restock: 0.,
+            growth: 0.,
+            standing: Default::default(),
+            biome: world::biomes::MEADOW,
+        });
+        let chest = g.realm.mobs.list[i].body.world_at(g.realm.world.spec(), 0.9);
+        g.look_at(chest);
+        let try_deal = |g: &mut Game| {
+            g.inv_ui.deal = None;
+            g.update_targets();
+            g.open_deal()
+        };
+        assert!(try_deal(&mut g), "an awake resident in reach trades");
+        g.realm.mobs.list[i].state.charge = 1.0;
+        assert!(!try_deal(&mut g), "a sleeping resident does not");
+        g.realm.mobs.list[i].state.charge = 0.0;
+        for k in 51..=52 {
+            g.realm.world.set_raw(between, k, world::WINDOW);
+        }
+        assert!(!try_deal(&mut g), "nor one seen through a window");
+    }
     #[test]
     fn every_job_checks_the_offer_and_pays_from_finite_stock() {
         let mut c = Court {
