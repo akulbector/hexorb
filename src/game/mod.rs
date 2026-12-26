@@ -168,6 +168,11 @@ struct Game {
     cursor: (f32, f32),
     screen: (f32, f32),
     message: (String, f32),
+    /// whether the message on screen says an action failed
+    message_failed: bool,
+    /// how many times an action failed, so a caller can tell whether the
+    /// action it ran failed
+    failures: u32,
     /// full-inventory notice already shown since space was last free
     full_notice_shown: bool,
     spawn: (Vec3, f32),
@@ -362,6 +367,8 @@ impl Game {
             cursor: (0.0, 0.0),
             screen: (1280.0, 720.0),
             message: (String::new(), 0.0),
+            message_failed: false,
+            failures: 0,
             full_notice_shown: false,
             spawn,
             deaths: 0,
@@ -430,6 +437,22 @@ impl Game {
 
     fn say(&mut self, s: impl Into<String>) {
         self.message = (s.into(), 2.0);
+        self.message_failed = false;
+    }
+
+    /// Say that an action failed. The next action that works clears it.
+    fn say_failed(&mut self, s: impl Into<String>) {
+        self.say(s);
+        self.message_failed = true;
+        self.failures += 1;
+    }
+
+    /// An action worked, so a failure still on screen no longer applies.
+    fn action_worked(&mut self) {
+        if self.message_failed {
+            self.message.1 = 0.0;
+            self.message_failed = false;
+        }
     }
 
     /// Where the sun is. Under a vault there is none: the light comes from

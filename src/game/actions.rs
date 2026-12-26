@@ -52,7 +52,7 @@ impl Game {
                 true
             }
             Err(err) => {
-                self.say(err.notice());
+                self.say_failed(err.notice());
                 false
             }
         }
@@ -175,6 +175,7 @@ impl Game {
                             self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
                         }
                         self.break_cell(cell);
+                        self.action_worked();
                         self.wear_held_tool(1);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
@@ -226,76 +227,83 @@ impl Game {
     pub(super) fn place_block(&mut self) {
         if self.pending_place {
             self.pending_place = false;
-            if !self.creative && self.held().def().creative_only { return; }
-            if self.use_callstone() { return; }
-            if self.open_deal(){return}
-            if self.ring_bell() { return; }
-            if self.use_field() { return; }
-            if let Some((hit, _)) = self.target {
-                let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
-                let b = self.realm.world.get(hit.0, hit.1);
-                if !shift && b == world::BED {
-                    self.use_bed(hit);
-                    return;
-                }
-                if !shift && craft::is_station(b) {
-                    self.open_inventory(inv_ui::InvFocus::Craft);
-                    self.inv_ui.station = Some(b);
-                    self.ungrab = true;
-                    return;
-                }
+            let failures = self.failures;
+            if self.use_held() && self.failures == failures {
+                self.action_worked();
             }
-            let item = self.held();
-            if item.def().nutrition>0 {return;}
-            // the right button draws a launcher instead
-            if item.def().draw > 0.0 {
-                return;
+        }
+    }
+
+    /// The right button: use what is held on the target. True when the
+    /// click did something, which may still have failed with a message.
+    fn use_held(&mut self) -> bool {
+        if !self.creative && self.held().def().creative_only { return false; }
+        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_field() { return true; }
+        if let Some((hit, _)) = self.target {
+            let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+            let b = self.realm.world.get(hit.0, hit.1);
+            if !shift && b == world::BED {
+                self.use_bed(hit);
+                return true;
             }
-            // and guards with a sword
-            if item.is_sword() {
-                return;
+            if !shift && craft::is_station(b) {
+                self.open_inventory(inv_ui::InvFocus::Craft);
+                self.inv_ui.station = Some(b);
+                self.ungrab = true;
+                return true;
             }
-            // and puts on armour
-            if item.def().wear.is_some() {
-                if let Some(to) = self.inv.equip(self.hotbar) {
-                    self.send_inv_action(crate::net::InvAction::Swap { a: self.hotbar as u8, b: to as u8 });
-                    self.audio.play(Sfx::Place);
-                }
-                return;
+        }
+        let item = self.held();
+        // food is eaten, a launcher drawn and a sword raised by holding the button
+        if item.def().nutrition > 0 || item.def().draw > 0.0 || item.is_sword() {
+            return false;
+        }
+        // and armour is put on
+        if item.def().wear.is_some() {
+            if let Some(to) = self.inv.equip(self.hotbar) {
+                self.send_inv_action(crate::net::InvAction::Swap { a: self.hotbar as u8, b: to as u8 });
+                self.audio.play(Sfx::Place);
+                return true;
             }
-            if let Some((hit, Some(cell))) = self.target {
-                let Some(block) = item.def().places else {
-                    if item != NOTHING {
-                        self.say("Cannot place here");
-                    }
-                    return;
-                };
-                let state = if block.def().fixture.is_some() { self.realm.world.fixture_state(cell, hit) } else { Some(0) };
-                let Some(state) = state else {
-                    self.say("Cannot place here");
-                    return;
-                };
-                let block = world::Voxel::new(block, state);
-                if self.player.body.intersects_cell(&self.realm.world, cell.0, cell.1) {
-                    self.say("Cannot place here");
-                    self.smoke_note(|| "place: cell overlaps player".into());
-                } else if self.realm.mobs.list.iter().any(|m| m.body.intersects_cell(&self.realm.world, cell.0, cell.1)) {
-                    self.say("Creature blocking");
-                } else if self.remotes.iter().any(|r| r.body(&self.realm.world).intersects_cell(&self.realm.world, cell.0, cell.1)) {
-                    self.say("Player blocking");
-                } else if self.lost_reason().is_some() {
-                    self.say("Disconnected");
-                } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
-                    self.full_notice_shown = false;
-                    self.change_block(cell.0, cell.1, block);
-                    self.hand_swing = 0.01;
-                    self.audio.play(Sfx::Place);
-                    let got = self.realm.world.get(cell.0, cell.1);
-                    self.smoke_note(|| format!("placed {} at {cell:?}, world now has block {got}", item.name()));
-                }
-            } else {
-                self.smoke_note(|| "place: no target".into());
+            return false;
+        }
+        let Some((hit, Some(cell))) = self.target else {
+            self.smoke_note(|| "place: no target".into());
+            return false;
+        };
+        let Some(block) = item.def().places else {
+            if item != NOTHING {
+                self.say_failed("Cannot place here");
             }
+            return item != NOTHING;
+        };
+        let state = if block.def().fixture.is_some() { self.realm.world.fixture_state(cell, hit) } else { Some(0) };
+        let Some(state) = state else {
+            self.say_failed("Cannot place here");
+            return true;
+        };
+        self.place_at(cell, world::Voxel::new(block, state), item);
+        true
+    }
+
+    /// Place `block` from held `item` in cell `cell`, unless something is in the way.
+    fn place_at(&mut self, cell: (u32, i32), block: world::Voxel, item: craft::Item) {
+        if self.player.body.intersects_cell(&self.realm.world, cell.0, cell.1) {
+            self.say_failed("Cannot place here");
+            self.smoke_note(|| "place: cell overlaps player".into());
+        } else if self.realm.mobs.list.iter().any(|m| m.body.intersects_cell(&self.realm.world, cell.0, cell.1)) {
+            self.say_failed("Creature blocking");
+        } else if self.remotes.iter().any(|r| r.body(&self.realm.world).intersects_cell(&self.realm.world, cell.0, cell.1)) {
+            self.say_failed("Player blocking");
+        } else if self.lost_reason().is_some() {
+            self.say("Disconnected");
+        } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
+            self.full_notice_shown = false;
+            self.change_block(cell.0, cell.1, block);
+            self.hand_swing = 0.01;
+            self.audio.play(Sfx::Place);
+            let got = self.realm.world.get(cell.0, cell.1);
+            self.smoke_note(|| format!("placed {} at {cell:?}, world now has block {got}", item.name()));
         }
     }
 
@@ -505,5 +513,33 @@ mod tests {
         assert_eq!(g.realm.mobs.list[mi].state.health, hp_before - 2.0 * craft::IRON_SWORD.def().damage);
         assert_eq!(g.inv.slot(0), None, "sword broke at 0 durability");
         assert!(g.message.0.contains("Iron sword broke"), "got: {}", g.message.0);
+    }
+
+    #[test]
+    fn a_failure_message_goes_when_the_next_click_works() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        g.inv.add(craft::BRICK, 5);
+        g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::BRICK).unwrap();
+        let mine = g.player.body.tile;
+        let click = |g: &mut Game, at: (u32, i32)| {
+            g.target = Some(((at.0, at.1 - 1), Some(at)));
+            g.pending_place = true;
+            g.place_block();
+        };
+        click(&mut g, (mine, 51));
+        assert_eq!(g.message.0, "Cannot place here");
+        assert!(g.message.1 > 0.0);
+        g.target = None;
+        g.pending_place = true;
+        g.place_block();
+        assert!(g.message.1 > 0.0, "a click on nothing keeps the failure");
+        let t = g.realm.world.grid.locate(g.ahead(2.5, 0.));
+        click(&mut g, (t, 51));
+        assert_eq!(g.realm.world.get(t, 51), world::BRICK);
+        assert!(g.message.1 <= 0.0, "a click that works clears the failure");
+        g.say("Saved");
+        click(&mut g, (t, 52));
+        assert!(g.message.1 > 0.0, "news that is not a failure stays");
     }
 }

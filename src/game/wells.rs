@@ -248,7 +248,7 @@ impl Game {
         let Some((hit, _)) = self.target else { return false };
         let Some(((t, k), missing)) = centre_at(&self.realm.world, hit) else { return false };
         if missing > 0 {
-            self.say(format!("Needs {missing} wellstone"));
+            self.say_failed(format!("Needs {missing} wellstone"));
             return true;
         }
         if self.realm.world.get(t, k) == WELL_LIGHT {

@@ -99,7 +99,7 @@ impl Game {
         if moved {
             self.guest_check_held_regions();
         }
-        self.say("You died");
+        self.say("Died");
     }
 
     /// One simulation step of `dt` seconds (always STEP outside tests).

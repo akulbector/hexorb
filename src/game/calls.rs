@@ -37,7 +37,7 @@ impl Game {
                 return true;
             }
         }
-        self.say("Cannot place here");
+        self.say_failed("Cannot place here");
         true
     }
 }
