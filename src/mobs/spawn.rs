@@ -2,9 +2,11 @@
 //! the caps count only creatures within `DESPAWN_DIST` of the player whose
 //! turn it is, so players far apart each have a full set and players
 //! together share one. Hostile creatures never appear in daylight on the
-//! surface, near a block that gives light, near a player's spawn point or
-//! while `Spawning::hostile` is off (the first day of a new world).
+//! surface, where the light at their feet is above `light::HOSTILE_DARK`,
+//! near a player's spawn point or while `Spawning::hostile` is off (the
+//! first day of a new world).
 use super::*;
+use crate::world::light;
 
 /// Creatures a player can have around them.
 pub const MAX_MOBS: usize = 14;
@@ -12,8 +14,6 @@ pub const MAX_MOBS: usize = 14;
 pub const MAX_HOSTILE: usize = 6;
 /// Creatures farther than this from every player are removed.
 pub const DESPAWN_DIST: f32 = 72.0;
-/// No hostile creature appears within this many blocks of a light.
-pub const LIGHT_CLEAR: i32 = 8;
 /// No hostile creature appears within this many blocks of a spawn point.
 pub const HOME_CLEAR: f32 = 24.0;
 
@@ -29,17 +29,6 @@ pub struct Spawning<'a> {
 impl Spawning<'static> {
     pub const OFF: Spawning<'static> = Spawning { on: false, hostile: false, homes: &[] };
     pub const ALL: Spawning<'static> = Spawning { on: true, hostile: true, homes: &[] };
-}
-
-/// True if a block that gives light (a lamp, not lava) is within
-/// `LIGHT_CLEAR` blocks of layer `k` above tile `t`.
-pub fn near_light(world: &World, t: u32, k: i32) -> bool {
-    world.grid.ring(t, LIGHT_CLEAR as usize).into_iter().any(|n| {
-        (k - LIGHT_CLEAR / 2..=k + LIGHT_CLEAR / 2).any(|j| {
-            let d = world.get(n, j).def();
-            d.light > 0 && d.fluid.is_none()
-        })
-    })
 }
 
 impl Mobs {
@@ -84,7 +73,7 @@ impl Mobs {
         let Some(kind) = candidates.nth(index) else { return };
         let floor = |s: u32| if underground { cave_floor(world, s, player.y as i32) } else { open_ground(world, s) };
         let Some(y) = floor(t) else { return };
-        if hostile && near_light(world, t, y as i32) {
+        if hostile && light::seen(world.light(t, y as i32), dir.dot(sun)) > light::HOSTILE_DARK {
             return;
         }
         // a group stands on the chosen tile and the level ones around it
@@ -157,15 +146,47 @@ mod tests {
         let home = Spawning { homes: &[pd], ..Spawning::ALL };
         let spawns = night_spawns(&world, &player, &home, 30);
         assert!(hostiles(&spawns) > 0 && spawns.iter().all(|s| world.spec().blocks_between(s.1, pd) >= HOME_CLEAR));
-        // lamps buried a few layers down everywhere: none of it is far enough
-        // from a light, while the same layer of lava keeps nothing away
-        for (block, spawns) in [(world::LAMP, false), (world::LAVA, true)] {
-            for t in 0..world.spec().tile_count() as u32 {
-                world.set_raw(t, 47, block);
+        // a lamp on every fifth tile lights all the ground, while the same
+        // lamps under the ground light none of it
+        let lamps: Vec<u32> = (0..world.spec().tile_count() as u32).filter(|t| t % 5 == 0).collect();
+        world.relight();
+        for (k, spawns) in [(51, false), (45, true)] {
+            for &t in &lamps {
+                world.set_raw(t, k, world::LAMP);
             }
-            assert_eq!(near_light(&world, player.tile, 51), !spawns);
-            assert_eq!(hostiles(&night_spawns(&world, &player, &Spawning::ALL, 30)) > 0, spawns, "{block:?}");
+            world.settle_light();
+            let open = world.grid.ring(player.tile, 30).into_iter().filter(|&t| world.get(t, 51) == world::AIR);
+            assert_eq!(open.map(|t| world.light(t, 51)).all(|v| light::seen(v, -1.) > light::HOSTILE_DARK), !spawns);
+            assert_eq!(hostiles(&night_spawns(&world, &player, &Spawning::ALL, 30)) > 0, spawns, "lamps at {k}");
+            for &t in &lamps {
+                world.set_raw(t, k, if k == 51 { world::AIR } else { world::STONE });
+            }
         }
+    }
+
+    #[test]
+    fn the_sun_harms_only_under_open_sky() {
+        let mut world = meadow();
+        world.relight();
+        let noon = Vec3::new(-0.4, 0.2, 0.9).normalize();
+        let player = Body::new(&world, noon, 51.0001, 0.3, 1.8);
+        let at = world.grid.locate(noon);
+        let roof = world.grid.ring(at, 8);
+        let mut lost = Vec::new();
+        for cover in [world::AIR, world::STONE] {
+            for &t in &roof {
+                world.set_raw(t, 54, cover);
+            }
+            world.settle_light();
+            let mut mobs = Mobs::new(5);
+            mobs.spawn(&world, Kind::Gloomstalker, noon, 51.01);
+            for _ in 0..60 {
+                mobs.update_safe(&world, &[&player], &[], noon, &Spawning::OFF, 1.0 / 60.0);
+            }
+            lost.push(Kind::Gloomstalker.def().health - mobs.list[0].state.health);
+        }
+        assert!((lost[0] - Kind::Gloomstalker.def().sun_damage).abs() < 0.05, "{lost:?}");
+        assert_eq!(lost[1], 0.0, "shaded by the roof");
     }
 
     #[test]

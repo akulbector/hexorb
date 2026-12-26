@@ -50,7 +50,10 @@ impl Sound {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Tick {
+    /// dirt turns to grass beside grass where it has light
     Spread,
+    /// grass turns to dirt under a block that stops light
+    Smother,
     Moisture,
     Grow { home: super::biomes::Biome, produce: Item, aquatic: bool },
     Tree(super::biomes::Biome),
@@ -78,7 +81,7 @@ pub struct BlockDef {
     pub sapling: Option<Item>,
     /// probability (0..=1) of yielding `drop` when harvested
     pub drop_chance: f32,
-    /// light given off, 0 to 15; blocks with light > 0 are drawn at full brightness
+    /// light given off, 0 to 15; `look.glow` decides whether the block is drawn at full brightness
     pub light: u8,
     /// light lost passing into this block on top of the one level every
     /// step loses; `BLOCKS_LIGHT` (15) stops light. Sky light falls through
@@ -176,6 +179,7 @@ blocks! {
     1 STONE BlockDef { name: "Stone", drop: Some(items::STONE), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1, look: Look::speckle(STONE_GREY, 0.85, 0.25), icon: STONE_GREY, sound: Sound::Stone, ..SOLID };
     2 DIRT BlockDef { tick: Some((300, 900, Tick::Spread)), name: "Dirt", drop: Some(items::DIRT), hardness: 0.75, tool: ToolClass::Shovel, look: Look::speckle(DIRT_BROWN, 0.85, 0.25), icon: DIRT_BROWN, soil: true, ..SOLID };
     3 GRASS BlockDef {
+        tick: Some((40, 80, Tick::Smother)),
         name: "Grass",
         hardness: 0.75,
         tool: ToolClass::Shovel,
@@ -228,6 +232,8 @@ blocks! {
         tool: ToolClass::Pick,
         min_tier: 3,
         drop: Some(items::GLIMMER),
+        // faint, so a vein shows in a dark cave without being drawn self-lit
+        light: 5,
         look: Look::speckle(STONE_GREY, 0.85, 0.25).with(Pattern::Flecks, [0.45, 0.88, 0.98], [0.0; 3]),
         icon: [0.40, 0.55, 0.60],
         sound: Sound::Stone,
@@ -239,7 +245,7 @@ blocks! {
         hardness: 0.8,
         tool: ToolClass::Pick,
         light: 15,
-        look: Look::speckle([1.0, 0.86, 0.45], 0.9, 0.1),
+        look: Look::speckle([1.0, 0.86, 0.45], 0.9, 0.1).glowing(),
         icon: [1.0, 0.86, 0.45],
         sound: Sound::Stone,
         ..SOLID
@@ -249,7 +255,7 @@ blocks! {
         fluid: Some(Fluid::Lava),
         light: 15,
         dim: 2,
-        look: Look::flat([0.85, 0.22, 0.03]).with(Pattern::Molten, [1.0, 0.75, 0.2], [0.0; 3]),
+        look: Look::flat([0.85, 0.22, 0.03]).with(Pattern::Molten, [1.0, 0.75, 0.2], [0.0; 3]).glowing(),
         icon: [1.0, 0.45, 0.10],
         ..FLUID
     };
@@ -434,7 +440,7 @@ blocks! {
         hardness: 1.2,
         tool: ToolClass::Pick,
         light: 6,
-        look: Look::speckle([0.40, 0.82, 0.92], 0.85, 0.25).with(Pattern::Flecks, [0.80, 0.55, 1.00], [0.0; 3]),
+        look: Look::speckle([0.40, 0.82, 0.92], 0.85, 0.25).with(Pattern::Flecks, [0.80, 0.55, 1.00], [0.0; 3]).glowing(),
         icon: [0.48, 0.78, 0.94],
         sound: Sound::Stone,
         spawn_on: false,
@@ -522,7 +528,7 @@ blocks! {
         min_tier: 4,
         drop: Some(items::CORESTONE),
         light: 4,
-        look: Look::speckle([0.32, 0.30, 0.36], 0.85, 0.22).with(Pattern::Flecks, [0.95, 0.56, 0.98], [0.0; 3]),
+        look: Look::speckle([0.32, 0.30, 0.36], 0.85, 0.22).with(Pattern::Flecks, [0.95, 0.56, 0.98], [0.0; 3]).glowing(),
         icon: [0.74, 0.46, 0.78],
         sound: Sound::Stone,
         ..SOLID
@@ -579,8 +585,7 @@ impl Block {
     /// True if coarse terrain should draw this block as self-lit.
     #[inline]
     pub fn coarse_emissive(self) -> bool {
-        let d = self.def();
-        d.look.glow || d.light > 0
+        self.def().look.glow
     }
 }
 

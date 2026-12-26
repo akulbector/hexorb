@@ -281,3 +281,16 @@ fn a_generated_region_keeps_its_light_small() {
     let dense = crate::planet::SLOTS * w.spec().layers as usize;
     assert!(bytes * 2 < dense, "{bytes} bytes against {dense} for a byte per cell");
 }
+
+#[test]
+fn glimmer_ore_glows_faintly_into_a_cave_without_being_drawn_self_lit() {
+    let mut w = stone();
+    let t = w.grid.locate(Vec3::new(0.3, 0.8, 0.2).normalize());
+    let n = w.grid.neighbors(t)[0];
+    w.set_edit(n, 40, AIR);
+    w.set_edit(t, 40, crate::world::ORE);
+    w.settle_light();
+    assert_eq!(w.block_light(n, 40), crate::world::ORE.def().light - 1);
+    assert!(w.block_light(n, 40) < HOSTILE_DARK, "too faint to keep hostiles away");
+    assert!(!crate::world::ORE.coarse_emissive() && LAMP.coarse_emissive());
+}

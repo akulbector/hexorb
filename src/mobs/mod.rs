@@ -179,7 +179,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         return;
     }
     let def = m.state.kind.def();
-    let sunlit = m.body.dir.dot(ctx.sun) > 0.1 && m.body.y + 1. > ctx.world.surface_height(m.body.tile) as f32;
+    let sunlit = m.body.dir.dot(ctx.sun) > 0.1 && ctx.world.sky_light(m.body.tile, (m.body.y + 1.) as i32) >= world::light::SUN_HARM;
     if sunlit {
         m.state.health -= dt * def.sun_damage;
     }

@@ -49,11 +49,9 @@ impl World {
             self.set_edit(t, k, next);
         }
     }
+    /// True if cell (t, k) has light enough for a plant to grow there.
     pub fn lit(&self, t: u32, k: i32) -> bool {
-        (k + 1..self.spec().layers).all(|h| !self.get(t, h).is_opaque())
-            || std::iter::once(t)
-                .chain(self.grid.neighbors(t).iter().copied())
-                .any(|n| (k - 2..=k + 3).any(|h| self.get(n, h).def().light >= 6))
+        light::grows(self.light(t, k))
     }
     pub(super) fn grow(&mut self, t: u32, k: i32, v: Voxel, home: Biome, aquatic: bool) {
         if v.state() >= 3 {
@@ -107,16 +105,23 @@ mod tests {
             w.tick_blocks(&[]);
         }
         assert_eq!(w.get(0, 40), WET);
+        w.relight();
+        let roof = w.grid.ring(0, 8);
         for b in [GRAIN, ROOT, POD, MELON] {
             let Some((_, _, Tick::Grow { home, produce, aquatic })) = b.def().tick else {
                 panic!()
             };
             w.set_biome(0, home);
             w.set_edit(0, 41, b);
-            w.set_edit(0, 43, STONE);
+            // a wide roof keeps the plant dark, and a lamp in it is light enough
+            for &t in &roof {
+                w.set_edit(t, 43, STONE);
+            }
+            w.settle_light();
             w.grow(0, 41, b.into(), home, aquatic);
             assert_eq!(w.voxel(0, 41).state(), 0);
-            w.set_edit(0, 43, AIR);
+            w.set_edit(0, 43, LAMP);
+            w.settle_light();
             for s in 0..3 {
                 let v = w.voxel(0, 41);
                 assert_eq!(v.state(), s);
@@ -126,6 +131,9 @@ mod tests {
             }
             assert_eq!(bonus(w.voxel(0, 41), 0.), Some(produce));
             assert!(Voxel::new(b, 4).known().is_none());
+            for &t in &roof {
+                w.set_edit(t, 43, AIR);
+            }
         }
         w.set_edit(n, 40, AIR);
         w.set_edit(0, 41, AIR);

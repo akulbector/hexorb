@@ -93,3 +93,27 @@ pub fn raises(from: Light, d: &BlockDef, down: bool, cur: Light) -> bool {
 pub fn same_light(a: &BlockDef, b: &BlockDef) -> bool {
     a.dim == b.dim && a.light == b.light
 }
+
+/// Plants grow and grass spreads where sky or block light reaches this.
+pub const GROW_LIGHT: u8 = 9;
+/// Hostile creatures appear only where the light they see is at most this.
+pub const HOSTILE_DARK: u8 = 7;
+/// Creatures the sun harms take harm by day where sky light is at least this.
+pub const SUN_HARM: u8 = 12;
+
+/// Levels sky light counts for less at the time of day when the sun is
+/// `sun_up` above the horizon (the dot of up and the sun direction): none
+/// by day, 11 at night, and in between across dusk.
+pub fn night_dimming(sun_up: f32) -> u8 {
+    ((0.1 - sun_up) * 55.).clamp(0., 11.) as u8
+}
+
+/// The light a creature sees in a cell holding `v` at that time of day.
+pub fn seen(v: Light, sun_up: f32) -> u8 {
+    block(v).max(sky(v).saturating_sub(night_dimming(sun_up)))
+}
+
+/// True if a cell holding `v` has light enough for plants.
+pub fn grows(v: Light) -> bool {
+    sky(v).max(block(v)) >= GROW_LIGHT
+}

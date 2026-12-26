@@ -61,7 +61,6 @@ impl World {
     }
 
     /// Sky light of cell (t, k).
-    #[cfg(test)]
     pub fn sky_light(&self, t: u32, k: i32) -> u8 {
         sky(self.light(t, k))
     }

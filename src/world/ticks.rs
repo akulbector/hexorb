@@ -1,4 +1,5 @@
 use super::*;
+use crate::defs::blocks::BLOCKS_LIGHT;
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 const BUDGET: usize = 16;
@@ -33,21 +34,33 @@ impl World {
     // Edits wake only the affected cells. A deadline also identifies a stale
     // entry after a block is dug and replaced before its first tick.
     pub(super) fn schedule(&mut self, i: Cell, v: Voxel) {
+        self.wake_soil_below(i, v.block());
         let Some((delay, jitter, _)) = v.block().def().tick else {
             self.ticks.pending.remove(&i);
-            if v.block() == AIR && self.cell_of(i).1 > 0 {
-                let below = i - 1;
-                let soil = self.voxel_at(below);
-                if soil.block() == DIRT {
-                    self.schedule(below, soil);
-                }
-            }
             return;
         };
         let roll = crate::noise::hash01(i as i64, self.ticks.now as i64, 71, self.seed);
         let due = self.ticks.now + u64::from(delay.max(1)) + (roll * jitter as f32) as u64;
         if self.ticks.pending.insert(i, due) != Some(due) {
             self.ticks.due.push(Reverse((due, i)));
+        }
+    }
+
+    /// Opening the cell above dirt lets grass spread onto it, and covering
+    /// grass with a block that stops light makes it die.
+    fn wake_soil_below(&mut self, i: Cell, b: Block) {
+        if self.cell_of(i).1 == 0 {
+            return;
+        }
+        let below = i - 1;
+        let soil = self.voxel_at(below);
+        let wakes = match soil.block() {
+            DIRT => b == AIR,
+            GRASS => b.def().dim >= BLOCKS_LIGHT,
+            _ => false,
+        };
+        if wakes {
+            self.schedule(below, soil);
         }
     }
 
@@ -88,11 +101,17 @@ impl World {
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
                 Tick::Tree(home) => self.sapling(t, k, v, home),
+                Tick::Smother => {
+                    if self.get(t, k + 1).def().dim >= BLOCKS_LIGHT {
+                        self.set_edit(t, k, DIRT);
+                    }
+                }
                 Tick::Spread => {
                     if self.get(t, k + 1) != AIR {
                         continue;
                     }
-                    if self
+                    if self.lit(t, k + 1)
+                        && self
                         .grid
                         .neighbors(t)
                         .iter()
@@ -155,5 +174,40 @@ mod tests {
             w.tick_blocks(&[p]);
         }
         assert_eq!(w.get(0, 40), GRASS);
+    }
+
+    #[test]
+    fn grass_needs_light_to_spread_and_dies_under_a_block() {
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 4);
+        w.relight();
+        let near = [w.grid.center(0)];
+        let u = w.grid.neighbors(0)[0];
+        w.set_edit(u, 40, GRASS);
+        w.set_edit(0, 40, DIRT);
+        let roof = w.grid.ring(0, 8);
+        let cover = |w: &mut World, b| {
+            for &t in &roof {
+                w.set_edit(t, 42, b);
+            }
+            w.settle_light();
+        };
+        cover(&mut w, STONE);
+        assert!(!w.lit(0, 41));
+        for _ in 0..3000 {
+            w.tick_blocks(&near);
+        }
+        assert_eq!(w.get(0, 40), DIRT, "no grass in the dark");
+        cover(&mut w, AIR);
+        for _ in 0..3000 {
+            w.tick_blocks(&near);
+        }
+        assert_eq!(w.get(0, 40), GRASS);
+        // leaves let enough light through, stone does not
+        w.set_edit(u, 41, LEAVES);
+        w.set_edit(0, 41, STONE);
+        for _ in 0..200 {
+            w.tick_blocks(&near);
+        }
+        assert_eq!((w.get(u, 40), w.get(0, 40)), (GRASS, DIRT));
     }
 }

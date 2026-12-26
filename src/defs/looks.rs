@@ -276,10 +276,7 @@ pub fn drop_material(item: super::items::Item) -> Material {
 pub fn palette() -> Vec<GpuLook> {
     let mut p = vec![GpuLook::of(&Look::flat(MAGENTA)); PALETTE_SIZE];
     for (entry, def) in p.iter_mut().zip(super::BLOCKS) {
-        *entry = GpuLook::of(&Look {
-            glow: def.look.glow || def.light > 0,
-            ..def.look
-        });
+        *entry = GpuLook::of(&def.look);
     }
     for (slot, look) in p[DROP_BASE..].iter_mut().zip(&DROP_COLOURS.1) {
         *slot = GpuLook::of(look);
