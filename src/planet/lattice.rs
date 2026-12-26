@@ -174,20 +174,33 @@ impl Lattice {
     }
 
     /// Middle direction of a region and the angle from it to the region's
-    /// farthest tile, worked out from a coarse sample of its tiles.
+    /// farthest tile, computed directly from the region's 3 or 4 corner points.
     pub fn region_extent(&self, region: usize) -> (DVec3, f64) {
-        const STEP: usize = REGION_STEPS / 4;
-        let base = region * SLOTS;
-        let points: Vec<DVec3> = (0..=4)
-            .flat_map(|a| (0..=4).map(move |b| base + a * STEP * (REGION_STEPS + 1) + b * STEP))
-            .filter_map(|id| self.point_of_tile(id as u32))
-            .map(|p| self.position(p))
-            .collect();
-        let mid = points.iter().sum::<DVec3>().normalize_or(DVec3::Y);
-        // a sample point is at most a step's diagonal from a tile it skipped
-        let step = std::f64::consts::PI / (2.0 * self.n as f64) * STEP as f64 * 1.5;
-        let far = points.iter().map(|p| p.angle_between(mid)).fold(0.0, f64::max);
-        (mid, far + step)
+        let (f, bi, bj) = self.region_block(region);
+        let fc = self.face_corners(f as usize);
+        let inv_m = 1.0 / self.m as f64;
+        let corner = |ci: usize, cj: usize| {
+            let fi = ci as f64 * inv_m;
+            let fj = cj as f64 * inv_m;
+            let fk = (1.0 - fi - fj).max(0.0);
+            (fc[0] * fk + fc[1] * fi + fc[2] * fj).normalize()
+        };
+        let p0 = corner(bi, bj);
+        let p1 = corner(bi + 1, bj);
+        let p2 = corner(bi, bj + 1);
+        let (mid, far) = if bi + bj + 1 < self.m {
+            let p3 = corner(bi + 1, bj + 1);
+            let mid = (p0 + p1 + p2 + p3).normalize_or(DVec3::Y);
+            let far = p0.angle_between(mid).max(p1.angle_between(mid)).max(p2.angle_between(mid)).max(p3.angle_between(mid));
+            (mid, far)
+        } else {
+            let mid = (p0 + p1 + p2).normalize_or(DVec3::Y);
+            let far = p0.angle_between(mid).max(p1.angle_between(mid)).max(p2.angle_between(mid));
+            (mid, far)
+        };
+        // Small safety pad for spherical curvature across the region.
+        let pad = std::f64::consts::PI / (2.0 * self.n as f64) * 2.0;
+        (mid, far + pad)
     }
 
     /// The same point in the coordinates of the face that owns it.

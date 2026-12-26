@@ -107,6 +107,56 @@ impl ClimateGen {
         ColumnSample { height, biome: primary, surface_biome, climate }
     }
 
+    /// 4-wide SIMD variant of `sample` for fast worldgen, matching `sample` per column.
+    pub fn sample4(&self, ts: [u32; 4], ds: [Vec3; 4]) -> [ColumnSample; 4] {
+        let px = Vec4::new(ds[0].x, ds[1].x, ds[2].x, ds[3].x) * self.r_sea;
+        let py = Vec4::new(ds[0].y, ds[1].y, ds[2].y, ds[3].y) * self.r_sea;
+        let pz = Vec4::new(ds[0].z, ds[1].z, ds[2].z, ds[3].z) * self.r_sea;
+
+        let cont = self.pn.fbm4(px / 95.0, py / 95.0, pz / 95.0, 4).to_array();
+        let detail = self.pn.fbm4(px / 24.0 + 50.0, py / 24.0, pz / 24.0, 2).to_array();
+        let ridge_n = self.pm.fbm4(px / 42.0, py / 42.0, pz / 42.0, 2).to_array();
+        let temp_n = self.ptemp.noise4(px / 65.0, py / 65.0, pz / 65.0).to_array();
+        let moist_n = self.pmoist.fbm4(px / 76.0, py / 76.0, pz / 76.0, 2).to_array();
+        let spark_n = self.pspark.fbm4(px / 64.0, py / 64.0, pz / 64.0, 2).to_array();
+
+        let sea_level = self.sea_level;
+        std::array::from_fn(|k| {
+            let ridge = (1.0 - ridge_n[k].abs()).clamp(0.0, 1.0);
+            let land = (cont[k] + 0.08).max(0.0);
+            let elev = (land * 0.9 + ridge.powi(2) * 0.65 * land.min(0.85)).clamp(0.0, 1.0);
+            let lat = ds[k].y.abs();
+            let temp = (1.0 - lat + temp_n[k] * 0.14 - (elev - 0.45).max(0.0) * 0.25).clamp(0.0, 1.0);
+            let moist = (0.50 + moist_n[k] * 0.65).clamp(0.0, 1.0);
+            let spark = (0.44 + spark_n[k] * 0.62).clamp(0.0, 1.0);
+
+            let climate = Climate { temp, moist, elev, spark };
+            let (primary, secondary, ratio) = biomes::classify(climate);
+            let (base_h, amp_h, ridge_h) = biomes::blended_height_params(climate);
+
+            let land_blend = ((cont[k] + 0.08) / 0.14).clamp(0.0, 1.0);
+            let sea_h = sea_level as f32 + (cont[k] + 0.08) * 18.0 + detail[k] * 2.5;
+            let land_h = sea_level as f32
+                + base_h * land_blend
+                + (cont[k] + 0.08) * 13.0
+                + detail[k] * (3.2 * amp_h)
+                + ridge.powi(3) * (20.0 * ridge_h) * land.min(0.65);
+            let raw_h = sea_h * (1.0 - land_blend) + land_h * land_blend;
+            let height = (raw_h.round() as i32).clamp(sea_level - 26, self.layers - 14);
+            let surface_biome = if ratio > 0.22 {
+                let p_second = ((ratio - 0.22) / 0.28).clamp(0.0, 0.5);
+                if hash01(ts[k] as i64, 19, 3, self.seed) < p_second {
+                    secondary
+                } else {
+                    primary
+                }
+            } else {
+                primary
+            };
+            ColumnSample { height, biome: primary, surface_biome, climate }
+        })
+    }
+
     /// Evaluate 4 unit sphere directions at once for coarse distant terrain.
     /// Heights match `sample` to within 0..1 blocks (exact up to SIMD rounding).
     pub fn sample_coarse4(&self, ds: [Vec3; 4]) -> [CoarseSample; 4] {

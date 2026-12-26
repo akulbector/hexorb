@@ -180,7 +180,7 @@ impl Perlin {
             amp *= 0.5;
             freq *= 2.0;
         }
-        sum * (1.6 / norm)
+        sum / norm * 1.6
     }
 }
 

@@ -64,12 +64,27 @@ pub struct Scratch<'a> {
     margin: HashMap<u32, TileGeo>,
     samples: HashMap<u32, Sample>,
     columns: HashMap<u32, Column>,
+    /// In-region base column metadata filled directly into `Region::cells` without per-tile Vec allocations.
+    in_cave_k: Vec<u8>,
+    in_heights: Vec<u8>,
+    /// Copy of in-region base cells for standalone `generate_region` so `ores`/`flora` never recompute in-region columns.
+    in_base_cells: Vec<Voxel>,
 }
 
 impl<'a> Scratch<'a> {
     fn new(ctx: &'a GenCtx, geo: Arc<RegionGeo>, shared: Option<&'a Shared<'a>>) -> Scratch<'a> {
-        let cap = if shared.is_some() { 0 } else { geo.tiles.len() * 2 };
-        Scratch { ctx, geo, shared, margin: HashMap::with_capacity(cap), samples: HashMap::with_capacity(cap * 2), columns: HashMap::with_capacity(cap) }
+        let cap = if shared.is_some() { 0 } else { geo.tiles.len() / 2 };
+        Scratch {
+            ctx,
+            geo,
+            shared,
+            margin: HashMap::with_capacity(cap),
+            samples: HashMap::with_capacity(if shared.is_some() { 0 } else { SLOTS + cap }),
+            columns: HashMap::with_capacity(cap),
+            in_cave_k: Vec::new(),
+            in_heights: Vec::new(),
+            in_base_cells: Vec::new(),
+        }
     }
 
     pub fn in_region(&self, t: u32) -> bool {
@@ -176,6 +191,10 @@ impl<'a> Scratch<'a> {
         if let Some((w, _)) = self.shared.and_then(|sh| sh.base.as_ref()) {
             return w.get(t, k);
         }
+        let lay = self.ctx.spec.layers;
+        if self.in_region(t) && !self.in_base_cells.is_empty() {
+            return if k < lay { self.in_base_cells[slot(t) * lay as usize + k as usize].block() } else { AIR };
+        }
         self.column(t).cells.get(k as usize).map_or(AIR, |v| v.block())
     }
 
@@ -184,6 +203,9 @@ impl<'a> Scratch<'a> {
         if let Some((w, _)) = self.shared.and_then(|sh| sh.base.as_ref()) {
             return w.height(t) as i32;
         }
+        if self.in_region(t) && !self.in_heights.is_empty() {
+            return self.in_heights[slot(t)] as i32;
+        }
         self.column(t).height as i32
     }
 
@@ -191,6 +213,9 @@ impl<'a> Scratch<'a> {
     pub fn cave_k(&mut self, t: u32) -> i32 {
         if let Some((_, ks)) = self.shared.and_then(|sh| sh.base.as_ref()) {
             return ks[t as usize] as i32;
+        }
+        if self.in_region(t) && !self.in_cave_k.is_empty() {
+            return self.in_cave_k[slot(t)] as i32;
         }
         self.column(t).cave_k as i32
     }
@@ -228,16 +253,53 @@ pub fn generate_region(ctx: &GenCtx, r: usize) -> (Region, Arc<RegionGeo>) {
     (region, geo)
 }
 
-/// Copy the region's columns, before ores, trees and plants, into `region`.
+/// Fill the region's base columns directly into `region.cells` without per-tile
+/// heap allocations, batching climate sampling 4-wide when generating standalone regions.
 fn base_columns(s: &mut Scratch<'_>, region: &mut Region) {
     let lay = s.ctx.spec.layers as usize;
     let geo = s.geo.clone();
+    if s.shared.is_none() {
+        // Pre-sample every in-region tile in 4-wide SIMD batches.
+        let mut idx = 0;
+        while idx < geo.tiles.len() {
+            let count = (geo.tiles.len() - idx).min(4);
+            let mut ts = [0u32; 4];
+            let mut ds = [Vec3::Y; 4];
+            for lane in 0..count {
+                let tg = geo.tile(geo.tiles[idx + lane]).unwrap();
+                ts[lane] = tg.legacy;
+                ds[lane] = tg.center;
+            }
+            let cs = s.ctx.terrain.clim.sample4(ts, ds);
+            for (lane, &c) in cs.iter().enumerate().take(count) {
+                let t = geo.tiles[idx + lane];
+                s.samples.insert(
+                    t,
+                    Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } },
+                );
+            }
+            idx += 4;
+        }
+    }
+    let mut in_cave_k = vec![0u8; SLOTS];
+    let mut in_heights = vec![0u8; SLOTS];
     for &t in &geo.tiles {
         let i = slot(t);
-        let col = s.column(t);
-        region.cells[i * lay..(i + 1) * lay].copy_from_slice(&col.cells);
-        region.heights[i] = col.height;
-        region.biomes[i] = s.biome(t).0;
+        let smp = s.sample(t);
+        let ceil = s.ceiling(t);
+        let center = geo.tile(t).unwrap().center;
+        let col_slice = &mut region.cells[i * lay..(i + 1) * lay];
+        let cave_k = s.ctx.terrain.fill_column(center, smp.height as i32, ceil, &smp.meta, col_slice);
+        let height = caves::lip_height(s.ctx.spec.sea_level, smp.height as i32, col_slice) as u8;
+        region.heights[i] = height;
+        region.biomes[i] = smp.biome.0;
+        in_cave_k[i] = cave_k;
+        in_heights[i] = height;
+    }
+    s.in_cave_k = in_cave_k;
+    s.in_heights = in_heights;
+    if s.shared.is_none() {
+        s.in_base_cells = region.cells.clone();
     }
 }
 
@@ -261,9 +323,23 @@ pub fn generate_all(world: &mut World, threads: usize) {
     let blank = Sample { height: 0, biome: biomes::MEADOW, meta: ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 } };
     let samples: Vec<Sample> = par_regions(count, threads, |r| {
         let mut out = vec![blank; SLOTS];
-        for t in tiles(r) {
-            let c = ctx.terrain.clim.sample(grid.legacy(t), grid.center(t));
-            out[slot(t)] = Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } };
+        let rtiles = tiles(r);
+        let mut idx = 0;
+        while idx < rtiles.len() {
+            let n = (rtiles.len() - idx).min(4);
+            let mut ts = [0u32; 4];
+            let mut ds = [Vec3::Y; 4];
+            for lane in 0..n {
+                let t = rtiles[idx + lane];
+                ts[lane] = grid.legacy(t);
+                ds[lane] = grid.center(t);
+            }
+            let cs = ctx.terrain.clim.sample4(ts, ds);
+            for (lane, &c) in cs.iter().enumerate().take(n) {
+                let t = rtiles[idx + lane];
+                out[slot(t)] = Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } };
+            }
+            idx += 4;
         }
         out
     })
