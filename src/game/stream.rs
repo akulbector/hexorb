@@ -11,8 +11,8 @@ const INSTALLS_PER_FRAME: usize = 2;
 impl Game {
     /// Where every player in this game stands: this one and, on a host, the guests.
     /// Only the players in the realm in place count.
-    pub(super) fn player_dirs(&self) -> Vec<Vec3> {
-        let mut dirs = Vec::new();
+    pub(super) fn fill_player_dirs(&self, dirs: &mut Vec<Vec3>) {
+        dirs.clear();
         if self.here() {
             dirs.push(self.player.body.dir);
         }
@@ -28,7 +28,6 @@ impl Game {
         {
             dirs.push(tr.dir);
         }
-        dirs
     }
 
     /// Once per frame: install finished regions, drop far ones and ask for
@@ -43,7 +42,8 @@ impl Game {
     pub(super) fn stream_step(&mut self) -> Vec<ChunkKey> {
         self.stream_away();
         let Some(mut stream) = self.realm.stream.take() else { return Vec::new() };
-        let dirs = self.player_dirs();
+        let mut dirs = std::mem::take(&mut self.stream_dirs);
+        self.fill_player_dirs(&mut dirs);
         for (r, region, geo) in stream.take_done(INSTALLS_PER_FRAME) {
             self.install_streamed(r, region, geo);
         }
@@ -52,6 +52,7 @@ impl Game {
             dropped.extend(self.unload_streamed(r));
         }
         stream.request(&self.realm.world, &dirs);
+        self.stream_dirs = dirs;
         self.realm.stream = Some(stream);
         dropped
     }

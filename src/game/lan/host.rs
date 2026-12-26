@@ -446,12 +446,16 @@ impl Game {
 
     /// Send each guest the news of the realm they are in.
     pub(super) fn host_send(&mut self) {
-        let mut realms = self.guest_realms();
-        realms.push(self.realm.id);
-        realms.sort_unstable();
-        realms.dedup();
-        for id in realms {
-            self.in_realm(id, |g| g.host_send_realm());
+        let mut mask = 1u64 << self.realm.id.0;
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                mask |= 1u64 << c.realm.0;
+            }
+        }
+        for i in 0..crate::defs::realms::REALMS.len() {
+            if (mask & (1u64 << i)) != 0 {
+                self.in_realm(crate::defs::realms::RealmId(i as u8), |g| g.host_send_realm());
+            }
         }
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };

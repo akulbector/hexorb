@@ -18,6 +18,10 @@ pub(super) struct Drops {
     pub list: Vec<Drop>,
     next: u32,
     merge_timer: f32,
+    /// Reusable intrusive bucket chains `(head, tail)` for `merge` to avoid
+    /// allocating a fresh HashMap and per-bucket Vecs every 0.25 s.
+    merge_heads: HashMap<(u32, Item), (usize, usize)>,
+    merge_next: Vec<usize>,
 }
 
 impl Drops {
@@ -92,7 +96,9 @@ impl Drops {
     fn merge(&mut self, w: &World) {
         let r_sea = w.spec().r_sea;
         // Only a stack in the same or an adjacent hex can be within reach.
-        let mut buckets: HashMap<(u32, Item), Vec<usize>> = HashMap::new();
+        self.merge_heads.clear();
+        self.merge_next.clear();
+        self.merge_next.resize(self.list.len(), usize::MAX);
         for i in 0..self.list.len() {
             let (prev, rest) = self.list.split_at_mut(i);
             let d = &mut rest[0];
@@ -103,28 +109,37 @@ impl Drops {
             }
             let tile = d.body.tile;
             for t in std::iter::once(tile).chain(w.grid.neighbors(tile)) {
-                let Some(ids) = buckets.get(&(t, stack.item)) else { continue };
-                for &j in ids {
+                let Some(&(mut j, _)) = self.merge_heads.get(&(t, stack.item)) else { continue };
+                while j != usize::MAX {
                     let other = &mut prev[j];
-                    if distance2(r_sea, &d.body, &other.body) > 0.8 * 0.8 {
-                        continue;
+                    if distance2(r_sea, &d.body, &other.body) <= 0.8 * 0.8 {
+                        let n = stack.count.min(max - other.state.stack.count);
+                        other.state.stack.count += n;
+                        stack.count -= n;
+                        if n > 0 {
+                            other.state.age = other.state.age.min(d.state.age);
+                        }
+                        if stack.count == 0 {
+                            break;
+                        }
                     }
-                    let n = stack.count.min(max - other.state.stack.count);
-                    other.state.stack.count += n;
-                    stack.count -= n;
-                    if n > 0 {
-                        other.state.age = other.state.age.min(d.state.age);
-                    }
-                    if stack.count == 0 {
-                        break;
-                    }
+                    j = self.merge_next[j];
                 }
                 if stack.count == 0 {
                     break;
                 }
             }
             if stack.count > 0 {
-                buckets.entry((tile, stack.item)).or_default().push(i);
+                match self.merge_heads.entry((tile, stack.item)) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert((i, i));
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut e) => {
+                        let (_, tail) = e.get_mut();
+                        self.merge_next[*tail] = i;
+                        *tail = i;
+                    }
+                }
             }
         }
         self.list.retain(|d| d.state.stack.count > 0);
@@ -215,45 +230,72 @@ impl Game {
             });
             return;
         }
-        let mut players = Vec::new();
-        if !self.visiting {
-            players.push((0, &self.player.body, &mut self.inv, false));
-        }
+        self.update_drops_host(r_sea);
+    }
+
+    fn update_drops_host(&mut self, r_sea: f32) {
+        const REACH2: f32 = 2.55 * 2.55;
+        self.pickup_dirty.clear();
         let here = self.realm.id;
-        if let Role::Host(h) = &mut self.role {
-            for c in h.clients.iter_mut().filter(|c| c.realm == here) {
-                if let Some(b) = &c.body {
-                    players.push((c.id, b, &mut c.inv, false));
-                }
-            }
-        }
-        let multi = players.len() > 1;
+        let local_here = !self.visiting;
+        let local_body = &self.player.body;
+        let local_inv = &mut self.inv;
+        let role = &mut self.role;
+        let near = &mut self.pickup_near;
+        let dirty = &mut self.pickup_dirty;
         self.realm.drops.list.retain_mut(|d| {
             if d.state.delay > 0. {
                 return true;
             }
-            if multi {
-                // Resolve a contested pickup once, closest first, stable id on ties.
-                players.sort_unstable_by(|a, b| distance2(r_sea, a.1, &d.body).total_cmp(&distance2(r_sea, b.1, &d.body)).then(a.0.cmp(&b.0)));
-            }
-            for (_, p, inv, dirty) in &mut players {
-                if distance2(r_sea, p, &d.body) > 2.55 * 2.55 {
-                    break;
+            near.clear();
+            if local_here {
+                let d2 = distance2(r_sea, local_body, &d.body);
+                if d2 <= REACH2 {
+                    near.push((d2, 0, usize::MAX));
                 }
+            }
+            if let Role::Host(h) = &*role {
+                for (ci, c) in h.clients.iter().enumerate() {
+                    if c.realm == here
+                        && let Some(b) = &c.body
+                    {
+                        let d2 = distance2(r_sea, b, &d.body);
+                        if d2 <= REACH2 {
+                            near.push((d2, c.id, ci));
+                        }
+                    }
+                }
+            }
+            if near.is_empty() {
+                return true;
+            }
+            if near.len() > 1 {
+                // Resolve a contested pickup once, closest first, stable id on ties.
+                near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            }
+            for &(_, _, slot) in near.iter() {
+                let inv = if slot == usize::MAX {
+                    &mut *local_inv
+                } else if let Role::Host(h) = &mut *role {
+                    &mut h.clients[slot].inv
+                } else {
+                    continue;
+                };
                 let old = d.state.stack;
                 let left = inv.add_stack(old);
-                *dirty |= left != Some(old);
+                if left != Some(old) && slot != usize::MAX && !dirty.contains(&slot) {
+                    dirty.push(slot);
+                }
                 let Some(left) = left else { return false };
                 d.state.stack = left;
             }
             true
         });
-        let changed: Vec<_> = players.into_iter().filter(|p| p.3).map(|p| p.0).collect();
-        if !changed.is_empty()
+        if !self.pickup_dirty.is_empty()
             && let Role::Host(h) = &mut self.role
         {
-            for c in &mut h.clients {
-                if changed.contains(&c.id) {
+            for &ci in &self.pickup_dirty {
+                if let Some(c) = h.clients.get_mut(ci) {
                     c.sync_inventory();
                 }
             }

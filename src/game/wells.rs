@@ -271,8 +271,7 @@ impl Game {
     pub(super) fn well_ambience(&mut self) {
         let w = &self.realm.world;
         let eye = self.player.body.dir;
-        let near: Vec<Cell> = lit_near(&self.wells, w, self.realm.id, eye, 32.0).collect();
-        for (t, k) in near {
+        for (t, k) in lit_near(&self.wells, w, self.realm.id, eye, 32.0) {
             let pos = w.grid.center(t) * w.spec().radius(k as f32 + 0.2);
             self.particles.emit(crate::particles::ParticleKind::WellGlow, pos, None, self.settings.particles, t);
             let d = w.spec().blocks_between(w.grid.center(t), eye);

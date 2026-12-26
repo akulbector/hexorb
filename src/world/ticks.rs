@@ -1,6 +1,6 @@
 use super::*;
 use crate::defs::blocks::BLOCKS_LIGHT;
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{cmp::Reverse, collections::{BTreeMap, BinaryHeap}};
 
 const BUDGET: usize = 16;
 
@@ -8,15 +8,15 @@ const BUDGET: usize = 16;
 pub(super) struct Queue {
     pub(super) now: u64,
     due: BinaryHeap<Reverse<(u64, Cell)>>,
-    pending: HashMap<Cell, u64>,
+    pending: BTreeMap<Cell, u64>,
 }
 
 impl Queue {
     /// Take out the scheduled ticks of cells in `cells`, with their due ticks.
     pub(super) fn take_range(&mut self, cells: std::ops::Range<Cell>) -> Vec<(Cell, u64)> {
-        let out: Vec<(Cell, u64)> = self.pending.iter().filter(|(c, _)| cells.contains(c)).map(|(&c, &d)| (c, d)).collect();
-        for (c, _) in &out {
-            self.pending.remove(c);
+        let out: Vec<(Cell, u64)> = self.pending.range(cells).map(|(&c, &d)| (c, d)).collect();
+        for &(c, _) in &out {
+            self.pending.remove(&c);
         }
         out
     }
@@ -212,5 +212,21 @@ mod tests {
             w.tick_blocks(&near);
         }
         assert_eq!((w.get(u, 40), w.get(0, 40)), (GRASS, DIRT));
+    }
+
+    #[test]
+    fn take_range_extracts_only_requested_cells_and_restores() {
+        let mut q = Queue::default();
+        for c in [5u64, 10, 15, 25, 30] {
+            q.pending.insert(c, c * 10);
+        }
+        let taken = q.take_range(10..26);
+        assert_eq!(taken, vec![(10, 100), (15, 150), (25, 250)]);
+        assert_eq!(q.pending.len(), 2);
+        assert!(q.pending.contains_key(&5) && q.pending.contains_key(&30));
+        assert!(q.take_range(100..200).is_empty());
+        q.restore(taken);
+        assert_eq!(q.pending.len(), 5);
+        assert_eq!(q.pending.get(&15), Some(&150));
     }
 }

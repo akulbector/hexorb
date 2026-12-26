@@ -218,6 +218,10 @@ struct Game {
     loaded_ready: coarse::LoadedRegions,
     loaded_dirty: bool,
     coarse_edit_rev: u64,
+    /// Reusable per-frame/tick scratch buffers for streaming and host drop pickup.
+    stream_dirs: Vec<Vec3>,
+    pickup_near: Vec<(f32, u16, usize)>,
+    pickup_dirty: Vec<usize>,
 }
 
 /// How a game starts.
@@ -391,6 +395,9 @@ impl Game {
             loaded_ready,
             loaded_dirty: true,
             coarse_edit_rev: 0,
+            stream_dirs: Vec::with_capacity(8),
+            pickup_near: Vec::with_capacity(8),
+            pickup_dirty: Vec::with_capacity(8),
         };
         g.start_streaming();
         g.realm.world.changed.clear();

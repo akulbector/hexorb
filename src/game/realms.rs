@@ -98,9 +98,11 @@ impl Game {
     /// per frame without spawning workers just to unload; its edits and
     /// set-aside creatures stay in memory until it is saved.
     pub(super) fn stream_away(&mut self) {
+        let mut dirs = std::mem::take(&mut self.stream_dirs);
         for i in 0..self.away.len() {
             let id = self.away[i].id;
-            let dirs = self.in_realm(id, |g| g.player_dirs()).unwrap_or_default();
+            dirs.clear();
+            self.in_realm(id, |g| g.fill_player_dirs(&mut dirs));
             let r = &mut self.away[i];
             if dirs.is_empty() {
                 if let Some(s) = r.stream.as_mut() {
@@ -117,6 +119,7 @@ impl Game {
             }
             r.stream_unseen(&dirs);
         }
+        self.stream_dirs = dirs;
     }
 
     /// Move the local player to realm `id`, standing at direction `dir` and
