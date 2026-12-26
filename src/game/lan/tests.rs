@@ -753,3 +753,36 @@ fn lan_guest_places_rides_steers_and_breaks_a_water_raft() {
     assert!(h.realm.rafts.list.is_empty());
     assert!(g.realm.rafts.list.is_empty());
 }
+
+#[test]
+fn doors_and_hatches_sync_over_lan_pass_light_and_toggle_collision() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Doorman", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let door_t = g.realm.world.grid.locate(g.ahead(2.0, 0.0));
+    let hatch_t = g.realm.world.grid.neighbors(door_t)[0];
+    // Place a Fold door and a Hex hatch over a 2-block pit.
+    h.realm.world.set_edit(door_t, 101, world::SHUTTER);
+    h.realm.world.set_edit(hatch_t, 99, world::AIR);
+    h.realm.world.set_edit(hatch_t, 100, world::HATCH);
+    h.realm.world.settle_light();
+    // Both let light pass (non-opaque, dim 1).
+    assert!(!world::SHUTTER.is_opaque() && world::SHUTTER.def().dim == 1);
+    assert!(!world::HATCH.is_opaque() && world::HATCH.def().dim == 1);
+    settle(&mut [&mut h, &mut g]);
+    // Closed hatch supports a player standing on top; open hatch drops them through.
+    let body = Body::new(&h.realm.world, h.realm.world.grid.center(hatch_t), 100.9, 0.3, 1.8);
+    assert!(body.overlaps(&h.realm.world, body.dir, hatch_t, 100.9), "closed hatch is solid floor");
+    // Guest toggles both door and hatch via Use action.
+    for (t, k) in [(door_t, 101), (hatch_t, 100)] {
+        let cell = g.realm.world.cell_index(t, k);
+        g.send_inv_action(net::InvAction::Use { slot: 0, cell });
+    }
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.realm.world.voxel(door_t, 101).state(), 1);
+    assert_eq!(g.realm.world.voxel(door_t, 101).state(), 1);
+    assert_eq!(h.realm.world.voxel(hatch_t, 100).state(), 1);
+    assert_eq!(g.realm.world.voxel(hatch_t, 100).state(), 1);
+    assert!(!body.overlaps(&h.realm.world, body.dir, hatch_t, 100.9), "open hatch clears the shaft");
+}

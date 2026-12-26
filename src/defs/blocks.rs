@@ -78,6 +78,8 @@ pub enum Shape {
     Half,
     /// Two-tier step: lower [0, 0.5] across the cell, upper [0.5, 1] opposite edge `state`.
     Step,
+    /// Horizontal hinged lid across the top of the cell: state 0 closed [0.78, 1], 1 open.
+    Hatch,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -812,6 +814,21 @@ blocks! {
         look: Look::speckle([0.62, 0.25, 0.19], 0.9, 0.15).with(Pattern::Bricks, [0.71, 0.69, 0.64], [0.0; 3]),
         icon: [0.62, 0.25, 0.19],
         sound: Sound::Stone,
+        ..SOLID
+    };
+    98 HATCH BlockDef {
+        name: "Hex hatch",
+        drop: Some(items::HATCH),
+        hardness: 1.4,
+        tool: ToolClass::Axe,
+        gate: true,
+        opaque: false,
+        dim: 1,
+        spawn_on: false,
+        shape: Shape::Hatch,
+        look: Look::speckle([0.64, 0.44, 0.24], 0.90, 0.14).with(Pattern::Pane, [0.44, 0.29, 0.15], [0.18, 0.0, 0.0]),
+        icon: [0.64, 0.44, 0.24],
+        sound: Sound::Wood,
         ..SOLID
     };
 }

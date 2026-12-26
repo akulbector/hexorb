@@ -59,7 +59,7 @@ impl World {
             match v.block().def().shape {
                 Shape::Half => v.state() <= 2,
                 Shape::Step => (v.state() as usize) < self.grid.sides(t),
-                Shape::Full => v.state() == 0,
+                Shape::Full | Shape::Hatch => v.state() == 0,
             }
         }
     }

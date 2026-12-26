@@ -29,6 +29,7 @@ impl Game {
         self.build_ladders_shots(r, t, stand, north, k);
         self.build_steps_shots(r, t, stand, north, k);
         self.build_raft_shots(r, t, stand, north, k);
+        self.build_hatch_shots(r, t, stand, north, k);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
@@ -150,5 +151,23 @@ impl Game {
         self.realm.drops.list.clear();
         let _ = stand;
         println!("Build raft gallery passed");
+    }
+
+    fn build_hatch_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let deck = self.tiles_toward(t, north, 3);
+        let closed_t = deck;
+        let open_t = self.tiles_toward(deck, east, 1);
+        for tile in [closed_t, open_t] {
+            self.realm.world.set_edit(tile, k - 2, world::AIR);
+            self.realm.world.set_edit(tile, k - 1, world::AIR);
+        }
+        self.realm.world.set_edit(closed_t, k - 1, world::Voxel::new(world::HATCH, 0));
+        self.realm.world.set_edit(open_t, k - 1, world::Voxel::new(world::HATCH, 1));
+        let y = k as f32;
+        self.stand_looking(stand, y + 1.4, self.cell_point(deck, y));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "build_hatch.png", false, false);
+        println!("Build hatch gallery passed");
     }
 }

@@ -426,6 +426,7 @@ items! {
     218 STONE_STEP block_item("Stone step", blocks::STONE_STEP);
     219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
     220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, icon: Icon::Raft(WOOD_COLOUR), ..PLAIN });
+    221 HATCH block_item("Hex hatch", blocks::HATCH);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

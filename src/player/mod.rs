@@ -187,6 +187,11 @@ impl Body {
                         step_hit = Some(Self::step_back_poly(poly, v.state() as usize));
                     }
                 }
+                Shape::Hatch => {
+                    if v.state() == 0 && y_hi > kf + 0.78 + 1e-4 && y_lo < kf + 1.0 - 1e-4 {
+                        return Some(full());
+                    }
+                }
             }
         }
         step_hit
@@ -434,11 +439,18 @@ impl Body {
         self.fluid_depth > 0.4
     }
 
-    /// True when the body touches a climbable ladder or hanging rope.
+    /// True when the body touches a climbable ladder or hanging rope,
+    /// including stepping out through an open hatch directly above one.
     pub fn on_climb(&self, world: &World) -> bool {
         let k0 = self.y.floor() as i32;
         let k1 = (self.y + 0.9).floor() as i32;
-        (k0..=k1).any(|k| world.get(self.tile, k).def().climb.is_some())
+        (k0..=k1).any(|k| {
+            let v = world.voxel(self.tile, k);
+            v.block().def().climb.is_some()
+                || (v.block().def().shape == crate::defs::blocks::Shape::Hatch
+                    && v.state() == 1
+                    && world.get(self.tile, k - 1).def().climb.is_some())
+        })
     }
 }
 

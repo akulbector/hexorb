@@ -45,6 +45,7 @@ fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
             let skip = match def.shape {
                 crate::defs::blocks::Shape::Half => py < 4,
                 crate::defs::blocks::Shape::Step => py < 4 && px < 4,
+                crate::defs::blocks::Shape::Hatch => !(1..=6).contains(&py),
                 crate::defs::blocks::Shape::Full => false,
             };
             if skip {
@@ -55,6 +56,9 @@ fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
                 hud.rect(l, t, l + u, t + u, rgba(c));
             }
         }
+    }
+    if def.shape == crate::defs::blocks::Shape::Hatch {
+        hud.rect(x + 3.0 * u, y + 3.4 * u, x + 5.0 * u, y + 4.6 * u, [0.76, 0.78, 0.82, 1.0]);
     }
     if let Some(fire) = def.icon_fire {
         hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);

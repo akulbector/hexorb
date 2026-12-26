@@ -316,6 +316,46 @@ fn emit_step(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, t
     }
 }
 
+/// Horizontal hinged hexagonal hatch: state 0 lies flush across the top of
+/// the cell as a walkable floor lid; state 1 folds upright against edge 0.
+fn emit_hatch(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, target: &mut Vec<Vertex>) {
+    let first = target.len();
+    let up = c.world.grid.center(c.t);
+    let s = c.rt - c.rb;
+    if state == 0 {
+        let rb = spec.radius(c.k as f32 + 0.78);
+        let sub = CellMeshCtx { rb, ..*c };
+        let a = sub.around();
+        emit_cap(&sub, &a, 2, target);
+        emit_cap(&sub, &a, 0, target);
+        emit_side_faces(&sub, &a, 56u32 << 20, target);
+        // Small latch handle on the closed lid.
+        let (x, z) = planet::tangent_frame(up);
+        let latch_pos = up * (c.rt + s * 0.025);
+        let latch_start = target.len();
+        push_cube(target, latch_pos, [x * (s * 0.14), up * (s * 0.025), z * (s * 0.06)], crate::defs::looks::IRON_WORN);
+        let top_l = vl::flat(a.own[2].0);
+        for v in &mut target[latch_start..] {
+            v.light = top_l;
+        }
+        return;
+    }
+    // Open: lid folded vertically against edge 0, leaving the shaft clear.
+    let ca = c.cs[0];
+    let cb = c.cs[1];
+    let mid_r = (c.rb + c.rt) * 0.5;
+    let edge_mid = ((ca + cb) * 0.5).normalize();
+    let inward = (up - edge_mid).normalize_or_zero();
+    let along = (cb - ca).normalize_or_zero();
+    let edge_len = (cb - ca).length() * mid_r;
+    let panel = up.lerp(edge_mid, 0.84).normalize() * mid_r;
+    push_cube(target, panel, [along * (edge_len * 0.44), up * (s * 0.48), inward * (s * 0.08)], c.m);
+    let light = c.own_light();
+    for v in &mut target[first..] {
+        v.light = light;
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -435,6 +475,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 emit_half(&ctx, cell.state(), spec, target);
             } else if b.def().shape == crate::defs::blocks::Shape::Step {
                 emit_step(&ctx, cell.state(), spec, target);
+            } else if b.def().shape == crate::defs::blocks::Shape::Hatch {
+                emit_hatch(&ctx, cell.state(), spec, target);
             } else {
                 emit_prism(&ctx, fluid_top, target);
             }
