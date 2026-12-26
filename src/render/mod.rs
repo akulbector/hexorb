@@ -103,6 +103,7 @@ pub struct Renderer {
     hud_cap: usize,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    hand_buf: wgpu::Buffer,
     particle_buf: wgpu::Buffer,
     sorted_water_buf: wgpu::Buffer,
     sorted_water_cap: usize,
@@ -177,6 +178,8 @@ pub struct Frame<'a> {
     pub mobs: &'a [Vertex],
     /// dig damage overlay on one block (quads, at most CRACK_QUADS)
     pub crack: &'a [Vertex],
+    /// first-person arm and held item (quads, drawn with cleared depth so it never clips walls)
+    pub hand: &'a [Vertex],
     /// instanced particles for this frame
     pub particles: &'a [ParticleInstance],
     pub hud: &'a [HudVertex],

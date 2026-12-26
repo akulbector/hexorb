@@ -9,6 +9,7 @@ mod app;
 mod chunks;
 mod frame;
 mod gallery;
+pub(crate) mod hand;
 mod hud;
 mod input;
 mod inv_ui;
@@ -112,6 +113,8 @@ struct Game {
     /// view bob cycle phase (radians) and smoothed amplitude
     bob_phase: f32,
     bob_amp: f32,
+    /// first-person swing animation progress (0 = rest, 0..1 = swinging)
+    hand_swing: f32,
     attack_cd: f32,
     lava_cd: f32,
     needs: survival::Needs,
@@ -150,6 +153,8 @@ struct Game {
     outline_buf: Vec<[f32; 3]>,
     /// dig damage overlay on the block being dug
     crack_buf: Vec<mesh::Vertex>,
+    /// first-person arm and held item vertices
+    hand_buf: Vec<mesh::Vertex>,
     /// table-driven particle pool (chips, splashes, embers, rain, snow, bursts)
     particles: crate::particles::Particles,
     // ---- LAN play
@@ -295,6 +300,7 @@ impl Game {
             fov_boost: 0.0,
             bob_phase: 0.0,
             bob_amp: 0.0,
+            hand_swing: 0.0,
             attack_cd: 0.0,
             lava_cd: 0.0,
             needs:Default::default(),
@@ -325,6 +331,7 @@ impl Game {
             mob_buf: Vec::with_capacity(2048),
             outline_buf: Vec::with_capacity(48),
             crack_buf: Vec::with_capacity(64),
+            hand_buf: Vec::with_capacity(256),
             particles: crate::particles::Particles::new(seed),
             role: Role::Single,
             name: lan::default_name(),

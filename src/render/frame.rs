@@ -9,6 +9,7 @@ struct RenderTarget<'a> {
 
 struct DynamicCounts {
     crack_quads: u32,
+    hand_quads: u32,
     line_count: u32,
     hud_len: usize,
     mob_quads: u32,
@@ -117,6 +118,10 @@ impl Renderer {
         if crack_quads > 0 {
             self.queue.write_buffer(&self.crack_buf, 0, bytemuck::cast_slice(&frame.crack[..crack_quads as usize * 4]));
         }
+        let hand_quads = (frame.hand.len() / 4).min(256) as u32;
+        if hand_quads > 0 {
+            self.queue.write_buffer(&self.hand_buf, 0, bytemuck::cast_slice(&frame.hand[..hand_quads as usize * 4]));
+        }
         let line_count = frame.outline.len().min(64) as u32;
         if line_count > 0 {
             self.queue.write_buffer(&self.line_buf, 0, bytemuck::cast_slice(&frame.outline[..line_count as usize]));
@@ -153,7 +158,7 @@ impl Renderer {
         }
         let draw_post = frame.uniforms.fx[0] > 0.001 || frame.uniforms.fx[1] > 0.001;
         let draw_clouds = frame.uniforms.sky_fx[0] > 0.5;
-        DynamicCounts { crack_quads, line_count, hud_len, mob_quads, particle_count, draw_post, draw_clouds }
+        DynamicCounts { crack_quads, hand_quads, line_count, hud_len, mob_quads, particle_count, draw_post, draw_clouds }
     }
 
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
@@ -350,6 +355,10 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.line_buf.slice(..));
             rp.draw(0..dc.line_count, 0..1);
         }
+        trans_calls
+    }
+
+    fn draw_ui_tail(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts) {
         if dc.draw_post {
             rp.set_pipeline(&self.post_pipeline);
             rp.draw(0..3, 0..1);
@@ -359,7 +368,6 @@ impl Renderer {
             rp.set_vertex_buffer(0, self.hud_buf.slice(..));
             rp.draw(0..dc.hud_len as u32, 0..1);
         }
-        trans_calls
     }
 
     fn ts_writes(&self, want: bool, begin: bool, end: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -501,6 +509,9 @@ impl Renderer {
                 tail = self.draw_opaque_tail(&mut rp, dc, coarse, &mut stats.0, &mut stats.1);
                 if !pass_cfg.2 {
                     self.draw_trans_and_ui(&mut rp, dc);
+                    if dc.hand_quads == 0 {
+                        self.draw_ui_tail(&mut rp, dc);
+                    }
                 }
             }
             pass_no += 1;
@@ -533,8 +544,9 @@ impl Renderer {
         let opaque_total_quads: u32 = self.opaque_runs.iter().map(|r| r.2).sum();
         let want_ts = record_ts && self.ts_slot < self.ts_cap && self.ts_query_set.is_some();
 
+        let has_hand = dc.hand_quads > 0;
         let (mob_draw, coarse_calls, coarse_tris) = if opaque_total_quads <= MAX_PASS_QUADS {
-            let ts = self.ts_writes(want_ts, true, !split_water);
+            let ts = self.ts_writes(want_ts, true, !split_water && !has_hand);
             let mut rp = begin_pass(encoder, "main", color, depth, true, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
@@ -546,10 +558,13 @@ impl Renderer {
             let tail = self.draw_opaque_tail(&mut rp, &dc, frame.coarse, &mut stats.0, &mut stats.1);
             if !split_water {
                 self.draw_trans_and_ui(&mut rp, &dc);
+                if !has_hand {
+                    self.draw_ui_tail(&mut rp, &dc);
+                }
             }
             tail
         } else {
-            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water), &mut stats)
+            self.encode_multi_pass(encoder, (color, depth), &dc, frame.coarse, (want_ts, MAX_PASS_QUADS, split_water || has_hand), &mut stats)
         };
 
         if split_water {
@@ -568,11 +583,42 @@ impl Renderer {
                 },
                 wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
             );
-            let ts = self.ts_writes(want_ts, false, true);
+            let ts = self.ts_writes(want_ts, false, !has_hand);
             let mut rp = begin_pass(encoder, "main_trans", color, depth, false, ts);
             rp.set_bind_group(0, &self.bind_group, &[]);
             rp.set_bind_group(1, &self.scene_bg, &[]);
             self.draw_trans_and_ui(&mut rp, &dc);
+            if !has_hand {
+                self.draw_ui_tail(&mut rp, &dc);
+            }
+        }
+
+        if has_hand {
+            let ts = self.ts_writes(want_ts, false, true);
+            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hand_ui"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: color,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: ts,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rp.set_bind_group(0, &self.bind_group, &[]);
+            rp.set_bind_group(1, &self.scene_bg, &[]);
+            rp.set_pipeline(&self.block_pipeline);
+            rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            rp.set_vertex_buffer(0, self.hand_buf.slice(..));
+            rp.draw_indexed(0..dc.hand_quads * 6, 0, 0..1);
+            self.draw_ui_tail(&mut rp, &dc);
         }
 
         if want_ts
@@ -594,6 +640,7 @@ impl Renderer {
             + (dc.particle_count > 0) as usize
             + (dc.line_count > 0) as usize
             + (dc.crack_quads > 0) as usize
+            + has_hand as usize
             + dc.draw_post as usize
             + (dc.hud_len > 0) as usize;
     }

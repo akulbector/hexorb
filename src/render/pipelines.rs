@@ -451,6 +451,7 @@ struct DynamicBuffers {
     hud_buf: wgpu::Buffer,
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
+    hand_buf: wgpu::Buffer,
     particle_buf: wgpu::Buffer,
     sorted_water_buf: wgpu::Buffer,
 }
@@ -487,6 +488,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         hud_buf: vb("hud", 65536 * std::mem::size_of::<HudVertex>() as u64),
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
         crack_buf: vb("crack", (CRACK_QUADS * 4 * std::mem::size_of::<Vertex>()) as u64),
+        hand_buf: vb("hand", (256 * 4 * std::mem::size_of::<Vertex>()) as u64),
         particle_buf: vb("particles", (MAX_PARTICLES * std::mem::size_of::<ParticleInstance>()) as u64),
         sorted_water_buf: vb("sorted_water", 16384 * std::mem::size_of::<Vertex>() as u64),
     }
@@ -572,6 +574,7 @@ impl Renderer {
             hud_cap: 65536,
             mob_buf: bufs.mob_buf,
             crack_buf: bufs.crack_buf,
+            hand_buf: bufs.hand_buf,
             particle_buf: bufs.particle_buf,
             sorted_water_buf: bufs.sorted_water_buf,
             sorted_water_cap: 16384,

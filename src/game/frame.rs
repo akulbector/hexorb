@@ -73,7 +73,7 @@ impl Game {
                 continue;
             }
             let feet = mobs::stance(&self.world, r.feet, r.tile, r.y);
-            let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding };
+            let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
             if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
@@ -86,6 +86,23 @@ impl Game {
         }
         light_figures(&self.world, self.player.body.tile, &mut self.mob_buf);
         self.particles.build_instances(&self.world);
+        if self.orbit || self.sleeping {
+            self.hand_buf.clear();
+        } else {
+            let eye = self.player.eye_world(self.world.spec()) + self.camera_bob_offset();
+            let st = hand::HandState {
+                item: self.held(),
+                swing: self.hand_swing,
+                guarding: self.guarding(),
+                eat_phase: self.needs.bite,
+                draw_frac: self.draw_fraction(),
+                bob_phase: self.bob_phase,
+                bob_amp: self.bob_amp,
+                view_bob: self.settings.view_bob,
+                time: self.time,
+            };
+            hand::mesh_first_person(&self.world, eye, self.player.look_dir(), self.player.up(), self.player.body.tile, &st, &mut self.hand_buf);
+        }
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {

@@ -149,6 +149,8 @@ pub struct Outfit {
     pub armour: [Item; 4],
     /// both arms held up in front
     pub guard: bool,
+    /// item held in the right hand
+    pub held: Item,
 }
 
 /// Where a player figure stands and how it is turned.
@@ -169,7 +171,7 @@ pub struct Posture {
 /// and the armour they wear; a helm replaces the cap.
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
     let Posture { feet, up, heading, pitch, walk } = at;
-    let Outfit { cap, hurt, armour, guard } = outfit;
+    let Outfit { cap, hurt, armour, guard, held } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
@@ -218,6 +220,14 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
                 }
             }
         }
+    }
+    if held != crate::craft::NOTHING {
+        let ra = arm(1.0);
+        let q = Quat::from_axis_angle(right, ra);
+        let (au, af) = (q * up, q * fwd);
+        let shoulder = feet + (right * 0.304 + up * 1.37) * s;
+        let hand_pos = shoulder - au * 0.56 * s + af * 0.16 * s;
+        crate::game::hand::push_item_3d(out, hand_pos, [right, af, -au], held, s * 1.25, 0.0);
     }
 }
 

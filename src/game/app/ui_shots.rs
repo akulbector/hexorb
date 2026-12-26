@@ -40,7 +40,7 @@ impl Game {
             self.paint_hud(&mut hud);
             let path = check(&hud, name);
             let draw_chunks = self.draw_full_chunks(cam);
-            let frame = Frame { uniforms, view_proj, cam, outline: &self.outline_buf, crack: &self.crack_buf, mobs: &self.mob_buf, particles: &self.particles.gpu, hud: &hud.v, coarse: self.coarse_draws(), draw_chunks, shadow: self.shadow_view(w as f32 / h as f32) };
+            let frame = Frame { uniforms, view_proj, cam, outline: &self.outline_buf, crack: &self.crack_buf, mobs: &self.mob_buf, particles: &self.particles.gpu, hand: &self.hand_buf, hud: &hud.v, coarse: self.coarse_draws(), draw_chunks, shadow: self.shadow_view(w as f32 / h as f32) };
             r.screenshot(&frame, w, h, &path).unwrap();
         }
     }

@@ -100,8 +100,12 @@ impl Game {
         let falling = combat::falling(self.player.body.on_ground, self.player.body.vy);
         let blow = combat::swing(held, falling, self.player.up());
         if self.target_mob.is_none() && self.target_player.is_none() {
+            if self.dig.is_none() && self.hand_swing == 0.0 {
+                self.hand_swing = 0.01;
+            }
             return;
         }
+        self.hand_swing = 0.01;
         self.attack_cd = held.def().attack_cooldown;
         self.recovery.fought();
         self.wear_held_tool(1);
@@ -261,6 +265,7 @@ impl Game {
                 } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
                     self.full_notice_shown = false;
                     self.change_block(cell.0, cell.1, block);
+                    self.hand_swing = 0.01;
                     self.audio.play(Sfx::Place);
                     let got = self.world.get(cell.0, cell.1);
                     self.smoke_note(|| format!("placed {} at {cell:?}, world now has block {got}", item.name()));

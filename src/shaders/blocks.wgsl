@@ -70,6 +70,14 @@ fn block_base(m: u32, kind: u32, uv: vec2<f32>, wpos: vec3<f32>) -> vec3<f32> {
             let pulse = 0.92 + 0.12 * sin(t * 2.6 + f1 * 3.0);
             c = mix(dark_crust, glow_col * pulse, crust);
         }
+        case 8u: {
+            // Held glass or window block drawn in the opaque hand pass shows its frame and sheen.
+            let e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+            let bar = l.c.y * step(min(abs(uv.x - 0.5), abs(uv.y - 0.5)), l.c.x * 0.5);
+            let frame = max(step(e, l.c.x), bar);
+            let sheen = 0.08 * step(0.85, fract((uv.x + uv.y) * 1.5));
+            c = mix(l.a.rgb + sheen, l.b.rgb, frame);
+        }
         default: {}
     }
     return c;

@@ -106,6 +106,14 @@ impl Game {
         self.aim(dt);
         self.dig_block(dt);
         self.place_block();
+        if self.dig.is_some() {
+            self.hand_swing = (self.hand_swing + dt * 3.8).fract();
+        } else if self.hand_swing > 0.0 {
+            self.hand_swing = (self.hand_swing + dt * 4.2).min(1.0);
+            if self.hand_swing >= 1.0 {
+                self.hand_swing = 0.0;
+            }
+        }
 
         if !self.orbit {
             let eye = self.player.eye_world(self.world.spec());

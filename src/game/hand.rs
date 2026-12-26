@@ -1,0 +1,341 @@
+//! First-person arm and held item pose + 3D geometry (blocks, fixtures, and
+//! extruded 3D item icons), also shared by remote player figures.
+
+use crate::craft::{Icon, Item, NOTHING};
+use crate::defs::items::ArmourSlot;
+use crate::defs::looks::{self, Material};
+use crate::mesh::{self, Vertex};
+use crate::world::{World, AIR};
+use glam::{Quat, Vec3};
+
+/// Inputs driving the first-person hand pose for one frame.
+#[derive(Clone, Copy, Debug)]
+pub struct HandState {
+    pub item: Item,
+    /// 0 at rest, > 0 during dig/attack/place swing (0..=1).
+    pub swing: f32,
+    /// Holding right mouse with a sword.
+    pub guarding: bool,
+    /// Eating progress in 0..=1 (> 0 while chewing food).
+    pub eat_phase: f32,
+    /// Launcher draw fraction in 0..=1 (> 0 while drawing sling or fishing line).
+    pub draw_frac: f32,
+    pub bob_phase: f32,
+    pub bob_amp: f32,
+    pub view_bob: bool,
+    pub time: f32,
+}
+
+impl Default for HandState {
+    fn default() -> Self {
+        Self {
+            item: NOTHING,
+            swing: 0.0,
+            guarding: false,
+            eat_phase: 0.0,
+            draw_frac: 0.0,
+            bob_phase: 0.0,
+            bob_amp: 0.0,
+            view_bob: true,
+            time: 0.0,
+        }
+    }
+}
+
+/// Camera-local offset `(right, up, forward)` and Euler rotation `(pitch, yaw, roll)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HandPose {
+    pub offset: Vec3,
+    pub rot: Vec3,
+}
+
+/// Compute the camera-local pose for the held item and arm from `st`.
+pub fn hand_pose(st: &HandState) -> HandPose {
+    let is_block = st.item.def().places.is_some();
+    let base_off = if st.item == NOTHING {
+        Vec3::new(0.40, -0.34, 0.52)
+    } else if is_block {
+        Vec3::new(0.36, -0.30, 0.58)
+    } else {
+        Vec3::new(0.36, -0.28, 0.56)
+    };
+    let base_rot = if is_block {
+        Vec3::new(0.14, 0.62, -0.10)
+    } else {
+        Vec3::new(0.08, -0.22, -0.10)
+    };
+
+    // Subtle idle breathing + walk bob.
+    let mut off = base_off + Vec3::new(0.0, (st.time * 1.8).sin() * 0.006, 0.0);
+    let mut rot = base_rot;
+    if st.view_bob && st.bob_amp > 1e-4 {
+        let bx = st.bob_phase.cos() * 0.026 * st.bob_amp;
+        let by = -(st.bob_phase * 2.0).sin().abs() * 0.022 * st.bob_amp;
+        off += Vec3::new(bx, by, 0.0);
+    }
+
+    if st.guarding {
+        off = Vec3::new(0.15, -0.11, 0.48);
+        rot = Vec3::new(0.36, -0.92, 0.88);
+    } else if st.eat_phase > 0.0 {
+        let chew = (st.eat_phase * std::f32::consts::TAU * 3.0).sin();
+        off = Vec3::new(0.12, -0.12 + chew * 0.032, 0.40 + chew * 0.015);
+        rot = Vec3::new(0.28 + chew * 0.14, 0.40, -0.24);
+    } else if st.draw_frac > 0.0 {
+        let f = st.draw_frac.clamp(0.0, 1.0);
+        let tremor = if f > 0.72 { (st.time * 42.0).sin() * 0.005 * (f - 0.72) } else { 0.0 };
+        off = Vec3::new(0.32 + 0.05 * f + tremor, -0.22 + 0.09 * f, 0.56 - 0.16 * f);
+        rot = Vec3::new(0.45 * f, -0.28 - 0.18 * f, -0.12 + 0.15 * f);
+    }
+
+    if st.swing > 0.0 {
+        let s = (st.swing.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
+        let s2 = s * s;
+        off += Vec3::new(-0.19 * s, -0.14 * s2, 0.14 * s);
+        rot += Vec3::new(-1.12 * s, -0.35 * s, 0.42 * s);
+    }
+
+    HandPose { offset: off, rot }
+}
+
+/// Push a 3D item (small block, fixture, or extruded 3D icon with thickness)
+/// centered at `origin` with orthonormal right/up/forward basis scaled by `scale`.
+pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item: Item, scale: f32, draw_frac: f32) {
+    let [rx, ry, rz] = basis.map(|v| v * scale);
+    let mut box_at = |c: [f32; 3], h: [f32; 3], mat: Material, shade: bool| {
+        let center = origin + rx * c[0] + ry * c[1] + rz * c[2];
+        mesh::push_box(out, center, [rx * h[0], ry * h[1], rz * h[2]], mat, shade);
+    };
+    let def = item.def();
+    if let Some(block) = def.places {
+        if let Some(fix) = &block.def().fixture {
+            let ((sw, sh), (hw, hh)) = (fix.stem, fix.head);
+            let k = 0.42;
+            box_at([0.0, -0.10 + sh * k, 0.0], [sw * k, sh * k, sw * k], fix.stem_look.material(), false);
+            box_at([0.0, -0.10 + (2.0 * sh + hh) * k, 0.0], [hw * k, hh * k, hw * k], block.material(), false);
+            return;
+        }
+        if block.is_plant() {
+            box_at([0.0, 0.0, 0.0], [0.13, 0.16, 0.025], block.material(), false);
+            return;
+        }
+        box_at([0.0, 0.0, 0.0], [0.14, 0.14, 0.14], block.material(), true);
+        return;
+    }
+
+    let mat = looks::drop_material(item);
+    let wood = looks::HOOF;
+    let thick = 0.024;
+    if def.bucket.is_some() || def.returns.is_some() {
+        box_at([0.0, -0.02, 0.0], [0.105, 0.095, 0.085], looks::LEATHER_WORN, false);
+        box_at([0.0, 0.07, 0.0], [0.115, 0.02, 0.095], looks::GOLD, false);
+        let fill_mat = if def.bucket == Some(AIR) { looks::SLATE } else { mat };
+        box_at([0.0, 0.04, 0.0], [0.088, 0.035, 0.068], fill_mat, false);
+        return;
+    }
+
+    match def.icon {
+        Icon::Block => box_at([0.0, 0.0, 0.0], [0.12, 0.12, 0.12], mat, false),
+        Icon::Stick => {
+            for i in 0..5 {
+                let t = (i as f32 - 2.0) * 0.048;
+                box_at([t * 0.55, t, 0.0], [0.024, 0.036, thick], wood, false);
+            }
+        }
+        Icon::Pick(_) => {
+            // Angled handle + curved 3-part pickaxe head with thickness.
+            for i in 0..5 {
+                let t = (i as f32 - 2.0) * 0.048;
+                box_at([-0.03 + t * 0.4, t - 0.02, 0.0], [0.022, 0.035, thick], wood, false);
+            }
+            box_at([0.04, 0.12, 0.0], [0.095, 0.026, thick * 1.15], mat, false);
+            box_at([-0.07, 0.085, 0.0], [0.032, 0.032, thick * 1.05], mat, false);
+            box_at([0.135, 0.065, 0.0], [0.028, 0.052, thick * 1.05], mat, false);
+        }
+        Icon::Axe(_) => {
+            for i in 0..5 {
+                let t = (i as f32 - 2.0) * 0.048;
+                box_at([-0.02 + t * 0.3, t - 0.02, 0.0], [0.022, 0.035, thick], wood, false);
+            }
+            box_at([0.07, 0.09, 0.0], [0.075, 0.058, thick * 1.2], mat, false);
+            box_at([0.11, 0.03, 0.0], [0.042, 0.036, thick], mat, false);
+        }
+        Icon::Shovel(_) => {
+            for i in 0..5 {
+                let t = (i as f32 - 2.0) * 0.048;
+                box_at([0.0, t - 0.04, 0.0], [0.022, 0.035, thick], wood, false);
+            }
+            box_at([0.0, 0.12, 0.0], [0.068, 0.075, thick * 0.9], mat, false);
+        }
+        Icon::Sword(_) => {
+            // Pommel, grip, crossguard, and thick tapered blade.
+            box_at([0.0, -0.15, 0.0], [0.030, 0.026, thick * 1.1], looks::SLATE, false);
+            box_at([0.0, -0.10, 0.0], [0.022, 0.052, thick], wood, false);
+            box_at([0.0, -0.04, 0.0], [0.088, 0.022, thick * 1.2], wood, false);
+            box_at([0.0, 0.095, 0.0], [0.034, 0.125, thick * 0.85], mat, false);
+            box_at([0.0, 0.235, 0.0], [0.020, 0.032, thick * 0.7], mat, false);
+        }
+        Icon::Sling(_) => {
+            let pull = draw_frac.clamp(0.0, 1.0);
+            box_at([-0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
+            box_at([0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
+            box_at([0.0, -0.04 - 0.04 * pull, -0.07 * pull], [0.062, 0.038, 0.032], mat, false);
+            if pull > 0.08 {
+                box_at([0.0, -0.02 - 0.04 * pull, -0.06 * pull], [0.036, 0.036, 0.036], looks::PEBBLE, false);
+            }
+        }
+        Icon::Gem(_) => {
+            box_at([0.0, 0.0, 0.0], [0.055, 0.105, 0.045], mat, false);
+            box_at([0.0, 0.0, 0.0], [0.095, 0.055, 0.045], mat, false);
+        }
+        Icon::Chunk(_) => {
+            box_at([0.0, 0.0, 0.0], [0.095, 0.078, 0.062], mat, false);
+            box_at([0.045, 0.035, 0.012], [0.055, 0.048, 0.048], mat, false);
+        }
+        Icon::Ingot(_) => {
+            box_at([0.0, -0.01, 0.0], [0.11, 0.046, 0.062], mat, false);
+            box_at([0.0, 0.035, 0.0], [0.085, 0.018, 0.048], mat, false);
+        }
+        Icon::Seed(_) => {
+            for (dx, dy, dz) in [(-0.045, -0.02, 0.01), (0.015, 0.035, -0.01), (0.055, -0.03, 0.015)] {
+                box_at([dx, dy, dz], [0.032, 0.042, 0.022], mat, false);
+            }
+        }
+        Icon::Armour(slot, _) => {
+            let rects: &[[f32; 4]] = match slot {
+                ArmourSlot::Head => &[[-0.08, 0.04, 0.08, 0.09], [-0.08, -0.06, -0.04, 0.04], [0.04, -0.06, 0.08, 0.04]],
+                ArmourSlot::Body => &[[-0.11, 0.03, 0.11, 0.09], [-0.07, -0.09, 0.07, 0.03]],
+                ArmourSlot::Legs => &[[-0.08, 0.04, 0.08, 0.09], [-0.08, -0.09, -0.02, 0.04], [0.02, -0.09, 0.08, 0.04]],
+                ArmourSlot::Feet => &[[-0.09, -0.07, -0.02, 0.02], [0.02, -0.07, 0.09, 0.02]],
+            };
+            for &[x0, y0, x1, y1] in rects {
+                box_at([(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0], [(x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.032], mat, false);
+            }
+        }
+    }
+}
+
+/// Build the first-person arm and held item into `out` in world space around
+/// the camera, lit by the world light at the player's position.
+pub fn mesh_first_person(
+    world: &World,
+    eye: Vec3,
+    look_dir: Vec3,
+    up: Vec3,
+    tile: u32,
+    st: &HandState,
+    out: &mut Vec<Vertex>,
+) {
+    out.clear();
+    let fwd = look_dir.normalize_or(Vec3::Z);
+    let right = fwd.cross(up).normalize_or(crate::planet::tangent_frame(fwd).0);
+    let cam_up = right.cross(fwd).normalize();
+    let pose = hand_pose(st);
+
+    let anchor = eye + right * pose.offset.x + cam_up * pose.offset.y + fwd * pose.offset.z;
+    let q = Quat::from_axis_angle(cam_up, pose.rot.y)
+        * Quat::from_axis_angle(right, pose.rot.x)
+        * Quat::from_axis_angle(fwd, pose.rot.z);
+    let bx = q * right;
+    let by = q * cam_up;
+    let bz = q * fwd;
+
+    if st.item == NOTHING {
+        // Bare forearm (blue tunic sleeve + tan hand).
+        let arm_q = Quat::from_axis_angle(right, -0.45) * Quat::from_axis_angle(cam_up, -0.22);
+        let ax = arm_q * bx;
+        let ay = arm_q * by;
+        let az = arm_q * bz;
+        mesh::push_box(out, anchor - az * 0.14 - ay * 0.05, [ax * 0.068, ay * 0.068, az * 0.16], looks::SHIRT, false);
+        mesh::push_box(out, anchor + az * 0.04 - ay * 0.03, [ax * 0.062, ay * 0.062, az * 0.09], looks::SKIN, false);
+    } else {
+        // Forearm gripping the base of the held item.
+        mesh::push_box(
+            out,
+            anchor + bx * 0.07 - by * 0.16 - bz * 0.09,
+            [bx * 0.048, by * 0.11, bz * 0.052],
+            looks::SKIN,
+            false,
+        );
+        mesh::push_box(
+            out,
+            anchor + bx * 0.10 - by * 0.28 - bz * 0.15,
+            [bx * 0.056, by * 0.10, bz * 0.062],
+            looks::SHIRT,
+            false,
+        );
+        push_item_3d(out, anchor, [bx, by, bz], st.item, 1.0, st.draw_frac);
+    }
+
+    // Light by the brighter of the player's eye cell and the cell just in front,
+    // plus any light given off by a held torch/lamp/lantern.
+    let k = world.spec().layer_of_radius(eye.length()).floor() as i32;
+    let lv = crate::world::light::brighter(world.light(tile, k), world.light(tile, k + 1));
+    let held_l = st.item.def().places.map_or(0, |b| b.def().light);
+    let sky = crate::world::light::sky(lv);
+    let blk = crate::world::light::block(lv).max(held_l);
+    let packed = mesh::light::flat(crate::world::light::pack(sky, blk));
+    for v in out.iter_mut() {
+        v.light = packed;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::craft;
+    use crate::planet::{Grid, PlanetSpec};
+
+    #[test]
+    fn hand_pose_varies_distinctly_for_each_action() {
+        let idle = hand_pose(&HandState { item: craft::IRON_SWORD, ..Default::default() });
+        let walk = hand_pose(&HandState { item: craft::IRON_SWORD, bob_phase: 0.9, bob_amp: 1.0, view_bob: true, ..Default::default() });
+        let swing = hand_pose(&HandState { item: craft::IRON_SWORD, swing: 0.5, ..Default::default() });
+        let guard = hand_pose(&HandState { item: craft::IRON_SWORD, guarding: true, ..Default::default() });
+        let eat = hand_pose(&HandState { item: craft::ROAST, eat_phase: 0.4, ..Default::default() });
+        let draw = hand_pose(&HandState { item: craft::SLING, draw_frac: 0.9, ..Default::default() });
+
+        assert!(walk.offset.distance(idle.offset) > 0.01, "walking should bob the hand");
+        assert!(swing.rot.x < idle.rot.x - 0.8, "swing should pitch forward sharply");
+        assert!(guard.offset.x < idle.offset.x - 0.15 && guard.rot.z > 0.5, "guard should raise sword across front");
+        assert!(eat.offset.y > idle.offset.y + 0.1 && eat.offset.z < idle.offset.z - 0.1, "eating should bring food near mouth");
+        assert!(draw.offset.z < idle.offset.z - 0.1 && draw.rot.x > idle.rot.x + 0.3, "drawing sling should pull back");
+
+        // Disabling view bob suppresses walk bobbing.
+        let no_bob = hand_pose(&HandState { item: craft::IRON_SWORD, bob_phase: 0.9, bob_amp: 1.0, view_bob: false, ..Default::default() });
+        assert_eq!(no_bob, idle);
+    }
+
+    #[test]
+    fn every_item_icon_builds_valid_3d_held_geometry() {
+        let world = World::flat(Grid::new(PlanetSpec::new(40)), 50);
+        let eye = Vec3::Y * world.spec().radius(52.6);
+        let tile = world.grid.locate(Vec3::Y);
+        let samples = [
+            NOTHING,
+            craft::STONE,
+            craft::PITCH_TORCH,
+            craft::WINDOW,
+            craft::LOG,
+            craft::STICK,
+            craft::IRON_PICK,
+            craft::IRON_AXE,
+            craft::IRON_SHOVEL,
+            craft::IRON_SWORD,
+            craft::SLING,
+            craft::GLIMMER,
+            craft::ROAST,
+            craft::IRON_BAR,
+            craft::WATER_PAIL,
+            craft::SEEDS,
+            craft::IRON_CUIRASS,
+        ];
+        let mut verts = Vec::new();
+        for item in samples {
+            let st = HandState { item, draw_frac: if item == craft::SLING { 0.8 } else { 0.0 }, ..Default::default() };
+            mesh_first_person(&world, eye, Vec3::Z, Vec3::Y, tile, &st, &mut verts);
+            assert!(!verts.is_empty() && verts.len() % 4 == 0, "item {} produced invalid mesh", item.name());
+            assert!(verts.iter().all(|v| Vec3::from(v.pos).is_finite()));
+        }
+    }
+}
