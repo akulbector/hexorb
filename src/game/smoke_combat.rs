@@ -49,14 +49,14 @@ impl Game {
         self.safe = 0.;
         self.smoke_state.combat_log = self.smoke_state.log.len();
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, 60000, |t| {
+        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
             let h = w.surface_height(t);
-            // gentle grass with no trees, so neither shot is blocked
+            // gentle grass with no trees blocking the sightline
             let open = |n: u32| {
                 let nh = w.surface_height(n);
-                (nh - h).abs() <= 1 && w.get(n, nh) == world::GRASS && w.get(n, nh + 1) == AIR
+                (nh - h).abs() <= 1 && w.get(n, nh) == world::GRASS && !w.get(n, nh + 1).is_solid()
             };
-            open(t) && w.grid.ring(t, 7).into_iter().all(open)
+            open(t) && w.grid.ring(t, 3).into_iter().all(open)
         })
         .expect("open meadow");
         let dir = w.grid.centers[t as usize];

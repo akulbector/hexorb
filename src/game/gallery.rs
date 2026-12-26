@@ -103,9 +103,9 @@ impl Game {
         self.mobs.list.clear();
         self.message.1 = 0.;
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, 40000, |t| {
+        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
             let h = w.surface_height(t);
-            w.get(t, h) == world::GRASS && w.grid.ring(t, 3).iter().all(|&n| w.surface_height(n) == h && w.get(n, h) == world::GRASS)
+            w.get(t, h) == world::GRASS && w.grid.ring(t, 2).iter().all(|&n| w.surface_height(n) == h && w.get(n, h) == world::GRASS)
         })
         .expect("flat meadow");
         let dir = w.grid.centers[t as usize];
@@ -135,7 +135,7 @@ impl Game {
                 let dir = w.grid.centers[t as usize];
                 let h = w.surface_height(t);
                 let ahead = (dir - self.player.up()).dot(self.player.heading) * R_SEA;
-                ahead > 3. && w.get(t, h) == world::GRASS && w.get(t, h + 1) == AIR
+                ahead > 3. && w.get(t, h) == world::GRASS && !w.get(t, h + 1).is_solid()
             })
             .collect();
         meadow.sort_by(|&a, &b| {
@@ -259,10 +259,10 @@ impl Game {
         self.orbit = false;
         self.message.1 = 0.0;
         let w = &self.world;
-        let t = bfs(w, self.player.body.tile, 60_000, |t| {
+        let t = bfs(w, self.player.body.tile, planet::TILE_COUNT, |t| {
             let h = w.surface_height(t);
             w.get(t, h) == world::GRASS
-                && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && w.get(n, w.surface_height(n) + 1) == AIR)
+                && w.grid.ring(t, 5).into_iter().all(|n| (w.surface_height(n) - h).abs() <= 2 && !w.get(n, w.surface_height(n) + 1).is_solid())
         })
         .unwrap_or(self.player.body.tile);
         let dir = w.grid.centers[t as usize];
