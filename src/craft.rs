@@ -658,6 +658,9 @@ mod tests {
 
         let natural_blocks = [B_DIRT, GRASS, B_SAND, B_LOG, B_LEAVES, B_SNOW, B_STONE, IRON_ORE, ORE];
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
+        for kind in crate::mobs::Kind::ALL {
+            have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));
+        }
         let mut stations: HashSet<Block> = HashSet::new();
         let mut reached = vec![false; RECIPES.len()];
 

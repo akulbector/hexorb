@@ -19,6 +19,10 @@ pub enum Sfx {
     MobHurt,
     MossbackCall(f32),
     StalkerGrowl(f32),
+    Moo(f32),
+    Bleat(f32),
+    Grunt(f32),
+    Cluck(f32),
     Craft,
     Splash,
     ToolBreak,
@@ -272,6 +276,33 @@ impl Synth {
                 n.attack = 0.1;
                 v.push(n);
             }
+            Sfx::Moo(g) => {
+                let mut low = Self::voice(Wave::Sine, 132., 87., 0.91, 0.35*g);
+                low.attack = 0.17;
+                v.push(low);
+                v.push(Self::voice(Wave::Saw, 264., 174., 0.86, 0.055*g));
+            }
+            Sfx::Bleat(g) => {
+                let mut call = Self::voice(Wave::Saw, 345., 235., 0.61, 0.13*g);
+                call.vibrato = 32.;
+                call.attack = 0.06;
+                v.push(call);
+            }
+            Sfx::Grunt(g) => {
+                for delay in [0., 0.18] {
+                    let mut grunt = Self::voice(Wave::Square, 153., 79., 0.13, 0.09*g);
+                    grunt.delay = delay;
+                    grunt.lp = 0.08;
+                    v.push(grunt);
+                }
+            }
+            Sfx::Cluck(g) => {
+                for (delay, pitch) in [(0.,640.), (0.125,810.), (0.32,555.)] {
+                    let mut cluck = Self::voice(Wave::Sine, pitch, 295., 0.09, 0.22*g);
+                    cluck.delay = delay;
+                    v.push(cluck);
+                }
+            }
             Sfx::Craft => {
                 v.push(Self::voice(Wave::Sine, 660.0, 660.0, 0.1, 0.2));
                 let mut b = Self::voice(Wave::Sine, 990.0, 990.0, 0.14, 0.2);
@@ -383,6 +414,7 @@ mod tests {
             Sfx::Place,
             Sfx::Hurt,
             Sfx::MobHurt,
+            Sfx::Moo(1.), Sfx::Bleat(1.), Sfx::Grunt(1.), Sfx::Cluck(1.),
             Sfx::MossbackCall(1.0),
             Sfx::StalkerGrowl(1.0),
             Sfx::Craft,

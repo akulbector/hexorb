@@ -151,6 +151,10 @@ items! {
     30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
     31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
     32 FURNACE block_item("Furnace", blocks::FURNACE);
+    33 RAW_MEAT ItemDef { name: "Raw meat", icon: Icon::Chunk([0.92,0.28,0.26]), ..PLAIN };
+    34 LEATHER ItemDef { name: "Leather", icon: Icon::Chunk([0.57,0.3,0.13]), ..PLAIN };
+    35 WOOL ItemDef { name: "Wool", icon: Icon::Chunk([0.94,0.88,0.76]), ..PLAIN };
+    36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
 }
 
 impl Item {

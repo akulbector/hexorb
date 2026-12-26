@@ -109,7 +109,6 @@ impl Game {
     }
 
     fn update_mobs(&mut self, dt: f32, guest: bool) {
-        let night = self.is_night();
         let sun = self.sun_dir();
         let events = if guest {
             Vec::new()
@@ -120,7 +119,7 @@ impl Game {
             bodies.extend(others.iter());
             let mut safe = vec![self.safe];
             safe.extend(others_safe);
-            let ev = self.mobs.update_safe(&self.world, &bodies, &safe, night, sun, !self.smoke, dt);
+            let ev = self.mobs.update_safe(&self.world, &bodies, &safe, sun, !self.smoke, dt);
             // map player indices to guest ids for hits on guests
             ev.into_iter()
                 .filter_map(|e| match e {

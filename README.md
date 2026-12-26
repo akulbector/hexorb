@@ -52,7 +52,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 - **Inventory and crafting.** A 36-slot inventory (9 hotbar slots plus 3 storage rows) with per-item stack limits, splitting and swapping, durability bars, 24 recipes, and a Furnace block for smelting iron ore into iron bars.
 - **Combat.** Four tiers of swords with swing cooldowns, knockback and durability; bare-hand and tool damage also come from the item table.
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
-- **Creatures.** Mossbacks graze by day and run when hit. Gloomstalkers come out at night and in caves and attack.
+- **Creatures.** Mossbacks, cows, sheep, pigs and chickens graze on grass by day and run when hit. Gloomstalkers come out at night and in caves and attack.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
 - **Saving.** The world and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Saves from earlier versions still load; after the game saves again, those earlier versions cannot read the file.
 
@@ -79,7 +79,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 66 tests
+cargo test                        # 67 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```

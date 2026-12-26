@@ -154,7 +154,7 @@ impl Mobs {
     }
 
     /// Try to place a mob somewhere 18-40 blocks from the player.
-    fn try_spawn(&mut self, world: &World, player_dir: Vec3, player_y: f32, night: bool) {
+    fn try_spawn(&mut self, world: &World, player_dir: Vec3, player_y: f32, sun: Vec3, safe: bool) {
         if self.list.len() >= MAX_MOBS {
             return;
         }
@@ -166,8 +166,8 @@ impl Mobs {
         let t = world.grid.locate(dir);
         let h = world.surface_height(t);
         let underground = player_y < world.surface_height(world.grid.locate(player_dir)) as f32 - 6.0;
-        let habitat = if night || underground {
-            if self.hostile_count() >= MAX_HOSTILE {
+        let habitat = if dir.dot(sun) < -0.05 || underground {
+            if safe || self.hostile_count() >= MAX_HOSTILE {
                 return;
             }
             Habitat::NightOrCave
@@ -192,7 +192,7 @@ impl Mobs {
             return;
         }
         let top = world.get(t, h);
-        if !top.def().spawn_on {
+        if !top.def().spawn_on || world.get(t, h + 1) != world::AIR || world.get(t, h + 2) != world::AIR {
             return;
         }
         if habitat != Habitat::DayGrass || top == world::GRASS {
@@ -209,15 +209,14 @@ impl Mobs {
     /// reacts to the nearest one, and new mobs spawn near each player in turn.
     #[cfg(test)]
     pub fn update(&mut self, world: &World, players: &[&Body], night: bool, sun: Vec3, spawning: bool, dt: f32) -> Vec<MobEvent> {
-        self.update_safe(world, players, &[], night, sun, spawning, dt)
+        self.update_safe(world, players, &[], if night { -players[0].dir } else { sun }, spawning, dt)
     }
 
     /// Like `update`, with `safe[j]` the seconds of respawn safety player j
     /// has left (see `SAFE_TIME`). While more than `SAFE_TIME - SAFE_HIDDEN`
     /// remains, stalkers ignore the player and any within `SAFE_CLEAR`
     /// blocks are removed; until it runs out, no stalker spawns near them.
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_safe(&mut self, world: &World, players: &[&Body], safe: &[f32], night: bool, sun: Vec3, spawning: bool, dt: f32) -> Vec<MobEvent> {
+    pub fn update_safe(&mut self, world: &World, players: &[&Body], safe: &[f32], sun: Vec3, spawning: bool, dt: f32) -> Vec<MobEvent> {
         let mut events = Vec::new();
         if players.is_empty() {
             return events;
@@ -237,13 +236,7 @@ impl Mobs {
             self.spawn_turn = self.spawn_turn.wrapping_add(1);
             // one player alone keeps the single-player spawn rate
             if self.spawn_turn % players.len() == 0 || players.len() == 1 || self.list.len() + 2 < MAX_MOBS {
-                // a player who just respawned gets no new stalkers nearby;
-                // underground spawns are always stalkers, so skip those too
-                if safe_at(j) <= 0.0 {
-                    self.try_spawn(world, p.dir, p.y, night);
-                } else if !night && p.y >= world.surface_height(world.grid.locate(p.dir)) as f32 - 6.0 {
-                    self.try_spawn(world, p.dir, p.y, false);
-                }
+                self.try_spawn(world, p.dir, p.y, sun, safe_at(j) > 0.);
             }
         }
         for i in 0..self.list.len() {
@@ -265,7 +258,7 @@ impl Mobs {
                 continue;
             }
             let speed = match m.state.kind.def().behaviour {
-                Behaviour::Wander => ai::wander(m, player, r),
+                Behaviour::Wander => ai::wander(m, world, player, r),
                 Behaviour::Chase => {
                     let prey = players
                         .iter()
@@ -273,7 +266,7 @@ impl Mobs {
                         .filter(|(j, _)| !hidden(*j))
                         .map(|(j, p)| (j, tangent_dist(m.body.dir, p.dir)))
                         .min_by(|a, b| a.1.total_cmp(&b.1));
-                    if !night && m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32 {
+                    if m.body.dir.dot(sun) > 0.1 && m.body.y + 1. > world.surface_height(m.body.tile) as f32 {
                         m.state.health -= dt * 1.5;
                     }
                     ai::chase(m, players, prey, r, &mut events)
@@ -418,7 +411,7 @@ mod tests {
         // just respawned: the two near stalkers go, the far one and the mossback stay
         let mut safe = SAFE_TIME;
         let dt = 1.0 / 60.0;
-        mobs.update_safe(&world, &[&player], &[safe], true, -pd, true, dt);
+        mobs.update_safe(&world, &[&player], &[safe], -pd, true, dt);
         assert_eq!(mobs.hostile_count(), 1, "near stalkers removed");
         assert_eq!(mobs.list.len(), 2);
         // a stalker that walks up during the hidden part does not attack
@@ -434,7 +427,7 @@ mod tests {
                 }
             }
             let n = mobs.list.len();
-            let ev = mobs.update_safe(&world, &[&player], &[safe], true, -pd, true, dt);
+            let ev = mobs.update_safe(&world, &[&player], &[safe], -pd, true, dt);
             if mobs.list.len() > n {
                 spawned_near += mobs.list[n..].iter().filter(|m| m.state.kind.hostile()).count();
             }

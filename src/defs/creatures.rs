@@ -104,6 +104,76 @@ creatures! {
             part([0.,1.1,-0.2],[0.04,0.04,0.09],SPINE),
         ]
     };
+    2 Cow CreatureDef {
+        name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Moo,
+        drops:&[(RAW_MEAT,2,1.),(LEATHER,1,0.8)],
+        model:&[
+            part([0.,0.86,0.],[0.39,0.34,0.62],CREAM),
+            part([0.,0.94,-0.35],[0.398,0.27,0.19],PATCH),
+            pair([0.385,0.72,0.24],[0.014,0.17,0.2],PATCH),
+            part([0.,1.14,0.69],[0.265,0.25,0.24],PATCH),
+            pair([0.277,1.405,0.65],[0.05,0.115,0.052],CREAM),
+            pair([0.30,1.265,0.695],[0.106,0.056,0.065],HOOF),
+            part([0.,1.005,0.941],[0.224,0.117,0.085],ROSE),
+            pair([0.115,1.02,1.025],[0.035,0.027,0.012],PATCH),
+            pair([0.153,1.23,0.928],[0.064,0.063,0.012],CREAM),
+            pair([0.143,1.23,0.94],[0.036,0.045,0.012],EYE),
+            limb([0.255,0.27,0.418],[0.098,0.27,0.11],PATCH,1.),
+            limb([0.255,0.27,-0.418],[0.098,0.27,0.11],PATCH,-1.),
+        ]
+    };
+    3 Sheep CreatureDef {
+        name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Bleat,
+        drops:&[(WOOL,2,1.),(RAW_MEAT,1,1.)],
+        model:&[
+            part([0.,0.7,0.],[0.383,0.335,0.495],FLEECE),
+            part([0.,1.,-0.02],[0.33,0.106,0.43],FLEECE),
+            pair([0.37,0.71,0.],[0.055,0.239,0.34],CREAM),
+            part([0.,0.91,0.539],[0.215,0.227,0.191],SLATE),
+            part([0.,1.131,0.531],[0.24,0.08,0.21],FLEECE),
+            pair([0.26,0.99,0.56],[0.089,0.055,0.055],SLATE),
+            pair([0.12,0.946,0.73],[0.048,0.041,0.009],CREAM),
+            pair([0.12,0.946,0.74],[0.034,0.017,0.009],EYE),
+            part([0.,0.798,0.739],[0.06,0.037,0.03],ROSE),
+            limb([0.23,0.19,0.31],[0.077,0.19,0.08],SLATE,1.),
+            limb([0.23,0.19,-0.31],[0.077,0.19,0.08],SLATE,-1.),
+        ]
+    };
+    4 Pig CreatureDef {
+        name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Grunt,
+        drops:&[(RAW_MEAT,2,1.)],
+        model:&[
+            part([0.,0.512,0.],[0.342,0.265,0.486],ROSE),
+            part([0.,0.562,0.5],[0.268,0.236,0.212],ROSE),
+            pair([0.196,0.846,0.49],[0.071,0.093,0.055],SNOUT),
+            part([0.,0.475,0.755],[0.164,0.094,0.08],SNOUT),
+            pair([0.076,0.48,0.835],[0.026,0.04,0.008],PATCH),
+            pair([0.16,0.645,0.714],[0.034,0.04,0.012],EYE),
+            part([0.,0.632,-0.528],[0.043,0.041,0.07],SNOUT),
+            part([0.,0.688,-0.584],[0.037,0.052,0.03],SNOUT),
+            limb([0.214,0.13,0.295],[0.08,0.13,0.08],SNOUT,1.),
+            limb([0.214,0.13,-0.295],[0.08,0.13,0.08],SNOUT,-1.),
+        ]
+    };
+    5 Chicken CreatureDef {
+        name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,call:Sfx::Cluck,
+        drops:&[(FEATHER,2,1.),(RAW_MEAT,1,1.)],
+        model:&[
+            part([0.,0.389,0.],[0.18,0.174,0.242],CREAM),
+            pair([0.18,0.4,-0.03],[0.055,0.114,0.166],BEAK),
+            part([0.,0.646,0.184],[0.134,0.153,0.126],CREAM),
+            part([0.,0.826,0.18],[0.04,0.054,0.091],COMB),
+            part([0.,0.606,0.366],[0.085,0.046,0.074],GOLD),
+            part([0.,0.531,0.315],[0.043,0.055,0.029],COMB),
+            pair([0.1,0.702,0.31],[0.027,0.032,0.01],EYE),
+            part([0.,0.522,-0.265],[0.114,0.106,0.07],SLATE),
+            limb([0.091,0.115,0.],[0.03,0.115,0.04],GOLD,1.),
+        ]
+    };
 }
 
 pub fn check() -> Result<(), String> {

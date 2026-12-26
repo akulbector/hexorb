@@ -5,7 +5,34 @@ fn turn(m: &mut Mob, r: [f32; 3]) {
     m.state.heading = Quat::from_axis_angle(m.body.dir, (r[2] - 0.5) * 3.) * m.state.heading;
 }
 
-pub(super) fn wander(m: &mut Mob, player: &Body, r: [f32; 3]) -> f32 {
+fn safe_path(m: &Mob, world: &World, heading: Vec3) -> bool {
+    let b = &m.body;
+    let k = b.y.floor() as i32;
+    // Check both the next step and braking distance, even when crossing
+    // narrow corners of a hex. One layer up or down is walkable.
+    [0.22, 0.55, 0.92].into_iter().all(|d| {
+        let tile = world.grid.locate_from((b.dir + heading * (d / R_SEA)).normalize(), b.tile);
+        !(k - 1..=k + 1).any(|j| world::is_lava(world.get(tile, j))) && (k - 2..=k).any(|j| world.get(tile, j).is_solid())
+    })
+}
+
+pub(super) fn wander(m: &mut Mob, world: &World, player: &Body, r: [f32; 3]) -> f32 {
+    let speed = choose_heading(m, player, r);
+    if speed > 0. && m.body.on_ground && !safe_path(m, world, m.state.heading) {
+        m.body.vel = Vec3::ZERO;
+        for angle in [1.15, -1.15, std::f32::consts::PI] {
+            let heading = Quat::from_axis_angle(m.body.dir, angle) * m.state.heading;
+            if safe_path(m, world, heading) {
+                m.state.heading = heading;
+                return speed;
+            }
+        }
+        return 0.;
+    }
+    speed
+}
+
+fn choose_heading(m: &mut Mob, player: &Body, r: [f32; 3]) -> f32 {
     if m.state.flee > 0. {
         m.state.heading = -toward(m.body.dir, player.dir);
         return 4.;
@@ -57,4 +84,40 @@ pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {
     let accel = if m.body.on_ground { 10.0 } else { 3.0 };
     let q = m.body.step(world, wish, accel, gravity, jump, over, dt);
     m.state.heading = q * m.state.heading;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn grazers_walk_flee_and_turn_before_cliffs_and_lava() {
+        let mut w = World::flat(planet::Grid::new(), 50);
+        let tile = 500;
+        let next = w.grid.neighbors(tile)[0];
+        let dir = w.grid.centers[tile as usize];
+        let heading = toward(dir, w.grid.centers[next as usize]);
+        let player = Body::new(&w, (dir - heading * 0.02).normalize(), 51., 0.3, 1.8);
+        let mut mobs = Mobs::new(9);
+        for &kind in Kind::ALL.iter().filter(|k| !k.hostile()) {
+            let i = mobs.spawn(&w, kind, dir, 51.);
+            let m = &mut mobs.list[i];
+            m.body.on_ground = true;
+            m.state.think = 0.;
+            m.state.heading = heading;
+            assert_eq!(wander(m, &w, &player, [0.5; 3]), kind.def().speed);
+            mobs.hit(i, 1., player.dir);
+            let m = &mut mobs.list[i];
+            assert!(wander(m, &w, &player, [0.; 3]) > kind.def().speed && m.state.heading.dot(heading) > 0.99);
+            assert_eq!(m.state.flee, 3.);
+            for hazard in [world::LAVA, world::AIR] {
+                w.set_raw(next, 50, hazard);
+                w.set_raw(next, 49, world::AIR);
+                assert!(!safe_path(m, &w, heading));
+                wander(m, &w, &player, [0.; 3]);
+                assert!(safe_path(m, &w, m.state.heading));
+                w.set_raw(next, 50, world::STONE);
+                w.set_raw(next, 49, world::STONE);
+            }
+        }
+    }
 }

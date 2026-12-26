@@ -85,6 +85,14 @@ pub const SKIN: Material = 211;
 pub const VISOR: Material = 212;
 pub const CAP: Material = 213;
 
+pub const FLEECE: Material = 217;
+pub const PATCH: Material = 218;
+pub const ROSE: Material = 219;
+pub const SNOUT: Material = 220;
+pub const GOLD: Material = 221;
+pub const COMB: Material = 222;
+pub const SLATE: Material = 223;
+pub const CREAM: Material = 224;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -104,6 +112,14 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (CAP, Look::flat([0.90, 0.20, 0.20])),                // player caps, one per player id
     (214, Look::flat([0.95, 0.80, 0.20])),
     (215, Look::flat([0.25, 0.80, 0.35])),
+    (FLEECE, Look::speckle([0.98,0.92,0.8],0.91,0.14)),
+    (PATCH, Look::speckle([0.2,0.105,0.06],0.91,0.14)),
+    (ROSE, Look::speckle([0.98,0.55,0.46],0.91,0.14)),
+    (SNOUT, Look::speckle([0.78,0.31,0.32],0.91,0.14)),
+    (GOLD, Look::speckle([1.,0.62,0.09],0.91,0.14)),
+    (COMB, Look::speckle([0.94,0.13,0.08],0.91,0.14)),
+    (SLATE, Look::speckle([0.25,0.23,0.27],0.91,0.14)),
+    (CREAM, Look::speckle([1.,0.94,0.83],0.91,0.14)),
     (216, Look::flat([0.85, 0.40, 0.90])),
 ];
 
