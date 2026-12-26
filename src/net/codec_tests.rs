@@ -98,7 +98,7 @@ fn every_message() -> Vec<Msg> {
         Msg::Bye,
         Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
         Msg::Bed { cell: 9_000_000_000 },
-        Msg::Weather { wet: 0.75, target: 1.0 },
+        Msg::Weather { forced: Some(world::weather::Precip::Snow), wet: 0.75, target: 1.0 },
         Msg::Courts(vec![1]),
         Msg::EnterWell { cell: 1 << 35 },
         Msg::RingBell { cell: 12, slot: 8 },
@@ -121,6 +121,13 @@ fn every_message_round_trips() {
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
     assert_eq!(tags.len(), 30, "a message type is missing from the test");
+    for m in &all {
+        if matches!(m, Msg::Weather { .. } | Msg::Welcome(_)) {
+            let mut bytes = m.encode();
+            *bytes.last_mut().unwrap() = 255;
+            assert!(Msg::decode(&bytes[4..]).is_err());
+        }
+    }
     let mut stream = Vec::new();
     for m in &all {
         let one = m.encode();
@@ -198,11 +205,11 @@ fn truncated_and_garbage_packets_are_refused() {
     }
     // invalid weather values must be rejected
     for bad in [
-        Msg::Weather { wet: f32::NAN, target: 0.0 },
-        Msg::Weather { wet: f32::INFINITY, target: 0.0 },
-        Msg::Weather { wet: -0.1, target: 0.0 },
-        Msg::Weather { wet: 1.2, target: 0.0 },
-        Msg::Weather { wet: 0.5, target: 1.5 },
+        Msg::Weather { forced: None, wet: f32::NAN, target: 0.0 },
+        Msg::Weather { forced: None, wet: f32::INFINITY, target: 0.0 },
+        Msg::Weather { forced: None, wet: -0.1, target: 0.0 },
+        Msg::Weather { forced: None, wet: 1.2, target: 0.0 },
+        Msg::Weather { forced: None, wet: 0.5, target: 1.5 },
     ] {
         let one = bad.encode();
         assert!(Msg::decode(&one[4..]).is_err(), "accepted bad weather {bad:?}");

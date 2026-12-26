@@ -349,7 +349,12 @@ fn get_weather(r: &mut R) -> Result<Msg, String> {
     if !wet.is_finite() || !target.is_finite() || !(0.0..=1.0).contains(&wet) || !(0.0..=1.0).contains(&target) {
         return Err("invalid weather".into());
     }
-    Ok(Msg::Weather { wet, target })
+    use crate::world::weather::Precip;
+    let forced = match r.u8()? {
+        0 => None, 1 => Some(Precip::Rain), 2 => Some(Precip::Snow), 3 => Some(Precip::None),
+        _ => return Err("Invalid precipitation".into()),
+    };
+    Ok(Msg::Weather { wet, target, forced })
 }
 
 fn get_moved(r: &mut R) -> Result<Msg, String> {
@@ -476,9 +481,13 @@ impl Msg {
                 w.v3(*dir);
                 w.f32(*y);
             }
-            Msg::Weather { wet, target } => {
+            Msg::Weather { wet, target, forced } => {
                 w.f32(*wet);
                 w.f32(*target);
+                use crate::world::weather::Precip;
+                w.u8(match forced {
+                    None => 0, Some(Precip::Rain) => 1, Some(Precip::Snow) => 2, Some(Precip::None) => 3,
+                });
             }
         }
     }

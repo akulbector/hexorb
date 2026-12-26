@@ -208,6 +208,10 @@ impl Game {
                 hud.text(x + 154. * s, y, action, Hud::fit_px(action, 1.65 * s, 181. * s), WHITE);
             }
         }
+        if self.creative && !self.role.is_guest() {
+            let sky = "J K L N   Dawn / noon / dusk / midnight      Y U I   Clear / rain / snow";
+            hud.text(left + 22.*s, top + 401.*s, sky, Hud::fit_px(sky, 1.55*s, 704.*s), WHITE);
+        }
         let x = left + 22. * s;
         let y = top + 424. * s;
         let (label, details) = match &self.role {

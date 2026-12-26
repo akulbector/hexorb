@@ -254,7 +254,10 @@ impl Game {
             }
             Msg::Notice { text } => self.say(text),
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
-            Msg::Weather { wet, target } => self.realm.weather.apply_net(wet, target),
+            Msg::Weather { wet, target, forced } => {
+                self.realm.weather.forced = forced;
+                self.realm.weather.apply_net(wet, target);
+            }
             Msg::Moved { realm, dir, y } => self.guest_moved(realm, dir, y),
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {

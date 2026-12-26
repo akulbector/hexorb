@@ -135,7 +135,7 @@ impl Game {
         if !self.orbit {
             let eye = self.player.eye_world(self.realm.world.spec());
             let tile = self.player.body.tile;
-            let precip = world::weather::precip_at(
+            let precip = self.realm.weather.precipitation(
                 self.realm.world.biome(tile),
                 self.player.body.y.floor() as i32,
                 self.realm.world.spec().sea_level,

@@ -155,7 +155,7 @@ impl Game {
         let seams = 0.82 + 0.18 * (self.time * std::f32::consts::TAU / 75.0).sin();
         let fog_density = if vault && !self.orbit { 0.011 } else { fog_density };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
-        let precip = world::weather::precip_at(
+        let precip = self.realm.weather.precipitation(
             self.realm.world.biome(self.player.body.tile),
             self.player.body.y.floor() as i32,
             spec.sea_level,

@@ -14,6 +14,8 @@ pub enum Precip {
 pub struct Weather {
     /// Current overcast and precipitation intensity in `0.0..=1.0`.
     pub wet: f32,
+    /// None uses the local biome.
+    pub forced: Option<Precip>,
     /// Target intensity (`0.0` clear, `1.0` storm).
     pub target: f32,
     /// Seconds until the host rolls the next weather state.
@@ -27,10 +29,15 @@ pub struct Weather {
 const RAMP_RATE: f32 = 0.125;
 
 impl Weather {
+    pub fn precipitation(&self, biome: Biome, layer: i32, sea_level: i32) -> Precip {
+        self.forced.unwrap_or_else(|| precip_at(biome, layer, sea_level))
+    }
+
     pub fn new(seed: u64) -> Self {
         let r = hash01(1, 0, 0, seed ^ 0x5745_4154);
         Self {
             wet: 0.0,
+            forced: None,
             target: 0.0,
             // Start clear so new worlds and smoke routes open in bright sun.
             timer: 180.0 + r * 140.0,
@@ -46,6 +53,7 @@ impl Weather {
         self.timer -= dt;
         if self.timer <= 0.0 {
             let prev = self.target;
+            self.forced = None;
             let roll = hash01(self.step_no as i64, 7, 13, self.seed ^ 0x5745_4154);
             let dur_roll = hash01(self.step_no as i64, 29, 41, self.seed ^ 0x5745_4154);
             self.step_no = self.step_no.wrapping_add(1);
@@ -93,6 +101,7 @@ impl Weather {
 
     /// Force a specific weather intensity (used by galleries and tests).
     pub fn set_forced(&mut self, wet: f32) {
+        self.forced = None;
         let w = wet.clamp(0.0, 1.0);
         self.wet = w;
         self.target = w;

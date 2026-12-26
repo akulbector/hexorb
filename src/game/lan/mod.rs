@@ -530,7 +530,7 @@ impl Game {
 
     pub fn broadcast_weather(&mut self) {
         if let Role::Host(h) = &mut self.role {
-            let m = Msg::Weather { wet: self.realm.weather.wet, target: self.realm.weather.target };
+            let m = self.realm.weather.message();
             for c in h.clients.iter_mut().filter(|c| c.realm == self.realm.id) {
                 c.conn.send(&m);
             }

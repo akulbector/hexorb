@@ -58,6 +58,7 @@ impl App {
                 game.open_inventory(inv_ui::InvFocus::Slots);
                 self.set_grab(false);
             }
+            key if game.creative_key(key) => {}
             KeyCode::KeyF => game.player.flying = !game.player.flying,
             KeyCode::KeyO => game.orbit = !game.orbit,
             KeyCode::KeyQ => game.drop_held(game.keys.contains(&KeyCode::ShiftLeft) || game.keys.contains(&KeyCode::ShiftRight)),

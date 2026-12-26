@@ -156,7 +156,7 @@ impl Game {
         let start_dir = welcome_dir(&welcome);
         // the guest generates the world itself and then asks about each region it holds
         c.send(&Msg::Welcome(Box::new(welcome)));
-        c.send(&Msg::Weather { wet: self.realm.weather.wet, target: self.realm.weather.target });
+        c.send(&self.realm.weather.message());
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -475,10 +475,7 @@ impl Game {
         let me = self.net_player(0);
         let entities = self.realm.entities(false);
         let time = self.time;
-        let weather_msg = (self.sim_steps.is_multiple_of(180) && self.realm.id.def().weather).then_some(Msg::Weather {
-            wet: self.realm.weather.wet,
-            target: self.realm.weather.target,
-        });
+        let weather_msg = (self.sim_steps.is_multiple_of(180) && self.realm.id.def().weather).then_some(self.realm.weather.message());
         let (here, realm) = (self.here(), self.realm.id);
         let Role::Host(h) = &mut self.role else { return };
         let mut players = Vec::new();
