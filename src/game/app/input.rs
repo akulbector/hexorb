@@ -23,7 +23,7 @@ impl App {
         if game.lost_reason().is_some() {
             match code {
                 KeyCode::Enter | KeyCode::NumpadEnter => {
-                    self.back_to_menu(None);
+                    self.back_to_menu();
                 }
                 KeyCode::Escape => self.done = true,
                 _ => {}

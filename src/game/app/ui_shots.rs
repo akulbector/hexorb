@@ -14,6 +14,15 @@ fn checked_hud(w: u32, h: u32) -> Hud {
 fn check(hud: &Hud, name: &str) -> String {
     let labels = hud.labels.as_ref().unwrap();
     let words = labels.iter().flat_map(|(_, s)| s.split_whitespace()).filter(|w| w.chars().any(|c| c.is_ascii_alphabetic())).count();
+    if matches!(name, "play" | "released" | "orbit" | "host" | "guest") {
+        assert_eq!(words, 0, "unexpected text in {name}: {labels:?}");
+    }
+    for (i, ([l, t, r, b], label)) in labels.iter().enumerate() {
+        assert!(*l >= 6. && *t >= 6. && *r <= hud.w - 6. && *b <= hud.h - 6., "{name}: {label} near edge");
+        for ([x, y, u, v], other) in &labels[..i] {
+            assert!(r <= x || u <= l || b <= y || v <= t, "{name}: {other} overlaps {label}");
+        }
+    }
     let path = format!("smoke_ui_{name}_{}x{}.png", hud.w, hud.h);
     println!("{path} {words} words");
     path
@@ -33,6 +42,8 @@ impl Game {
     }
 
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
+        let ttl = self.message.1;
+        self.message.1 = 0.;
         if self.role.is_guest() {
             self.ui_pair(r, "guest");
             if let Role::Guest(g) = &mut self.role {
@@ -48,6 +59,7 @@ impl Game {
             self.ui_pair(r, "host_help");
             self.help = false;
         }
+        self.message.1 = ttl;
     }
 
     pub(super) fn ui_shots(&mut self, r: &mut Renderer) {
@@ -61,9 +73,11 @@ impl Game {
         self.message.1 = 0.;
         self.ui_pair(r, "play");
         self.overlay_key(KeyCode::KeyH);
+        assert!(self.help);
         self.ui_pair(r, "help");
         self.overlay_key(KeyCode::KeyH);
         self.overlay_key(KeyCode::F3);
+        assert!(self.debug && self.frame_ms > 0.);
         self.ui_pair(r, "debug");
         self.overlay_key(KeyCode::F3);
         self.grabbed = false;
@@ -81,6 +95,7 @@ impl Game {
         self.craft_sel = 16;
         self.ui_pair(r, "craft");
         self.say("Inventory full");
+        assert!(self.message.1 > 0. && self.message.1 <= 2.);
         self.ui_pair(r, "full");
         self.respawn();
         self.ui_pair(r, "death");

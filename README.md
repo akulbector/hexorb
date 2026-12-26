@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN game** and **Join LAN game**.
+The start screen offers **Single player**, **Host LAN** and **Join LAN**.
 
 ## Controls
 
@@ -33,7 +33,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 | W A S D | Move |
 | Space | Jump (one-block ledges need a jump), swim up, climb out of water onto a bank (hold forward too), or rise when flying |
 | Shift | Descend when flying |
-| Ctrl | Sprint |
+| Ctrl or R | Sprint |
 | Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
 | Right mouse | Place the selected block, or open a Furnace |
@@ -64,8 +64,8 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 
 Both computers must be on the same local network and run the same version of the game.
 
-1. One player picks **Host LAN game**. Open **H** for the address and player list.
-2. The other picks **Join LAN game** and chooses the game from the list. If the list stays empty, type the host's address.
+1. One player picks **Host LAN**. Open **H** for the address and player list.
+2. The other picks **Join LAN** and chooses the game from the list. If the list stays empty, type the host's address.
 
 Or from the command line:
 
@@ -83,12 +83,12 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 75 tests
+cargo test                        # 76 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
 
-The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. The loopback run also checks pickup by a guest.
+Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. The loopback run also checks pickup by a guest.
 
 Setting `HEXORB_MUTE=1` starts the game muted.
 

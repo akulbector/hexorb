@@ -52,7 +52,7 @@ impl Joining {
                     }
                 }
                 Ok(Err(e)) => return JoinPoll::Failed(e),
-                Err(std::sync::mpsc::TryRecvError::Empty) => return JoinPoll::Waiting(format!("Connecting to {} ...", self.addr)),
+                Err(std::sync::mpsc::TryRecvError::Empty) => return JoinPoll::Waiting("Connecting".into()),
                 Err(_) => return JoinPoll::Failed("connect failed".into()),
             }
         }
@@ -84,9 +84,9 @@ impl Joining {
             return JoinPoll::Failed(format!("{} did not answer like a Hexorb host within 30 s", self.addr));
         }
         if self.welcome.is_some() {
-            JoinPoll::Waiting(format!("Receiving the world from {} ...", self.addr))
+            JoinPoll::Waiting("Loading world".into())
         } else {
-            JoinPoll::Waiting(format!("Waiting for {} to answer ...", self.addr))
+            JoinPoll::Waiting("Waiting".into())
         }
     }
 

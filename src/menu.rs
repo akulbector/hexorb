@@ -43,8 +43,8 @@ pub struct Menu {
     pub name: String,
     pub addr: String,
     /// a message under the buttons; errors are shown in red
-    pub status: String,
-    pub status_err: bool,
+    status: String,
+    error_since: Option<std::time::Instant>,
     /// set while a join is in progress; buttons are inactive
     pub busy: bool,
     focus: Field,
@@ -61,7 +61,7 @@ impl Menu {
             name,
             addr: String::new(),
             status: String::new(),
-            status_err: false,
+            error_since: None,
             busy: false,
             focus: Field::None,
             finder: None,
@@ -73,16 +73,17 @@ impl Menu {
 
     pub fn error(&mut self, e: impl Into<String>) {
         self.status = e.into();
-        self.status_err = true;
+        self.error_since = Some(std::time::Instant::now());
         self.busy = false;
     }
 
     pub fn info(&mut self, e: impl Into<String>) {
         self.status = e.into();
-        self.status_err = false;
+        self.error_since = None;
     }
 
     fn open_join(&mut self) {
+        self.info("");
         self.screen = Screen::Join;
         self.sel = 0;
         self.focus = Field::None;
@@ -99,6 +100,7 @@ impl Menu {
     }
 
     pub fn close_join(&mut self) {
+        self.info("");
         self.screen = Screen::Main;
         self.sel = 0;
         self.finder = None;
@@ -129,7 +131,7 @@ impl Menu {
             }
             Btn::JoinAddr => {
                 if self.addr.trim().is_empty() {
-                    self.error("Type the host's address first, for example 192.168.1.20");
+                    self.error("Address required");
                     self.focus = Field::Addr;
                     MenuAction::None
                 } else {
@@ -138,7 +140,7 @@ impl Menu {
             }
             Btn::Found(i) => match self.finder.as_ref().and_then(|f| f.found.get(i)) {
                 Some(f) if f.beacon.protocol != net::PROTOCOL || f.beacon.version != net::GAME_VERSION => {
-                    self.error(format!("That game runs Hexorb {} (protocol {}); this is {} (protocol {}). Use the same version.", f.beacon.version, f.beacon.protocol, net::GAME_VERSION, net::PROTOCOL));
+                    self.error("Version mismatch");
                     MenuAction::None
                 }
                 Some(f) => MenuAction::Join(f.addr.to_string()),
@@ -249,9 +251,10 @@ impl Menu {
         let px = 2.0 * s;
         self.buttons.clear();
         hud.rect(0.0, 0.0, w, h, [0.02, 0.03, 0.06, 0.55]);
-        let title_px = Hud::fit_px("Hexorb", 6.0 * s, w * 0.8);
-        let tw = Hud::text_width("Hexorb", title_px);
-        hud.text((w - tw) * 0.5, h * 0.08, "Hexorb", title_px, [1.0, 0.9, 0.5, 1.0]);
+        let title = if self.screen == Screen::Main { "Hexorb" } else { "Join LAN" };
+        let title_px = Hud::fit_px(title, 6.0 * s, w * 0.8);
+        let tw = Hud::text_width(title, title_px);
+        hud.text((w - tw) * 0.5, h * 0.08, title, title_px, [1.0, 0.9, 0.5, 1.0]);
         let bw = (360.0 * s).min(w - 32.0);
         let bh = 30.0 * s;
         let x0 = (w - bw) * 0.5;
@@ -269,7 +272,7 @@ impl Menu {
         };
         match self.screen {
             Screen::Main => {
-                let r = field(hud, y, "Your name (click to change)", &self.name, self.focus == Field::Name);
+                let r = field(hud, y, "Name", &self.name, self.focus == Field::Name);
                 self.buttons.push((r, Btn::NameField));
                 y = r[3] + 18.0 * s;
                 for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Quit] {
@@ -278,9 +281,6 @@ impl Menu {
                 }
             }
             Screen::Join => {
-                let header = "Games found on this network:";
-                hud.text(x0, y, header, Hud::fit_px(header, px * 0.9, bw), [0.8, 0.85, 0.9, 1.0]);
-                y += 12.0 * px;
                 let found: Vec<(String, bool)> = self
                     .finder
                     .as_ref()
@@ -289,18 +289,17 @@ impl Menu {
                             .iter()
                             .map(|g| {
                                 let ok = g.beacon.protocol == net::PROTOCOL && g.beacon.version == net::GAME_VERSION;
-                                let extra = if ok { String::new() } else { format!(" (version {})", g.beacon.version) };
-                                (format!("{} at {}, {} playing{extra}", g.beacon.name, g.addr, g.beacon.players), ok)
+                                (format!("{}   {}/{}", g.beacon.name, g.beacon.players, net::MAX_PLAYERS), ok)
                             })
                             .collect()
                     })
                     .unwrap_or_default();
                 if found.is_empty() {
                     let msg = match &self.finder_err {
-                        Some(e) => format!("Cannot look for games: {e}. Type the address below."),
-                        None => "None yet. Searching... (the host must be on the same network)".to_string(),
+                        Some(_) => "Discovery unavailable",
+                        None => "Searching",
                     };
-                    y += hud.text_wrapped_centered(w * 0.5, y, &msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
+                    y += hud.text_wrapped_centered(w * 0.5, y, msg, px * 0.8, bw, 9.0 * px * 0.8, [0.7, 0.7, 0.75, 1.0]);
                     y += 6.0 * s;
                 }
                 for (i, _) in found.iter().enumerate().take(5) {
@@ -308,18 +307,15 @@ impl Menu {
                     y += bh + 6.0 * s;
                 }
                 y += 10.0 * s;
-                let r = field(hud, y, "Or type the host's address (shown on the host's screen):", &self.addr, self.focus == Field::Addr);
+                let r = field(hud, y, "Host address", &self.addr, self.focus == Field::Addr);
                 self.buttons.push((r, Btn::AddrField));
                 y = r[3] + 10.0 * s;
                 self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::JoinAddr));
                 y += bh + 10.0 * s;
                 self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
                 // labels for the found games
-                let mut k = 0;
                 for (r, b) in self.buttons.clone() {
                     if let Btn::Found(i) = b {
-                        let _ = k;
-                        k += 1;
                         let (label, ok) = &found[i];
                         let lpx = Hud::fit_px(label, px * 0.8, bw - 12.0 * s);
                         let c = if *ok { white } else { [0.7, 0.7, 0.7, 1.0] };
@@ -334,11 +330,11 @@ impl Menu {
         for (i, (r, b)) in self.buttons.iter().enumerate() {
             let label = match b {
                 Btn::Single => "Single player",
-                Btn::Host => "Host LAN game",
-                Btn::JoinScreen => "Join LAN game",
+                Btn::Host => "Host LAN",
+                Btn::JoinScreen => "Join LAN",
                 Btn::Quit => "Quit",
                 Btn::Back => "Back",
-                Btn::JoinAddr => "Join this address",
+                Btn::JoinAddr => "Join",
                 _ => "",
             };
             if i == sel {
@@ -358,30 +354,69 @@ impl Menu {
             let tw = Hud::text_width(label, lpx);
             hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { white });
         }
-        // the field rectangles were drawn before the highlight; redraw their text on top
-        if !self.status.is_empty() {
-            let y = self.buttons.last().map(|b| b.0[3]).unwrap_or(h * 0.7) + 16.0 * s;
-            let c = if self.status_err { [1.0, 0.55, 0.45, 1.0] } else { [0.85, 0.95, 1.0, 1.0] };
-            hud.text_wrapped_centered(w * 0.5, y, &self.status, px * 0.8, w - 32.0 * s, 9.0 * px * 0.8, c);
+        let fade = self.error_since.map_or(1., |at| ((2. - at.elapsed().as_secs_f32()) * 2.).clamp(0., 1.));
+        if !self.status.is_empty() && fade > 0. {
+            let y = self.buttons.last().map_or(h * 0.7, |b| b.0[3]) + 16. * s;
+            let color = if self.error_since.is_some() { [1., 0.55, 0.45, fade] } else { [0.85, 0.95, 1., 1.] };
+            let px = Hud::fit_px(&self.status, px * 0.8, bw);
+            let x = (w - Hud::text_width(&self.status, px)) / 2.;
+            hud.rect(x - 9. * s, y - 5. * s, w - x + 9. * s, y + 7. * px + 5. * s, [0.03, 0.04, 0.07, 0.88 * fade]);
+            hud.text(x, y, &self.status, px, color);
         }
-        let foot = format!("Hexorb {} (LAN protocol {}). Arrows and Enter, or the mouse.", net::GAME_VERSION, net::PROTOCOL);
-        let fpx = Hud::fit_px(&foot, px * 0.6, w - 24.0 * s);
-        let tw = Hud::text_width(&foot, fpx);
-        hud.text((w - tw) * 0.5, h - 14.0 * s - 7.0 * fpx, &foot, fpx, [0.7, 0.7, 0.75, 0.9]);
     }
 }
 
 impl Menu {
     /// A full discovery list for layout checks, without LAN broadcasts.
     pub fn smoke_games(&mut self) {
-        let mut finder=Finder::new("127.0.0.1:0".parse().unwrap()).unwrap();
+        let mut finder = Finder::new("127.0.0.1:0".parse().unwrap()).unwrap();
         for i in 1..=5 {
-            finder.found.push(net::Found{
-                addr:std::net::SocketAddr::from(([192,168,1,i],net::DEFAULT_PORT)),
-                beacon:net::Beacon{protocol:net::PROTOCOL,version:net::GAME_VERSION.into(),name:format!("Player{i}"),players:i,port:net::DEFAULT_PORT},
-                seen:std::time::Instant::now(),
+            finder.found.push(net::Found {
+                addr: std::net::SocketAddr::from(([192, 168, 1, i], net::DEFAULT_PORT)),
+                beacon: net::Beacon {
+                    protocol: net::PROTOCOL,
+                    version: net::GAME_VERSION.into(),
+                    name: format!("Player{i}"),
+                    players: i,
+                    port: net::DEFAULT_PORT,
+                },
+                seen: std::time::Instant::now(),
             });
         }
-        self.finder=Some(finder);
+        self.finder = Some(finder);
+    }
+}
+
+// Retain detailed transport diagnostics in the log. Older hosts also send
+// free-form rejection reasons, so unknown errors need a short fallback.
+pub fn join_error(reason: &str) -> &'static str {
+    if reason.contains("already in this game") {
+        "Name taken"
+    } else if reason.contains("game is full") {
+        "Game full"
+    } else if reason.contains("Version mismatch") {
+        "Version mismatch"
+    } else if reason.contains("different planet") {
+        "World mismatch"
+    } else if reason.contains("did not answer") {
+        "Host unavailable"
+    } else {
+        "Connection failed"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn menu_errors_are_short_and_clear_on_exit() {
+        let mut m = Menu::new("Player".into());
+        m.screen = Screen::Join;
+        m.activate(Btn::JoinAddr);
+        assert_eq!(m.status, "Address required");
+        m.close_join();
+        assert!(m.status.is_empty() && m.error_since.is_none());
+        assert_eq!(join_error("The host refused: A player named A is already in this game."), "Name taken");
+        assert_eq!(join_error("unrecognized transport error"), "Connection failed");
     }
 }

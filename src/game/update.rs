@@ -15,7 +15,7 @@ impl Game {
             return;
         }
         // the world does not pause while crafting, so a hit closes the screen
-        self.help=false;
+        self.help = false;
         self.close_craft();
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;

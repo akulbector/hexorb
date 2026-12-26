@@ -1,4 +1,8 @@
+use super::smoke::{footprint_mb, rss_mb, smoke_results};
 use super::*;
+use crate::{menu, net};
+use cli::{Cli, NetSmoke};
+use net_smoke::{ChildGuard, net_smoke_results};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -6,10 +10,6 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScroll
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{CursorGrabMode, Window, WindowId};
-use crate::{menu, net};
-use super::smoke::{footprint_mb, rss_mb, smoke_results};
-use cli::{Cli, NetSmoke};
-use net_smoke::{ChildGuard, net_smoke_results};
 
 mod cli;
 mod input;
@@ -105,7 +105,7 @@ impl App {
             let bind = SocketAddr::from(([0, 0, 0, 0], self.cli.port));
             if let Err(e) = self.start_host(bind, Some(Vec::new()), opts) {
                 eprintln!("{e}");
-                self.menu.error(e);
+                self.menu.error("Cannot host");
             }
         }
     }
@@ -225,11 +225,11 @@ impl App {
         self.spare_world = Some(w);
         self.joining = Some(lan::Joining::start(addr, &self.menu.name, gh));
         self.menu.busy = true;
-        self.menu.info(format!("Connecting to {addr} ..."));
+        self.menu.info("Connecting");
     }
 
     /// Drop the current game and show the start screen again.
-    fn back_to_menu(&mut self, msg: Option<String>) {
+    fn back_to_menu(&mut self) {
         if let Some(g) = &mut self.game {
             g.guest_leave();
             g.host_shutdown();
@@ -243,10 +243,6 @@ impl App {
         // back to the main screen, as the prompt says, not the join list
         self.menu.close_join();
         self.set_grab(false);
-        match msg {
-            Some(m) => self.menu.error(m),
-            None => self.menu.info(""),
-        }
     }
 
     fn quit(&mut self) {
@@ -267,7 +263,8 @@ impl App {
             menu::MenuAction::Host => {
                 let bind = SocketAddr::from(([0, 0, 0, 0], self.cli.port));
                 if let Err(e) = self.start_host(bind, Some(Vec::new()), opts) {
-                    self.menu.error(e);
+                    eprintln!("{e}");
+                    self.menu.error("Cannot host");
                 }
             }
             menu::MenuAction::Join(addr) => self.begin_join(&addr),
@@ -303,7 +300,7 @@ impl App {
                         return;
                     }
                     eprintln!("{e}");
-                    self.menu.error(e);
+                    self.menu.error(menu::join_error(&e));
                 }
                 lan::JoinPoll::Ready => {
                     let j = self.joining.take().unwrap();
@@ -334,13 +331,13 @@ impl App {
         let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
         self.menu.draw(&mut hud);
         self.hud_buf = hud.v;
-        let frame=Self::menu_sky(w,h,&self.hud_buf);
+        let frame = Self::menu_sky(w, h, &self.hud_buf);
         if !renderer.render(&frame) {
             std::thread::sleep(Duration::from_millis(16));
         }
     }
 
-    fn menu_sky(w:f32,h:f32,vertices:&[render::HudVertex])->Frame<'_>{
+    fn menu_sky(w: f32, h: f32, vertices: &[render::HudVertex]) -> Frame<'_> {
         // a sky behind the menu
         let up = Vec3::new(0.2, 0.3, 1.0).normalize();
         let eye = up * planet::radius(planet::SEA_LEVEL as f32 + 20.0);
@@ -384,7 +381,7 @@ impl App {
         let start = Instant::now();
         let fixed = game.smoke && game.smoke_net.is_none();
         let dt = if fixed { STEP } else { (start - game.last).as_secs_f32().min(0.25) };
-        game.frame_ms = (start-game.last).as_secs_f32()*1000.;
+        game.frame_ms = (start - game.last).as_secs_f32() * 1000.;
         game.last = start;
         game.screen = (renderer.config.width as f32, renderer.config.height as f32);
         game.net_frame_begin();
@@ -430,7 +427,7 @@ impl App {
             game.smoke_net.as_mut().and_then(|s| s.shot.take())
         };
         if let (true, Some(name)) = (game.smoke, shot) {
-            if matches!(name,"smoke_net_host.png"|"smoke_net_guest.png") {
+            if matches!(name, "smoke_net_host.png" | "smoke_net_guest.png") {
                 game.lan_ui_shots(renderer);
             }
             // the ground and crafting shots are also taken at 706 x 881, the
@@ -444,9 +441,13 @@ impl App {
             for (name, sw, sh) in std::iter::once((name, 1280u32, 720u32)).chain(extra) {
                 let (u, vp, eye) = game.frame_data(sw as f32 / sh as f32);
                 game.hud(sw as f32, sh as f32);
-                let frame = Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
+                let frame =
+                    Frame { uniforms: u, view_proj: vp, cam: eye, outline: &game.outline_buf, mobs: &game.mob_buf, crack: &game.crack_buf, hud: &game.hud_buf };
                 match renderer.screenshot(&frame, sw, sh, name) {
-                    Ok(()) => println!("{}screenshot saved: {name}", if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }),
+                    Ok(()) => println!(
+                        "{}screenshot saved: {name}",
+                        if game.smoke_net.is_some() { if game.role.is_guest() { "[guest] " } else { "[host] " } } else { "" }
+                    ),
                     Err(e) => println!("screenshot failed: {e}"),
                 }
             }
