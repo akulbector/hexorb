@@ -191,6 +191,19 @@ impl Game {
             hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx + bw * 0.5, cy + 24.0 * s, [0.0, 0.0, 0.0, 0.6]);
             hud.rect(cx - bw * 0.5, cy + 18.0 * s, cx - bw * 0.5 + bw * p, cy + 24.0 * s, colour);
         }
+        if let Some(tool) = self.tool_needed() {
+            // a red-framed picture of the tool that would give a drop, right of the dig bar
+            let (x, y, size) = (cx + 36.0 * s, cy + 10.0 * s, 22.0 * s);
+            hud.rect(x - 2.0 * s, y - 2.0 * s, x + size + 2.0 * s, y + size + 2.0 * s, [0.85, 0.15, 0.12, 0.9]);
+            hud.rect(x, y, x + size, y + size, [0.0, 0.0, 0.0, 0.7]);
+            Self::draw_item_icon(hud, x + 2.0 * s, y + 2.0 * s, size - 4.0 * s, tool);
+        }
+    }
+
+    /// While digging a block the held item cannot harvest, the weakest tool that can.
+    pub(super) fn tool_needed(&self) -> Option<Item> {
+        let ((tile, layer), _) = self.dig?;
+        craft::tool_needed(self.realm.world.get(tile, layer), self.held())
     }
 
     fn draw_hotbar(&self, hud: &mut Hud) -> f32 {

@@ -172,8 +172,6 @@ impl Game {
                             } else {
                                 self.full_notice_shown = false;
                             }
-                        } else if !def.can_harvest(held) && def.drop.is_some() {
-                            self.say(format!("Needs tier {}", def.min_tier));
                         }
                         self.dig = None;
                         let count = drop.map(|i| self.inv.count(i)).unwrap_or(0);
@@ -352,16 +350,20 @@ mod tests {
         let mut g = Game::new(world, GameOpts { smoke: true });
         g.target = Some(((t, 50), None));
         g.mouse_left = true;
-        // bare hand breaks stone but drops nothing and explains why
+        // bare hand breaks stone but drops nothing; the screen shows the pick it needs
+        g.dig = Some(((t, 50), 0.5));
+        assert_eq!(g.tool_needed(), Some(craft::WOOD_PICK));
         g.dig_block(5.0);
         assert_eq!(g.realm.world.get(t, 50), AIR);
         assert_eq!(g.inv.count(craft::STONE), 0);
-        assert!(g.message.0.contains("tier 1"));
+        assert!(g.message.0.is_empty(), "no words for a weak tool, got: {}", g.message.0);
         // with a 1-durability wood pick, stone drops and the pick breaks
         g.realm.world.set_edit(t, 50, world::STONE);
         let worn = craft::Stack::with_durability(craft::WOOD_PICK, 1, 1).unwrap();
         assert!(g.inv.add_stack(worn).is_none());
         g.hotbar = 0;
+        g.dig = Some(((t, 50), 0.5));
+        assert_eq!(g.tool_needed(), None);
         g.dig_block(5.0);
         assert_eq!(g.realm.world.get(t, 50), AIR);
         assert_eq!(g.realm.drops.list[0].state.stack, craft::Stack::new(craft::STONE, 1).unwrap());

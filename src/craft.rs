@@ -70,6 +70,16 @@ pub fn dig_time(b: Block, held: Item) -> f32 {
     def.hardness / held.dig_speed(def.tool)
 }
 
+/// The weakest tool that gets a drop from block `b`, when `held` does not.
+pub fn tool_needed(b: Block, held: Item) -> Option<Item> {
+    let def = b.def();
+    if def.drop.is_none() || def.can_harvest(held) {
+        return None;
+    }
+    let tier = |i: &Item| i.def().tool.map_or(u8::MAX, |t| t.tier);
+    (0..ITEMS.len() as u16).filter_map(Item::known).filter(|&i| def.can_harvest(i)).min_by_key(tier)
+}
+
 /// What breaking block `b` with `held` drops when the drop roll succeeds.
 #[cfg(test)]
 pub fn block_drop(b: Block, held: Item) -> Option<Item> {
@@ -176,6 +186,11 @@ mod tests {
         assert_eq!(block_drop(crate::world::COPPER_ORE, WOOD_PICK), Some(RAW_COPPER));
         assert_eq!(block_drop(crate::world::ASTRAL_ORE, IRON_PICK), None);
         assert_eq!(block_drop(crate::world::ASTRAL_ORE, GLIMMER_PICK), Some(CORESTONE));
+        // the HUD pictures the weakest pick that would work
+        assert_eq!(tool_needed(IRON_ORE, WOOD_PICK), Some(STONE_PICK));
+        assert_eq!(tool_needed(crate::world::ASTRAL_ORE, NOTHING), Some(GLIMMER_PICK));
+        assert_eq!(tool_needed(IRON_ORE, IRON_PICK), None);
+        assert_eq!(tool_needed(DIRT, NOTHING), None);
         // tall grass breaks at once and sometimes drops wild seeds
         assert!(dig_time(crate::world::TALL_GRASS, NOTHING) < 0.02);
         assert!(!crate::world::TALL_GRASS.is_solid());
