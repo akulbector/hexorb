@@ -10,9 +10,11 @@ use std::collections::VecDeque;
 pub fn light_region(region: &mut Region, geo: &RegionGeo, layers: usize) {
     let mut lv = vec![0u8; SLOTS * layers];
     let mut open = vec![layers; SLOTS];
+    let mut col = vec![crate::world::Voxel::default(); layers];
     for &t in &geo.tiles {
         let s = t as usize % SLOTS;
-        open[s] = light_column(&region.cells[s * layers..(s + 1) * layers], &mut lv[s * layers..(s + 1) * layers]);
+        region.cells.copy_column(s, &mut col);
+        open[s] = light_column(&col, &mut lv[s * layers..(s + 1) * layers]);
     }
     let mut queue: VecDeque<u32> = VecDeque::new();
     for &t in &geo.tiles {
@@ -37,7 +39,7 @@ pub fn light_region(region: &mut Region, geo: &RegionGeo, layers: usize) {
         for (ns, nk, down) in side.chain(below).chain(above) {
             let j = ns * layers + nk;
             let cur = lv[j];
-            let next = brighter(cur, spread(v, region.cells[j].block().def(), down));
+            let next = brighter(cur, spread(v, region.cells.get(ns, nk).block().def(), down));
             if next != cur {
                 lv[j] = next;
                 queue.push_back(j as u32);

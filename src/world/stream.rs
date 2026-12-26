@@ -35,7 +35,7 @@ pub fn make_region(ctx: &GenCtx, r: usize, edits: &[(Cell, Voxel)]) -> Made {
     let lay = ctx.spec.layers as usize;
     for &(i, v) in edits {
         let (t, k) = ((i / lay as Cell) as u32, (i % lay as Cell) as usize);
-        region.cells[region::slot(t) * lay + k] = v;
+        region.cells.set(region::slot(t), k, v);
     }
     super::light::light_region(&mut region, &geo, lay);
     (r, region, geo)

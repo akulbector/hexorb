@@ -1,6 +1,7 @@
 //! One region's blocks: a square block of tiles stored together.
 
 use super::*;
+use super::cell_store::CellStore;
 use super::light::LightStore;
 use crate::planet::{GROUPS_PER_REGION, SLOTS};
 
@@ -12,8 +13,8 @@ pub struct Region {
     pub ruins: Vec<(u32, i32)>,
     /// the ember hearth's centre and braziers that are in this region
     pub hearth: Vec<(u32, i32)>,
-    /// `SLOTS * layers` cells, column by column
-    pub cells: Vec<Voxel>,
+    /// `SLOTS * layers` cells, packed into 8-layer sections
+    pub cells: CellStore,
     /// generated surface layer per slot
     pub heights: Vec<u8>,
     /// biome id per slot
@@ -40,8 +41,7 @@ impl Region {
             sites:Vec::new(),
             ruins: Vec::new(),
             hearth: Vec::new(),
-            // block 0 is air, so zeroed memory is all air and comes from the system already zeroed
-            cells: bytemuck::zeroed_vec(SLOTS * layers),
+            cells: CellStore::filled(layers, AIR.into()),
             heights: vec![0; SLOTS],
             biomes: vec![biomes::MEADOW.0; SLOTS],
             min_nbr_height: vec![0; SLOTS],

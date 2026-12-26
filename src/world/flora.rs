@@ -10,7 +10,7 @@
 //! whose leaves reach it.
 
 use super::regiongen::{RegionCells, Scratch};
-use super::Region;
+use super::Voxel;
 use crate::defs::biomes::{CrownShape, PlantSpec, PlantSupport, TreeSpec};
 use crate::noise::hash01;
 use crate::world::{Block, World, AIR, BASALT, DIRT, FROST_GRASS, SNOW, STONE, WATER};
@@ -126,7 +126,7 @@ fn trunk(s: &mut Scratch<'_>, memo: &mut HashMap<u32, Option<Candidate>>, t: u32
 
 /// Grow every tree whose blocks reach the region, then the ground plants.
 /// `rings` are the region's tiles and the rings of tiles around it.
-pub fn plant_region(s: &mut Scratch<'_>, region: &mut Region, rings: &[Vec<u32>]) {
+pub fn plant_region(s: &mut Scratch<'_>, cells: &mut [Voxel], rings: &[Vec<u32>]) {
     let seed = s.ctx.seed;
     let mut memo = HashMap::new();
     let mut trees: Vec<(u32, u32, Candidate)> = Vec::new();
@@ -137,16 +137,16 @@ pub fn plant_region(s: &mut Scratch<'_>, region: &mut Region, rings: &[Vec<u32>]
     }
     // in sweep order, so where crowns overlap the same tree's leaves win in every region
     trees.sort_unstable_by_key(|e| e.0);
-    let mut site = RegionCells { s, region };
+    let mut site = RegionCells { s, cells };
     for &(_, t, c) in &trees {
         place_tree(&mut site, t, c.h, c.tall, c.spec, seed);
     }
-    let RegionCells { s, region } = site;
-    plant_ground(s, region, &trees);
+    let RegionCells { s, cells } = site;
+    plant_ground(s, cells, &trees);
 }
 
 /// Ground plants on open eligible surface tiles of the region.
-fn plant_ground(s: &mut Scratch<'_>, region: &mut Region, trees: &[(u32, u32, Candidate)]) {
+fn plant_ground(s: &mut Scratch<'_>, cells: &mut [Voxel], trees: &[(u32, u32, Candidate)]) {
     let (seed, sea_level, layers) = (s.ctx.seed, s.ctx.spec.sea_level, s.ctx.spec.layers);
     let geo = s.geo.clone();
     for &t in &geo.tiles {
@@ -155,7 +155,7 @@ fn plant_ground(s: &mut Scratch<'_>, region: &mut Region, trees: &[(u32, u32, Ca
         }
         let h = s.height(t);
         let at = |k: i32| super::region::slot(t) * layers as usize + k as usize;
-        if h < sea_level || h + 1 >= layers || region.cells[at(h + 1)].block() != AIR {
+        if h < sea_level || h + 1 >= layers || cells[at(h + 1)].block() != AIR {
             continue;
         }
         let bdef = s.biome(t).def();
@@ -163,9 +163,9 @@ fn plant_ground(s: &mut Scratch<'_>, region: &mut Region, trees: &[(u32, u32, Ca
             continue;
         }
         let roll = hash01(s.legacy(t) as i64, 17, 29, seed ^ 1337);
-        let surface = region.cells[at(h)].block();
+        let surface = cells[at(h)].block();
         if let Some(plant) = pick_plant(s, surface, t, h, bdef.plants, roll) {
-            region.cells[at(h + 1)] = plant.into();
+            cells[at(h + 1)] = plant.into();
         }
     }
 }

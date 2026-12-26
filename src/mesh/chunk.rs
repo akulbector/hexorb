@@ -44,7 +44,7 @@ impl CellMeshCtx<'_> {
             return AIR;
         }
         if Grid::region_of(t) == self.reg_id {
-            self.reg.cells[(t as usize % planet::SLOTS) * self.layers as usize + k as usize].block()
+            self.reg.cells.get(t as usize % planet::SLOTS, k as usize).block()
         } else {
             self.world.get(t, k)
         }
@@ -225,11 +225,11 @@ fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
 }
 
 /// The faces of one prism cell that something see-through can look at.
-fn emit_prism(c: &CellMeshCtx<'_>, col: &[crate::world::Voxel], fluid_top: Option<f32>, target: &mut Vec<Vertex>) {
+fn emit_prism(c: &CellMeshCtx<'_>, fluid_top: Option<f32>, target: &mut Vec<Vertex>) {
     let k = c.k as usize;
-    let above = if c.k + 1 < c.layers { col[k + 1].block() } else { AIR };
+    let above = c.get_fast(c.t, c.k + 1);
     let top = face_visible(c.b, above) || (fluid_top.is_some_and(|h| h < 1.0) && !above.is_opaque());
-    let bottom = k > 0 && face_visible(c.b, col[k - 1].block());
+    let bottom = k > 0 && face_visible(c.b, c.get_fast(c.t, c.k - 1));
     let sides = (0..c.n).any(|i| face_visible(c.b, c.get_fast(c.nb[i], c.k)));
     if !(top || bottom || sides) {
         return;
@@ -257,16 +257,15 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
     }
     let tiles = world.grid.group_tiles(key.group);
     let (k0, k1) = (key.cy as i32 * CL, key.cy as i32 * CL + CL);
-    let any = tiles.iter().any(|&t| world.column(t).is_some_and(|c| c[k0 as usize..k1 as usize].iter().any(|v| v.block() != AIR)));
-    if !any {
-        return out;
-    }
     let reg_id = key.group as usize / planet::GROUPS_PER_REGION;
     let Some(reg) = world.region(reg_id) else {
         return out;
     };
+    let any = tiles.iter().any(|&t| reg.cells.has_non_air(t as usize % planet::SLOTS, k0 as usize, k1 as usize));
+    if !any {
+        return out;
+    }
     let (g, spec) = (&world.grid, world.spec());
-    let lay = spec.layers as usize;
     for &t in tiles {
         let tslot = t as usize % planet::SLOTS;
         let k_start = if mode == MeshMode::Surface {
@@ -278,12 +277,14 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
         } else {
             k0
         };
+        if !reg.cells.has_non_air(tslot, k_start as usize, k1 as usize) {
+            continue;
+        }
         let geo = g.tile(t);
         let n = geo.sides as usize;
         let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
-        let col = &reg.cells[tslot * lay..(tslot + 1) * lay];
         for k in k_start..k1 {
-            let cell = col[k as usize];
+            let cell = reg.cells.get(tslot, k as usize);
             let b = cell.block();
             if b == AIR {
                 continue;
@@ -311,7 +312,7 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             } else if b.is_plant() {
                 emit_plant(&ctx, target);
             } else {
-                emit_prism(&ctx, col, fluid_top, target);
+                emit_prism(&ctx, fluid_top, target);
             }
         }
     }

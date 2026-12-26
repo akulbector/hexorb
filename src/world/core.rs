@@ -243,6 +243,7 @@ pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
     let f = Fields::new(ctx);
     let lay = ctx.spec.layers;
     let mut region = Region::blank(lay as usize);
+    let mut flat: Vec<Voxel> = bytemuck::zeroed_vec(crate::planet::SLOTS * lay as usize);
     let mut heights = std::collections::HashMap::with_capacity(geo.tiles.len() * 2);
     let plan = structures::hearth_plan(&ctx.lat, ctx.seed);
     let hearth_floor = f.column(tile_geometry(&ctx.lat, plan.centre).center).height.max(POOL_TOP + 1);
@@ -250,13 +251,15 @@ pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
         let Some(tg) = geo.tile(t) else { continue };
         let c = f.column(tg.center);
         let s = slot(t);
-        let cells = &mut region.cells[s * lay as usize..(s + 1) * lay as usize];
+        let cells = &mut flat[s * lay as usize..(s + 1) * lay as usize];
         f.fill(t, tg.center, c, lay, cells);
         let top = hearth_column(&plan, hearth_floor, t, c.height, cells, &mut region.hearth);
         heights.insert(t, top);
         region.heights[s] = top as u8;
         region.biomes[s] = c.biome.0;
     }
+    region.gen_hash = Region::hash_cells(&flat);
+    region.cells = CellStore::from_cells(&flat, lay as usize);
     let mut floor = [u8::MAX; GROUPS_PER_REGION];
     for &t in &geo.tiles {
         let Some(tg) = geo.tile(t) else { continue };
@@ -311,7 +314,7 @@ mod tests {
         for r in 0..regions {
             let (region, _) = generate_region(&c, r);
             seen_biomes.extend(region.biomes.iter().copied());
-            seen.extend(region.cells.iter().map(|v| v.block()));
+            seen.extend(region.cells.to_flat().into_iter().map(|v| v.block()));
         }
         for b in [
             biomes::EMBER_FLATS,

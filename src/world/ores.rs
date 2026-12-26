@@ -9,7 +9,7 @@
 //! veins cross, the one that starts first in the original sweep order wins.
 
 use super::regiongen::Scratch;
-use super::Region;
+use super::Voxel;
 use crate::defs::ores::{OreDef, ORES};
 use crate::noise::hash01;
 use crate::world::{Block, BASALT, STONE};
@@ -120,17 +120,17 @@ fn veins_from(s: &mut Scratch<'_>, t: u32) -> Vec<(Block, Vec<(u32, i32)>)> {
 
 /// Put every vein that reaches the region into its cells. `rings` are the
 /// region's tiles and the rings of tiles around it.
-pub fn place_region_veins(s: &mut Scratch<'_>, region: &mut Region, rings: &[Vec<u32>]) {
+pub fn place_region_veins(s: &mut Scratch<'_>, cells: &mut [Voxel], rings: &[Vec<u32>]) {
     let lay = s.ctx.spec.layers as usize;
     let mut origins: Vec<(u32, u32)> = rings.iter().take(ORIGIN_RINGS + 1).flatten().map(|&t| (s.legacy(t), t)).collect();
     origins.sort_unstable();
     for (_, t) in origins {
-        for (block, cells) in veins_from(s, t) {
-            for (ct, ck) in cells {
+        for (block, vein) in veins_from(s, t) {
+            for (ct, ck) in vein {
                 if !s.in_region(ct) {
                     continue;
                 }
-                let cell = &mut region.cells[super::region::slot(ct) * lay + ck as usize];
+                let cell = &mut cells[super::region::slot(ct) * lay + ck as usize];
                 if is_host_rock(cell.block()) {
                     *cell = block.into();
                 }

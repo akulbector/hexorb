@@ -21,6 +21,8 @@ mod vitals;
 pub use vitals::Vitals;
 mod save_legacy;
 pub mod terrain;
+mod cell_store;
+pub use cell_store::CellStore;
 mod region;
 pub use region::Region;
 pub mod regiongen;
@@ -223,7 +225,7 @@ impl World {
     #[cfg(test)]
     pub fn rehash_regions(&mut self) {
         for r in self.regions.iter_mut().flatten() {
-            r.gen_hash = Region::hash_cells(&r.cells);
+            r.gen_hash = r.cells.hash();
         }
     }
 
@@ -251,13 +253,13 @@ impl World {
         (t as usize) < self.grid.id_space() && self.grid.is_tile(t)
     }
 
-    /// The cells of tile `t`, bottom to top, if its region is loaded.
-    #[inline]
-    pub fn column(&self, t: u32) -> Option<&[Voxel]> {
+    /// Copy the cells of tile `t`, bottom to top, into a `Vec` if its region is loaded.
+    pub fn column(&self, t: u32) -> Option<Vec<Voxel>> {
         let lay = self.spec().layers as usize;
         let r = self.region(Grid::region_of(t))?;
-        let base = slot(t) * lay;
-        Some(&r.cells[base..base + lay])
+        let mut out = vec![Voxel::default(); lay];
+        r.cells.copy_column(slot(t), &mut out);
+        Some(out)
     }
 
     /// Generated surface layer of tile `t` (0 if not loaded).
@@ -353,7 +355,7 @@ impl World {
             return AIR.into();
         }
         match self.region(Grid::region_of(t)) {
-            Some(r) => r.cells[slot(t) * self.spec().layers as usize + k as usize],
+            Some(r) => r.cells.get(slot(t), k as usize),
             None => UNLOADED.into(),
         }
     }
@@ -368,12 +370,11 @@ impl World {
         if !(0..self.spec().layers).contains(&k) || t == planet::NONE {
             return false;
         }
-        let lay = self.spec().layers as usize;
         let v = v.into();
         let Some(r) = self.region_mut(Grid::region_of(t)) else {
             return false;
         };
-        let old = std::mem::replace(&mut r.cells[slot(t) * lay + k as usize], v);
+        let old = r.cells.set(slot(t), k as usize, v);
         self.light_edit(t, k, old.block().def(), v.block().def());
         true
     }
@@ -445,7 +446,7 @@ impl World {
     /// Every cell of the loaded regions, region by region.
     #[cfg(test)]
     pub fn all_cells(&self) -> Vec<Voxel> {
-        self.regions.iter().flatten().flat_map(|r| r.cells.iter().copied()).collect()
+        self.regions.iter().flatten().flat_map(|r| r.cells.to_flat()).collect()
     }
 
     /// Recompute the lowest-surface tables of every loaded region.
@@ -469,12 +470,9 @@ impl World {
     }
 
     pub fn surface_height(&self, t: u32) -> i32 {
-        for k in (0..self.spec().layers).rev() {
-            let b = self.get(t, k);
-            if b != AIR && !b.is_plant() {
-                return k;
-            }
+        match self.region(Grid::region_of(t)) {
+            Some(r) => r.cells.surface_height(slot(t)),
+            None => self.spec().layers - 1,
         }
-        0
     }
 }

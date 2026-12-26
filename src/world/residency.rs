@@ -68,10 +68,9 @@ impl World {
 
     /// Write the edits of region `r` straight into `region`'s cells.
     fn apply_region_edits(&self, r: usize, region: &mut Region) {
-        let lay = self.spec().layers as usize;
         for (&i, &v) in self.edits.range(self.region_cells(r)) {
             let (t, k) = self.cell_of(i);
-            region.cells[slot(t) * lay + k as usize] = v;
+            region.cells.set(slot(t), k as usize, v);
         }
     }
 

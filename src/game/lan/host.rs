@@ -566,7 +566,7 @@ pub(super) fn region_cell_count(world: &World) -> world::Cell {
 fn send_region(world: &World, c: &mut Client, r: u32, hash: u64) {
     let Some(region) = world.region(r as usize) else { return };
     if region.gen_hash != hash {
-        c.conn.send(&Msg::RegionData { region: r, cells: region.cells.clone() });
+        c.conn.send(&Msg::RegionData { region: r, cells: region.cells.to_flat() });
     }
     let per = region_cell_count(world);
     let start = r as world::Cell * per;

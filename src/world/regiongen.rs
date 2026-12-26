@@ -257,21 +257,23 @@ impl<'a> Scratch<'a> {
 pub fn generate_region(ctx: &GenCtx, r: usize) -> (Region, Arc<RegionGeo>) {
     let geo = Arc::new(RegionGeo::build(&ctx.lat, r));
     if ctx.realm.def().generator == crate::defs::realms::Generator::Core {
-        let mut region = super::core::generate(ctx, &geo);
-        region.gen_hash = Region::hash_cells(&region.cells);
+        let region = super::core::generate(ctx, &geo);
         return (region, geo);
     }
+    let lay = ctx.spec.layers as usize;
     let mut s = Scratch::new(ctx, geo.clone(), None);
-    let mut region = Region::blank(ctx.spec.layers as usize);
-    base_columns(&mut s, &mut region);
-    finish_region(&mut s, &mut region);
-    region.gen_hash = Region::hash_cells(&region.cells);
+    let mut region = Region::blank(lay);
+    let mut flat: Vec<Voxel> = bytemuck::zeroed_vec(SLOTS * lay);
+    base_columns(&mut s, &mut region, &mut flat);
+    finish_region(&mut s, &mut region, &mut flat);
+    region.gen_hash = Region::hash_cells(&flat);
+    region.cells = CellStore::from_cells(&flat, lay);
     (region, geo)
 }
 
-/// Fill the region's base columns directly into `region.cells` without per-tile
+/// Fill the region's base columns directly into `flat` without per-tile
 /// heap allocations, batching climate sampling 4-wide when generating standalone regions.
-fn base_columns(s: &mut Scratch<'_>, region: &mut Region) {
+fn base_columns(s: &mut Scratch<'_>, region: &mut Region, flat: &mut [Voxel]) {
     let lay = s.ctx.spec.layers as usize;
     let geo = s.geo.clone();
     if s.shared.is_none() {
@@ -304,7 +306,7 @@ fn base_columns(s: &mut Scratch<'_>, region: &mut Region) {
         let smp = s.sample(t);
         let ceil = s.ceiling(t);
         let center = geo.tile(t).unwrap().center;
-        let col_slice = &mut region.cells[i * lay..(i + 1) * lay];
+        let col_slice = &mut flat[i * lay..(i + 1) * lay];
         let cave_k = s.ctx.terrain.fill_column(center, smp.height as i32, ceil, &smp.meta, col_slice);
         let height = caves::lip_height(s.ctx.spec.sea_level, smp.height as i32, col_slice) as u8;
         region.heights[i] = height;
@@ -315,16 +317,16 @@ fn base_columns(s: &mut Scratch<'_>, region: &mut Region) {
     s.in_cave_k = in_cave_k;
     s.in_heights = in_heights;
     if s.shared.is_none() {
-        s.in_base_cells = region.cells.clone();
+        s.in_base_cells = flat.to_vec();
     }
 }
 
 /// Add ores, trees, plants and the surface tables to a region holding its base columns.
-fn finish_region(s: &mut Scratch<'_>, region: &mut Region) {
+fn finish_region(s: &mut Scratch<'_>, region: &mut Region, flat: &mut [Voxel]) {
     let rings = s.rings_around(COLUMN_RINGS);
-    ores::place_region_veins(s, region, &rings);
-    flora::plant_region(s, region, &rings);
-    structures::stamp(s.ctx, s.geo.region, region);
+    ores::place_region_veins(s, flat, &rings);
+    flora::plant_region(s, flat, &rings);
+    structures::stamp(s.ctx, s.geo.region, region, flat);
     surface_floors(s, region);
 }
 
@@ -363,11 +365,14 @@ pub fn generate_all(world: &mut World, threads: usize) {
     .concat();
     let mut shared = Shared { grid, samples, base: None };
     // base columns: each region's own, with the climate shared
+    let lay = ctx.spec.layers as usize;
     let bases = par_regions(count, threads, |r| {
         let geo = grid.region_geo(r).cloned()?;
         let mut s = Scratch::new(&ctx, geo, Some(&shared));
-        let mut region = Region::blank(ctx.spec.layers as usize);
-        base_columns(&mut s, &mut region);
+        let mut region = Region::blank(lay);
+        let mut flat: Vec<Voxel> = bytemuck::zeroed_vec(SLOTS * lay);
+        base_columns(&mut s, &mut region, &mut flat);
+        region.cells = CellStore::from_cells(&flat, lay);
         let cave_k: Vec<(u32, u8)> = tiles(r).into_iter().map(|t| (t, s.cave_k(t) as u8)).collect();
         Some((region, cave_k))
     });
@@ -385,31 +390,29 @@ pub fn generate_all(world: &mut World, threads: usize) {
     for (r, region) in regions.into_iter().enumerate() {
         world.regions[r] = region.map(Box::new);
     }
-    // Ores, trees and plants: each region is finished in a copy, and only
-    // the cells that changed are kept, so the planet is never held twice.
+    // Ores, trees and plants: each worker unpacks its own region into a flat
+    // scratch slice, finishes it, lights it, and packs it back into sections.
     let shared = Shared { grid: &world.grid, samples, base: Some((world, cave_k)) };
     let finished = par_regions(count, threads, |r| {
         let (w, _) = shared.base.as_ref()?;
         let geo = w.grid.region_geo(r).cloned()?;
         let base = w.region(r)?;
-        let mut region = base.clone();
+        let mut region = Region::blank(lay);
+        region.heights = base.heights.clone();
+        region.biomes = base.biomes.clone();
+        let mut flat = base.cells.to_flat();
         let mut s = Scratch::new(&ctx, geo.clone(), Some(&shared));
-        finish_region(&mut s, &mut region);
-        super::light::light_region(&mut region, &geo, ctx.spec.layers as usize);
-        let cells = std::mem::take(&mut region.cells);
-        region.gen_hash = Region::hash_cells(&cells);
-        let changed: Vec<(usize, Voxel)> = cells.iter().zip(&base.cells).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (&a, _))| (i, a)).collect();
-        Some((region, changed))
+        finish_region(&mut s, &mut region, &mut flat);
+        region.gen_hash = Region::hash_cells(&flat);
+        region.cells = CellStore::from_cells(&flat, lay);
+        drop(flat);
+        super::light::light_region(&mut region, &geo, lay);
+        Some(region)
     });
     drop(shared);
     for (r, done) in finished.into_iter().enumerate() {
-        let (Some((mut tables, changed)), Some(geo)) = (done, world.grid.region_geo(r).cloned()) else { continue };
-        let Some(mut region) = world.regions[r].take() else { continue };
-        for (i, v) in changed {
-            region.cells[i] = v;
-        }
-        tables.cells = std::mem::take(&mut region.cells);
-        world.install_region(r, tables, geo);
+        let (Some(region), Some(geo)) = (done, world.grid.region_geo(r).cloned()) else { continue };
+        world.install_region(r, region, geo);
     }
     world.settle_light();
 }
@@ -455,7 +458,7 @@ fn surface_floors(s: &mut Scratch<'_>, region: &mut Region) {
 /// generated terrain and ignore writes.
 pub struct RegionCells<'r, 's, 'a> {
     pub s: &'s mut Scratch<'a>,
-    pub region: &'r mut Region,
+    pub cells: &'r mut [Voxel],
 }
 
 impl RegionCells<'_, '_, '_> {
@@ -464,13 +467,13 @@ impl RegionCells<'_, '_, '_> {
         if !self.s.in_region(t) || !(0..lay).contains(&k) {
             return self.s.base(t, k);
         }
-        self.region.cells[slot(t) * lay as usize + k as usize].block()
+        self.cells[slot(t) * lay as usize + k as usize].block()
     }
 
     pub fn set(&mut self, t: u32, k: i32, b: Block) {
         let lay = self.s.ctx.spec.layers;
         if self.s.in_region(t) && (0..lay).contains(&k) {
-            self.region.cells[slot(t) * lay as usize + k as usize] = b.into();
+            self.cells[slot(t) * lay as usize + k as usize] = b.into();
         }
     }
 }
@@ -496,10 +499,12 @@ mod tests {
             assert_eq!(got.heights, want.heights, "heights of region {r}");
             assert_eq!(got.biomes, want.biomes, "biomes of region {r}");
             assert_eq!(got.gen_hash, want.gen_hash, "hash of region {r}");
-            assert_eq!(got.gen_hash, Region::hash_cells(&got.cells));
+            assert_eq!(got.gen_hash, got.cells.hash());
+            let (mut a, mut b) = (vec![Voxel::default(); lay], vec![Voxel::default(); lay]);
             for &t in &geo.tiles {
                 let i = slot(t);
-                let (a, b) = (&got.cells[i * lay..(i + 1) * lay], &want.cells[i * lay..(i + 1) * lay]);
+                got.cells.copy_column(i, &mut a);
+                want.cells.copy_column(i, &mut b);
                 assert!(a == b, "cells of tile {t} in region {r}");
                 if whole.grid.neighbors(t).into_iter().all(|n| Grid::region_of(n) == r) {
                     continue;

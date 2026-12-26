@@ -215,6 +215,7 @@ struct Builder<'a> {
     ctx: &'a GenCtx,
     region: usize,
     out: &'a mut Region,
+    cells: &'a mut [Voxel],
 }
 
 impl Builder<'_> {
@@ -224,7 +225,7 @@ impl Builder<'_> {
             return None;
         }
         let n = self.ctx.spec.layers as usize;
-        Some(&mut self.out.cells[slot(t) * n..][..n])
+        Some(&mut self.cells[slot(t) * n..][..n])
     }
 
     fn level(&mut self, at: Hex, k: i32, b: Block) {
@@ -384,7 +385,7 @@ impl Builder<'_> {
     }
 }
 
-pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region) {
+pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region, cells: &mut [Voxel]) {
     sites(ctx, region, |site| {
         out.sites.push(site);
         Builder {
@@ -392,10 +393,11 @@ pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region) {
             ctx,
             region,
             out,
+            cells,
         }
         .village()
     });
-    ruins(ctx, region, |site| Builder { site, ctx, region, out }.ruined_well());
+    ruins(ctx, region, |site| Builder { site, ctx, region, out, cells }.ruined_well());
 }
 
 #[cfg(test)]

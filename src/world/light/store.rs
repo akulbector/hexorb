@@ -60,6 +60,7 @@ impl LightStore {
                 s.secs[slot * s.per_column + q] = sec;
             }
         }
+        s.dense.shrink_to_fit();
         s
     }
 
