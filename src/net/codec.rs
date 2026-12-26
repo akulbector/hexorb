@@ -486,7 +486,7 @@ mod tests {
         slots[0] = Stack::new(craft::DIRT, 7);
         slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);
         slots[8] = Stack::new(craft::GLIMMER, 3);
-        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None };
+        let save = SaveState { player: [1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 99.5, 20.0], slots, spawn: None, pitch: 0.0, hotbar: 0 };
         vec![
             Msg::Hello { protocol: PROTOCOL, version: GAME_VERSION.into(), name: "Ada".into(), grid_hash: 0xDEAD_BEEF_1234_5678 },
             Msg::Refuse { reason: "Version mismatch".into() },

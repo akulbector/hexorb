@@ -343,7 +343,7 @@ impl Client {
 
 fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
     let player = [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health];
-    SaveState { player, slots: *c.inv.slots(), spawn: c.bed }
+    SaveState { player, slots: *c.inv.slots(), spawn: c.bed, pitch: p.pitch, hotbar: 0 }
 }
 
 impl Game {

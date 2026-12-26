@@ -12,6 +12,12 @@ impl Game {
                 self.player.heading = Vec3::X;
             }
             self.player.fix_heading();
+            if st.pitch.is_finite() {
+                self.player.pitch = st.pitch.clamp(-1.55, 1.55);
+            }
+            if (st.hotbar as usize) < craft::HOTBAR_SLOTS {
+                self.hotbar = st.hotbar as usize;
+            }
             if with_time && p[6].is_finite() {
                 self.time = p[6];
             }
@@ -40,6 +46,8 @@ impl Game {
             player: [p.x, p.y, p.z, h.x, h.y, h.z, self.time, self.player.health],
             slots: *self.inv.slots(),
             spawn: Some([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]),
+            pitch: self.player.pitch,
+            hotbar: self.hotbar as u8,
         }
     }
 
@@ -74,5 +82,28 @@ impl Game {
         if let Err(e) = self.world.save(SAVE_PATH, &self.save_state(), &players, &self.entities(true)) {
             eprintln!("Save failed: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_restores_view_direction_and_selected_hotbar_slot() {
+        let mut g = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        g.player.flying = true;
+        g.player.body.y = 75.0;
+        g.player.turn(1.1, 0.85);
+        g.hotbar = 7;
+        let want_look = g.player.look_dir();
+        let want_pitch = g.player.pitch;
+        let saved = g.save_state();
+        let mut g2 = Game::new(World::flat(Grid::new(), 40), GameOpts { smoke: true, load_save: false });
+        g2.apply_save_state(&saved, true);
+        assert!((g2.player.pitch - want_pitch).abs() < 1e-5);
+        assert!(g2.player.look_dir().dot(want_look) > 0.9999);
+        assert_eq!(g2.hotbar, 7);
+        assert!(g2.player.flying);
     }
 }

@@ -9,7 +9,8 @@
 //!
 //! Sections in format 3:
 //! - `world`: the seed (u64).
-//! - `player`: the local player (8 floats, legacy hotbar and item counts).
+//! - `player`: the local player (8 floats, legacy hotbar and item counts,
+//!   optionally followed by f32 look pitch and u8 selected hotbar slot).
 //! - `players`: u32 count, then a name and a legacy player for each LAN guest.
 //! - `slots`: exact slot inventories (item id, count, durability) for the
 //!   local player and every named LAN guest.
@@ -49,6 +50,10 @@ pub struct SaveState {
     /// where they come back after dying (direction xyz and layer), when a
     /// bed set it; LAN messages do not carry it
     pub spawn: Option<[f32; 4]>,
+    /// vertical look angle in radians (clamped to -1.55..=1.55)
+    pub pitch: f32,
+    /// selected hotbar slot (0..HOTBAR_SLOTS)
+    pub hotbar: u8,
 }
 
 /// A save file: the world edits, the local player and every LAN guest by
@@ -117,7 +122,7 @@ pub fn get_state(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    Ok(SaveState { player, slots: get_slots(r)?, spawn: None })
+    Ok(SaveState { player, slots: get_slots(r)?, spawn: None, pitch: 0.0, hotbar: 0 })
 }
 
 /// Nine item ids (u16); ids this version does not know become empty.
@@ -176,7 +181,7 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     let hotbar = get_legacy_hotbar(r)?;
     let items = get_legacy_inventory(r)?;
     let inv = Inventory::from_legacy(&items, hotbar);
-    Ok(SaveState { player, slots: *inv.slots(), spawn: None })
+    Ok(SaveState { player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
 }
 
 /// One section: name, then the body with its length.
@@ -193,7 +198,11 @@ impl World {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V3);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
-        put_section(&mut out, section::PLAYER, |w| put_legacy_state(w, state));
+        put_section(&mut out, section::PLAYER, |w| {
+            put_legacy_state(w, state);
+            w.f32(state.pitch);
+            w.u8(state.hotbar);
+        });
         put_section(&mut out, section::PLAYERS, |w| {
             w.u32(players.len() as u32);
             for (name, st) in players {
@@ -294,7 +303,23 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
         let mut b = R::new(&body);
         match name.as_str() {
             section::WORLD => seed = Some(b.u64().ok()?),
-            section::PLAYER => state = Some(get_legacy_state(&mut b).ok()?),
+            section::PLAYER => {
+                let mut st = get_legacy_state(&mut b).ok()?;
+                if !b.done() {
+                    if b.remaining() < 5 {
+                        return None;
+                    }
+                    let pitch = b.f32().ok()?;
+                    let hotbar = b.u8().ok()?;
+                    if pitch.is_finite() {
+                        st.pitch = pitch.clamp(-1.55, 1.55);
+                    }
+                    if (hotbar as usize) < HOTBAR_SLOTS {
+                        st.hotbar = hotbar;
+                    }
+                }
+                state = Some(st);
+            }
             section::PLAYERS => {
                 let n = b.count(56).ok()?;
                 for _ in 0..n {
@@ -371,7 +396,13 @@ mod tests {
         slots[14] = Stack::new(craft::PLANKS, 5); // split stack in storage
         slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
         slots[craft::armour_slot(craft::ArmourSlot::Body)] = Stack::with_durability(craft::IRON_CUIRASS, 1, 77);
-        let state = SaveState { player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots, spawn: Some([0.0, 1.0, 0.0, 42.01]) };
+        let state = SaveState {
+            player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0],
+            slots,
+            spawn: Some([0.0, 1.0, 0.0, 42.01]),
+            pitch: -0.65,
+            hotbar: 7,
+        };
         (w, state)
     }
 
@@ -387,7 +418,7 @@ mod tests {
         gslots[0] = Stack::new(craft::SAND, 2);
         gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
         gslots[20] = Stack::new(craft::IRON_BAR, 16);
-        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]) })];
+        let others = vec![("Guest".to_string(), SaveState { player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
         w.save(&path, &state, &others, &[]).unwrap();
         let data = std::fs::read(&path).unwrap();
         let f = World::read_save(&path).unwrap();
@@ -444,6 +475,8 @@ mod tests {
         assert_eq!(inv.slot(2), Stack::new(craft::WOOD_PICK, 1));
         assert_eq!(inv.count(craft::STONE), 150);
         assert_eq!(inv.count(craft::DIRT), 9);
+        assert_eq!(f.state.pitch, 0.0);
+        assert_eq!(f.state.hotbar, 0);
         assert_eq!(f.players.len(), 1);
         let ginv = Inventory::from_slots(f.players[0].1.slots);
         assert_eq!(ginv.slot(1), Stack::new(craft::SAND, 64));
@@ -605,6 +638,30 @@ mod tests {
             bad.extend_from_slice(&u32::MAX.to_le_bytes());
             assert!(World::parse_save(&bad).is_none());
         }
+        // NaN pitch, out-of-range hotbar, and truncated player extensions
+        let mut w = base();
+        put_section(&mut w, section::PLAYER, |b| {
+            for v in [0.0f32; 8] {
+                b.f32(v);
+            }
+            put_legacy_hotbar(b, &[NOTHING; HOTBAR_SLOTS]);
+            put_legacy_inventory(b, &[]);
+            b.f32(f32::NAN);
+            b.u8(99);
+        });
+        let f = World::parse_save(&w.0).unwrap();
+        assert_eq!(f.state.pitch, 0.0);
+        assert_eq!(f.state.hotbar, 0);
+        let mut w = base();
+        put_section(&mut w, section::PLAYER, |b| {
+            for v in [0.0f32; 8] {
+                b.f32(v);
+            }
+            put_legacy_hotbar(b, &[NOTHING; HOTBAR_SLOTS]);
+            put_legacy_inventory(b, &[]);
+            b.u16(0); // truncated pitch/hotbar tail
+        });
+        assert!(World::parse_save(&w.0).is_none());
         // garbage bytes with valid v3 header never panic
         let mut s = 0x1234_5678_9ABC_DEF0u64;
         for len in 0..=64 {
