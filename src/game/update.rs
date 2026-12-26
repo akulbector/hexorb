@@ -1,6 +1,18 @@
 use super::*;
 
 impl Game {
+    /// Play a creature's call, quieter with distance from the camera.
+    pub(super) fn hear_mob_call(&mut self, kind: Kind, pos: Vec3) {
+        let d = (pos - self.player.eye_world()).length();
+        let g = (1.0 - d / 30.0).max(0.0);
+        if g > 0.0 {
+            self.audio.play(match kind {
+                Kind::Mossback => Sfx::MossbackCall(g),
+                Kind::Gloomstalker => Sfx::StalkerGrowl(g),
+            });
+        }
+    }
+
     pub(super) fn damage(&mut self, amount: f32, from: Option<Vec3>) {
         if self.player.flying && !self.smoke || self.safe_hidden() {
             return;
@@ -133,14 +145,7 @@ impl Game {
                 }
                 MobEvent::Call { kind, pos } => {
                     self.broadcast_mob_sound(kind, pos);
-                    let d = (pos - self.player.eye_world()).length();
-                    let g = (1.0 - d / 30.0).max(0.0);
-                    if g > 0.0 {
-                        self.audio.play(match kind {
-                            Kind::Mossback => Sfx::MossbackCall(g),
-                            Kind::Gloomstalker => Sfx::StalkerGrowl(g),
-                        });
-                    }
+                    self.hear_mob_call(kind, pos);
                 }
                 MobEvent::Died { kind, .. } => {
                     self.kills += 1;

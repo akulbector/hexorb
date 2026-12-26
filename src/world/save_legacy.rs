@@ -17,13 +17,6 @@ const LEGACY_ITEMS: [(u8, Item); 6] = [
     (105, craft::GLIMMER),
 ];
 
-pub fn legacy_item_id(i: Item) -> u8 {
-    match i.def().places {
-        Some(b) => b.0 as u8,
-        None => LEGACY_ITEMS.iter().find(|(_, it)| *it == i).map_or(0, |(id, _)| *id),
-    }
-}
-
 /// The item a format 1 or 2 id stands for; None for ids no item has.
 pub fn item_from_legacy(id: u8) -> Option<Item> {
     match id {
@@ -35,8 +28,7 @@ pub fn item_from_legacy(id: u8) -> Option<Item> {
 
 /// One cell as formats 1 and 2 wrote it: the block id, except flowing
 /// water of level 1..=7 as 15 + level and flowing lava of level 1..=3 as
-/// 23 + level.
-/// Values no block ever had become air.
+/// 23 + level. Values no block ever had become air.
 pub fn voxel_from_legacy(b: u8) -> Voxel {
     match b {
         16..=22 => water_flow(b - 15),
@@ -46,21 +38,33 @@ pub fn voxel_from_legacy(b: u8) -> Voxel {
     }
 }
 
-pub fn legacy_voxel(v: Voxel) -> u8 {
-    let b = v.block();
-    match b.def().fluid {
-        Some(Fluid::Water) if v.state() > 0 => 15 + v.state(),
-        Some(Fluid::Lava) if v.state() > 0 => 23 + v.state(),
-        _ => b.0 as u8,
+/// A player as formats 1 and 2 wrote it: 8 floats, 9 one-byte item ids,
+/// then a u32 count of (one-byte item id, u32 count) pairs.
+fn get_v1_state(r: &mut R) -> Result<SaveState, String> {
+    let mut player = [0f32; 8];
+    for p in player.iter_mut() {
+        *p = r.f32()?;
     }
+    let mut hotbar = [craft::NOTHING; 9];
+    for h in hotbar.iter_mut() {
+        *h = item_from_legacy(r.u8()?).unwrap_or(craft::NOTHING);
+    }
+    let n = r.u32()? as usize;
+    let mut inventory = Vec::with_capacity(n.min(4096));
+    for _ in 0..n {
+        let (id, count) = (r.u8()?, r.u32()?);
+        if let Some(i) = item_from_legacy(id) {
+            inventory.push((i, count));
+        }
+    }
+    Ok(SaveState { player, inventory, hotbar })
 }
 
 /// Read a format 1 or 2 file; `data` starts after the 8-byte header.
 pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
     let mut r = R::new(data);
     let seed = r.u64().ok()?;
-    // format 1 wrote the same fields in the same order as put_save
-    let state = crate::net::get_save(&mut r).ok()?;
+    let state = get_v1_state(&mut r).ok()?;
     let ne = r.u32().ok()? as usize;
     let mut edits = Vec::with_capacity(ne.min(1 << 24));
     for _ in 0..ne {
@@ -73,7 +77,7 @@ pub fn parse_v1_v2(version: u32, data: &[u8]) -> Option<SaveFile> {
         let n = r.u32().ok()? as usize;
         for _ in 0..n.min(10_000) {
             let name = r.str().ok()?;
-            let st = crate::net::get_save(&mut r).ok()?;
+            let st = get_v1_state(&mut r).ok()?;
             players.push((name, st));
         }
     }
@@ -135,17 +139,16 @@ mod tests {
         assert_eq!(v2.players, vec![("Guest".to_string(), guest)]);
     }
 
-    /// Every item that formats 1 and 2 could hold maps to its old id and
-    /// back; ids no item ever had are refused.
+    /// Every item formats 1 and 2 could hold comes back as the same item;
+    /// ids no item ever had are refused.
     #[test]
-    fn old_item_ids_map_both_ways() {
-        for i in 0..craft::ITEMS.len() as u16 {
-            let item = Item(i);
-            let old = legacy_item_id(item);
-            assert_eq!(item_from_legacy(old), Some(item), "{}", item.name());
+    fn old_item_ids_map_to_items() {
+        let old = [(1, craft::STONE), (2, craft::DIRT), (4, craft::SAND), (5, craft::WATER), (6, craft::LOG), (7, craft::LEAVES), (8, craft::SNOW)];
+        let old2 = [(10, craft::PLANKS), (11, craft::BRICK), (13, craft::LAMP), (14, craft::LAVA), (100, craft::STICK), (101, craft::WOOD_PICK)];
+        let old3 = [(102, craft::STONE_PICK), (103, craft::GLIMMER_PICK), (104, craft::WOOD_SHOVEL), (105, craft::GLIMMER), (0, craft::NOTHING)];
+        for (id, item) in old.into_iter().chain(old2).chain(old3) {
+            assert_eq!(item_from_legacy(id), Some(item), "old id {id}");
         }
-        assert_eq!(legacy_item_id(craft::GLIMMER), 105);
-        assert_eq!(legacy_item_id(craft::BRICK), BRICK.0 as u8);
         assert_eq!(item_from_legacy(GRASS.0 as u8), None);
         assert_eq!(item_from_legacy(106), None);
     }
@@ -158,8 +161,14 @@ mod tests {
         assert_eq!(fluid_level(voxel_from_legacy(18)), 3);
         assert_eq!(voxel_from_legacy(25), lava_flow(2));
         assert_eq!(voxel_from_legacy(WATER.0 as u8), Voxel::from(WATER));
-        for b in (0..=14u8).chain(16..=22).chain(24..=26) {
-            assert_eq!(legacy_voxel(voxel_from_legacy(b)), b);
+        for b in 0..=14u8 {
+            assert_eq!(voxel_from_legacy(b), Voxel::from(Block(b as u16)));
+        }
+        for level in 1..=7u8 {
+            assert_eq!(voxel_from_legacy(15 + level), Voxel::new(WATER, level));
+        }
+        for level in 1..=3u8 {
+            assert_eq!(voxel_from_legacy(23 + level), Voxel::new(LAVA, level));
         }
         assert_eq!(voxel_from_legacy(15), Voxel::from(AIR));
         assert_eq!(voxel_from_legacy(200), Voxel::from(AIR));

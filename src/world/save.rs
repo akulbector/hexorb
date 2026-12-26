@@ -51,21 +51,51 @@ pub struct SaveFile {
     pub kept: Vec<(String, Vec<u8>)>,
 }
 
-/// A player in format 3: 8 floats, 9 hotbar item ids (u16), then a u32
-/// count of (u16 item id, u32 count) pairs. Items this version does not
-/// know are left out.
+/// Nine item ids (u16); ids this version does not know become empty.
+pub fn put_hotbar(w: &mut W, hotbar: &[Item; 9]) {
+    for i in hotbar {
+        w.u16(i.0);
+    }
+}
+
+pub fn get_hotbar(r: &mut R) -> Result<[Item; 9], String> {
+    let mut hotbar = [NOTHING; 9];
+    for h in hotbar.iter_mut() {
+        *h = Item::known(r.u16()?).unwrap_or(NOTHING);
+    }
+    Ok(hotbar)
+}
+
+/// A u32 count of (u16 item id, u32 count) pairs; items this version does
+/// not know are left out.
+pub fn put_inventory(w: &mut W, items: &[(Item, u32)]) {
+    w.u32(items.len() as u32);
+    for &(i, n) in items {
+        w.u16(i.0);
+        w.u32(n);
+    }
+}
+
+pub fn get_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
+    let n = r.u32()? as usize;
+    let mut items = Vec::with_capacity(n.min(4096));
+    for _ in 0..n {
+        let (id, count) = (r.u16()?, r.u32()?);
+        if let Some(i) = Item::known(id) {
+            items.push((i, count));
+        }
+    }
+    Ok(items)
+}
+
+/// A player in format 3 and in LAN messages: 8 floats, the hotbar, then
+/// the inventory.
 pub fn put_state(w: &mut W, s: &SaveState) {
     for v in s.player {
         w.f32(v);
     }
-    for i in s.hotbar {
-        w.u16(i.0);
-    }
-    w.u32(s.inventory.len() as u32);
-    for &(i, n) in &s.inventory {
-        w.u16(i.0);
-        w.u32(n);
-    }
+    put_hotbar(w, &s.hotbar);
+    put_inventory(w, &s.inventory);
 }
 
 pub fn get_state(r: &mut R) -> Result<SaveState, String> {
@@ -73,19 +103,7 @@ pub fn get_state(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    let mut hotbar = [NOTHING; 9];
-    for h in hotbar.iter_mut() {
-        *h = Item::known(r.u16()?).unwrap_or(NOTHING);
-    }
-    let n = r.u32()? as usize;
-    let mut inventory = Vec::with_capacity(n.min(4096));
-    for _ in 0..n {
-        let (id, count) = (r.u16()?, r.u32()?);
-        if let Some(i) = Item::known(id) {
-            inventory.push((i, count));
-        }
-    }
-    Ok(SaveState { player, inventory, hotbar })
+    Ok(SaveState { player, hotbar: get_hotbar(r)?, inventory: get_inventory(r)? })
 }
 
 /// One section: name, then the body with its length.

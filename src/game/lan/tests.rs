@@ -151,7 +151,7 @@ fn host_and_guests_reach_the_same_world() {
     let bed = world::cell_index(ring[5], 0) as u32;
     g1.world.set_synced(bed, world::AIR.into());
     if let Role::Guest(g) = &mut g1.role {
-        g.conn.send(&Msg::SetBlock { cell: bed, expect: world::BEDROCK.into(), block: world::AIR.into() });
+        g.conn.send(&Msg::SetCell { cell: bed, expect: world::BEDROCK.into(), to: world::AIR.into() });
     }
     step_all(&mut [&mut h, &mut g1, &mut g2, &mut g3], 10);
     assert_eq!(g1.world.cells[bed as usize].block(), world::BEDROCK);
@@ -339,4 +339,24 @@ fn mismatches_are_refused_clearly() {
         std::thread::sleep(Duration::from_millis(5));
     };
     assert!(msg.contains("cannot connect"), "{msg}");
+}
+
+/// Creatures travel in snapshots as generic entities and come back with
+/// the same kind and state; entity kinds a guest does not know are skipped.
+#[test]
+fn creatures_round_trip_as_entities() {
+    let world = flat_world();
+    let mut mobs = mobs::Mobs::new(3);
+    let i = mobs.spawn(&world, Kind::Gloomstalker, world.grid.centers[500], 101.01);
+    mobs.list[i].health = 6.5;
+    mobs.list[i].hurt_flash = 0.25;
+    let e = mob_entity(&mobs.list[i]);
+    let one = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: vec![e.clone()] }.encode();
+    let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&one[4..]) else { panic!("snapshot did not decode") };
+    let (kind, pose) = mob_pose(&entities[0]).expect("a creature");
+    assert_eq!(kind, Kind::Gloomstalker);
+    assert_eq!((pose.health, pose.hurt), (6.5, 0.25));
+    assert!((pose.pos - mobs.list[i].body.feet_world()).length() < 1e-4);
+    assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }).is_none(), "unknown kind");
+    assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }).is_none(), "short body");
 }

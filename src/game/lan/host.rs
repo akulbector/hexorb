@@ -144,7 +144,7 @@ impl Game {
         let mut edits: Vec<(u32, world::Voxel)> = self.world.edits.iter().map(|(&i, _)| (i, self.world.cells[i as usize])).collect();
         edits.sort_unstable_by_key(|e| e.0);
         for part in edits.chunks(100_000) {
-            c.send(&Msg::Blocks { cells: part.to_vec() });
+            c.send(&Msg::Cells { cells: part.to_vec() });
         }
         c.send(&Msg::InitDone);
         c.flush();
@@ -218,7 +218,7 @@ impl Game {
                     c.hotbar = hotbar;
                 }
             }
-            Msg::SetBlock { cell, expect, block } => {
+            Msg::SetCell { cell, expect, to: block } => {
                 if cell as usize >= self.world.cells.len() {
                     return;
                 }
@@ -237,7 +237,7 @@ impl Game {
                     d.push(cell);
                 }
             }
-            Msg::HitMob { id: mid, damage, from } => {
+            Msg::HitEntity { id: mid, damage, from } => {
                 if let Some(i) = self.mobs.index_of(mid) {
                     self.mobs.hit(i, damage.clamp(0.0, 10.0), Vec3::from(from));
                     if self.smoke {
@@ -261,8 +261,8 @@ impl Game {
                 let mut out = Vec::new();
                 for cid in ids.into_iter().take(count) {
                     if (cid as usize) < count {
-                        let data: Vec<u8> = self.world.chunk_cells(cid as usize).map(|i| world::legacy_voxel(self.world.cells[i])).collect();
-                        out.push(Msg::ChunkData { id: cid, data: net::rle_encode(&data) });
+                        let cells = self.world.chunk_cells(cid as usize).map(|i| self.world.cells[i]).collect();
+                        out.push(Msg::ChunkData { id: cid, cells });
                     }
                 }
                 let Role::Host(h) = &mut self.role else { return };
@@ -300,29 +300,16 @@ impl Game {
             }
         }
         let me = self.net_player(0);
-        let mobs: Vec<NetMob> = self
-            .mobs
-            .list
-            .iter()
-            .map(|m| NetMob {
-                id: m.id,
-                kind: m.kind as u8,
-                pos: m.body.feet_world().into(),
-                heading: m.heading.into(),
-                health: m.health,
-                hurt: m.hurt_flash,
-                speed: m.body.vel.length(),
-            })
-            .collect();
+        let entities: Vec<NetEntity> = self.mobs.list.iter().map(mob_entity).collect();
         let time = self.time;
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };
         let mut players = vec![me];
         players.extend(h.clients.iter().filter_map(|c| c.last.clone()));
-        let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, mobs };
+        let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
         let mut snap_bytes = Vec::new();
         snap.encode_into(&mut snap_bytes);
-        let blocks = if cells.is_empty() { None } else { Some(Msg::Blocks { cells }) };
+        let blocks = if cells.is_empty() { None } else { Some(Msg::Cells { cells }) };
         for c in &mut h.clients {
             if let Some(b) = &blocks {
                 c.conn.send(b);

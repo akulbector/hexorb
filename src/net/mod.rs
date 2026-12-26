@@ -9,6 +9,13 @@
 //! layout in every version, so two different versions can always tell each
 //! other that they do not match.
 //!
+//! Protocol 2 sends cells as u16 values (block id and state bits, see
+//! `world::Voxel`) and items as u16 ids, so new blocks, block states and
+//! items need no change here. Creatures travel as `NetEntity`: a kind id
+//! and a body whose layout belongs to that kind, so new kinds of entity
+//! need no change to the message layout either; a guest skips bodies of
+//! kinds it does not draw.
+//!
 //! Sockets are non-blocking and polled once per frame from the game thread,
 //! so the network never needs threads of its own and the game never waits
 //! on it. Only the first TCP connect runs on a short-lived thread.
@@ -24,19 +31,21 @@ mod discovery;
 mod socket;
 mod sync;
 
-pub use codec::{R, W, get_save};
+pub use codec::{R, W};
 pub use discovery::*;
 pub use socket::*;
 pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
 pub const DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 71, 80);
 pub const MAX_FRAME: usize = 32 << 20;
+/// More cells than any chunk holds; a longer chunk message is damaged.
+pub const MAX_CHUNK_CELLS: usize = 1 << 16;
 pub const MAX_PLAYERS: usize = 8;
 /// A connection that has sent nothing for this long is treated as gone.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
@@ -56,15 +65,17 @@ pub struct NetPlayer {
     pub flags: u8,
 }
 
+/// One moving thing in the world, as the host sends it in snapshots.
 #[derive(Clone, Debug, PartialEq)]
-pub struct NetMob {
+pub struct NetEntity {
     pub id: u32,
-    pub kind: u8,
+    /// what it is; says how to read `body`
+    pub kind: u16,
+    /// feet position in world space
     pub pos: [f32; 3],
     pub heading: [f32; 3],
-    pub health: f32,
-    pub hurt: f32,
-    pub speed: f32,
+    /// kind-specific state, at most 65535 bytes
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,20 +99,23 @@ pub enum Msg {
     Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
     Refuse { reason: String },
     Welcome(Box<Welcome>),
-    Blocks { cells: Vec<(u32, Voxel)> },
+    /// cells the host changed: cell index and new value
+    Cells { cells: Vec<(u32, Voxel)> },
     InitDone,
     RequestChunks { ids: Vec<u32> },
-    ChunkData { id: u32, data: Vec<u8> },
-    Snapshot { host_t: f32, time: f32, players: Vec<NetPlayer>, mobs: Vec<NetMob> },
+    ChunkData { id: u32, cells: Vec<Voxel> },
+    Snapshot { host_t: f32, time: f32, players: Vec<NetPlayer>, entities: Vec<NetEntity> },
     PlayerJoined { id: u16, name: String },
     PlayerLeft { id: u16, reason: String },
     PlayerState { t: f32, p: NetPlayer },
     Inventory { items: Vec<(Item, u32)>, hotbar: [Item; 9] },
-    SetBlock { cell: u32, expect: Voxel, block: Voxel },
-    HitMob { id: u32, damage: f32, from: [f32; 3] },
+    /// a guest changed a cell from `expect` to `to`
+    SetCell { cell: u32, expect: Voxel, to: Voxel },
+    HitEntity { id: u32, damage: f32, from: [f32; 3] },
     HitPlayer { id: u16, damage: f32, from: [f32; 3] },
     Hurt { damage: f32, from: Option<[f32; 3]> },
-    MobSound { kind: u8, pos: [f32; 3] },
+    /// the sound an entity kind makes, heard at `pos`
+    EntitySound { kind: u16, pos: [f32; 3] },
     Notice { text: String },
     Bye,
 }

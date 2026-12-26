@@ -1,3 +1,5 @@
+use crate::world::Voxel;
+
 /// A simple 64-bit hash that reads input as little-endian words, so it gives
 /// the same value on every platform.
 pub struct Hasher64(u64);
@@ -24,7 +26,7 @@ impl Hasher64 {
         }
     }
     /// Cells four to a word, so the hash does not depend on byte order.
-    pub fn voxels(&mut self, v: &[crate::world::Voxel]) {
+    pub fn voxels(&mut self, v: &[Voxel]) {
         let mut it = v.chunks_exact(4);
         for c in &mut it {
             self.word(c[0].0 as u64 | (c[1].0 as u64) << 16 | (c[2].0 as u64) << 32 | (c[3].0 as u64) << 48);
@@ -45,33 +47,35 @@ impl Hasher64 {
     }
 }
 
-/// Run-length encoding for chunk data: pairs of (run length 1..=255, byte).
-pub fn rle_encode(data: &[u8]) -> Vec<u8> {
+/// Run-length encoding for chunk data: a run length 1..=255, then the cell
+/// value as a little-endian u16.
+pub fn rle_encode(cells: &[Voxel]) -> Vec<u8> {
     let mut out = Vec::with_capacity(256);
     let mut i = 0;
-    while i < data.len() {
-        let b = data[i];
+    while i < cells.len() {
+        let v = cells[i];
         let mut n = 1;
-        while i + n < data.len() && data[i + n] == b && n < 255 {
+        while i + n < cells.len() && cells[i + n] == v && n < 255 {
             n += 1;
         }
         out.push(n as u8);
-        out.push(b);
+        out.extend_from_slice(&v.0.to_le_bytes());
         i += n;
     }
     out
 }
 
-pub fn rle_decode(data: &[u8], max: usize) -> Option<Vec<u8>> {
-    if data.len() % 2 != 0 {
+/// None if the data is damaged or holds more than `max` cells.
+pub fn rle_decode(data: &[u8], max: usize) -> Option<Vec<Voxel>> {
+    if data.len() % 3 != 0 {
         return None;
     }
-    let mut out = Vec::with_capacity(max);
-    for p in data.chunks_exact(2) {
+    let mut out = Vec::with_capacity(max.min(data.len() / 3 * 255));
+    for p in data.chunks_exact(3) {
         if p[0] == 0 || out.len() + p[0] as usize > max {
             return None;
         }
-        out.extend(std::iter::repeat_n(p[1], p[0] as usize));
+        out.extend(std::iter::repeat_n(Voxel(u16::from_le_bytes([p[1], p[2]])), p[0] as usize));
     }
     Some(out)
 }
@@ -82,11 +86,13 @@ mod tests {
 
     #[test]
     fn rle_and_hash() {
-        let data: Vec<u8> = (0..6400).map(|i| if i % 128 < 90 { 1 } else { 0 }).collect();
-        let enc = rle_encode(&data);
-        assert!(enc.len() < 400);
-        assert_eq!(rle_decode(&enc, 6400).unwrap(), data);
+        let cells: Vec<Voxel> = (0..6400).map(|i| Voxel(if i % 128 < 90 { 1 } else { 0x0405 })).collect();
+        let enc = rle_encode(&cells);
+        assert!(enc.len() < 600);
+        assert_eq!(rle_decode(&enc, 6400).unwrap(), cells);
         assert!(rle_decode(&enc, 100).is_none());
+        assert!(rle_decode(&enc[..enc.len() - 1], 6400).is_none());
+        let data: Vec<u8> = (0..6400).map(|i| if i % 128 < 90 { 1 } else { 0 }).collect();
         let mut a = Hasher64::new();
         a.bytes(&data);
         let mut b = Hasher64::new();

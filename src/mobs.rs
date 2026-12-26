@@ -27,6 +27,15 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const ALL: [Kind; 2] = [Kind::Mossback, Kind::Gloomstalker];
+
+    /// The entity kind id that LAN messages use for this creature.
+    pub fn net_kind(self) -> u16 {
+        self as u16
+    }
+    pub fn from_net_kind(k: u16) -> Option<Kind> {
+        Kind::ALL.get(k as usize).copied()
+    }
     pub fn name(self) -> &'static str {
         match self {
             Kind::Mossback => "Mossback",

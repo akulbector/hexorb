@@ -12,7 +12,7 @@
 
 use crate::craft;
 use crate::mobs::{self, Kind, Mob};
-use crate::net::{self, Conn, Msg, NetMob, NetPlayer, Welcome};
+use crate::net::{self, Conn, Msg, NetEntity, NetPlayer, R, W, Welcome};
 use crate::planet;
 use crate::player::{Body, PLAYER_HALF_W, PLAYER_HEIGHT};
 use crate::world::{self, SaveState, World};
@@ -69,6 +69,24 @@ pub struct Pose {
     pub hurt: f32,
     pub speed: f32,
     pub flags: u8,
+}
+
+/// A creature as a snapshot entity; its body is health, hurt flash and
+/// speed.
+fn mob_entity(m: &Mob) -> NetEntity {
+    let mut body = W::default();
+    body.f32(m.health);
+    body.f32(m.hurt_flash);
+    body.f32(m.body.vel.length());
+    NetEntity { id: m.id, kind: m.kind.net_kind(), pos: m.body.feet_world().into(), heading: m.heading.into(), body: body.0 }
+}
+
+/// The creature kind and pose in a snapshot entity, if it is a creature.
+fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
+    let kind = Kind::from_net_kind(e.kind)?;
+    let mut r = R::new(&e.body);
+    let (health, hurt, speed) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?);
+    Some((kind, Pose { pos: Vec3::from(e.pos), heading: Vec3::from(e.heading), pitch: 0.0, health, hurt, speed, flags: 0 }))
 }
 
 impl Pose {
@@ -298,7 +316,7 @@ impl Game {
             let i = world::cell_index(t, k) as u32;
             let old = self.world.voxel(t, k);
             self.world.set_synced(i, b);
-            g.conn.send(&Msg::SetBlock { cell: i, expect: old, block: b });
+            g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b });
         } else {
             self.world.set_edit(t, k, b);
         }
@@ -310,7 +328,7 @@ impl Game {
         if let Role::Guest(g) = &mut self.role {
             let m = &mut self.mobs.list[i];
             m.hurt_flash = 0.3;
-            g.conn.send(&Msg::HitMob { id: m.id, damage: dmg, from: from.into() });
+            g.conn.send(&Msg::HitEntity { id: m.id, damage: dmg, from: from.into() });
         } else {
             self.mobs.hit(i, dmg, from);
         }
@@ -366,7 +384,7 @@ impl Game {
 
     pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3) {
         if let Role::Host(h) = &mut self.role {
-            let m = Msg::MobSound { kind: kind as u8, pos: pos.into() };
+            let m = Msg::EntitySound { kind: kind.net_kind(), pos: pos.into() };
             for c in &mut h.clients {
                 c.conn.send(&m);
             }

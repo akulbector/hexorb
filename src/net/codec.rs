@@ -1,6 +1,5 @@
 use super::*;
-use crate::craft::{Item, NOTHING};
-use crate::world::{item_from_legacy, legacy_item_id, legacy_voxel, voxel_from_legacy};
+use crate::world::{get_hotbar, get_inventory, get_state, put_hotbar, put_inventory, put_state};
 
 #[derive(Default)]
 pub struct W(pub Vec<u8>);
@@ -106,57 +105,25 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
     Ok(NetPlayer { id: r.u16()?, pos: r.v3()?, heading: r.v3()?, pitch: r.f32()?, health: r.f32()?, flags: r.u8()? })
 }
 
-fn put_items(w: &mut W, items: &[Item; 9]) {
-    for &i in items {
-        w.u8(legacy_item_id(i));
-    }
+fn put_entity(w: &mut W, e: &NetEntity) {
+    w.u32(e.id);
+    w.u16(e.kind);
+    w.v3(e.pos);
+    w.v3(e.heading);
+    w.u16(e.body.len() as u16);
+    w.0.extend_from_slice(&e.body);
 }
 
-fn get_items(r: &mut R) -> Result<[Item; 9], String> {
-    let mut out = [NOTHING; 9];
-    for (o, &id) in out.iter_mut().zip(r.take(9)?) {
-        *o = item_from_legacy(id).unwrap_or(NOTHING);
-    }
-    Ok(out)
+fn get_entity(r: &mut R) -> Result<NetEntity, String> {
+    let (id, kind, pos, heading) = (r.u32()?, r.u16()?, r.v3()?, r.v3()?);
+    let n = r.u16()? as usize;
+    Ok(NetEntity { id, kind, pos, heading, body: r.take(n)?.to_vec() })
 }
 
-fn put_inventory(w: &mut W, items: &[(Item, u32)]) {
-    w.u32(items.len() as u32);
-    for &(i, n) in items {
-        w.u8(legacy_item_id(i));
-        w.u32(n);
-    }
-}
-
-/// Items with ids that no item has are left out.
-fn get_inventory(r: &mut R) -> Result<Vec<(Item, u32)>, String> {
-    let n = r.count(5)?;
-    let mut items = Vec::with_capacity(n);
-    for _ in 0..n {
-        let (id, count) = (r.u8()?, r.u32()?);
-        if let Some(i) = item_from_legacy(id) {
-            items.push((i, count));
-        }
-    }
-    Ok(items)
-}
-
-pub fn put_save(w: &mut W, s: &SaveState) {
-    for v in s.player {
-        w.f32(v);
-    }
-    put_items(w, &s.hotbar);
-    put_inventory(w, &s.inventory);
-}
-
-pub fn get_save(r: &mut R) -> Result<SaveState, String> {
-    let mut player = [0f32; 8];
-    for p in player.iter_mut() {
-        *p = r.f32()?;
-    }
-    let hotbar = get_items(r)?;
-    let inventory = get_inventory(r)?;
-    Ok(SaveState { player, inventory, hotbar })
+/// A cell value from the other side; both run the same version, so a block
+/// id this version lacks means a damaged message.
+fn get_voxel(r: &mut R) -> Result<Voxel, String> {
+    Voxel(r.u16()?).known().ok_or_else(|| "unknown block".to_string())
 }
 
 impl Msg {
@@ -165,7 +132,7 @@ impl Msg {
             Msg::Hello { .. } => 1,
             Msg::Refuse { .. } => 2,
             Msg::Welcome(_) => 3,
-            Msg::Blocks { .. } => 4,
+            Msg::Cells { .. } => 4,
             Msg::InitDone => 5,
             Msg::RequestChunks { .. } => 6,
             Msg::ChunkData { .. } => 7,
@@ -174,11 +141,11 @@ impl Msg {
             Msg::PlayerLeft { .. } => 10,
             Msg::PlayerState { .. } => 11,
             Msg::Inventory { .. } => 12,
-            Msg::SetBlock { .. } => 13,
-            Msg::HitMob { .. } => 14,
+            Msg::SetCell { .. } => 13,
+            Msg::HitEntity { .. } => 14,
             Msg::HitPlayer { .. } => 15,
             Msg::Hurt { .. } => 16,
-            Msg::MobSound { .. } => 17,
+            Msg::EntitySound { .. } => 17,
             Msg::Notice { .. } => 18,
             Msg::Bye => 19,
         }
@@ -209,7 +176,7 @@ impl Msg {
                 match &wl.saved {
                     Some(s) => {
                         w.u8(1);
-                        put_save(&mut w, s);
+                        put_state(&mut w, s);
                     }
                     None => w.u8(0),
                 }
@@ -225,11 +192,11 @@ impl Msg {
                     w.str(name);
                 }
             }
-            Msg::Blocks { cells } => {
+            Msg::Cells { cells } => {
                 w.u32(cells.len() as u32);
-                for &(c, b) in cells {
+                for &(c, v) in cells {
                     w.u32(c);
-                    w.u8(legacy_voxel(b));
+                    w.u16(v.0);
                 }
             }
             Msg::InitDone | Msg::Bye => {}
@@ -239,26 +206,20 @@ impl Msg {
                     w.u32(i);
                 }
             }
-            Msg::ChunkData { id, data } => {
+            Msg::ChunkData { id, cells } => {
                 w.u32(*id);
-                w.bytes(data);
+                w.bytes(&rle_encode(cells));
             }
-            Msg::Snapshot { host_t, time, players, mobs } => {
+            Msg::Snapshot { host_t, time, players, entities } => {
                 w.f32(*host_t);
                 w.f32(*time);
                 w.u32(players.len() as u32);
                 for p in players {
                     put_player(&mut w, p);
                 }
-                w.u32(mobs.len() as u32);
-                for m in mobs {
-                    w.u32(m.id);
-                    w.u8(m.kind);
-                    w.v3(m.pos);
-                    w.v3(m.heading);
-                    w.f32(m.health);
-                    w.f32(m.hurt);
-                    w.f32(m.speed);
+                w.u32(entities.len() as u32);
+                for e in entities {
+                    put_entity(&mut w, e);
                 }
             }
             Msg::PlayerJoined { id, name } => {
@@ -275,14 +236,14 @@ impl Msg {
             }
             Msg::Inventory { items, hotbar } => {
                 put_inventory(&mut w, items);
-                put_items(&mut w, hotbar);
+                put_hotbar(&mut w, hotbar);
             }
-            Msg::SetBlock { cell, expect, block } => {
+            Msg::SetCell { cell, expect, to } => {
                 w.u32(*cell);
-                w.u8(legacy_voxel(*expect));
-                w.u8(legacy_voxel(*block));
+                w.u16(expect.0);
+                w.u16(to.0);
             }
-            Msg::HitMob { id, damage, from } => {
+            Msg::HitEntity { id, damage, from } => {
                 w.u32(*id);
                 w.f32(*damage);
                 w.v3(*from);
@@ -302,8 +263,8 @@ impl Msg {
                     None => w.u8(0),
                 }
             }
-            Msg::MobSound { kind, pos } => {
-                w.u8(*kind);
+            Msg::EntitySound { kind, pos } => {
+                w.u16(*kind);
                 w.v3(*pos);
             }
         }
@@ -342,7 +303,7 @@ impl Msg {
                 let seed = r.u64()?;
                 let time = r.f32()?;
                 let spawn = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
-                let saved = if r.u8()? == 1 { Some(get_save(&mut r)?) } else { None };
+                let saved = if r.u8()? == 1 { Some(get_state(&mut r)?) } else { None };
                 let n = r.count(8)?;
                 let mut gen_hashes = Vec::with_capacity(n);
                 for _ in 0..n {
@@ -358,12 +319,12 @@ impl Msg {
                 Msg::Welcome(Box::new(Welcome { id, seed, time, spawn, saved, gen_hashes, host_name, pvp, players }))
             }
             4 => {
-                let n = r.count(5)?;
+                let n = r.count(6)?;
                 let mut cells = Vec::with_capacity(n);
                 for _ in 0..n {
-                    cells.push((r.u32()?, voxel_from_legacy(r.u8()?)));
+                    cells.push((r.u32()?, get_voxel(&mut r)?));
                 }
-                Msg::Blocks { cells }
+                Msg::Cells { cells }
             }
             5 => Msg::InitDone,
             6 => {
@@ -374,7 +335,14 @@ impl Msg {
                 }
                 Msg::RequestChunks { ids }
             }
-            7 => Msg::ChunkData { id: r.u32()?, data: r.bytes()? },
+            7 => {
+                let id = r.u32()?;
+                let cells = rle_decode(&r.bytes()?, MAX_CHUNK_CELLS).ok_or("bad chunk data")?;
+                if cells.iter().any(|v| v.known().is_none()) {
+                    return Err("unknown block".into());
+                }
+                Msg::ChunkData { id, cells }
+            }
             8 => {
                 let host_t = r.f32()?;
                 let time = r.f32()?;
@@ -383,34 +351,26 @@ impl Msg {
                 for _ in 0..n {
                     players.push(get_player(&mut r)?);
                 }
-                let n = r.count(41)?;
-                let mut mobs = Vec::with_capacity(n);
+                let n = r.count(32)?;
+                let mut entities = Vec::with_capacity(n);
                 for _ in 0..n {
-                    mobs.push(NetMob {
-                        id: r.u32()?,
-                        kind: r.u8()?,
-                        pos: r.v3()?,
-                        heading: r.v3()?,
-                        health: r.f32()?,
-                        hurt: r.f32()?,
-                        speed: r.f32()?,
-                    });
+                    entities.push(get_entity(&mut r)?);
                 }
-                Msg::Snapshot { host_t, time, players, mobs }
+                Msg::Snapshot { host_t, time, players, entities }
             }
             9 => Msg::PlayerJoined { id: r.u16()?, name: r.str()? },
             10 => Msg::PlayerLeft { id: r.u16()?, reason: r.str()? },
             11 => Msg::PlayerState { t: r.f32()?, p: get_player(&mut r)? },
-            12 => Msg::Inventory { items: get_inventory(&mut r)?, hotbar: get_items(&mut r)? },
-            13 => Msg::SetBlock { cell: r.u32()?, expect: voxel_from_legacy(r.u8()?), block: voxel_from_legacy(r.u8()?) },
-            14 => Msg::HitMob { id: r.u32()?, damage: r.f32()?, from: r.v3()? },
+            12 => Msg::Inventory { items: get_inventory(&mut r)?, hotbar: get_hotbar(&mut r)? },
+            13 => Msg::SetCell { cell: r.u32()?, expect: get_voxel(&mut r)?, to: get_voxel(&mut r)? },
+            14 => Msg::HitEntity { id: r.u32()?, damage: r.f32()?, from: r.v3()? },
             15 => Msg::HitPlayer { id: r.u16()?, damage: r.f32()?, from: r.v3()? },
             16 => {
                 let damage = r.f32()?;
                 let from = if r.u8()? == 1 { Some(r.v3()?) } else { None };
                 Msg::Hurt { damage, from }
             }
-            17 => Msg::MobSound { kind: r.u8()?, pos: r.v3()? },
+            17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()? },
             18 => Msg::Notice { text: r.str()? },
             19 => Msg::Bye,
             t => return Err(format!("unknown message type {t}")),
@@ -425,8 +385,8 @@ impl Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::craft;
-    use crate::world;
+    use crate::craft::{self, NOTHING};
+    use crate::world::{self, Voxel};
 
     fn every_message() -> Vec<Msg> {
         let p = NetPlayer { id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5 };
@@ -456,26 +416,29 @@ mod tests {
                 pvp: false,
                 players: vec![],
             })),
-            Msg::Blocks { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u32::MAX, world::water_flow(4))] },
+            Msg::Cells { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u32::MAX, world::water_flow(4))] },
             Msg::InitDone,
             Msg::RequestChunks { ids: vec![0, 6743] },
-            Msg::ChunkData { id: 42, data: rle_encode(&[1, 1, 1, 0, 0, 5]) },
+            Msg::ChunkData { id: 42, cells: vec![Voxel(1), Voxel(1), Voxel(1), Voxel(0), Voxel(0), world::lava_flow(2)] },
             Msg::Snapshot {
                 host_t: 12.5,
                 time: 240.0,
                 players: vec![p.clone(), NetPlayer { id: 0, ..p.clone() }],
-                mobs: vec![NetMob { id: 9, kind: 1, pos: [3.0, 4.0, 5.0], heading: [1.0, 0.0, 0.0], health: 7.0, hurt: 0.2, speed: 1.4 }],
+                entities: vec![
+                    NetEntity { id: 9, kind: 1, pos: [3.0, 4.0, 5.0], heading: [1.0, 0.0, 0.0], body: vec![1, 2, 3, 4] },
+                    NetEntity { id: 10, kind: 900, pos: [0.0; 3], heading: [0.0, 0.0, 1.0], body: vec![] },
+                ],
             },
             Msg::PlayerJoined { id: 4, name: "Guest".into() },
             Msg::PlayerLeft { id: 4, reason: "quit".into() },
             Msg::PlayerState { t: 3.25, p },
             Msg::Inventory { items: vec![(craft::SAND, 64)], hotbar: [craft::SAND, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING] },
-            Msg::SetBlock { cell: 77, expect: Voxel(3), block: Voxel(0) },
-            Msg::HitMob { id: 9, damage: 4.0, from: [0.0, 1.0, 0.0] },
+            Msg::SetCell { cell: 77, expect: Voxel(3), to: world::water_flow(1) },
+            Msg::HitEntity { id: 9, damage: 4.0, from: [0.0, 1.0, 0.0] },
             Msg::HitPlayer { id: 1, damage: 2.0, from: [0.0, 0.0, 1.0] },
             Msg::Hurt { damage: 3.0, from: Some([1.0, 0.0, 0.0]) },
             Msg::Hurt { damage: 1.0, from: None },
-            Msg::MobSound { kind: 0, pos: [0.5, 0.5, 0.5] },
+            Msg::EntitySound { kind: 0, pos: [0.5, 0.5, 0.5] },
             Msg::Notice { text: "Guest joined".into() },
             Msg::Bye,
         ]
@@ -505,10 +468,30 @@ mod tests {
         // known bytes: the layout must not depend on the platform
         let hello = Msg::Hello { protocol: 1, version: "v".into(), name: "n".into(), grid_hash: 2 }.encode();
         assert_eq!(hello, [23, 0, 0, 0, 1, b'H', b'X', b'R', b'B', 1, 0, 0, 0, 1, 0, b'v', 1, 0, b'n', 2, 0, 0, 0, 0, 0, 0, 0]);
-        let blocks = Msg::Blocks { cells: vec![(0x01020304, Voxel(9))] }.encode();
-        assert_eq!(blocks, [10, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 9]);
-        let f = Msg::HitMob { id: 1, damage: 1.0, from: [0.0, -2.0, 0.5] }.encode();
+        let cells = Msg::Cells { cells: vec![(0x01020304, Voxel::new(world::WATER, 3))] }.encode();
+        assert_eq!(cells, [11, 0, 0, 0, 4, 1, 0, 0, 0, 4, 3, 2, 1, 5, 12]);
+        let f = Msg::HitEntity { id: 1, damage: 1.0, from: [0.0, -2.0, 0.5] }.encode();
         assert_eq!(&f[9..13], &[0, 0, 0x80, 0x3f]);
+    }
+
+    #[test]
+    fn every_chunk_fits_a_chunk_message() {
+        let w = world::World::empty(crate::planet::Grid::new(), 1);
+        let most = (0..crate::mesh::chunk_count(&w)).map(|c| w.chunk_cells(c).count()).max().unwrap();
+        assert!(most <= MAX_CHUNK_CELLS, "{most} cells");
+    }
+
+    /// Cells with block ids this version lacks are refused, not stored.
+    #[test]
+    fn unknown_blocks_are_refused() {
+        for m in [
+            Msg::Cells { cells: vec![(5, Voxel(999))] },
+            Msg::SetCell { cell: 5, expect: Voxel(0), to: Voxel(999) },
+            Msg::ChunkData { id: 1, cells: vec![Voxel(0), Voxel(999)] },
+        ] {
+            let one = m.encode();
+            assert_eq!(Msg::decode(&one[4..]), Err("unknown block".to_string()), "{m:?}");
+        }
     }
 
     #[test]

@@ -212,18 +212,17 @@ impl Game {
     fn guest_handle(&mut self, m: Msg) {
         let now = self.net_clock();
         match m {
-            Msg::Blocks { cells } => {
+            Msg::Cells { cells } => {
                 for (i, b) in cells {
                     self.world.set_synced(i, b);
                 }
             }
-            Msg::ChunkData { id, data } => {
-                let n = self.world.chunk_cells(id as usize).count();
-                if let Some(cells) = net::rle_decode(&data, n) {
-                    if cells.len() == n {
-                        let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
-                        for (i, b) in idx.into_iter().zip(cells) {
-                            self.world.set_synced(i as u32, world::voxel_from_legacy(b));
+            Msg::ChunkData { id, cells } => {
+                if (id as usize) < crate::mesh::chunk_count(&self.world) {
+                    let idx: Vec<usize> = self.world.chunk_cells(id as usize).collect();
+                    if cells.len() == idx.len() {
+                        for (i, v) in idx.into_iter().zip(cells) {
+                            self.world.set_synced(i as u32, v);
                         }
                     }
                 }
@@ -235,7 +234,7 @@ impl Game {
                 }
                 self.check_guest_ready();
             }
-            Msg::Snapshot { host_t, time, players, mobs } => {
+            Msg::Snapshot { host_t, time, players, entities } => {
                 let Role::Guest(g) = &mut self.role else { return };
                 g.clock.observe(host_t as f64, now);
                 let t = host_t as f64;
@@ -250,11 +249,11 @@ impl Game {
                     rp.track.push(t, Pose::of_player(p));
                 }
                 g.mob_ids.clear();
-                for m in &mobs {
-                    g.mob_ids.push(m.id);
-                    let kind = if m.kind == 1 { Kind::Gloomstalker } else { Kind::Mossback };
-                    let mt = g.mobs.entry(m.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });
-                    mt.track.push(t, Pose { pos: Vec3::from(m.pos), heading: Vec3::from(m.heading), pitch: 0.0, health: m.health, hurt: m.hurt, speed: m.speed, flags: 0 });
+                for e in &entities {
+                    let Some((kind, pose)) = mob_pose(e) else { continue };
+                    g.mob_ids.push(e.id);
+                    let mt = g.mobs.entry(e.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });
+                    mt.track.push(t, pose);
                 }
                 let ids = g.mob_ids.clone();
                 g.mobs.retain(|id, _| ids.contains(id));
@@ -281,11 +280,9 @@ impl Game {
                 }
             }
             Msg::Hurt { damage, from } => self.damage(damage, from.map(Vec3::from)),
-            Msg::MobSound { kind, pos } => {
-                let d = (Vec3::from(pos) - self.player.eye_world()).length();
-                let g = (1.0 - d / 30.0).max(0.0);
-                if g > 0.0 {
-                    self.audio.play(if kind == 1 { crate::sound::Sfx::StalkerGrowl(g) } else { crate::sound::Sfx::MossbackCall(g) });
+            Msg::EntitySound { kind, pos } => {
+                if let Some(kind) = Kind::from_net_kind(kind) {
+                    self.hear_mob_call(kind, Vec3::from(pos));
                 }
             }
             Msg::Notice { text } => self.say(text),

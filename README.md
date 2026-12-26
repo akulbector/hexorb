@@ -52,7 +52,7 @@ The start screen offers **Single player**, **Host LAN game** and **Join LAN game
 - **Water and lava.** Both flow. Lava burns, and turns to stone where it meets water.
 - **Creatures.** Mossbacks graze by day and run when hit. Gloomstalkers come out at night and in caves and attack.
 - **Day and night**, with sound synthesized in code (no audio files) and textures drawn in the shader (no image files).
-- **Saving.** The world and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from.
+- **Saving.** The world and your position, health and inventory are saved to `planet_save.bin` in the folder you start the game from. Saves from earlier versions still load; after the game saves again, those earlier versions cannot read the file.
 
 ## Playing on a LAN
 
@@ -77,7 +77,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 39 tests
+cargo test                        # 50 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback, no window
 ```
@@ -98,3 +98,5 @@ The code was written by AI coding agents (Claude, Gemini and GPT models) directe
 ## Stack
 
 Rust 2024 with [wgpu](https://wgpu.rs) 31, winit 0.30, glam, cpal 0.18, bytemuck, pollster and png. Noise, terrain, meshing, physics, networking and saving are written in this repository with no game engine.
+
+Blocks, items and recipes are rows in the tables in `src/defs/`; the comment at the top of `src/defs/mod.rs` says how to add one.
