@@ -136,14 +136,22 @@ impl Game {
                         self.change_block(cell.0, cell.1, AIR);
                         self.audio.play(Sfx::Break(def.sound.brightness()));
                         self.burst(cell, b);
+                        self.wear_held_tool(1);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
                                 self.drops.mined(&self.world, cell, item, self.player.up());
                             }
+                            if !self.inv.can_add(item, 1) {
+                                if !self.full_notice_shown {
+                                    self.say("Inventory full");
+                                    self.full_notice_shown = true;
+                                }
+                            } else {
+                                self.full_notice_shown = false;
+                            }
                         } else if def.drop.is_some() {
                             self.say(format!("Needs tier {}", def.min_tier));
                         }
-                        self.wear_held_tool(1);
                         self.dig = None;
                         let count = drop.map(|i| self.inv.count(i)).unwrap_or(0);
                         self.smoke_note(|| {
@@ -212,6 +220,7 @@ impl Game {
                 } else if self.lost_reason().is_some() {
                     self.say("Disconnected");
                 } else if self.inv.take_from_slot(self.hotbar, 1).is_some() {
+                    self.full_notice_shown = false;
                     self.change_block(cell.0, cell.1, block);
                     self.audio.play(Sfx::Place);
                     let got = self.world.get(cell.0, cell.1);
@@ -315,15 +324,30 @@ mod tests {
         assert_eq!(g.drops.list[0].state.stack, craft::Stack::new(craft::STONE, 1).unwrap());
         assert_eq!(g.inv.slot(0), None, "pick broke at 0 durability");
         assert!(g.message.0.contains("Wood pick broke"), "got: {}", g.message.0);
-        // Full slots leave loot on the ground.
+        // Full slots leave loot on the ground and show the notice once.
         g.inv = Inventory::new();
         for _ in 0..craft::INV_SLOTS {
             assert_eq!(g.inv.add(craft::SAND, 64), 0);
         }
+        g.message = (String::new(), 0.0);
         g.world.set_edit(t, 50, world::DIRT);
         g.dig_block(5.0);
         assert_eq!(g.world.get(t, 50), AIR);
         assert_eq!(g.drops.list[1].state.stack.item, craft::DIRT);
+        assert_eq!(g.message.0, "Inventory full");
+        assert!(g.message.1 > 0.0 && g.message.1 <= 2.0);
+        // Digging another block while still full does not spam the notice.
+        g.message = (String::new(), 0.0);
+        g.world.set_edit(t, 50, world::DIRT);
+        g.dig_block(5.0);
+        assert_eq!(g.message.0, "");
+        assert_eq!(g.message.1, 0.0);
+        // Freeing a slot re-arms the notice for the next time it fills up.
+        g.inv.take_from_slot(0, 64);
+        g.world.set_edit(t, 50, world::DIRT);
+        g.dig_block(5.0);
+        assert!(!g.full_notice_shown);
+        assert_eq!(g.message.0, "");
     }
 
     #[test]

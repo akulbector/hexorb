@@ -177,6 +177,7 @@ fn distance2(a: &Body, b: &Body) -> f32 {
 
 impl Game {
     pub(super) fn drop_held(&mut self, all: bool) {
+        self.full_notice_shown = false;
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Drop { slot: self.hotbar as u8, all });
         } else {

@@ -107,6 +107,8 @@ struct Game {
     cursor: (f32, f32),
     screen: (f32, f32),
     message: (String, f32),
+    /// full-inventory notice already shown since space was last free
+    full_notice_shown: bool,
     spawn: (Vec3, f32),
     deaths: u32,
     /// seconds of respawn safety left (see `mobs::SAFE_TIME`)
@@ -278,6 +280,7 @@ impl Game {
             cursor: (0.0, 0.0),
             screen: (1280.0, 720.0),
             message: (String::new(), 0.0),
+            full_notice_shown: false,
             spawn,
             deaths: 0,
             safe: 0.0,
