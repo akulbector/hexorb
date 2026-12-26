@@ -131,7 +131,7 @@ fn fish(w:&World,s:&mut Flying,dt:f32)->Option<Item>{
         s.vel=Vec3::ZERO;
         s.pos=s.pos.normalize()*w.spec().radius(surface-0.04);
         s.age+=dt;
-        if s.age>=3.5 {return Some(w.biome(t).def().fish);}
+        if s.age>=3.5 {return Some(w.biome(t).def().fish).filter(|&f| f != craft::NOTHING);}
     } else if w.get(t,y.floor() as i32).is_solid() || s.vel==Vec3::ZERO || world::is_lava(w.get(t,y.floor() as i32)){
         s.age=s.kind.def().lifetime;
     } else {

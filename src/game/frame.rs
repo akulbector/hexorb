@@ -149,7 +149,11 @@ impl Game {
         let vig = if self.orbit { 0.0 } else { 0.22 + 0.12 * self.fov_boost };
         let dmg = if self.orbit { 0.0 } else { (self.player.hurt_timer / 0.45).clamp(0.0, 1.0) };
         let water_full = if self.settings.water == crate::settings::WaterQuality::Full { 1.0 } else { 0.0 };
-        let clouds_on = if self.settings.clouds { 1.0 } else { 0.0 };
+        let vault = self.under_vault();
+        let clouds_on = if self.settings.clouds && !vault { 1.0 } else { 0.0 };
+        // the vault's seams brighten and dim over 75 seconds
+        let seams = 0.82 + 0.18 * (self.time * std::f32::consts::TAU / 75.0).sin();
+        let fog_density = if vault && !self.orbit { 0.011 } else { fog_density };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
         let precip = world::weather::precip_at(
             self.realm.world.biome(self.player.body.tile),
@@ -169,6 +173,7 @@ impl Game {
             coarse: [coarse::effective_split_threshold(self.settings.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
             fx: [vig, dmg, self.fov_boost, water_full],
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
+            realm: [if vault { 1.0 } else { 0.0 }, seams, 0.0, 0.0],
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.realm.world, t, k, &mut self.outline_buf),
@@ -232,7 +237,12 @@ impl Game {
             aspect,
             sun: self.sun_dir(),
             moon,
-            quality: self.settings.shadows,
+            // the vault lights everything from above, so nothing casts a shadow
+            quality: if self.under_vault() {
+                crate::settings::ShadowQuality::Off
+            } else {
+                self.settings.shadows
+            },
             active: !self.orbit && self.draw_full_chunks(eye),
         }
     }

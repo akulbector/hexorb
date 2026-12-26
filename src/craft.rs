@@ -244,6 +244,8 @@ mod tests {
         let natural_blocks = [
             B_DIRT, GRASS, B_SAND, B_RED_SAND, B_SANDSTONE, B_BASALT, B_CLAY_MUD, B_LOG, B_LEAVES, B_SNOW, B_STONE, COAL_ORE, COPPER_ORE,
             IRON_ORE, ORE, ASTRAL_ORE, TALL_GRASS, B_SUNPETAL, B_SKYBELL, B_REEDS,
+            crate::defs::blocks::CINDER_ROCK, crate::defs::blocks::ASH, crate::defs::blocks::VENT_ROCK, crate::defs::blocks::HEARTSTONE_ORE,
+            crate::defs::blocks::SEAM_ORE, crate::defs::blocks::SHARD_STALK, crate::defs::blocks::ASH_REED,
         ];
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {
@@ -267,7 +269,7 @@ mod tests {
                 if have.contains(&want) {progress |= have.insert(give);}
             }
             if have.contains(&LINE) {
-                for b in crate::defs::biomes::BIOMES {progress|=have.insert(b.fish);}
+                for b in crate::defs::biomes::BIOMES.iter().filter(|b| b.fish != NOTHING) {progress|=have.insert(b.fish);}
             }
             if have.contains(&BUCKET) {
                 for (i,d) in ITEMS.iter().enumerate() {

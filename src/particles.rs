@@ -78,10 +78,14 @@ pub enum ParticleKind {
     ItemPickup = 10,
     Rain = 11,
     Snow = 12,
+    /// glowing ash drifting up through the air of the core
+    AshMote = 13,
+    /// steam rising from a scald vent
+    VentSteam = 14,
 }
 
 impl ParticleKind {
-    pub const ALL: [ParticleKind; 13] = [
+    pub const ALL: [ParticleKind; 15] = [
         Self::DigChip,
         Self::BlockBreak,
         Self::Footstep,
@@ -95,6 +99,8 @@ impl ParticleKind {
         Self::ItemPickup,
         Self::Rain,
         Self::Snow,
+        Self::AshMote,
+        Self::VentSteam,
     ];
 
     #[inline]
@@ -271,6 +277,32 @@ pub const PARTICLE_TABLE: &[ParticleSpec] = &[
         light: ParticleLight::WorldLit,
         shape: ParticleShape::Soft,
         roof_stop: true,
+        ambient: true,
+    },
+    // AshMote
+    ParticleSpec {
+        look: ParticleLook::Fixed([1.00, 0.56, 0.22]),
+        count: 1,
+        speed: (0.35, 0.25),
+        gravity: -0.12,
+        lifetime: (2.5, 4.5),
+        size: (0.032, 0.018),
+        light: ParticleLight::Emissive,
+        shape: ParticleShape::Spark,
+        roof_stop: false,
+        ambient: true,
+    },
+    // VentSteam
+    ParticleSpec {
+        look: ParticleLook::Fixed([0.88, 0.84, 0.82]),
+        count: 2,
+        speed: (0.45, 2.2),
+        gravity: -0.8,
+        lifetime: (0.9, 1.6),
+        size: (0.12, 0.34),
+        light: ParticleLight::WorldLit,
+        shape: ParticleShape::Soft,
+        roof_stop: false,
         ambient: true,
     },
 ];
@@ -466,10 +498,42 @@ impl Particles {
             if b == world::LAVA && !world.get(tile, k + 1).is_solid() && self.next_f32() < 0.28 {
                 let c = world.grid.center(tile) * spec.radius(k as f32 + 0.92);
                 self.emit(ParticleKind::LavaEmber, c, None, amount, tile);
+            } else if b == crate::defs::SCALD_VENT
+                && !world.get(tile, k + 1).is_solid()
+                && self.next_f32() < 0.5
+            {
+                let c = world.grid.center(tile) * spec.radius(k as f32 + 1.05);
+                self.emit(ParticleKind::VentSteam, c, None, amount, tile);
             } else if (b == world::PITCH_TORCH || b == world::LANTERN) && self.next_f32() < 0.35 {
                 let c = world.grid.center(tile) * spec.radius(k as f32 + 0.82);
                 self.emit(ParticleKind::TorchEmber, c, None, amount, tile);
             }
+        }
+    }
+
+    /// Glowing ash in the open air around `eye`, under a realm's vault.
+    pub fn emit_ash_motes(
+        &mut self,
+        world: &World,
+        eye: Vec3,
+        center_tile: u32,
+        amount: ParticleAmount,
+    ) {
+        if amount == ParticleAmount::Off
+            || self.list.len() >= amount.budget().min(MAX_PARTICLES) / 2
+            || self.next_f32() > 0.35
+        {
+            return;
+        }
+        let up = eye.normalize_or(Vec3::Y);
+        let (e1, e2) = planet::tangent_frame(up);
+        let ang = self.next_f32() * std::f32::consts::TAU;
+        let rad = 2.0 + self.next_f32() * 14.0;
+        let p = eye + (e1 * ang.cos() + e2 * ang.sin()) * rad + up * (self.next_f32() * 8.0 - 3.0);
+        let tile = world.grid.locate_from(p.normalize_or(up), center_tile);
+        let k = world.spec().layer_of_radius(p.length()).floor() as i32;
+        if world.get(tile, k) == world::AIR {
+            self.emit(ParticleKind::AshMote, p, None, amount, tile);
         }
     }
 

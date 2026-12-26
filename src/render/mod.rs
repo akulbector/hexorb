@@ -37,6 +37,9 @@ pub struct Uniforms {
     pub coarse: [f32; 4],
     pub fx: [f32; 4],
     pub sky_fx: [f32; 4],
+    /// x: 1 under a realm's vault, 0 under open sky; y: brightness of the
+    /// vault's glowing seams
+    pub realm: [f32; 4],
 }
 
 #[repr(C)]

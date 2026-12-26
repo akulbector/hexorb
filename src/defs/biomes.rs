@@ -76,6 +76,10 @@ pub struct Climate {
 }
 
 pub struct BiomeDef {
+    /// the realm whose generator places it; the surface climate picks only
+    /// surface biomes
+    pub realm: super::realms::RealmId,
+    /// what a line cast into its water catches; nothing in a realm without water
     pub fish:super::items::Item,
     pub name: &'static str,
     pub temp: (f32, f32),
@@ -99,6 +103,37 @@ pub struct BiomeDef {
     pub sky_tint: [f32; 3],
 }
 
+const SURFACE: super::realms::RealmId = super::realms::RealmId::SURFACE;
+
+/// A biome of the core realm: no climate box, water, fish or trees (its
+/// generator grows its own pillars), and `tint` for its haze.
+const fn core_biome(
+    name: &'static str,
+    surface: Block,
+    plants: &'static [PlantSpec],
+    tint: [f32; 3],
+) -> BiomeDef {
+    BiomeDef {
+        realm: super::realms::RealmId::CORE,
+        fish: super::items::NOTHING,
+        name,
+        temp: (0.0, 0.0),
+        moist: (0.0, 0.0),
+        elev: (0.0, 0.0),
+        spark: (0.0, 0.0),
+        weight: 1.0,
+        surface,
+        subsurface: blocks::CINDER_ROCK,
+        shore: surface,
+        base_height: 0.0,
+        height_amp: 1.0,
+        ridge_amp: 0.0,
+        trees: &[],
+        plants,
+        sky_tint: tint,
+    }
+}
+
 macro_rules! biomes {
     ($($id:literal $name:ident $def:expr;)*) => {
         $(pub const $name: Biome = Biome($id);)*
@@ -118,6 +153,7 @@ macro_rules! biomes {
 
 biomes! {
     0 POLAR_CAP BiomeDef {
+        realm: SURFACE,
         fish:super::items::CHAR,
         name: "Polar Cap",
         temp: (0.00, 0.21),
@@ -138,6 +174,7 @@ biomes! {
         sky_tint: [0.90, 0.95, 1.08],
     };
     1 BOREAL BiomeDef {
+        realm: SURFACE,
         fish:super::items::CHAR,
         name: "Boreal Pines",
         temp: (0.20, 0.43),
@@ -161,6 +198,7 @@ biomes! {
         sky_tint: [0.93, 0.97, 1.05],
     };
     2 MEADOW BiomeDef {
+        realm: SURFACE,
         fish:super::items::DART,
         name: "Hex Meadow",
         temp: (0.41, 0.68),
@@ -186,6 +224,7 @@ biomes! {
         sky_tint: [1.00, 1.00, 1.00],
     };
     3 MIRE_FEN BiomeDef {
+        realm: SURFACE,
         fish:super::items::DART,
         name: "Mire Fen",
         temp: (0.36, 0.80),
@@ -210,6 +249,7 @@ biomes! {
         sky_tint: [0.89, 0.97, 0.91],
     };
     4 SUN_DUNES BiomeDef {
+        realm: SURFACE,
         fish:super::items::FIN,
         name: "Sun Dunes",
         temp: (0.67, 1.00),
@@ -230,6 +270,7 @@ biomes! {
         sky_tint: [1.08, 0.98, 0.88],
     };
     5 OCHRE_SCRUB BiomeDef {
+        realm: SURFACE,
         fish:super::items::FIN,
         name: "Ochre Scrub",
         temp: (0.62, 1.00),
@@ -254,6 +295,7 @@ biomes! {
         sky_tint: [1.05, 1.00, 0.92],
     };
     6 HIGHLANDS BiomeDef {
+        realm: SURFACE,
         fish:super::items::CHAR,
         name: "Crag Highlands",
         temp: (0.18, 0.85),
@@ -277,6 +319,7 @@ biomes! {
         sky_tint: [0.94, 0.96, 1.04],
     };
     7 PRISM_REACH BiomeDef {
+        realm: SURFACE,
         fish:super::items::FIN,
         name: "Prism Reach",
         temp: (0.24, 0.92),
@@ -299,6 +342,11 @@ biomes! {
         ],
         sky_tint: [0.90, 0.92, 1.10],
     };
+    // The core realm's biomes: world/core.rs picks them from its own noise.
+    8 EMBER_FLATS core_biome("Ember Flats", blocks::CINDER_ROCK, &[PlantSpec { block: blocks::EMBER_MOSS, density: 0.09, support: PlantSupport::Dry }], [1.10, 0.62, 0.44]);
+    9 SHARD_GROVE core_biome("Shard Grove", blocks::CINDER_ROCK, &[PlantSpec { block: blocks::EMBER_MOSS, density: 0.03, support: PlantSupport::Dry }], [0.86, 0.66, 1.12]);
+    10 ASH_DUNES core_biome("Ash Dunes", blocks::ASH, &[PlantSpec { block: blocks::ASH_REED, density: 0.05, support: PlantSupport::Dry }], [0.92, 0.84, 0.80]);
+    11 VENT_RIDGES core_biome("Vent Ridges", blocks::VENT_ROCK, &[], [1.16, 0.52, 0.36]);
 }
 
 impl Biome {
@@ -322,7 +370,16 @@ fn range_dist(v: f32, (lo, hi): (f32, f32)) -> f32 {
     }
 }
 
-/// Smooth affinity of a climate point for every biome row.
+/// The biomes the surface climate picks from.
+pub fn surface_biomes() -> impl Iterator<Item = Biome> {
+    ALL_BIOMES
+        .iter()
+        .copied()
+        .filter(|b| b.def().realm == SURFACE)
+}
+
+/// Smooth affinity of a climate point for every biome row; 0 for the
+/// biomes of other realms.
 #[inline]
 pub fn biome_weights(c: Climate) -> [f32; BIOME_COUNT] {
     let mut w = [0.0f32; BIOME_COUNT];
@@ -332,7 +389,11 @@ pub fn biome_weights(c: Climate) -> [f32; BIOME_COUNT] {
         let de = range_dist(c.elev, b.elev);
         let ds = range_dist(c.spark, b.spark);
         let d2 = dt * dt * 1.5 + dm * dm * 1.1 + de * de * 1.6 + ds * ds * 1.8;
-        *slot = (-d2 * 130.0).exp() * b.weight;
+        *slot = if b.realm == SURFACE {
+            (-d2 * 130.0).exp() * b.weight
+        } else {
+            0.0
+        };
     }
     w
 }
@@ -392,7 +453,9 @@ pub fn check() -> Result<(), String> {
         ensure!(b.temp.0 <= b.temp.1 && b.moist.0 <= b.moist.1 && b.elev.0 <= b.elev.1 && b.spark.0 <= b.spark.1, "{}: inverted range", b.name);
         ensure!(b.surface.is_solid() && b.subsurface.is_solid() && b.shore.is_solid(), "{}: terrain blocks must be solid", b.name);
         ensure!(b.height_amp > 0.0 && b.ridge_amp >= 0.0 && b.weight > 0.0, "{}: bad height parameters", b.name);
-        ensure!(b.surface.def().soil || b.surface == blocks::SNOW || b.surface == blocks::RED_SAND || b.surface == blocks::STONE, "{}: unexpected surface", b.name);
+        ensure!(b.realm != SURFACE || b.surface.def().soil || b.surface == blocks::SNOW || b.surface == blocks::RED_SAND || b.surface == blocks::STONE, "{}: unexpected surface", b.name);
+        ensure!(super::realms::RealmId::known(b.realm.0).is_some(), "{}: unknown realm", b.name);
+        ensure!((b.realm == SURFACE) == (b.fish != super::items::NOTHING), "{}: surface biomes and only they have fish", b.name);
         for t in b.trees {
             ensure!(t.min_height >= 2 && t.min_height <= t.max_height && t.density > 0.0 && t.density <= 1.0, "{}: bad tree spec", b.name);
             ensure!(t.trunk.is_solid() && t.leaves.is_solid(), "{}: tree blocks must be solid", b.name);

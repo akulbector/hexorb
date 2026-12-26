@@ -8,6 +8,9 @@ impl Game {
         if self.smoke_state.size.on {
             return self.size_smoke_input();
         }
+        if self.smoke_state.realm.on {
+            return self.realm_smoke_input();
+        }
         if self.smoke {
             let n = self.frame_no;
             let mut i = Input::none();

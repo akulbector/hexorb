@@ -230,4 +230,37 @@ mod tests {
         assert_eq!(core.world.loaded_count(), 0);
         assert!(core.stream.is_none());
     }
+
+    #[test]
+    fn scald_vents_hurt_only_a_player_standing_on_them() {
+        let mut g = game();
+        g.safe = 0.0;
+        let t = g.player.body.tile;
+        g.player.body.y = 51.0;
+        g.player.body.on_ground = true;
+        g.realm
+            .world
+            .set_edit(t, 50, crate::defs::blocks::SCALD_VENT);
+        let hp = g.player.health;
+        g.burn(0.1);
+        assert!(g.player.health < hp, "standing on a vent hurts");
+        let hp = g.player.health;
+        g.burn(0.1);
+        assert_eq!(g.player.health, hp, "at most one hurt each half second");
+        g.player.flying = true;
+        g.burn(1.0);
+        assert_eq!(g.player.health, hp, "flying over a vent is safe");
+    }
+
+    #[test]
+    fn under_the_vault_the_light_comes_from_overhead_all_day() {
+        let mut g = game();
+        let dir = g.player.up();
+        g.enter_realm(RealmId::CORE, dir, 110.0);
+        for time in [0.0, 300.0, 600.0, 900.0] {
+            g.time = time;
+            assert!(!g.is_night(), "never night under the vault");
+            assert!(g.sun_dir().dot(g.player.up()) > 0.99);
+        }
+    }
 }

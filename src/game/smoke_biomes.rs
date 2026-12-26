@@ -2,7 +2,7 @@
 //! frame-time measurements, run after every existing smoke frame.
 
 use super::*;
-use crate::defs::biomes::{self, Biome, ALL_BIOMES};
+use crate::defs::biomes::{self, Biome};
 
 impl Game {
     pub(super) fn biome_and_cave_gallery(&mut self, renderer: &mut Renderer) {
@@ -14,7 +14,7 @@ impl Game {
         self.player.flying = false;
 
         println!("--- biome shots ---");
-        for &biome in ALL_BIOMES {
+        for biome in biomes::surface_biomes() {
             self.shoot_biome(renderer, biome);
         }
         self.shoot_orbit_bands(renderer);

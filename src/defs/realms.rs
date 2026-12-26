@@ -27,6 +27,16 @@ pub enum Generator {
     Core,
 }
 
+/// What lights a realm and what its sky shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sky {
+    /// sun, moon, stars, clouds and the day
+    Sun,
+    /// the crust's underside overhead, lit by glowing seams that brighten
+    /// and dim slowly; no day or night and no shadows
+    Vault,
+}
+
 pub struct RealmDef {
     pub name: &'static str,
     /// folder of this realm's edits and entities inside the world folder;
@@ -39,6 +49,7 @@ pub struct RealmDef {
     /// sphere makes journeys shorter
     pub freq: fn(usize) -> usize,
     pub generator: Generator,
+    pub sky: Sky,
     pub weather: bool,
     /// keep only the regions near players loaded, even on a sphere small
     /// enough to hold whole, so the realm leaves memory when it is empty
@@ -49,11 +60,12 @@ fn same_freq(freq: usize) -> usize {
     freq
 }
 
-/// The core is a quarter of the surface across, between the Small and the
-/// Standard planet: walking one block there crosses 4 blocks of a Standard
-/// or Large surface and 16 of a Huge one.
+/// The core is half the surface across, at most the size of the Standard
+/// planet: walking one block there crosses 2 blocks of a Standard
+/// surface, 4 of a Large one and 16 of a Huge one. On the Small planet
+/// it is as big as the surface, which is the smallest sphere there is.
 fn core_freq(freq: usize) -> usize {
-    (freq / 4).clamp(40, 160)
+    (freq / 2).clamp(40, 160)
 }
 
 pub const REALMS: &[RealmDef] = &[
@@ -63,6 +75,7 @@ pub const REALMS: &[RealmDef] = &[
         seed_salt: 0,
         freq: same_freq,
         generator: Generator::Surface,
+        sky: Sky::Sun,
         weather: true,
         always_streams: false,
     },
@@ -72,6 +85,7 @@ pub const REALMS: &[RealmDef] = &[
         seed_salt: 0xC1D3_D33F_0000_0001,
         freq: core_freq,
         generator: Generator::Core,
+        sky: Sky::Vault,
         weather: false,
         always_streams: true,
     },
@@ -81,7 +95,6 @@ impl RealmId {
     /// The planet's surface, where every world starts.
     pub const SURFACE: RealmId = RealmId(0);
     /// The core realm, Cinderdeep.
-    #[cfg(test)]
     pub const CORE: RealmId = RealmId(1);
 
     /// The realm with this stored number, if this version has it.
@@ -130,7 +143,7 @@ mod tests {
 
     #[test]
     fn the_core_is_smaller_and_shortens_journeys() {
-        for (name, ratio) in [("Small", 1.0), ("Standard", 4.0), ("Large", 4.0), ("Huge", 16.0)] {
+        for (name, ratio) in [("Small", 1.0), ("Standard", 2.0), ("Large", 4.0), ("Huge", 16.0)] {
             let freq = crate::planet::PlanetSize::by_name(name).unwrap().freq;
             let (outer, inner) = (RealmId::SURFACE.spec(freq), RealmId::CORE.spec(freq));
             assert!((outer.r_sea / inner.r_sea - ratio).abs() < 1e-3, "{name}");

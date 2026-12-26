@@ -205,7 +205,7 @@ impl ClimateGen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::defs::biomes::{ALL_BIOMES, BIOME_COUNT};
+    use crate::defs::biomes::BIOME_COUNT;
     use crate::planet::{Grid, PlanetSpec};
 
     #[test]
@@ -247,7 +247,7 @@ mod tests {
             pole_temp_sum / pole_n as f64 + 0.5 < eq_temp_sum / eq_n as f64,
             "equator must be much warmer than poles"
         );
-        for &b in ALL_BIOMES {
+        for b in crate::defs::biomes::surface_biomes() {
             let pct = counts[b.0 as usize] as f64 * 100.0 / land as f64;
             assert!(
                 (2.0..=40.0).contains(&pct),
@@ -279,7 +279,7 @@ mod tests {
                 }
             }
         }
-        for &b in ALL_BIOMES {
+        for b in crate::defs::biomes::surface_biomes() {
             assert!(reached[b.0 as usize], "biome {} is not reachable from spawn", b.name());
         }
     }

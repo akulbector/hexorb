@@ -145,6 +145,13 @@ pub const RECIPES: &[Recipe] = &[
     kiln(SAND,LOG,GLASS),
     mix([GLASS,PLANKS,E,E,E,E,E],(WINDOW,2)),
     mix([PITCH_TORCH,GLASS,IRON_BAR,E,E,E,E],(LANTERN,1)),
+    // from the core realm's materials
+    mix([CINDER_ROCK,CINDER_ROCK,ASH,ASH,E,E,E],(CINDER_BRICK,4)),
+    mix([SEAM_CRYSTAL,CINDER_BRICK,E,E,E,E,E],(SEAM_LAMP,2)),
+    pick(HEARTSTONE,HEARTSTONE_PICK),
+    sword(HEARTSTONE,HEARTSTONE_SWORD),
+    jerkin(HEARTSTONE,HEARTSTONE_MANTLE),
+    mix([SEAM_CRYSTAL,GLASS,SHARD_STALK,E,E,E,E],(WAYGLASS,1)),
 ];
 
 impl Recipe {

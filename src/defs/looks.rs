@@ -162,6 +162,7 @@ pub const SLATE: Material = 203;
 pub const CREAM: Material = 204;
 pub const DUNE_SHELL: Material = 205;
 pub const DUNE_CREST: Material = 206;
+pub const HEART_WORN: Material = 207;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -184,6 +185,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (IRON_WORN, Look::speckle([0.72, 0.74, 0.78], 0.85, 0.2)),   // iron armour
     (GLIMMER_WORN, Look::speckle([0.4, 0.8, 0.92], 0.8, 0.3)),   // glimmer armour
     (CORE_WORN, Look::speckle([0.86, 0.48, 0.94], 0.85, 0.25)),  // corestone armour
+    (HEART_WORN, Look::speckle([0.78, 0.16, 0.20], 0.85, 0.25).glowing()), // heartstone armour
     (HARE_FUR, Look::speckle([0.92, 0.96, 1.0], 0.92, 0.10)),    // frosthare coat
     (DUNE_SHELL, Look::speckle([0.84, 0.58, 0.30], 0.88, 0.18)), // dunestrider carapace
     (DUNE_CREST, Look::speckle([0.96, 0.78, 0.36], 0.90, 0.14)), // dunestrider crest

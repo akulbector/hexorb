@@ -273,7 +273,8 @@ impl App {
         if let Some(p) = self.place.clone() {
             g.open_place(p);
         }
-        g.smoke_state.size.on = self.cli.smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
+        g.smoke_state.realm.on = self.cli.realm_smoke;
+        g.smoke_state.size.on = self.cli.smoke && !self.cli.realm_smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
         g.settings = self.menu.settings;
         g.name = self.menu.name.clone();
         self.start_game(g);
@@ -456,6 +457,7 @@ impl App {
                 coarse: [0.2, spec.freq as f32, 0.0, spec.layer_radius(spec.sea_level)],
                 fx: [0.0, 0.0, 0.0, 0.0],
                 sky_fx: [1.0, 0.0, 0.0, t / DAY_LENGTH * std::f32::consts::TAU],
+                realm: [0.0; 4],
             },
             view_proj: vp,
             cam: eye,
@@ -555,6 +557,20 @@ impl App {
         let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return false };
         if game.smoke_state.size.on {
             return Self::size_smoke_after_frame(game, renderer, self.startup_ms);
+        }
+        if game.smoke_state.realm.on {
+            if let Some(name) = game.smoke_state.realm.shot.take() {
+                Self::take_smoke_shot(game, renderer, &name);
+            }
+            if game.smoke_state.realm.done {
+                println!("--- realm run results ---");
+                println!("startup {:.0} ms", self.startup_ms);
+                for l in &game.smoke_state.log {
+                    println!("{l}");
+                }
+                return true;
+            }
+            return false;
         }
         let shot = if fixed {
             match frame_before {

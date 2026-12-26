@@ -25,6 +25,7 @@ mod save;
 mod smoke;
 mod smoke_field;
 mod smoke_light;
+mod smoke_realm;
 mod smoke_render;
 mod smoke_court;
 mod smoke_biomes;
@@ -396,8 +397,17 @@ impl Game {
         self.message = (s.into(), 2.0);
     }
 
+    /// Where the sun is. Under a vault there is none: the light comes from
+    /// straight above everywhere, so it is never night there.
     fn sun_dir(&self) -> Vec3 {
+        if self.under_vault() {
+            return self.player.up();
+        }
         rest::sun_at(self.time)
+    }
+
+    fn under_vault(&self) -> bool {
+        self.realm.id.def().sky == crate::defs::realms::Sky::Vault
     }
 
     fn is_night(&self) -> bool {

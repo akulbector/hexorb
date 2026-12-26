@@ -44,12 +44,16 @@ pub enum Sfx {
     Craft,
     Splash,
     ToolBreak,
+    /// a scald vent letting off steam nearby
+    VentHiss(f32),
 }
 
 struct Shared {
     muted: AtomicBool,
     water: AtomicU32,
     lava: AtomicU32,
+    /// the low drone of the core realm, 0..1
+    deep: AtomicU32,
 }
 
 pub struct Audio {
@@ -64,7 +68,7 @@ impl Audio {
     pub fn silent() -> Audio {
         Audio {
             tx: None,
-            shared: Arc::new(Shared { muted: AtomicBool::new(true), water: AtomicU32::new(0), lava: AtomicU32::new(0) }),
+            shared: Arc::new(Shared { muted: AtomicBool::new(true), water: AtomicU32::new(0), lava: AtomicU32::new(0), deep: AtomicU32::new(0) }),
             _stream: None,
             status: "sound off (smoke test)".into(),
         }
@@ -90,9 +94,10 @@ impl Audio {
         }
     }
 
-    pub fn set_ambience(&self, water: f32, lava: f32) {
+    pub fn set_ambience(&self, water: f32, lava: f32, deep: f32) {
         self.shared.water.store(water.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
         self.shared.lava.store(lava.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.shared.deep.store(deep.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn toggle_mute(&self) -> bool {
@@ -213,6 +218,9 @@ struct Synth {
     lava_pop: f32,
     lava_pop_f: f32,
     lava_pop_phase: f32,
+    deep_phase: [f32; 2],
+    deep_lfo: f32,
+    deep_lp: f32,
     check: u32,
 }
 
@@ -231,6 +239,9 @@ impl Synth {
             lava_pop: 0.0,
             lava_pop_f: 100.0,
             lava_pop_phase: 0.0,
+            deep_phase: [0.0; 2],
+            deep_lfo: 0.0,
+            deep_lp: 0.0,
             check: 0,
         }
     }
@@ -295,6 +306,12 @@ impl Synth {
                 n.lp = 0.4;
                 v.push(n);
                 v.push(Self::voice(Wave::Sine, 300.0, 520.0, 0.16, 0.08));
+            }
+            Sfx::VentHiss(g) => {
+                let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.9, 0.16 * g);
+                n.lp = 0.7;
+                n.attack = 0.12;
+                v.push(n);
             }
             Sfx::ToolBreak => {
                 let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.16, 0.35);
@@ -515,6 +532,19 @@ impl Synth {
                 out += (self.lava_pop_phase * std::f32::consts::TAU).sin() * (self.lava_pop / 0.08) * lava * 0.35;
             }
         }
+        let deep = f32::from_bits(self.shared.deep.load(Ordering::Relaxed));
+        if deep > 0.001 {
+            // two low tones a fifth apart that swell slowly, over a rumble
+            self.deep_lfo += dt * 0.07;
+            let swell = 0.6 + 0.4 * (self.deep_lfo * std::f32::consts::TAU).sin();
+            for (ph, f) in self.deep_phase.iter_mut().zip([41.0, 61.5]) {
+                *ph = (*ph + f * dt).fract();
+                out += (*ph * std::f32::consts::TAU).sin() * 0.11 * swell * deep;
+            }
+            let n = self.noise();
+            self.deep_lp += (n - self.deep_lp) * 0.004;
+            out += self.deep_lp * 0.9 * deep;
+        }
         if muted {
             return 0.0;
         }
@@ -555,10 +585,11 @@ mod tests {
             Sfx::Craft,
             Sfx::Splash,
             Sfx::ToolBreak,
+            Sfx::VentHiss(1.0),
         ];
         for s in all {
             let (tx, rx) = channel();
-            let shared = Arc::new(Shared { muted: AtomicBool::new(false), water: AtomicU32::new(0), lava: AtomicU32::new(0) });
+            let shared = Arc::new(Shared { muted: AtomicBool::new(false), water: AtomicU32::new(0), lava: AtomicU32::new(0), deep: AtomicU32::new(0) });
             let mut synth = Synth::new(48000.0, rx, shared);
             tx.send(s).unwrap();
             let mut peak = 0f32;
@@ -572,7 +603,7 @@ mod tests {
         }
         // ambience loops, then mute
         let (_tx, rx) = channel();
-        let shared = Arc::new(Shared { muted: AtomicBool::new(false), water: AtomicU32::new(0), lava: AtomicU32::new(0) });
+        let shared = Arc::new(Shared { muted: AtomicBool::new(false), water: AtomicU32::new(0), lava: AtomicU32::new(0), deep: AtomicU32::new(0) });
         shared.water.store(1.0f32.to_bits(), Ordering::Relaxed);
         shared.lava.store(1.0f32.to_bits(), Ordering::Relaxed);
         let mut synth = Synth::new(48000.0, rx, shared.clone());

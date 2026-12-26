@@ -42,6 +42,9 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
     let wp = u.inv_view_proj * vec4<f32>(i.ndc, 0.5, 1.0);
     let dir = normalize(wp.xyz / wp.w - u.cam.xyz);
     var col = sky_color_lin(dir);
+    if under_vault() {
+        return vec4<f32>(max(tone_map(col) + (hash2(i.clip.xy) - 0.5) / 255.0, vec3<f32>(0.0)), 1.0);
+    }
     let up = normalize(u.cam.xyz);
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.18, 0.22, sun_up) * (1.0 - u.params.x);

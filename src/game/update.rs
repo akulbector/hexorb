@@ -134,6 +134,9 @@ impl Game {
                 );
             }
             self.particles.emit_ambient_embers(&self.realm.world, eye, tile, self.settings.particles);
+            if self.under_vault() {
+                self.particles.emit_ash_motes(&self.realm.world, eye, tile, self.settings.particles);
+            }
         }
         self.particles.update(&self.realm.world, dt, self.settings.particles);
         self.safe = (self.safe - dt).max(0.0);
@@ -175,10 +178,21 @@ impl Game {
                 self.player.body.tile,
             );
         }
+        self.burn(dt);
+    }
+
+    /// Lava and scald vents hurt the player every half second.
+    pub(super) fn burn(&mut self, dt: f32) {
         self.lava_cd = (self.lava_cd - dt).max(0.0);
         if self.player.body.in_lava && self.lava_cd <= 0.0 {
             self.lava_cd = 0.5;
             self.hurt(2.0, None);
+        }
+        let p = &self.player.body;
+        let scalds = self.realm.world.get(p.tile, p.y.floor() as i32 - 1).def().scalds;
+        if p.on_ground && scalds > 0.0 && self.lava_cd <= 0.0 && !self.player.flying {
+            self.lava_cd = 0.5;
+            self.hurt(scalds * 0.5, None);
         }
     }
 
@@ -349,16 +363,21 @@ impl Game {
         self.ambience_timer -= dt;
         if self.ambience_timer <= 0.0 {
             self.ambience_timer = 0.5;
-            let (mut w, mut l) = (0, 0);
+            let (mut w, mut l, mut vents) = (0, 0, 0);
             let y = self.player.body.y as i32;
             for t in self.realm.world.grid.ring(self.player.body.tile, 4) {
                 for k in y - 4..y + 4 {
                     let b = self.realm.world.get(t, k);
                     w += is_water(b) as u32;
                     l += is_lava(b) as u32;
+                    vents += (b == crate::defs::SCALD_VENT) as u32;
                 }
             }
-            self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0);
+            let deep = if self.under_vault() { 1.0 } else { 0.0 };
+            self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0, deep);
+            if vents > 0 && crate::noise::hash01(self.sim_steps as i64, 0, 0, 7) < 0.3 {
+                self.audio.play(Sfx::VentHiss((vents as f32 / 3.0).min(1.0)));
+            }
         }
     }
 }

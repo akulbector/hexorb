@@ -9,6 +9,7 @@ struct U {
     coarse: vec4<f32>,   // x split_threshold, y base_face_blocks (freq), z orbit_rim_strength, w sea_radius
     fx: vec4<f32>,       // x vignette, y damage_flash, z sprint_blend, w water_full
     sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
+    realm: vec4<f32>,    // x 1 under a vault (no sun, moon or stars), y seam glow
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -207,9 +208,35 @@ fn sample_shadow(wpos: vec3<f32>, n: vec3<f32>, dist: f32, frag_xy: vec2<f32>) -
     return mix(1.0, vis, strength * (1.0 - dist_fade));
 }
 
+fn under_vault() -> bool {
+    return u.realm.x > 0.5;
+}
+
+// Haze under a vault: dark rock warmed by the seams, tinted by the biome.
+fn vault_haze(elev: f32) -> vec3<f32> {
+    let low = lin(vec3<f32>(0.30, 0.13, 0.08));
+    let high = lin(vec3<f32>(0.16, 0.07, 0.06));
+    return mix(low, high, clamp(elev, 0.0, 1.0)) * lin(u.fog_tint.rgb) * (0.7 + 0.4 * u.realm.y);
+}
+
+// The vault overhead: rock crossed by glowing seams that slowly pulse.
+fn vault_color(dir: vec3<f32>, elev: f32) -> vec3<f32> {
+    let p = dir * 12.0;
+    let n = noise3(p) * 0.65 + noise3(p * 2.7 + vec3<f32>(3.1, 1.7, 5.3)) * 0.35;
+    let seam = 1.0 - smoothstep(0.0, 0.012, abs(n - 0.5));
+    let halo = 1.0 - smoothstep(0.0, 0.06, abs(n - 0.5));
+    let rock = lin(vec3<f32>(0.13, 0.075, 0.06)) * (0.7 + 0.6 * noise3(p * 4.0));
+    let glow = lin(vec3<f32>(1.0, 0.62, 0.28)) * (seam * 1.1 + halo * 0.18) * u.realm.y;
+    let col = rock + glow * smoothstep(-0.1, 0.4, elev);
+    return mix(vault_haze(elev), col, smoothstep(0.02, 0.45, elev));
+}
+
 // Returns sky colour in linear light.
 fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let up = normalize(u.cam.xyz);
+    if under_vault() {
+        return vault_color(dir, dot(dir, up));
+    }
     let elev = dot(dir, up);
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.18, 0.24, sun_up);
@@ -249,7 +276,10 @@ fn apply_atmosphere(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32
     let density = u.params.w;
     if density > 0.0 || u.fog_tint.w > 0.0 || u.params.y > 0.5 {
         let dir = diff / max(dist, 1e-6);
-        let sky_fog = sky_color_lin(dir);
+        var sky_fog = sky_color_lin(dir);
+        if under_vault() {
+            sky_fog = vault_haze(dot(dir, normalize(u.cam.xyz)));
+        }
         let fogc = mix(lin(vec3<f32>(0.02, 0.025, 0.035)), sky_fog, sky_open);
         var fog = 0.0;
         if density > 0.0 {
@@ -294,6 +324,14 @@ struct SkyParts {
 // Split open-sky lighting (in linear light) into hemisphere ambient and direct
 // sun/moon diffuse so shadows multiply only the direct component.
 fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
+    if under_vault() {
+        // warm light from every side of the vault, a little more from above
+        let hemi_v = 0.5 + 0.5 * dot(n, up);
+        var v: SkyParts;
+        v.ambient = vec3<f32>(0.62, 0.42, 0.32) * (0.6 + 0.4 * hemi_v) * u.realm.y;
+        v.direct = vec3<f32>(0.0);
+        return v;
+    }
     let sun_up = dot(up, u.sun.xyz);
     let day = smoothstep(-0.12, 0.20, sun_up);
     let hemi = 0.5 + 0.5 * dot(n, up);

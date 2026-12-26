@@ -102,6 +102,8 @@ pub struct BlockDef {
     pub soil: bool,
     /// drawn as a small post, see `Fixture`
     pub fixture: Option<Fixture>,
+    /// damage a second to a player standing on it
+    pub scalds: f32,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -157,6 +159,7 @@ const SOLID: BlockDef = BlockDef {
     spawn_on: true,
     soil: false,
     fixture: None,
+    scalds: 0.0,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -183,6 +186,9 @@ macro_rules! blocks {
 }
 
 const STONE_GREY: [f32; 3] = [0.50, 0.50, 0.52];
+const CINDER_RED: [f32; 3] = [0.36, 0.20, 0.16];
+const HEART_RED: [f32; 3] = [1.0, 0.24, 0.30];
+const SEAM_GOLD: [f32; 3] = [1.0, 0.76, 0.34];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 const fn plant(name: &'static str, seed: Item, colour: [f32;3], shape: f32, tick: (u32,u32,Tick)) -> BlockDef {
@@ -621,6 +627,19 @@ blocks! {
     66 LENS BlockDef {tray:Some(PRISM_CRYSTAL),opaque:false,spawn_on:false,dim:2,name:"Lens table",drop:Some(items::GLASS),look:Look::speckle([0.20,0.56,0.94],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.20,0.56,0.94],..SOLID};
     67 RACK BlockDef {tray:Some(LOG),opaque:false,spawn_on:false,dim:2,name:"Drying rack",drop:Some(items::PLANKS),look:Look::speckle([0.68,0.33,0.16],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.68,0.33,0.16],..SOLID};
     68 DYE BlockDef {tray:Some(TIDE_TILE),opaque:false,spawn_on:false,dim:2,name:"Dye bath",drop:Some(items::BRICK),look:Look::speckle([0.52,0.2,0.77],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),icon:[0.52,0.2,0.77],..SOLID};
+    // The core realm, Cinderdeep (see world/core.rs).
+    69 CINDER_ROCK BlockDef {name:"Cinder rock",drop:Some(items::CINDER_ROCK),hardness:2.6,tool:ToolClass::Pick,min_tier:1,look:Look::speckle(CINDER_RED,0.86,0.16),icon:CINDER_RED,sound:Sound::Stone,..SOLID};
+    70 ASH BlockDef {name:"Ash",drop:Some(items::ASH),hardness:0.6,tool:ToolClass::Shovel,look:Look::speckle([0.55,0.52,0.50],0.9,0.16),icon:[0.55,0.52,0.50],sound:Sound::Sand,..SOLID};
+    71 VENT_ROCK BlockDef {name:"Vent rock",drop:Some(items::CINDER_ROCK),hardness:3.4,tool:ToolClass::Pick,min_tier:1,look:Look::speckle([0.22,0.19,0.21],0.8,0.3).with(Pattern::Flecks,[0.62,0.26,0.12],[0.;3]),icon:[0.22,0.19,0.21],sound:Sound::Stone,..SOLID};
+    72 HEARTSTONE_ORE BlockDef {name:"Heartstone ore",hardness:6.0,tool:ToolClass::Pick,min_tier:4,drop:Some(items::HEARTSTONE),light:5,look:Look::speckle([0.22,0.19,0.21],0.85,0.2).with(Pattern::Flecks,HEART_RED,[0.;3]).glowing(),icon:HEART_RED,sound:Sound::Stone,..SOLID};
+    73 SEAM_ORE BlockDef {name:"Seam ore",hardness:4.0,tool:ToolClass::Pick,min_tier:2,drop:Some(items::SEAM_CRYSTAL),light:8,look:Look::speckle(CINDER_RED,0.8,0.25).with(Pattern::Flecks,SEAM_GOLD,[0.;3]).glowing(),icon:SEAM_GOLD,sound:Sound::Stone,..SOLID};
+    74 SHARD_STALK BlockDef {name:"Shard stalk",drop:Some(items::SHARD_STALK),hardness:1.8,tool:ToolClass::Axe,light:4,spawn_on:false,look:Look::speckle([0.38,0.22,0.52],0.85,0.2).with(Pattern::Rings,[0.70,0.48,0.92],[0.5,0.3,0.7]).glowing(),icon:[0.45,0.28,0.62],sound:Sound::Stone,..SOLID};
+    75 SHARD_BLOOM BlockDef {name:"Shard bloom",drop:Some(items::SHARD_STALK),drop_chance:0.2,hardness:0.4,light:9,dim:1,opaque:false,spawn_on:false,look:Look::speckle([0.86,0.52,0.98],0.7,0.4).glowing(),icon:[0.86,0.52,0.98],sound:Sound::Stone,..SOLID};
+    76 EMBER_MOSS BlockDef {name:"Ember moss",light:5,look:Look::speckle([0.3,0.1,0.06],0.84,0.22).with(Pattern::Plant,[1.0,0.42,0.12],[6.,0.,0.]).glowing(),icon:[1.0,0.42,0.12],..PLANT};
+    77 ASH_REED BlockDef {name:"Ash reed",drop:Some(items::CINDER_PEARL),drop_chance:0.25,look:Look::speckle([0.46,0.44,0.42],0.84,0.22).with(Pattern::Plant,[0.78,0.74,0.70],[7.,0.,0.]),icon:[0.78,0.74,0.70],..PLANT};
+    78 SCALD_VENT BlockDef {name:"Scald vent",hardness:3.0,tool:ToolClass::Pick,light:6,spawn_on:false,scalds:2.0,look:Look::flat([0.95,0.45,0.12]).with(Pattern::Molten,[1.0,0.78,0.40],[0.;3]).glowing(),icon:[0.95,0.45,0.12],sound:Sound::Stone,..SOLID};
+    79 CINDER_BRICK BlockDef {name:"Cinder brick",drop:Some(items::CINDER_BRICK),hardness:4.0,tool:ToolClass::Pick,min_tier:1,look:Look::speckle(CINDER_RED,0.9,0.1).with(Pattern::Bricks,[0.16,0.10,0.09],[0.;3]),icon:CINDER_RED,sound:Sound::Stone,..SOLID};
+    80 SEAM_LAMP BlockDef {name:"Seam lamp",drop:Some(items::SEAM_LAMP),hardness:1.2,light:15,look:Look::speckle(SEAM_GOLD,0.92,0.1).with(Pattern::Bricks,[0.30,0.14,0.08],[0.;3]).glowing(),icon:SEAM_GOLD,sound:Sound::Stone,..SOLID};
 }
 
 impl Block {

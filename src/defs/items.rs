@@ -16,7 +16,7 @@ pub struct Item(pub u16);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tool {
     pub class: ToolClass,
-    /// 1 wood, 2 stone, 3 iron, 4 glimmer
+    /// 1 wood, 2 stone, 3 iron, 4 glimmer, 5 corestone, 6 heartstone
     pub tier: u8,
     /// dig speed multiplier for blocks of each tool class; 1 for others
     pub speeds: &'static [(ToolClass, f32)],
@@ -169,6 +169,7 @@ const IRON_COLOUR: [f32; 3] = [0.80, 0.82, 0.85];
 const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
 const CORE_COLOUR: [f32; 3] = [0.95, 0.56, 0.98];
 const LEATHER_COLOUR: [f32; 3] = [0.57, 0.3, 0.13];
+const HEART_COLOUR: [f32; 3] = [1.0, 0.24, 0.30];
 use ArmourSlot::{Body, Feet, Head, Legs};
 
 items! {
@@ -292,6 +293,19 @@ items! {
     117 FOG_ROLL ItemDef {name:"Mist roll",nutrition:72,icon:Icon::Chunk([0.45,0.88,0.72]),..PLAIN};
     118 PETAL_CAP armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210);
     119 FORK_AXE tool("Fork axe",Icon::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300);
+    // from the core realm, Cinderdeep
+    120 CINDER_ROCK block_item("Cinder rock", blocks::CINDER_ROCK);
+    121 ASH block_item("Ash", blocks::ASH);
+    122 HEARTSTONE ItemDef { name: "Heartstone", icon: Icon::Gem(HEART_COLOUR), ..PLAIN };
+    123 SEAM_CRYSTAL ItemDef { name: "Seam crystal", icon: Icon::Gem([1.0, 0.76, 0.34]), ..PLAIN };
+    124 SHARD_STALK block_item("Shard stalk", blocks::SHARD_STALK);
+    125 CINDER_PEARL ItemDef { name: "Cinder pearl", icon: Icon::Chunk([0.92, 0.86, 0.80]), ..PLAIN };
+    126 CINDER_BRICK block_item("Cinder brick", blocks::CINDER_BRICK);
+    127 SEAM_LAMP block_item("Seam lamp", blocks::SEAM_LAMP);
+    128 HEARTSTONE_PICK tool("Heartstone pick", Icon::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100);
+    129 HEARTSTONE_SWORD sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0);
+    130 HEARTSTONE_MANTLE armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700);
+    131 WAYGLASS ItemDef { name: "Wayglass", icon: Icon::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

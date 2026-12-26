@@ -12,6 +12,8 @@ pub(super) enum NetSmoke {
 /// Command-line options.
 pub(super) struct Cli {
     pub(super) smoke: bool,
+    /// the short smoke run of the core realm, `--smoke-realm`
+    pub(super) realm_smoke: bool,
     pub(super) uncapped: bool,
     /// show a window during smoke tests (default: headless, nothing on screen)
     pub(super) window: bool,
@@ -33,6 +35,7 @@ impl Cli {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let mut c = Cli {
             smoke: false,
+            realm_smoke: false,
             uncapped: false,
             window: false,
             net_smoke: None,
@@ -56,6 +59,7 @@ impl Cli {
             };
             match a {
                 "--smoke-test" => c.smoke = true,
+                "--smoke-realm" => (c.smoke, c.realm_smoke) = (true, true),
                 "--uncapped" => c.uncapped = true,
                 "--window" => c.window = true,
                 "--smoke-test-net" => c.net_smoke = Some(NetSmoke::Host),
@@ -122,7 +126,7 @@ impl Cli {
                     println!("hexorb [--world NAME [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       --preset default|fast --shadows off|low|high --water simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
-                    println!("       hexorb --smoke-test | --smoke-test-net   (scripted tests; no window unless --window)");
+                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm   (scripted tests; no window unless --window)");
                     std::process::exit(0);
                 }
                 _ => return Err(format!("unknown option {a} (try --help)")),

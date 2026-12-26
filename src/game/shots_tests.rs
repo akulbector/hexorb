@@ -207,3 +207,22 @@ fn one_float_per_line_returns_a_local_fish_only_in_water(){
     fly(&mut g,5.);
     assert!(g.realm.drops.list.is_empty());
 }
+
+#[test]
+fn water_poured_in_the_core_holds_no_fish() {
+    let mut g = game();
+    let tile = g.player.body.tile;
+    let dir = g.player.up();
+    g.realm.world.set_biome(tile, world::biomes::EMBER_FLATS);
+    g.realm.world.set_edit(tile, 101, world::WATER);
+    g.realm.shots.fire(
+        g.realm.world.spec(),
+        Shot::Float,
+        dir * g.realm.world.spec().radius(103.),
+        -dir,
+        1.,
+        Owner::Player(0),
+    );
+    fly(&mut g, 5.);
+    assert!(g.realm.drops.list.is_empty());
+}
