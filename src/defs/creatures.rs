@@ -445,19 +445,22 @@ creatures! {
     };
     20 Cindermite CreatureDef {
         swims:false, farm:None, trade:None,
-        name:"Cindermite",half_width:0.34,height:0.7,health:9.,speed:3.0,
+        name:"Cindermite",half_width:0.34,height:0.9,health:9.,speed:3.0,
         behaviour:Behaviour::Chase,habitat:Habitat::Deep,biomes:&[EMBER_FLATS,ASH_DUNES,VENT_RIDGES],call:Some(Sfx::MiteHiss),warn:None,release:None,
         attack:Attack{damage:3.,reach:1.15,windup:0.35,cooldown:1.1,knockback:6.,interrupt:false},group:(1,2),sun_damage:0.,shot:None,
         drops:&[(CINDER,2,1.),(SEAM_CRYSTAL,1,0.3)],
+        // a low body on long legs with two glowing spines on its back,
+        // which flare up as it winds up a bite so it shows at eye height
         model:&[
-            part([0.,0.36,0.],[0.3,0.14,0.42],STILT_CHAR),
-            part([0.,0.52,-0.04],[0.22,0.04,0.32],CINDER_GLOW),
-            part([0.,0.34,0.48],[0.16,0.1,0.1],STILT_CHAR),
-            pair([0.09,0.28,0.6],[0.03,0.03,0.06],STILT_ASH).raised(0.8),
-            pair([0.08,0.38,0.585],[0.025,0.02,0.01],SEAM_GLOW),
-            limb([0.32,0.14,0.28],[0.04,0.14,0.04],STILT_ASH,1.),
-            limb([0.34,0.14,0.],[0.04,0.14,0.04],STILT_ASH,-1.),
-            limb([0.32,0.14,-0.28],[0.04,0.14,0.04],STILT_ASH,1.),
+            part([0.,0.42,0.],[0.3,0.14,0.42],STILT_CHAR),
+            part([0.,0.58,-0.04],[0.22,0.04,0.32],CINDER_GLOW),
+            pair([0.1,0.74,-0.06],[0.035,0.13,0.14],CINDER_GLOW).swelling(1.0),
+            part([0.,0.40,0.48],[0.16,0.1,0.1],STILT_CHAR),
+            pair([0.09,0.34,0.6],[0.03,0.03,0.06],STILT_ASH).raised(0.8),
+            pair([0.08,0.44,0.585],[0.025,0.02,0.01],SEAM_GLOW),
+            limb([0.32,0.17,0.28],[0.04,0.17,0.04],STILT_ASH,1.),
+            limb([0.34,0.17,0.],[0.04,0.17,0.04],STILT_ASH,-1.),
+            limb([0.32,0.17,-0.28],[0.04,0.17,0.04],STILT_ASH,1.),
         ]
     };
 }
@@ -496,4 +499,19 @@ pub fn check() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cindermite_flares_glowing_spines_toward_eye_height_as_it_bites() {
+        let d = Kind::Cindermite.def();
+        assert!(d.behaviour == Behaviour::Chase, "it still hunts the same way");
+        let top = |charge: f32| d.model.iter().map(|p| p.center[1] + p.half[1] * (1. + p.swell * charge)).fold(0., f32::max);
+        assert!(top(0.) > 0.85 && top(1.) > 0.98, "{} at rest, {} winding up", top(0.), top(1.));
+        let glows = |m: Material| FIGURE_LOOKS.iter().any(|(id, l)| *id == m && l.glow);
+        assert!(d.model.iter().any(|p| p.swell > 0. && glows(p.look)), "the part that flares glows");
+    }
 }
