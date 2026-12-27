@@ -122,6 +122,17 @@ impl Fields {
     }
 }
 
+/// A direction in Hollowheart with `biome` all round it, for the smoke run.
+pub fn find_biome(spec: &crate::planet::PlanetSpec, seed: u64, biome: Biome) -> Option<Vec3> {
+    let f = Fields::of(seed, spec.r_sea);
+    let n = 2000;
+    let step = 8.0 / spec.r_sea;
+    (0..n).map(|i| super::core::fibonacci_dir(i, n)).find(|&d| {
+        let (e1, e2) = crate::planet::tangent_frame(d);
+        [Vec3::ZERO, e1, -e1, e2, -e2].iter().all(|&o| f.column((d + o * step).normalize()).biome == biome)
+    })
+}
+
 /// Build the part of the keep on tile `t`, whose ground is at `h`, and
 /// return its new top. The keep's floor is at layer `floor`.
 fn keep_column(plan: &heart::KeepPlan, floor: i32, t: u32, h: i32, cells: &mut [Voxel], marks: &mut Vec<(u32, i32)>) -> i32 {

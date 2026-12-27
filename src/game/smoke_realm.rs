@@ -5,7 +5,8 @@
 //! the core's creatures round it and kindle it, then go back to the
 //! arrival well and up through it to the surface. Last, save in the
 //! core, load the world again as a new session would, die there and check
-//! that the land at home is loaded and drawn.
+//! that the land at home is loaded and drawn. Then go to Hollowheart and fight
+//! its keeper (smoke_heart.rs).
 
 use super::smoke::footprint_mb;
 use super::*;
@@ -50,6 +51,8 @@ enum Stage {
     Reloaded { since: u32 },
     /// died in the core and woke at home
     Woke { since: u32 },
+    /// the Hollowheart run (smoke_heart.rs)
+    Heart,
     Done,
 }
 
@@ -75,6 +78,7 @@ pub(super) struct RealmRun {
     pub shot: Option<String>,
     stage: Stage,
     act: Option<Act>,
+    pub(super) heart: super::smoke_heart::HeartRun,
     walk_ms: Vec<f32>,
     travel_ms: Vec<f32>,
     peak_core: f64,
@@ -84,6 +88,9 @@ pub(super) struct RealmRun {
 
 impl Game {
     pub(super) fn realm_smoke_input(&self) -> Input {
+        if let Some(i) = self.smoke_state.realm.heart.input() {
+            return i;
+        }
         let mut i = Input::none();
         if matches!(self.smoke_state.realm.stage, Stage::Walk { .. }) {
             i.forward = 1.0;
@@ -97,14 +104,14 @@ impl Game {
     }
 
     /// Ready for a picture `wait` frames or more after frame `since`.
-    fn settled(&self, since: u32, wait: u32) -> bool {
+    pub(super) fn settled(&self, since: u32, wait: u32) -> bool {
         let n = self.frame_no;
         (self.place_ready() || n > since + LOAD_WAIT) && n >= since + wait
     }
 
     /// Hover `back` blocks from cell `c` and at least `rise` layers above
     /// it, looking straight at it.
-    fn view_cell(&mut self, c: Cell, back: f32, rise: f32) {
+    pub(super) fn view_cell(&mut self, c: Cell, back: f32, rise: f32) {
         let w = &self.realm.world;
         let centre = w.grid.center(c.0);
         let away = planet::tangent_frame(centre).0;
@@ -188,6 +195,7 @@ impl Game {
                 Stage::Woke { since: n + 1 }
             }),
             Stage::Woke { since } => self.settled(since, 3).then(|| self.woke_step()),
+            Stage::Heart => self.heart_script().then(|| self.realm_run_done()),
             Stage::Done => None,
         };
         if let Some(s) = next {
@@ -458,6 +466,10 @@ impl Game {
         self.smoke_note(|| format!("died in the core after loading: home {home}, ground loaded {loaded}, drawn {drawn}, biome {biome}"));
         self.smoke_state.realm.shot = Some("realm_death_home.png".into());
         let _ = std::fs::remove_dir_all(Self::reload_dir());
+        Stage::Heart
+    }
+
+    fn realm_run_done(&mut self) -> Stage {
         let (_, peak) = footprint_mb();
         let failed = self.smoke_state.realm.failed;
         self.smoke_note(|| format!("realm run done: peak memory {peak:.0} MB, failed {failed}"));

@@ -47,6 +47,7 @@ mod smoke_build;
 mod smoke_field;
 mod smoke_light;
 mod smoke_realm;
+mod smoke_heart;
 mod smoke_render;
 mod smoke_court;
 mod smoke_creative;
