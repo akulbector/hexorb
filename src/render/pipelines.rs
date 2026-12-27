@@ -97,9 +97,11 @@ fn init_device(window: Option<Arc<Window>>, headless_size: (u32, u32), smoke: bo
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("device"),
         required_features: req_features,
-        // the OpenGL fallback may not reach the WebGPU defaults
+        // the OpenGL fallback may not reach the WebGPU defaults, but needs room for the 512-entry look palette
         required_limits: if info.backend == wgpu::Backend::Gl {
-            wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
+            let mut l = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+            l.max_uniform_buffer_binding_size = l.max_uniform_buffer_binding_size.max(32768).min(adapter.limits().max_uniform_buffer_binding_size);
+            l
         } else {
             wgpu::Limits::default()
         },

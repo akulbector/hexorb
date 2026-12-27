@@ -1,26 +1,39 @@
 //! How blocks and figure parts are drawn. The shader has one small function
 //! per `Pattern`; each block row picks a pattern and gives its colours.
 //!
-//! Every vertex carries an 8-bit material index into one palette that the
+//! Every vertex carries a 9-bit material index into one palette that the
 //! shader reads from a uniform buffer:
-//! - 0 to 159: blocks, by block id (so block ids must stay below 160);
-//! - 160 to 209: creature, player, armour and projectile parts, from
+//! - 0 to 255: blocks, by block id (so block ids must stay below 256);
+//! - 256 to 399: creature, player, armour and projectile parts, from
 //!   `FIGURE_LOOKS`;
-//! - 210 to 215: companion collars, one per dye colour;
-//! - 216 to 239: shared item icon colours, for loose items;
-//! - 240 to 249: dig damage stages, drawn by their own shader entry point;
-//! - 250 to 255: more figure parts, from `FIGURE_LOOKS`.
+//! - 400 to 405: companion collars, one per dye colour;
+//! - 406 to 479: shared item icon colours, for loose items;
+//! - 480 to 489: dig damage stages, drawn by their own shader entry point;
+//! - 490 to 511: more figure parts, from `FIGURE_LOOKS`.
 //!
 //! The index also seeds the per-pixel noise, so changing a block's id or a
 //! figure part's index changes its speckle.
 
 use bytemuck::{Pod, Zeroable};
 
-/// Index into the shader's material palette.
-pub type Material = u8;
-pub const PALETTE_SIZE: usize = 256;
-pub const FIGURE_MATERIAL_BASE: usize = 160;
-pub const CRACK_MATERIAL_BASE: usize = 240;
+/// Index into the shader's material palette (9-bit: 0..512).
+pub type Material = u16;
+pub const PALETTE_SIZE: usize = 512;
+pub const FIGURE_MATERIAL_BASE: usize = 256;
+pub const CRACK_MATERIAL_BASE: usize = 480;
+
+/// Pack a 9-bit material index into `Vertex::data` (low 8 bits in bits 0..7,
+/// bit 8 in bit 29).
+#[inline]
+pub const fn pack_material(m: Material) -> u32 {
+    (m as u32 & 255) | (((m as u32 >> 8) & 1) << 29)
+}
+
+/// Unpack a 9-bit material index from `Vertex::data`.
+#[inline]
+pub const fn unpack_material(data: u32) -> Material {
+    ((data & 255) | (((data >> 29) & 1) << 8)) as Material
+}
 
 /// Pattern kinds known to `block_base` in shader.wgsl. The numbers must
 /// match the `switch` there.
@@ -174,56 +187,56 @@ impl Look {
     }
 }
 
-pub const PEAT_HIDE: Material = 160;
-pub const MIRE_MOSS: Material = 161;
-pub const LICHEN: Material = 162;
-pub const MIRE_EYE: Material = 163;
-pub const MIRE_FACE: Material = 164;
-pub const BLOOM_MOSS: Material = 165;
-pub const BLOOM_SKIN: Material = 166;
-pub const SHARD_GLOW: Material = 167;
-pub const BLOOM_EYE: Material = 168;
-pub const PEBBLE: Material = 169;
-pub const STILT_THROAT: Material = 170;
-pub const STILT_ASH: Material = 171;
-pub const STILT_CHAR: Material = 172;
-pub const STILT_EYE: Material = 173;
-pub const CINDER_GLOW: Material = 174;
-pub const LEATHER_WORN: Material = 175;
-pub const IRON_WORN: Material = 176;
-pub const GLIMMER_WORN: Material = 177;
-pub const CORE_WORN: Material = 178;
-pub const HARE_FUR: Material = 179;
-pub const SHELL: Material = 180;
-pub const MOSS: Material = 181;
-pub const BEAK: Material = 182;
-pub const HOOF: Material = 183;
-pub const EYE: Material = 184;
-pub const DUSK: Material = 185;
-pub const SPINE: Material = 186;
-pub const EMBER: Material = 187;
-pub const FLASH: Material = 188;
-pub const SHIRT: Material = 189;
-pub const TROUSERS: Material = 190;
-pub const SKIN: Material = 191;
-pub const BOOT_HIDE: Material = 192;
-pub const TUNIC: Material = 193;
+pub const PEAT_HIDE: Material = 256;
+pub const MIRE_MOSS: Material = 257;
+pub const LICHEN: Material = 258;
+pub const MIRE_EYE: Material = 259;
+pub const MIRE_FACE: Material = 260;
+pub const BLOOM_MOSS: Material = 261;
+pub const BLOOM_SKIN: Material = 262;
+pub const SHARD_GLOW: Material = 263;
+pub const BLOOM_EYE: Material = 264;
+pub const PEBBLE: Material = 265;
+pub const STILT_THROAT: Material = 266;
+pub const STILT_ASH: Material = 267;
+pub const STILT_CHAR: Material = 268;
+pub const STILT_EYE: Material = 269;
+pub const CINDER_GLOW: Material = 270;
+pub const LEATHER_WORN: Material = 271;
+pub const IRON_WORN: Material = 272;
+pub const GLIMMER_WORN: Material = 273;
+pub const CORE_WORN: Material = 274;
+pub const HARE_FUR: Material = 275;
+pub const SHELL: Material = 276;
+pub const MOSS: Material = 277;
+pub const BEAK: Material = 278;
+pub const HOOF: Material = 279;
+pub const EYE: Material = 280;
+pub const DUSK: Material = 281;
+pub const SPINE: Material = 282;
+pub const EMBER: Material = 283;
+pub const FLASH: Material = 284;
+pub const SHIRT: Material = 285;
+pub const TROUSERS: Material = 286;
+pub const SKIN: Material = 287;
+pub const BOOT_HIDE: Material = 288;
+pub const TUNIC: Material = 289;
 
-pub const FLEECE: Material = 197;
-pub const PATCH: Material = 198;
-pub const ROSE: Material = 199;
-pub const SNOUT: Material = 200;
-pub const GOLD: Material = 201;
-pub const COMB: Material = 202;
-pub const SLATE: Material = 203;
-pub const CREAM: Material = 204;
-pub const DUNE_SHELL: Material = 205;
-pub const DUNE_CREST: Material = 206;
-pub const HEART_WORN: Material = 207;
-pub const RAM_HIDE: Material = 208;
-pub const SEAM_GLOW: Material = 209;
+pub const FLEECE: Material = 293;
+pub const PATCH: Material = 294;
+pub const ROSE: Material = 295;
+pub const SNOUT: Material = 296;
+pub const GOLD: Material = 297;
+pub const COMB: Material = 298;
+pub const SLATE: Material = 299;
+pub const CREAM: Material = 300;
+pub const DUNE_SHELL: Material = 301;
+pub const DUNE_CREST: Material = 302;
+pub const HEART_WORN: Material = 303;
+pub const RAM_HIDE: Material = 304;
+pub const SEAM_GLOW: Material = 305;
 /// The first figure look past the dig damage stages.
-pub const LATE_FIGURE_BASE: usize = 250;
+pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
 pub const LUMEN_GLOW: Material = (LATE_FIGURE_BASE + 1) as Material;
 pub const VEIL: Material = (LATE_FIGURE_BASE + 2) as Material;
@@ -319,9 +332,9 @@ impl GpuLook {
 }
 
 /// The first of six collar looks, one per dye colour in `MARKER_COLORS`.
-pub const COLLAR: Material = 210;
+pub const COLLAR: Material = 400;
 // Loose items share a palette entry whenever their icon colours match.
-const DROP_BASE: usize = 216;
+const DROP_BASE: usize = 406;
 static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync::LazyLock::new(|| {
     use super::items::{Model::*, ITEMS};
     let mut colours = Vec::new();
@@ -344,7 +357,7 @@ static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync
             colours.push(rgb);
             colours.len() - 1
         });
-        ids.push((DROP_BASE + index) as u8);
+        ids.push((DROP_BASE + index) as Material);
     }
     assert!(DROP_BASE + colours.len() <= CRACK_MATERIAL_BASE);
     (ids, colours.into_iter().map(|c| Look::speckle(c, 0.9, 0.15)).collect())
@@ -376,6 +389,16 @@ pub fn palette() -> Vec<GpuLook> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pack_and_unpack_material_round_trips_all_nine_bits() {
+        for m in 0..PALETTE_SIZE as Material {
+            let other = (3u32 << 8) | (3u32 << 10) | (255u32 << 12) | (255u32 << 20) | 0x1000_0000;
+            let packed = pack_material(m) | other;
+            assert_eq!(unpack_material(packed), m);
+            assert_eq!(packed & other, other);
+        }
+    }
+
     #[test]
     fn figure_looks_fit_their_palette_range_once_each() {
         assert_eq!(palette().len(),PALETTE_SIZE);

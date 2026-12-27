@@ -38,7 +38,11 @@ struct Look {
     info: vec4<u32>,  // x pattern, y glow
 };
 
-@group(0) @binding(1) var<uniform> looks: array<Look, 256>;
+@group(0) @binding(1) var<uniform> looks: array<Look, 512>;
+
+fn unpack_mat(data: u32) -> u32 {
+    return (data & 255u) | (((data >> 29u) & 1u) << 8u);
+}
 
 struct ShadowU {
     vp: array<mat4x4<f32>, 2>,

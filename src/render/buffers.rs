@@ -266,8 +266,8 @@ impl Renderer {
         let horizon_ang_hi = (theta_hi + mesh.ang_r).min(std::f32::consts::PI);
         let (sin_h_hi, cos_h_hi) = horizon_ang_hi.sin_cos();
 
-        let water_mat = crate::world::WATER.material() as u32;
-        let has_pane = mesh.water.iter().step_by(4).any(|v| (v.data & 255) != water_mat);
+        let water_mat = crate::world::WATER.material();
+        let has_pane = mesh.water.iter().step_by(4).any(|v| crate::defs::looks::unpack_material(v.data) != water_mat);
         let dir = mesh.center.normalize_or(Vec3::Y);
         let chunk = GpuChunk {
             opaque,

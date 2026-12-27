@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(v.len(), 8);
         let top = world.spec().radius(51.0);
         assert!(v.iter().all(|q| Vec3::from(q.pos).length() > top));
-        assert!(v.iter().all(|q| (q.data & 255) as u8 == mesh::CRACK_ID + 3));
+        assert!(v.iter().all(|q| crate::defs::looks::unpack_material(q.data) == mesh::CRACK_ID + 3));
         // open one neighbour and its side face appears too
         world.set_raw(world.grid.neighbors(t)[0], 50, AIR);
         mesh::cell_crack_into(&world, t, 50, 3, &mut v);

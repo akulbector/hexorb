@@ -131,7 +131,7 @@ fn water_glint(
 fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
-    let m = i.data & 255u;
+    let m = unpack_mat(i.data);
     if looks[m].info.x == 8u {
         return pane(i, m, n);
     }

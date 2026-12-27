@@ -55,8 +55,8 @@ static PENT_UV_PACKED: LazyLock<[u32; 5]> = LazyLock::new(|| {
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct Vertex {
     pub pos: [f32; 3],
-    /// bits 0-7 block, 8-9 face kind, 10-11 ambient occlusion,
-    /// 12-19 u, 20-27 v (0..255 maps to 0..1)
+    /// bits 0-7 material low 8 bits (bit 29 is material bit 8), 8-9 face kind,
+    /// 10-11 ambient occlusion, 12-19 u, 20-27 v (0..255 maps to 0..1), 28 boon shimmer
     pub data: u32,
     /// sky light in bits 0-7 and block light in bits 8-15, 0..255 for
     /// light 0..15 (see `light::flat`)
@@ -153,7 +153,7 @@ fn tight_bounds(parts: [&[Vertex]; 3]) -> (Vec3, f32, f32, f32) {
 
 #[inline]
 fn vert_packed(p: Vec3, uv_packed: u32, m: Material, kind: u32, ao: u32, light: u32) -> Vertex {
-    Vertex { pos: p.to_array(), data: m as u32 | (kind << 8) | (ao << 10) | uv_packed, light }
+    Vertex { pos: p.to_array(), data: crate::defs::looks::pack_material(m) | (kind << 8) | (ao << 10) | uv_packed, light }
 }
 
 pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
@@ -166,7 +166,7 @@ pub fn chunk_is_sealed_deep(world: &World, key: ChunkKey) -> bool {
 pub fn vert(p: Vec3, uv: [f32; 2], m: Material, kind: u32, ao: u32) -> Vertex {
     let u = (uv[0].clamp(0.0, 1.0) * 255.0).round() as u32;
     let v = (uv[1].clamp(0.0, 1.0) * 255.0).round() as u32;
-    Vertex { pos: p.to_array(), data: m as u32 | (kind << 8) | (ao << 10) | (u << 12) | (v << 20), light: light::OPEN }
+    Vertex { pos: p.to_array(), data: crate::defs::looks::pack_material(m) | (kind << 8) | (ao << 10) | (u << 12) | (v << 20), light: light::OPEN }
 }
 
 /// Write a quad, flipping it if needed so it faces `outward`, and turning
@@ -269,7 +269,7 @@ pub fn cell_crack_into(world: &World, t: u32, k: i32, stage: u8, out: &mut Vec<V
     let g = &world.grid;
     let n = g.sides(t);
     let cs = g.corners(t);
-    let id = CRACK_ID + stage.min(DIG_STAGES - 1);
+    let id = CRACK_ID + stage.min(DIG_STAGES - 1) as Material;
     let c = g.center(t) * g.spec.radius(k as f32 + 0.5);
     let at = |i: usize, y: f32| c + (cs[i] * g.spec.radius(y) - c) * 1.004;
     let uv_tab: &[u32] = if n == 6 { &*HEX_UV_PACKED } else { &*PENT_UV_PACKED };
@@ -419,7 +419,7 @@ mod tests {
         let t = pw.grid.locate(Vec3::new(0.2, 0.7, 0.6).normalize());
         pw.set_edit(t, 51, crate::world::TALL_GRASS);
         let pm = mesh_chunk_mode(&pw, ChunkKey::of_cell(&pw, t, 51).unwrap(), MeshMode::Full);
-        let grass = |l: &[Vertex]| l.iter().filter(|v| (v.data & 255) as u16 == crate::world::TALL_GRASS.0).copied().collect::<Vec<_>>();
+        let grass = |l: &[Vertex]| l.iter().filter(|v| crate::defs::looks::unpack_material(v.data) == crate::world::TALL_GRASS.0).copied().collect::<Vec<_>>();
         let plant_verts = grass(&pm.cutout);
         assert_eq!(plant_verts.len(), 16);
         assert!(grass(&pm.opaque).is_empty());
@@ -434,7 +434,7 @@ mod tests {
         let n = w.grid.neighbors(t)[0];
         let count = |w: &World, b: Block| {
             let m = mesh_chunk_mode(w, ChunkKey::of_cell(w, t, 51).unwrap(), MeshMode::Full);
-            let of = |l: &[Vertex]| l.iter().filter(|v| (v.data & 255) as u16 == b.0).count();
+            let of = |l: &[Vertex]| l.iter().filter(|v| crate::defs::looks::unpack_material(v.data) == b.0).count();
             (of(&m.opaque), of(&m.water))
         };
         w.set_edit(t, 51, GLASS);

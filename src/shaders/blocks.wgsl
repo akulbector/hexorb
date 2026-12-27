@@ -180,7 +180,7 @@ fn vs_shadow_c1(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2
 
 // Lights a block fragment of colour `base` with surface normal `n`.
 fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
-    let m = i.data & 255u;
+    let m = unpack_mat(i.data);
     let emissive = looks[m].info.y == 1u;
     let wpos = i.wpos_ao.xyz;
     let diff = wpos - u.cam.xyz;
@@ -207,7 +207,7 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
 // stops the GPU from skipping fragments hidden behind nearer ones.
 @fragment
 fn fs_block(i: VOut) -> @location(0) vec4<f32> {
-    let m = i.data & 255u;
+    let m = unpack_mat(i.data);
     let kind = (i.data >> 8u) & 3u;
     let wpos = i.wpos_ao.xyz;
     let n = normalize(cross(dpdx(wpos), dpdy(wpos)));
@@ -218,7 +218,7 @@ fn fs_block(i: VOut) -> @location(0) vec4<f32> {
 // the gaps between leaves and blades cut out.
 @fragment
 fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
-    let m = i.data & 255u;
+    let m = unpack_mat(i.data);
     let kind = (i.data >> 8u) & 3u;
     let wpos = i.wpos_ao.xyz;
     var n = normalize(cross(dpdx(wpos), dpdy(wpos)));
@@ -234,12 +234,12 @@ fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
 
 // ---------------------------------------------------------------- dig damage
 
-// Cracks drawn over the faces of the block being dug. Block ids 240..249
+// Cracks drawn over the faces of the block being dug. Material ids 480..489
 // are stages 0..9: the cracks spread out from the middle of each face and
 // the face darkens as the stage grows.
 @fragment
 fn fs_crack(i: VOut) -> @location(0) vec4<f32> {
-    let stage = f32((i.data & 255u) - 240u);
+    let stage = f32(unpack_mat(i.data) - 480u);
     let amount = (stage + 1.0) / 10.0;
     // pixelated like the block textures
     let p = (floor(i.uv * 16.0) + 0.5) / 16.0;

@@ -100,7 +100,7 @@ mod tests {
         sort_transparent_quads(Vec3::ZERO, &[&chunk_a, &chunk_b], &mut keys, &mut out, MAX_SORTED_QUADS);
 
         let zs: Vec<f32> = out.chunks_exact(4).map(|q| q[0].pos[2]).collect();
-        let mats: Vec<u32> = out.chunks_exact(4).map(|q| q[0].data & 255).collect();
+        let mats: Vec<u16> = out.chunks_exact(4).map(|q| crate::defs::looks::unpack_material(q[0].data)).collect();
         assert_eq!(zs, vec![10.0, 6.0, 3.0, 1.5], "must draw farthest to nearest");
         assert_eq!(mats, vec![5, 59, 58, 59]);
 

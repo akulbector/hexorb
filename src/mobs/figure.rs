@@ -86,7 +86,7 @@ impl Mobs {
                 rig.draw(out, c, half, LEATHER_WORN, 0., half[1]);
             }
             if let (Some(_), Some(t)) = (bond.owner, &m.state.kind.def().tame) {
-                rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5), 0., t.collar.1[1]);
+                rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5) as Material, 0., t.collar.1[1]);
             }
         }
     }
@@ -104,7 +104,7 @@ struct Rig {
 impl Rig {
     // Pivot offsets are relative to the part centre, so rear legs rotate
     // around the rear hip rather than orbiting the middle of the torso.
-    fn draw(&self, out: &mut Vec<Vertex>, c: [f32; 3], mut h: [f32; 3], look: u8, angle: f32, pivot: f32) {
+    fn draw(&self, out: &mut Vec<Vertex>, c: [f32; 3], mut h: [f32; 3], look: Material, angle: f32, pivot: f32) {
         let Self {
             base,
             right,
@@ -288,7 +288,7 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         lerp(-sign * swing * 1.25, stroke(sign), swim)
     };
     let kick = |sign: f32| lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim);
-    let colour = TUNIC + shirt % 4;
+    let colour = TUNIC + (shirt % 4) as Material;
     // Tip the body forward about the hips so a swimmer lies in the water.
     let tilt = Quat::from_axis_angle(right, -SWIM_TILT * swim);
     let hips = feet + up * 0.8 * s;
@@ -370,9 +370,9 @@ mod tests {
             let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
             let outfit = Outfit { shirt, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
             mesh_player_into(&spec, &mut v, pose, outfit);
-            assert!(v.iter().any(|p| p.data & 255 == (TUNIC + shirt) as u32));
+            assert!(v.iter().any(|p| unpack_material(p.data) == TUNIC + shirt as Material));
             for side in [-1., 1.] {
-                assert!(v.iter().any(|p| p.data & 255 == EYE as u32 && p.pos[0] * side > 0.));
+                assert!(v.iter().any(|p| unpack_material(p.data) == EYE && p.pos[0] * side > 0.));
             }
         }
     }
@@ -383,11 +383,11 @@ mod tests {
         let mut v = Vec::new();
         let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
         rig.arm(&mut v, 1., 1.25, outfit);
-        let mut hands = v.iter().filter(|p| p.data & 255 == SKIN as u32).peekable();
+        let mut hands = v.iter().filter(|p| unpack_material(p.data) == SKIN).peekable();
         assert!(hands.peek().is_some() && hands.all(|p| p.pos[2] < -0.3 && p.pos[0] > 0.));
         v.clear();
         rig.leg(&mut v, 1., 0.2, &outfit.armour);
-        let mut sole = v.iter().filter(|p| p.data & 255 == BOOT_HIDE as u32 && p.pos[1] < 0.05);
+        let mut sole = v.iter().filter(|p| unpack_material(p.data) == BOOT_HIDE && p.pos[1] < 0.05);
         let y = sole.next().unwrap().pos[1];
         assert!(y.abs() < 1e-5 && sole.all(|p| (p.pos[1] - y).abs() < 1e-5));
     }
@@ -419,7 +419,7 @@ mod tests {
         let eyes = |swim: f32| {
             let mut v = Vec::new();
             mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim }, outfit);
-            let eye = v.iter().find(|p| p.data & 255 == EYE as u32).map(|p| (Vec3::from(p.pos) - feet) / s).unwrap();
+            let eye = v.iter().find(|p| unpack_material(p.data) == EYE).map(|p| (Vec3::from(p.pos) - feet) / s).unwrap();
             let top = v.iter().map(|p| (Vec3::from(p.pos) - feet).y / s).fold(f32::MIN, f32::max);
             (eye, top)
         };
@@ -458,7 +458,7 @@ mod tests {
                 m.body.vel = m.state.heading * 3.;
                 m.state.hurt_flash = 0.2;
                 models.mesh_into(&w, 0.17, &mut v);
-                assert!(v.iter().any(|p| p.data & 255 == FLASH as u32));
+                assert!(v.iter().any(|p| unpack_material(p.data) == FLASH));
                 let low = v.iter().map(|p| (Vec3::from(p.pos) - feet).dot(up)).fold(f32::INFINITY, f32::min);
                 assert!(low.abs() < 0.001, "{kind:?} {low}");
             }
