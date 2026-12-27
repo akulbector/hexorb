@@ -113,6 +113,7 @@ pub struct Mobs {
     pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
     pub list: Vec<Mob>,
     spawn_timer: f32,
+    nest_timer: f32,
     rng: u64,
     next_id: u32,
     spawn_turn: usize,
@@ -297,6 +298,7 @@ impl Mobs {
             held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
             list: Vec::new(),
             spawn_timer: 0.0,
+            nest_timer: 0.0,
             rng: seed | 1,
             next_id: 1,
             spawn_turn: 0,
@@ -410,11 +412,17 @@ impl Mobs {
         }
         self.spawn_timer -= dt;
         if spawning.on && self.spawn_timer <= 0.0 {
-            // one attempt per second, taking turns between players
-            self.spawn_timer = 1.0 / players.len() as f32;
             let j = self.spawn_turn % players.len();
             self.spawn_turn = self.spawn_turn.wrapping_add(1);
-            self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0.);
+            let in_mine = world.in_mine(players[j].dir, players[j].y);
+            // one attempt per second (faster inside abandoned mines), taking turns between players
+            self.spawn_timer = (if in_mine { 0.55 } else { 1.0 }) / players.len() as f32;
+            self.try_spawn(world, players[j], sun, spawning, safe_at(j) > 0., in_mine);
+        }
+        self.nest_timer -= dt;
+        if spawning.on && spawning.hostile && self.nest_timer <= 0.0 {
+            self.nest_timer = spawn::NEST_INTERVAL;
+            self.try_spawn_nests(world, players, safe, sun);
         }
         let mut places = std::mem::take(&mut self.places);
         places.clear();
@@ -655,7 +663,7 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for seed in 1..=64 {
             let mut sample = Mobs::new(seed);
-            sample.try_spawn(&world, &player, sun_up, &Spawning::ALL, false);
+            sample.try_spawn(&world, &player, sun_up, &Spawning::ALL, false, false);
             for m in sample.list {
                 seen.insert(m.state.kind.net_kind());
             }

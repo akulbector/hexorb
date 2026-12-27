@@ -275,6 +275,11 @@ impl World {
         } else {
             self.signal_plates.remove(&i);
         }
+        if v.block() == NEST {
+            self.extra_nests.insert((t, k));
+        } else {
+            self.extra_nests.remove(&(t, k));
+        }
         if v.block().def().marker {
             self.markers.insert((t, k), v.state());
         } else {

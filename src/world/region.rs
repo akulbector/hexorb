@@ -15,6 +15,10 @@ pub struct Region {
     pub hearth: Vec<(u32, i32)>,
     /// generated structure loot crates in this region and their loot tables
     pub loot_crates: Vec<(u32, i32, crate::defs::loot::LootTable)>,
+    /// generated creature nests in this region
+    pub nests: Vec<(u32, i32)>,
+    /// generated abandoned mine centres in this region `(tile, floor, radius_blocks)`
+    pub mine_zones: Vec<(u32, i32, i32)>,
     /// `SLOTS * layers` cells, packed into 8-layer sections
     pub cells: CellStore,
     /// generated surface layer per slot
@@ -44,6 +48,8 @@ impl Region {
             ruins: Vec::new(),
             hearth: Vec::new(),
             loot_crates: Vec::new(),
+            nests: Vec::new(),
+            mine_zones: Vec::new(),
             cells: CellStore::filled(layers, AIR.into()),
             heights: vec![0; SLOTS],
             biomes: vec![biomes::MEADOW.0; SLOTS],

@@ -894,6 +894,11 @@ blocks! {
         look: Look::speckle([0.22,0.14,0.32],0.85,0.15).with(Pattern::Capped,[0.46,0.90,0.89],[0.62,0.32,0.65]),
         colour: [0.32,0.22,0.42], ..SOLID
     };
+    119 NEST BlockDef {
+        name: "Creature nest", drop: Some(items::STAR_GRIT), hardness: 4.5, tool: ToolClass::Pick, min_tier: 1,
+        look: Look::speckle([0.16, 0.13, 0.20], 0.80, 0.25).with(Pattern::Bricks, [0.76, 0.22, 0.28], [0.0; 3]),
+        colour: [0.22, 0.14, 0.24], sound: Sound::Stone, spawn_on: false, ..SOLID
+    };
 }
 
 impl Block {

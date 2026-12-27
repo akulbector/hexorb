@@ -160,6 +160,8 @@ pub struct World {
     pub signal_dirty: Vec<Cell>,
     /// placed pressure plates in this realm so signal ticks skip entity scans when none exist
     pub signal_plates: HashSet<Cell>,
+    /// creature nests placed via edits (generated nests live in each loaded Region::nests)
+    pub extra_nests: HashSet<(u32, i32)>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -199,6 +201,7 @@ impl World {
             markers: HashMap::new(),
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
+            extra_nests: HashSet::new(),
         }
     }
 
@@ -417,6 +420,11 @@ impl World {
         } else if old.block() == PLATE {
             self.signal_plates.remove(&self.cell_index(t, k));
         }
+        if v.block() == NEST {
+            self.extra_nests.insert((t, k));
+        } else if old.block() == NEST {
+            self.extra_nests.remove(&(t, k));
+        }
         if old.block() == SIGN && v.block() != SIGN { self.signs.remove(&self.cell_index(t,k)); }
         if v.block().def().marker {
             self.markers.insert((t, k), v.state());
@@ -531,5 +539,39 @@ impl World {
             return None;
         }
         reg.loot_crates.iter().find(|&&(ct, ck, _)| ct == t && ck == k).map(|&(_, _, table)| table)
+    }
+
+    /// Intact creature nests in currently loaded regions (both generated and placed).
+    pub fn loaded_nests(&self) -> Vec<(u32, i32)> {
+        let mut out = Vec::new();
+        for r in self.loaded_regions() {
+            if let Some(reg) = self.region(r) {
+                for &(t, k) in &reg.nests {
+                    if self.get(t, k) == NEST {
+                        out.push((t, k));
+                    }
+                }
+            }
+        }
+        for &(t, k) in &self.extra_nests {
+            if self.is_loaded(t) && self.get(t, k) == NEST && !out.contains(&(t, k)) {
+                out.push((t, k));
+            }
+        }
+        out
+    }
+
+    /// Whether `(dir, y)` lies inside a loaded abandoned mine zone.
+    pub fn in_mine(&self, dir: Vec3, y: f32) -> bool {
+        let spec = self.spec();
+        for r in self.loaded_regions() {
+            let Some(reg) = self.region(r) else { continue };
+            for &(t, floor, radius) in &reg.mine_zones {
+                if (y - floor as f32).abs() <= 8.0 && spec.blocks_between(dir, self.grid.center(t)) <= radius as f32 {
+                    return true;
+                }
+            }
+        }
+        false
     }
 }

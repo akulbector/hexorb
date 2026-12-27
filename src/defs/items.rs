@@ -499,6 +499,7 @@ items! {
     240 SIGN pictured(block_item("Sign", blocks::SIGN), sp::drawn(&sp::SIGN, sp::SIGNAL_PAL));
     241 FACET_BENCH pictured(block_item("Facet bench", blocks::FACET_BENCH), sp::drawn(&sp::FACET_BENCH, sp::FACET_PAL));
     242 STAR_GRIT ItemDef { name: "Star grit", sprite: Some(sp::tinted(&sp::CRYSTALS,[0.80,0.48,1.])), model: Model::Gem([0.80,0.48,1.]), ..PLAIN };
+    243 PLACE_NEST builder(Group::Creatures, block_item("Creature nest", blocks::NEST));
 }
 
 pub const GOODS: [(Item, Item); 6] = [

@@ -18,6 +18,19 @@ pub const DESPAWN_DIST: f32 = 72.0;
 pub const HOME_CLEAR: f32 = 24.0;
 /// The share of Cinderdeep's spawns that are hostile.
 const DEEP_HOSTILE: f32 = 0.3;
+/// Horizontal reach of a creature nest (in blocks) for waking when a player is near.
+pub const NEST_RANGE: f32 = 18.0;
+/// Seconds between creature nest spawn checks.
+pub(super) const NEST_INTERVAL: f32 = 4.5;
+/// Most creatures a single nest keeps near itself.
+const NEST_LOCAL_CAP: usize = 4;
+
+/// Which hostile creature kind a nest at `(tile, layer)` produces (constant for that nest).
+pub fn nest_kind(seed: u64, tile: u32, layer: i32) -> Kind {
+    const KINDS: [Kind; 3] = [Kind::Gloomstalker, Kind::Mirehulk, Kind::Shardbloom];
+    let h = crate::noise::splitmix(seed ^ ((tile as u64) << 16) ^ (layer as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    KINDS[(h % KINDS.len() as u64) as usize]
+}
 
 /// What may spawn this step.
 pub struct Spawning<'a> {
@@ -41,21 +54,22 @@ impl Mobs {
             .count()
     }
 
-    /// Try to place creatures somewhere 18-40 blocks from `player`. `safe`
-    /// is true while the player has respawn safety left.
-    pub(super) fn try_spawn(&mut self, world: &World, player: &Body, sun: Vec3, rules: &Spawning, safe: bool) {
+    /// Try to place creatures somewhere 18-40 blocks from `player` (closer in
+    /// abandoned mines). `safe` is true while the player has respawn safety left.
+    pub(super) fn try_spawn(&mut self, world: &World, player: &Body, sun: Vec3, rules: &Spawning, safe: bool, in_mine: bool) {
         let ang = self.rand() * std::f32::consts::TAU;
-        let dist = 18.0 + self.rand() * 22.0;
+        let dist = if in_mine { 6.0 + self.rand() * 14.0 } else { 18.0 + self.rand() * 22.0 };
         let (e1, e2) = tangent_frame(player.dir);
         let axis = player.dir.cross(e1 * ang.cos() + e2 * ang.sin()).normalize();
         let dir = Quat::from_axis_angle(axis, dist / world.spec().r_sea) * player.dir;
         let t = world.grid.locate(dir);
         // Cinderdeep has no day or night: a third of its creatures hunt
         let deep = world.realm != world::RealmId::SURFACE;
-        let underground = !deep && player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0;
+        let underground = !deep && (in_mine || player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0);
         let hostile = if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
-            (MAX_HOSTILE, rules.hostile && !safe && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR))
+            let max_h = if in_mine { MAX_HOSTILE + 2 } else { MAX_HOSTILE };
+            (max_h, rules.hostile && !safe && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR))
         } else {
             (MAX_MOBS - MAX_HOSTILE, true)
         };
@@ -91,6 +105,62 @@ impl Mobs {
         let level = spots.filter_map(|s| floor(s).filter(|f| (f - y).abs() < 1.5).map(|f| (s, f)));
         for (spot, at) in level.take(n).collect::<Vec<_>>() {
             self.spawn(world, kind, world.grid.center(spot), at);
+        }
+    }
+
+    /// Spawn one creature from each intact, dark creature nest with a nearby player.
+    pub(super) fn try_spawn_nests(&mut self, world: &World, players: &[&Body], safe: &[f32], sun: Vec3) {
+        let nests = world.loaded_nests();
+        if nests.is_empty() {
+            return;
+        }
+        let spec = world.spec();
+        for (nt, nk) in nests {
+            let ndir = world.grid.center(nt);
+            let near_player = players.iter().enumerate().find(|&(j, p)| {
+                safe.get(j).copied().unwrap_or(0.0) <= 0.0
+                    && (p.y - nk as f32).abs() <= 10.0
+                    && spec.blocks_between(p.dir, ndir) <= NEST_RANGE
+            });
+            let Some((_, player)) = near_player else { continue };
+            if self.count_near(spec, player.dir, true) >= MAX_HOSTILE {
+                continue;
+            }
+            let local = self.list.iter().filter(|m| m.state.kind.hostile() && spec.blocks_between(m.body.dir, ndir) <= 12.0).count();
+            if local >= NEST_LOCAL_CAP {
+                continue;
+            }
+            let sun_dot = ndir.dot(sun);
+            // If any open cell immediately beside or above the nest is lit, the nest stays quiet.
+            let lit = std::iter::once((nt, nk + 1))
+                .chain(world.grid.neighbors(nt).into_iter().flat_map(|nb| [(nb, nk), (nb, nk + 1)]))
+                .any(|(t, k)| !world.get(t, k).is_opaque() && light::seen(world.light(t, k), sun_dot) > light::HOSTILE_DARK);
+            if lit {
+                continue;
+            }
+            let ring = world.grid.ring(nt, 2);
+            let mut spots: Vec<(u32, f32)> = Vec::new();
+            for s in ring {
+                if s == nt {
+                    continue;
+                }
+                for dk in -1..=1 {
+                    let k = nk + dk;
+                    if world.get(s, k - 1).is_solid()
+                        && world.get(s, k) == world::AIR
+                        && world.get(s, k + 1) == world::AIR
+                        && light::seen(world.light(s, k), sun_dot) <= light::HOSTILE_DARK
+                    {
+                        spots.push((s, k as f32 + 0.01));
+                        break;
+                    }
+                }
+            }
+            if spots.is_empty() {
+                continue;
+            }
+            let (spot, y) = spots[(self.rand() * spots.len() as f32) as usize % spots.len()];
+            self.spawn(world, nest_kind(world.seed, nt, nk), world.grid.center(spot), y);
         }
     }
 }
@@ -279,5 +349,50 @@ mod tests {
         let night = night_spawns(&dunes, &player, &Spawning::ALL, 30);
         assert!(night.iter().any(|(k, _)| *k == Kind::Cinderstilt));
         assert!(night.iter().all(|(k, _)| matches!(k, Kind::Gloomstalker | Kind::Cinderstilt)));
+    }
+
+    #[test]
+    fn creature_nest_spawns_only_when_dark_and_near_and_stops_when_lit_or_broken() {
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+        let centre = world.grid.locate(Vec3::Y);
+        let room = world.grid.ring(centre, 2);
+        // Carve a sealed dark underground stone room around (centre, 30).
+        for &t in &room {
+            for k in 30..=33 {
+                world.set_raw(t, k, world::AIR);
+            }
+        }
+        world.set_raw(centre, 30, world::NEST);
+        world.relight();
+        let want_kind = nest_kind(world.seed, centre, 30);
+        assert!(want_kind.hostile());
+
+        // 1. Far player: nest stays completely quiet.
+        let far_player = Body::new(&world, -Vec3::Y, 30.01, 0.3, 1.8);
+        let mut mobs = Mobs::new(31);
+        mobs.try_spawn_nests(&world, &[&far_player], &[0.0], Vec3::Y);
+        assert!(mobs.list.is_empty(), "far player must not wake nest");
+
+        // 2. Near player in the dark: nest spawns its one hostile kind repeatedly.
+        let near_tile = world.grid.neighbors(centre)[0];
+        let near_player = Body::new(&world, world.grid.center(near_tile), 30.01, 0.3, 1.8);
+        mobs.try_spawn_nests(&world, &[&near_player], &[0.0], Vec3::Y);
+        mobs.try_spawn_nests(&world, &[&near_player], &[0.0], Vec3::Y);
+        assert_eq!(mobs.list.len(), 2, "dark nest with nearby player must spawn");
+        assert!(mobs.list.iter().all(|m| m.state.kind == want_kind), "nest spawns one fixed kind");
+
+        // 3. Place a lamp beside the nest: lighting the nest stops spawning.
+        world.set_raw(near_tile, 30, world::LAMP);
+        world.settle_light();
+        mobs.list.clear();
+        mobs.try_spawn_nests(&world, &[&near_player], &[0.0], Vec3::Y);
+        assert!(mobs.list.is_empty(), "lit nest must stop spawning");
+
+        // 4. Remove the lamp, then break the nest: broken nest stops spawning.
+        world.set_raw(near_tile, 30, world::AIR);
+        world.set_raw(centre, 30, world::AIR);
+        world.settle_light();
+        mobs.try_spawn_nests(&world, &[&near_player], &[0.0], Vec3::Y);
+        assert!(mobs.list.is_empty(), "broken nest must stop spawning");
     }
 }
