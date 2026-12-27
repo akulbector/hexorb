@@ -268,6 +268,43 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A world folder written at commit 093cd13 (protocol 26, generator 9),
+    /// before the gates: the player in Cinderdeep with a lamp at 20525/70
+    /// there, a brick at 20525/60 on the surface and the hearth kindled.
+    #[test]
+    fn a_world_from_before_the_gates_loads_and_its_cinderdeep_gains_them() {
+        let dir = std::env::temp_dir().join(format!("hexorb-before-gates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let files: [(&str, &[u8]); 8] = [
+            ("world.bin", include_bytes!("fixtures/before_gates/world.bin")),
+            ("players.bin", include_bytes!("fixtures/before_gates/players.bin")),
+            ("entities.bin", include_bytes!("fixtures/before_gates/entities.bin")),
+            ("signs.bin", include_bytes!("fixtures/before_gates/signs.bin")),
+            ("regions/0.bin", include_bytes!("fixtures/before_gates/regions/0.bin")),
+            ("realms/cinderdeep/entities.bin", include_bytes!("fixtures/before_gates/realms/cinderdeep/entities.bin")),
+            ("realms/cinderdeep/signs.bin", include_bytes!("fixtures/before_gates/realms/cinderdeep/signs.bin")),
+            ("realms/cinderdeep/regions/0.bin", include_bytes!("fixtures/before_gates/realms/cinderdeep/regions/0.bin")),
+        ];
+        for (name, bytes) in files {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        let mut g = game();
+        g.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(g.realm.id, RealmId::CORE);
+        assert!(g.kindled && g.seen_ending.is_empty());
+        assert_eq!(g.realm.world.get(20525, 70), world::LAMP);
+        assert_eq!(g.in_realm(RealmId::SURFACE, |g| g.realm.world.get(20525, 60)), Some(world::BRICK));
+        let w = &mut g.realm.world;
+        let gate = &world::heart::gate_plans(&w.grid.lat, w.seed)[0];
+        let map = world::stream::RegionMap::new(&w.grid);
+        let at = w.grid.center(gate.centre);
+        w.load_near(&map, &[at], 10.0, 2);
+        assert!((0..w.spec().layers).any(|k| w.get(gate.sockets[0], k) == crate::defs::blocks::GATE_SOCKET), "a sealed gate stands in the old Cinderdeep");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_world_saved_before_realms_starts_on_the_surface() {
         let mut g = game();
