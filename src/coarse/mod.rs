@@ -311,8 +311,9 @@ mod tests {
         // Two adjacent patches at depth 6 sharing an interior edge: UP(5, 5) and DOWN(5, 5) share diagonal C1-C2!
         let up_k = PatchKey { face: 0, depth: 6, ui: 5, uj: 5, down: false };
         let dn_k = PatchKey { face: 0, depth: 6, ui: 5, uj: 5, down: true };
-        let up_m = build_patch(up_k, &grid.lat, &spec, &clim, 20261225, &edits);
-        let dn_m = build_patch(dn_k, &grid.lat, &spec, &clim, 20261225, &edits);
+        let gv = crate::world::GENERATOR_VERSION;
+        let up_m = build_patch(up_k, &grid.lat, &spec, &clim, 20261225, gv, &edits);
+        let dn_m = build_patch(dn_k, &grid.lat, &spec, &clim, 20261225, gv, &edits);
         // UP edge C1->C2 is (S-t, t) from (6,5) to (5,6).
         // DOWN corners are C0=(6,6), C1=(5,6), C2=(6,5), so DOWN edge C2->C1 is (t, S-t) from (6,5) to (5,6)!
         for t in 0..=PATCH_STEPS {
@@ -322,9 +323,9 @@ mod tests {
         }
         // Check geomorphing: at morph=1.0, every odd midpoint of child lies on parent's linear radius interpolation.
         let parent_k = up_k.parent().unwrap();
-        let parent_m = build_patch(parent_k, &grid.lat, &spec, &clim, 20261225, &edits);
+        let parent_m = build_patch(parent_k, &grid.lat, &spec, &clim, 20261225, gv, &edits);
         let child_k = parent_k.children()[0];
-        let child_m = build_patch(child_k, &grid.lat, &spec, &clim, 20261225, &edits);
+        let child_m = build_patch(child_k, &grid.lat, &spec, &clim, 20261225, gv, &edits);
         for r in 0..=PATCH_STEPS {
             for c in 0..=(PATCH_STEPS - r) {
                 let cv = child_m.verts[grid_idx(r, c)];
@@ -355,8 +356,9 @@ mod tests {
         let clim = ClimateGen::new(20261225, &spec);
         let edits = CoarseEdits::default();
         let key = PatchKey { face: 0, depth: PatchKey::region_depth(&world.grid.lat), ui: 1, uj: 1, down: false };
-        let a = build_patch(key, &world.grid.lat, &spec, &clim, 20261225, &edits);
-        let b = build_patch(key, &world.grid.lat, &spec, &clim, 20261225, &edits);
+        let gv = crate::world::GENERATOR_VERSION;
+        let a = build_patch(key, &world.grid.lat, &spec, &clim, 20261225, gv, &edits);
+        let b = build_patch(key, &world.grid.lat, &spec, &clim, 20261225, gv, &edits);
         assert_eq!(a.verts, b.verts, "coarse patch build must be deterministic");
         assert_eq!(a.index_count, b.index_count);
 
@@ -392,12 +394,13 @@ mod tests {
         let (f, bi, bj) = world.grid.lat.region_block(Grid::region_of(t));
         let key = PatchKey { face: f, depth: d_reg, ui: bi as u16, uj: bj as u16, down: false };
         let clim = ClimateGen::new(7, &spec);
-        let plain = build_patch(key, &world.grid.lat, &spec, &clim, 7, &CoarseEdits::default());
-        let edited = build_patch(key, &world.grid.lat, &spec, &clim, 7, &edits);
+        let gv = crate::world::GENERATOR_VERSION;
+        let plain = build_patch(key, &world.grid.lat, &spec, &clim, 7, gv, &CoarseEdits::default());
+        let edited = build_patch(key, &world.grid.lat, &spec, &clim, 7, gv, &edits);
         let plain_max = plain.verts[..SURFACE_VERTS].iter().map(|v| Vec3::from(v.pos).length()).fold(0.0f32, f32::max);
         let edit_max = edited.verts[..SURFACE_VERTS].iter().map(|v| Vec3::from(v.pos).length()).fold(0.0f32, f32::max);
         let dn_key = PatchKey { down: true, ..key };
-        let dn_edit = build_patch(dn_key, &world.grid.lat, &spec, &clim, 7, &edits);
+        let dn_edit = build_patch(dn_key, &world.grid.lat, &spec, &clim, 7, gv, &edits);
         let dn_max = dn_edit.verts[..SURFACE_VERTS].iter().map(|v| Vec3::from(v.pos).length()).fold(0.0f32, f32::max);
         assert!(
             edit_max.max(dn_max) > plain_max + 5.0,
@@ -406,7 +409,7 @@ mod tests {
         );
 
         // Verify cache never exceeds MAX_CACHED_PATCHES.
-        let mut sys = CoarseSystem::new(world.grid.lat.clone(), spec.clone(), 7, Arc::new(CoarseEdits::default()));
+        let mut sys = CoarseSystem::new(world.grid.lat.clone(), spec.clone(), 7, gv, Arc::new(CoarseEdits::default()));
         let loaded = LoadedRegions::empty(&world.grid.lat);
         let dir = Vec3::new(0.2, 0.3, 1.0).normalize();
         sys.prewarm(dir * (spec.layer_radius(spec.sea_level) + 12.0), ViewDistance::Horizon, &loaded, 2, |slot, _| {
@@ -414,5 +417,28 @@ mod tests {
         });
         assert!(sys.cached_count() >= 20 && sys.cached_count() <= MAX_CACHED_PATCHES);
         assert!(sys.bounds_of(PatchKey::roots()[0]).is_some());
+    }
+
+    #[test]
+    fn coarse_patches_emit_far_terrain_marks_for_courts_and_v7_structures() {
+        let spec = PlanetSize::by_name("Huge").unwrap().spec();
+        let grid = Grid::new(spec.clone());
+        let clim = ClimateGen::new(20261225, &spec);
+        let edits = CoarseEdits::default();
+        let mut saw_court_mark = false;
+        let mut saw_v7_only_mark = false;
+        for f in 0..20u8 {
+            let key = PatchKey { face: f, depth: 3, ui: 0, uj: 0, down: false };
+            let v6 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 6, &edits);
+            let v7 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 7, &edits);
+            if v6.verts.len() > build::BASE_VERTS {
+                saw_court_mark = true;
+            }
+            if v7.verts.len() > v6.verts.len() {
+                saw_v7_only_mark = true;
+            }
+        }
+        assert!(saw_court_mark, "expected court far-terrain marks on Huge depth-3 patches");
+        assert!(saw_v7_only_mark, "expected additional v7 structure far-terrain marks");
     }
 }

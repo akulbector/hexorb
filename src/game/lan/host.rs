@@ -135,6 +135,7 @@ impl Game {
         let realm = saved.as_ref().and_then(|_| self.saved_realms.get(&name.to_lowercase()).copied()).unwrap_or(RealmId::SURFACE);
         let bed = saved.as_ref().and_then(|s| s.spawn);
         let spawn = self.guest_spawn(bed);
+        let surface_gen = self.in_realm(RealmId::SURFACE, |g| g.realm.world.gen_version).unwrap_or(world::GENERATOR_VERSION);
         let Role::Host(h) = &mut self.role else { return };
         let id = h.next_id;
         h.next_id += 1;
@@ -152,11 +153,15 @@ impl Game {
             creative: self.creative,
             players,
             realm: realm.0,
+            gen_version: surface_gen,
         };
         let start_dir = welcome_dir(&welcome);
         // the guest generates the world itself and then asks about each region it holds
         c.send(&Msg::Welcome(Box::new(welcome)));
         c.send(&self.realm.weather.message());
+        if !self.known_courts.is_empty() {
+            c.send(&Msg::KnownCourts { courts: self.known_courts.iter().copied().collect() });
+        }
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {

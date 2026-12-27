@@ -98,6 +98,57 @@ fn spawn(w: &World, m: &mut Mobs, kind: Kind, t: u32, k: i32, young: bool) -> u3
 }
 
 const INTERVAL: f32 = 0.24;
+/// Distance in blocks at which a Hexfolk court comes into sight and is marked on the wayglass.
+pub(super) const COURT_SIGHT_RANGE: f32 = 96.0;
+
+impl Game {
+    /// Record any loaded surface Hexfolk court within sight of any surface player
+    /// and sync newly discovered courts to connected LAN guests.
+    pub(super) fn update_known_courts(&mut self) {
+        if self.realm.id != crate::defs::realms::RealmId::SURFACE {
+            return;
+        }
+        let mut dirs = Vec::new();
+        if self.here() {
+            dirs.push(self.player.body.dir);
+        }
+        if let Role::Host(h) = &self.role {
+            for c in &h.clients {
+                if c.realm == crate::defs::realms::RealmId::SURFACE
+                    && let Some(b) = &c.body
+                {
+                    dirs.push(b.dir);
+                }
+            }
+        }
+        if dirs.is_empty() {
+            return;
+        }
+        let w = &self.realm.world;
+        let spec = w.spec();
+        let mut added = false;
+        for r in w.loaded_regions() {
+            let Some(reg) = w.region(r) else { continue };
+            for &site in &reg.sites {
+                let centre = site.tile(&w.grid.lat, (0, 0));
+                if self.known_courts.contains(&centre) {
+                    continue;
+                }
+                let cdir = w.grid.center(centre);
+                if dirs.iter().any(|&d| spec.blocks_between(d, cdir) <= COURT_SIGHT_RANGE) {
+                    self.known_courts.insert(centre);
+                    added = true;
+                }
+            }
+        }
+        if added && let Role::Host(h) = &mut self.role {
+            let msg = crate::net::Msg::KnownCourts { courts: self.known_courts.iter().copied().collect() };
+            for c in &mut h.clients {
+                c.conn.send(&msg);
+            }
+        }
+    }
+}
 #[derive(Default)]
 struct Route {
     queue: Vec<(u32, i32, u32)>,

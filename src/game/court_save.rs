@@ -4,6 +4,39 @@ use super::*;
 use crate::net::{R, W};
 use court::{Court, Courts};
 const SECTION: &str = "courts";
+const KNOWN_SECTION: &str = "known_courts";
+
+pub(super) fn encode_known_courts(courts: &BTreeSet<u32>) -> Vec<u8> {
+    let mut w = W::default();
+    w.u8(1);
+    w.u32(courts.len() as u32);
+    for &t in courts {
+        w.u32(t);
+    }
+    w.0
+}
+
+pub(super) fn decode_known_courts(w: &World, data: &[u8]) -> Result<BTreeSet<u32>, String> {
+    let mut r = R::new(data);
+    if r.u8()? != 1 {
+        return Err("Unknown known courts format".into());
+    }
+    let n = r.count(4)?;
+    if n > 4096 {
+        return Err("Too many known courts".into());
+    }
+    let mut out = BTreeSet::new();
+    for _ in 0..n {
+        let id = r.u32()?;
+        if !w.grid.is_tile(id) || !out.insert(id) {
+            return Err("Invalid known court site".into());
+        }
+    }
+    if !r.done() {
+        return Err("Extra known courts bytes".into());
+    }
+    Ok(out)
+}
 
 impl Court {
     fn write(&self, w: &mut W, guest: Option<&str>) {
@@ -116,16 +149,27 @@ impl Courts {
 }
 impl Game {
     pub(super) fn save_courts(&mut self) {
-        self.realm.world.kept_sections.retain(|(n, _)| n != SECTION);
+        self.realm.world.kept_sections.retain(|(n, _)| n != SECTION && n != KNOWN_SECTION);
         self.realm.world
             .kept_sections
             .push((SECTION.to_string(), self.realm.courts.encode(None)));
+        if !self.known_courts.is_empty() {
+            self.realm.world
+                .kept_sections
+                .push((KNOWN_SECTION.to_string(), encode_known_courts(&self.known_courts)));
+        }
     }
     pub(super) fn load_courts(&mut self) {
         if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION)
             && let Err(e) = self.realm.courts.decode(&self.realm.world, bytes)
         {
             eprintln!("Skipped damaged courts: {e}");
+        }
+        if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n, _)| n == KNOWN_SECTION) {
+            match decode_known_courts(&self.realm.world, bytes) {
+                Ok(known) => self.known_courts = known,
+                Err(e) => eprintln!("Skipped damaged known courts: {e}"),
+            }
         }
     }
 }
@@ -173,5 +217,39 @@ mod tests {
             .unwrap();
         assert_eq!(restored.records[&t].score(""), 5);
         assert_eq!(restored.records[&t].standing.len(), 1);
+    }
+
+    #[test]
+    fn known_courts_discover_in_sight_save_and_reject_bad_input() {
+        let w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let site = w.loaded_regions().find_map(|r| w.region(r)?.sites.first().copied()).unwrap();
+        let centre = site.tile(&w.grid.lat, (0, 0));
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        // Move far away first: court is not yet known.
+        let far = -g.realm.world.grid.center(centre);
+        g.player = Player::new(&g.realm.world, far, 60.0);
+        g.known_courts.clear();
+        g.update_known_courts();
+        assert!(!g.known_courts.contains(&centre));
+        // Move within sight range: court becomes known.
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(centre), site.floor as f32 + 1.01);
+        g.update_known_courts();
+        assert!(g.known_courts.contains(&centre));
+        // Round-trip encode/decode and bad-input rejection.
+        let bytes = encode_known_courts(&g.known_courts);
+        assert_eq!(decode_known_courts(&g.realm.world, &bytes).unwrap(), g.known_courts);
+        for cut in 0..bytes.len() {
+            assert!(decode_known_courts(&g.realm.world, &bytes[..cut]).is_err(), "cut at {cut}");
+        }
+        let mut bad_ver = bytes.clone();
+        bad_ver[0] = 9;
+        assert!(decode_known_courts(&g.realm.world, &bad_ver).is_err());
+        let mut bad_tile = vec![1, 1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
+        assert!(decode_known_courts(&g.realm.world, &bad_tile).is_err());
+        bad_tile.clear();
+        bad_tile.extend_from_slice(&[1, 2, 0, 0, 0]);
+        bad_tile.extend_from_slice(&centre.to_le_bytes());
+        bad_tile.extend_from_slice(&centre.to_le_bytes());
+        assert!(decode_known_courts(&g.realm.world, &bad_tile).is_err(), "duplicate court rejected");
     }
 }

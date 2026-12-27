@@ -41,6 +41,15 @@ impl PlaceKind {
     }
 }
 
+/// How an above-ground place is marked in coarse far-terrain rendering.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LandmarkKind {
+    Court,
+    Tower,
+    SunSpire,
+    Wreck,
+}
+
 /// One row of the structure definition table.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaceSpec {
@@ -50,6 +59,7 @@ pub struct PlaceSpec {
     pub odds: u64,
     pub biomes: &'static [Biome],
     pub loot: LootTable,
+    pub landmark: Option<LandmarkKind>,
 }
 
 pub static PLACES: &[PlaceSpec] = &[
@@ -60,6 +70,7 @@ pub static PLACES: &[PlaceSpec] = &[
         odds: 3,
         biomes: &[],
         loot: LootTable::Mine,
+        landmark: None,
     },
     PlaceSpec {
         #[cfg(test)]
@@ -68,6 +79,7 @@ pub static PLACES: &[PlaceSpec] = &[
         odds: 4,
         biomes: &[],
         loot: LootTable::Vault,
+        landmark: None,
     },
     PlaceSpec {
         #[cfg(test)]
@@ -76,6 +88,7 @@ pub static PLACES: &[PlaceSpec] = &[
         odds: 4,
         biomes: &[],
         loot: LootTable::Wreck,
+        landmark: Some(LandmarkKind::Wreck),
     },
     PlaceSpec {
         #[cfg(test)]
@@ -84,6 +97,7 @@ pub static PLACES: &[PlaceSpec] = &[
         odds: 3,
         biomes: &[biomes::HIGHLANDS, biomes::BOREAL, biomes::MEADOW, biomes::OCHRE_SCRUB],
         loot: LootTable::Tower,
+        landmark: Some(LandmarkKind::Tower),
     },
     PlaceSpec {
         #[cfg(test)]
@@ -92,6 +106,7 @@ pub static PLACES: &[PlaceSpec] = &[
         odds: 2,
         biomes: &[biomes::SUN_DUNES],
         loot: LootTable::Shrine,
+        landmark: Some(LandmarkKind::SunSpire),
     },
 ];
 
@@ -325,6 +340,64 @@ pub fn places(ctx: &GenCtx, region: usize, mut visit: impl FnMut(PlaceSite)) {
             visit(ps);
         }
     });
+}
+
+/// Inputs for querying above-ground landmarks inside one face box.
+pub struct LandmarkQuery<'a> {
+    pub lat: &'a Lattice,
+    pub clim: &'a ClimateGen,
+    pub spec: &'a PlanetSpec,
+    pub seed: u64,
+    pub gen_version: u32,
+}
+
+/// Above-ground landmarks (courts, towers, sun spires, shallow wrecks) inside a
+/// coarse patch's `(face, i0..=i1, j0..=j1)` lattice box, for far-terrain beacons.
+pub fn landmarks_in_box(
+    q: &LandmarkQuery<'_>,
+    face: u8,
+    i_range: (u32, u32),
+    j_range: (u32, u32),
+    mut visit: impl FnMut(Pt, i32, LandmarkKind),
+) {
+    let (lat, clim, spec, seed) = (q.lat, q.clim, q.spec, q.seed);
+    let visit_grid = |oi: i32, oj: i32, min_m: i32, cb: &mut dyn FnMut(Pt)| {
+        let a0 = (i_range.0 as i32 - oi + STEP - 1).max(0) / STEP;
+        let a1 = (i_range.1 as i32 - oi).div_euclid(STEP);
+        let b0 = (j_range.0 as i32 - oj + STEP - 1).max(0) / STEP;
+        let b1 = (j_range.1 as i32 - oj).div_euclid(STEP);
+        for a in a0..=a1 {
+            let i = oi + a * STEP;
+            if i < min_m {
+                continue;
+            }
+            for b in b0..=b1 {
+                let j = oj + b * STEP;
+                if j < min_m || i + j + min_m > lat.n as i32 {
+                    continue;
+                }
+                cb(Pt { f: face, i: i as u32, j: j as u32 });
+            }
+        }
+    };
+    visit_grid(MARGIN, MARGIN, MARGIN, &mut |pt| {
+        if let Some(site) = survey_court_raw(lat, clim, spec, seed, pt) {
+            visit(pt, site.floor, LandmarkKind::Court);
+        }
+    });
+    if q.gen_version < 7 {
+        return;
+    }
+    for (oi, oj) in SURFACE_SHIFTS {
+        visit_grid(oi, oj, 4, &mut |pt| {
+            if let Some(ps) = survey_surface(lat, clim, spec, seed, pt)
+                && let Some(kind) = ps.kind.spec().landmark
+                && (kind != LandmarkKind::Wreck || ps.site.floor >= spec.sea_level - 3)
+            {
+                visit(pt, ps.site.floor, kind);
+            }
+        });
+    }
 }
 
 struct PlaceBuilder<'a> {

@@ -269,7 +269,7 @@ impl Game {
         let loaded = coarse::LoadedRegions::from_regions(&world.grid.lat, world.loaded_regions());
         self.coarse_edit_rev = world.edit_rev;
         let edits = std::sync::Arc::new(coarse::CoarseEdits::from_world(world, self.coarse_edit_rev));
-        let mut cs = coarse::CoarseSystem::new(world.grid.lat.clone(), world.spec().clone(), world.seed, edits);
+        let mut cs = coarse::CoarseSystem::new(world.grid.lat.clone(), world.spec().clone(), world.seed, world.gen_version, edits);
         let eye = self.player.eye_world(world.spec());
         cs.prewarm(eye, self.settings.view_distance, &loaded, 1, |slot, verts| renderer.upload_coarse_patch(slot, verts));
         self.loaded_ready = loaded;

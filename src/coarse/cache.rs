@@ -47,6 +47,7 @@ pub struct CoarseSystem {
     lat: Arc<Lattice>,
     spec: PlanetSpec,
     seed: u64,
+    gen_version: u32,
     edits: Arc<CoarseEdits>,
     cache: HashMap<PatchKey, CachedPatch>,
     free_slots: Vec<u32>,
@@ -66,7 +67,7 @@ pub struct CoarseSystem {
 }
 
 impl CoarseSystem {
-    pub fn new(lat: Arc<Lattice>, spec: PlanetSpec, seed: u64, edits: Arc<CoarseEdits>) -> Self {
+    pub fn new(lat: Arc<Lattice>, spec: PlanetSpec, seed: u64, gen_version: u32, edits: Arc<CoarseEdits>) -> Self {
         let (jobs_tx, jobs_rx) = channel::<Job>();
         let (done_tx, done_rx) = channel::<BuiltPatch>();
         let w_lat = lat.clone();
@@ -74,7 +75,7 @@ impl CoarseSystem {
         let worker = std::thread::spawn(move || {
             let clim = ClimateGen::new(seed, &w_spec);
             while let Ok(job) = jobs_rx.recv() {
-                let built = build_patch(job.key, &w_lat, &w_spec, &clim, seed, &job.edits);
+                let built = build_patch(job.key, &w_lat, &w_spec, &clim, seed, gen_version, &job.edits);
                 if done_tx.send(built).is_err() {
                     break;
                 }
@@ -84,6 +85,7 @@ impl CoarseSystem {
             lat,
             spec,
             seed,
+            gen_version,
             edits,
             cache: HashMap::with_capacity(MAX_CACHED_PATCHES),
             free_slots: Vec::new(),
@@ -148,6 +150,7 @@ impl CoarseSystem {
         let lat = &self.lat;
         let spec = &self.spec;
         let seed = self.seed;
+        let gen_version = self.gen_version;
         let edits = &self.edits;
         let per = keys.len().div_ceil(threads.max(1)).max(1);
         let built: Vec<BuiltPatch> = std::thread::scope(|s| {
@@ -156,7 +159,7 @@ impl CoarseSystem {
                 .map(|part| {
                     s.spawn(move || {
                         let clim = ClimateGen::new(seed, spec);
-                        part.iter().map(|&k| build_patch(k, lat, spec, &clim, seed, edits)).collect::<Vec<_>>()
+                        part.iter().map(|&k| build_patch(k, lat, spec, &clim, seed, gen_version, edits)).collect::<Vec<_>>()
                     })
                 })
                 .collect();

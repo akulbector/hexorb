@@ -36,7 +36,8 @@ impl Plan {
         let size = crate::planet::SIZES.iter().copied().find(|s| s.freq == wl.freq as usize)?;
         // a whole planet is the same wherever the player starts
         let start = if size.spec().fits_whole() { first_spawn_dir() } else { lan::welcome_dir(wl) };
-        Some(Plan { seed: wl.seed, size, start, gen_version: world::GENERATOR_VERSION })
+        let gen_version = wl.gen_version.clamp(world::OLDEST_KEPT_GENERATOR, world::GENERATOR_VERSION);
+        Some(Plan { seed: wl.seed, size, start, gen_version })
     }
 
     fn of(place: Option<&Place>, cli: &Cli) -> Plan {

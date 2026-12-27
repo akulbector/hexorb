@@ -117,6 +117,8 @@ struct Game {
     well_lock: bool,
     /// the ember hearth in Cinderdeep was kindled (hearth.rs)
     kindled: bool,
+    /// surface Hexfolk court centre tiles seen by a player (shown on wayglass)
+    known_courts: BTreeSet<u32>,
     player: Player,
     inv: Inventory,
     audio: Audio,
@@ -331,6 +333,7 @@ impl Game {
             travel: None,
             well_lock: false,
             kindled: false,
+            known_courts: BTreeSet::new(),
             player,
             inv: Inventory::new(),
             // the audio device opens after startup (see start_audio)

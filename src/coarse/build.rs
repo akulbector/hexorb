@@ -399,10 +399,109 @@ fn compute_morph_dr(radii: &[f32; SURFACE_VERTS]) -> [f32; SURFACE_VERTS] {
     dr
 }
 
-/// Emit sparse low-poly 3D canopy pyramids for forested patches near the full-detail ring.
-fn emit_forest_crowns(key: PatchKey, bounds: &PatchBounds, spec: &PlanetSpec, seed: u64, g: &GridData, verts: &mut Vec<CoarseVertex>) -> usize {
+/// Emit tall landmark pyramids for above-ground structures (Hexfolk courts,
+/// watchcairns, sun spires, and shallow wrecks) so they stay visible across
+/// coarse distant terrain.
+fn emit_structure_marks(
+    key: PatchKey,
+    q: &crate::world::structures::LandmarkQuery<'_>,
+    bounds: &PatchBounds,
+    verts: &mut Vec<CoarseVertex>,
+) -> usize {
     let step = bounds.edge_blocks / PATCH_STEPS as f32;
-    if step > 8.5 {
+    if step > 28.0 {
+        return 0;
+    }
+    let div = 1usize << key.depth;
+    if div == 0 || q.lat.n < div {
+        return 0;
+    }
+    let scale = q.lat.n / div;
+    let i0 = key.ui as usize * scale;
+    let j0 = key.uj as usize * scale;
+    let i1 = (i0 + scale).min(q.lat.n);
+    let j1 = (j0 + scale).min(q.lat.n);
+    let mut emitted = 0usize;
+    crate::world::structures::landmarks_in_box(
+        q,
+        key.face,
+        (i0 as u32, i1 as u32),
+        (j0 as u32, j1 as u32),
+        |pt, floor, kind| {
+            if emitted >= MAX_CROWNS {
+                return;
+            }
+            let (pi, pj) = (pt.i as usize, pt.j as usize);
+            if pi >= i0 + scale || pj >= j0 + scale {
+                return;
+            }
+            let (di, dj) = (pi - i0, pj - j0);
+            let inside = if !key.down { di + dj <= scale } else { di + dj > scale };
+            if !inside {
+                return;
+            }
+            let up = q.lat.position(pt).as_vec3();
+            let (e1, e2) = crate::planet::tangent_frame(up);
+            let (base_col, tip_col, height, width, emissive) = match kind {
+                crate::world::structures::LandmarkKind::Court => (
+                    [0.92, 0.56, 0.18],
+                    [1.00, 0.90, 0.48],
+                    (22.0 + step * 0.45).min(38.0),
+                    (2.4 + step * 0.24).min(8.5),
+                    true,
+                ),
+                crate::world::structures::LandmarkKind::Tower => (
+                    [0.52, 0.54, 0.58],
+                    [1.00, 0.82, 0.36],
+                    (18.0 + step * 0.35).min(30.0),
+                    (2.1 + step * 0.20).min(7.0),
+                    true,
+                ),
+                crate::world::structures::LandmarkKind::SunSpire => (
+                    [0.88, 0.72, 0.38],
+                    [0.44, 0.94, 0.98],
+                    (17.0 + step * 0.35).min(28.0),
+                    (2.1 + step * 0.20).min(7.0),
+                    true,
+                ),
+                crate::world::structures::LandmarkKind::Wreck => (
+                    [0.64, 0.44, 0.24],
+                    [0.95, 0.88, 0.66],
+                    (10.0 + step * 0.18).min(16.0),
+                    (1.8 + step * 0.15).min(5.0),
+                    false,
+                ),
+            };
+            let base_r = q.spec.layer_radius((floor + 1).clamp(1, q.spec.layers - 1));
+            let tip_r = q.spec.layer_radius((floor + height.round() as i32).min(q.spec.layers - 1));
+            let base_c = up * base_r;
+            let tip = up * tip_r;
+            let offsets = [e1 * width, e2 * width, -e1 * width, -e2 * width];
+            for off in offsets {
+                let n = (off.normalize() * 0.70 + up * 0.70).normalize();
+                verts.push(CoarseVertex {
+                    pos: (base_c + off).to_array(),
+                    normal_flags: pack_normal_flags(n, key.depth, false, emissive, false, true),
+                    color: pack_color(base_col, 0.95),
+                    morph_dr: 0.0,
+                });
+            }
+            verts.push(CoarseVertex {
+                pos: tip.to_array(),
+                normal_flags: pack_normal_flags(up, key.depth, false, emissive, false, true),
+                color: pack_color(tip_col, 1.0),
+                morph_dr: 0.0,
+            });
+            emitted += 1;
+        },
+    );
+    emitted
+}
+
+/// Emit sparse low-poly 3D canopy pyramids for forested patches near the full-detail ring.
+fn emit_forest_crowns(key: PatchKey, bounds: &PatchBounds, spec: &PlanetSpec, seed: u64, g: &GridData, limit: usize, verts: &mut Vec<CoarseVertex>) -> usize {
+    let step = bounds.edge_blocks / PATCH_STEPS as f32;
+    if step > 8.5 || limit == 0 {
         return 0;
     }
     let mut crowns = 0usize;
@@ -411,7 +510,7 @@ fn emit_forest_crowns(key: PatchKey, bounds: &PatchBounds, spec: &PlanetSpec, se
     let width = (1.9 + step * 0.22).min(3.4);
     for r in 1..PATCH_STEPS {
         for c in 1..(PATCH_STEPS - r) {
-            if crowns >= MAX_CROWNS {
+            if crowns >= limit {
                 return crowns;
             }
             let k = grid_idx(r, c);
@@ -466,6 +565,7 @@ pub fn build_patch(
     spec: &PlanetSpec,
     clim: &ClimateGen,
     seed: u64,
+    gen_version: u32,
     edits: &CoarseEdits,
 ) -> BuiltPatch {
     let t0 = std::time::Instant::now();
@@ -512,8 +612,10 @@ pub fn build_patch(
             morph_dr: morph_dr[k],
         });
     }
-    // 3. Sparse 3D forest crowns for near-to-mid patches.
-    let crowns = emit_forest_crowns(key, &bounds, spec, seed, &g, &mut verts);
+    // 3. Far-terrain landmark beacons for courts & above-ground structures, plus forest crowns.
+    let lq = crate::world::structures::LandmarkQuery { lat, clim, spec, seed, gen_version };
+    let marks = emit_structure_marks(key, &lq, &bounds, &mut verts);
+    let crowns = marks + emit_forest_crowns(key, &bounds, spec, seed, &g, MAX_CROWNS - marks, &mut verts);
     let index_count = ((BASE_TRIS + crowns * 4) * 3) as u32;
     let build_ms = t0.elapsed().as_secs_f32() * 1000.0;
     BuiltPatch {

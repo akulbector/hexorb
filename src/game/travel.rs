@@ -251,9 +251,24 @@ impl Game {
             let a = if d < 6.0 { 1.0 } else { 0.85 };
             hud.hex(x, top + 6.0 * s, 7.0 * s, [g[0], g[1], g[2], a]);
         }
+        // Warm golden marks for every discovered Hexfolk court on the surface.
+        let spec = self.realm.world.spec();
+        if self.realm.id == crate::defs::realms::RealmId::SURFACE {
+            for &t in &self.known_courts {
+                if !self.realm.world.grid.is_tile(t) {
+                    continue;
+                }
+                let to = self.realm.world.grid.center(t);
+                let d = spec.blocks_between(to, up);
+                let x = project_x(to);
+                let r = (6.5 - (d / 400.0).min(1.0) * 2.0) * s;
+                hud.hex(x, top + 6.0 * s, r + 1.4 * s, [0.06, 0.04, 0.02, 0.90]);
+                hud.hex(x, top + 6.0 * s, r, [1.0, 0.80, 0.22, 0.95]);
+                hud.hex(x, top + 6.0 * s, r * 0.42, [1.0, 0.96, 0.82, 0.95]);
+            }
+        }
         // Small coloured marks for every placed marker post within 250 blocks.
         const MARKER_RANGE: f32 = 250.0;
-        let spec = self.realm.world.spec();
         for (&(t, _), &color) in &self.realm.world.markers {
             let to = self.realm.world.grid.center(t);
             let d = spec.blocks_between(to, up);

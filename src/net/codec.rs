@@ -187,6 +187,7 @@ fn put_welcome(w: &mut W, wl: &Welcome) {
         w.str(name);
     }
     w.u8(wl.realm);
+    w.u32(wl.gen_version);
     w.u8(wl.creative as u8);
 }
 
@@ -205,12 +206,13 @@ fn get_welcome(r: &mut R) -> Result<Box<Welcome>, String> {
         players.push((r.u16()?, r.str()?));
     }
     let realm = r.u8()?;
+    let gen_version = r.u32()?;
     let creative = match r.u8()? {
         0 => false,
         1 => true,
         _ => return Err("Unknown world mode".into()),
     };
-    Ok(Box::new(Welcome { creative, id, seed, time, spawn, saved, freq, host_name, pvp, players, realm }))
+    Ok(Box::new(Welcome { creative, id, seed, time, spawn, saved, freq, host_name, pvp, players, realm, gen_version }))
 }
 
 fn put_snapshot(w: &mut W, host_t: f32, time: f32, players: &[NetPlayer], entities: &[NetEntity]) {
@@ -503,6 +505,7 @@ impl Msg {
             Msg::StoreContents { .. } => 34,
             Msg::StoreAction { .. } => 35,
             Msg::RaftAction { .. } => 36,
+            Msg::KnownCourts { .. } => 42,
         }
     }
 
@@ -589,6 +592,12 @@ impl Msg {
                 put_store_op(w, *op);
             }
             Msg::RaftAction { action } => put_raft_action(w, *action),
+            Msg::KnownCourts { courts } => {
+                w.u32(courts.len() as u32);
+                for &t in courts {
+                    w.u32(t);
+                }
+            }
             Msg::RingBell { cell, slot } => {
                 w.u64(*cell);
                 w.u8(*slot);
@@ -709,6 +718,17 @@ impl Msg {
             34 => get_store_contents(&mut r)?,
             35 => Msg::StoreAction { cell: r.u64()?, op: get_store_op(&mut r)? },
             36 => Msg::RaftAction { action: get_raft_action(&mut r)? },
+            42 => {
+                let n = r.count(4)?;
+                if n > 4096 {
+                    return Err("Too many known courts".into());
+                }
+                let mut courts = Vec::with_capacity(n);
+                for _ in 0..n {
+                    courts.push(r.u32()?);
+                }
+                Msg::KnownCourts { courts }
+            }
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

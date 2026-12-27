@@ -5,6 +5,7 @@ use super::{regiongen::GenCtx, *};
 use crate::planet::{Lattice, Pt, REGION_STEPS};
 
 pub mod places;
+pub use places::{landmarks_in_box, LandmarkKind, LandmarkQuery};
 #[cfg(test)]
 pub use places::{places, PlaceKind};
 
@@ -393,18 +394,20 @@ impl Builder<'_> {
         }
         self.place(&POST, (0, 0), k, 0);
         if self.ctx.gen_version >= 7 && k + 10 < self.ctx.spec.layers {
-            // Tall court banner mast and beacon lantern visible from far away.
+            // Tall court banner mast on the square rim (leaving (0, 0) clear for the focus lamp).
             let flag = match self.site.biome {
                 biomes::BOREAL | biomes::MIRE_FEN => TIDE_TILE,
                 _ => SUN_TILE,
             };
-            for dy in 4..=7 {
-                self.put((0, 0), k + dy, FENCE);
+            let mast = (-1, 2);
+            self.put(mast, k + 1, BRICK);
+            self.put(mast, k + 2, BRICK);
+            for dy in 3..=8 {
+                self.put(mast, k + dy, FENCE);
             }
-            self.put((0, 0), k + 8, LAMP);
-            self.put((0, 0), k + 9, LANTERN);
-            self.put((1, 0), k + 6, flag);
-            self.put((1, 0), k + 7, flag);
+            self.put(mast, k + 9, LANTERN);
+            self.put((-1, 1), k + 6, flag);
+            self.put((-1, 1), k + 7, flag);
         }
     }
 }

@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 22;
+pub const PROTOCOL: u32 = 23;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -107,6 +107,8 @@ pub struct Welcome {
     pub players: Vec<(u16, String)>,
     /// the realm the guest starts in; `spawn` is a place in it
     pub realm: u8,
+    /// terrain generator version of the host's world
+    pub gen_version: u32,
 }
 
 /// An inventory or crafting request sent from a guest to the authoritative host.
@@ -222,4 +224,6 @@ pub enum Msg {
     StoreAction { cell: u64, op: StoreOp },
     /// guest -> host: place, board, steer, leave or break a water raft
     RaftAction { action: RaftAction },
+    /// host -> guest: tile ids of Hexfolk courts discovered so far (shown on the wayglass)
+    KnownCourts { courts: Vec<u32> },
 }

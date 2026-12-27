@@ -142,6 +142,9 @@ impl Game {
         self.place_block();
         if self.sim_steps.is_multiple_of(15) {
             self.check_open_stores();
+            if !guest {
+                self.update_known_courts();
+            }
         }
         if self.dig.is_some() {
             self.hand_swing = (self.hand_swing + dt * 3.8).fract();

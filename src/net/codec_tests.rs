@@ -62,6 +62,7 @@ fn every_message() -> Vec<Msg> {
             pvp: true, creative: true,
             players: vec![(0, "Host".into()), (1, "Other".into())],
             realm: 1,
+            gen_version: world::GENERATOR_VERSION,
         })),
         Msg::Welcome(Box::new(Welcome {
             id: 1,
@@ -74,6 +75,7 @@ fn every_message() -> Vec<Msg> {
             pvp: false, creative: false,
             players: vec![],
             realm: 0,
+            gen_version: 6,
         })),
         Msg::Cells { cells: vec![(0, Voxel(0)), (12345678, Voxel(14)), (u64::MAX, world::water_flow(4))] },
         Msg::InitDone,
@@ -108,6 +110,7 @@ fn every_message() -> Vec<Msg> {
         Msg::Wake,
         Msg::Weather { forced: Some(world::weather::Precip::Snow), wet: 0.75, target: 1.0 },
         Msg::Courts(vec![1]),
+        Msg::KnownCourts { courts: vec![42, 1234, 98765] },
         Msg::EnterWell { cell: 1 << 35 },
         Msg::RingBell { cell: 12, slot: 8 },
         Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
@@ -171,7 +174,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 38, "a message type is missing from the test");
+    assert_eq!(tags.len(), 39, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

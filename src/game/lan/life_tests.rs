@@ -425,3 +425,24 @@ fn host_relays_clean_chat_once_and_denies_guest_commands() {
     g.type_line(KeyCode::Enter,"");
     assert_eq!(g.time,before);
 }
+
+#[test]
+fn known_courts_sync_to_guests_on_join_and_discovery() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let t0 = h.realm.world.tiles().next().unwrap();
+    h.known_courts.insert(t0);
+    let mut g = join(&mut h, &addr, "Mara", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    assert!(g.known_courts.contains(&t0), "guest receives known courts on join");
+    let w = World::generate(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), crate::game::SEED, 4);
+    let site = w.loaded_regions().find_map(|r| w.region(r)?.sites.first().copied()).unwrap();
+    let t1 = site.tile(&w.grid.lat, (0, 0));
+    let r = crate::planet::Grid::region_of(t1);
+    h.realm.world.region_mut(r).unwrap().sites.push(site);
+    h.player = crate::player::Player::new(&h.realm.world, h.realm.world.grid.center(t1), 101.0);
+    h.update_known_courts();
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.known_courts.contains(&t1));
+    assert!(g.known_courts.contains(&t1), "guest receives newly discovered court");
+}

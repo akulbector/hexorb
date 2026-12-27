@@ -262,6 +262,9 @@ impl Game {
             Msg::Chat(line) => self.chat.push(line),
             Msg::Notice { text } => self.say(text),
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
+            Msg::KnownCourts { courts } => {
+                self.known_courts = courts.into_iter().filter(|&t| self.realm.world.grid.is_tile(t)).collect();
+            }
             Msg::Weather { wet, target, forced } => {
                 self.realm.weather.forced = forced;
                 self.realm.weather.apply_net(wet, target);
