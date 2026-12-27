@@ -17,7 +17,7 @@ impl Game {
         self.realm.weather.wet = 0.0;
 
         let ctx = GenCtx::of(&self.realm.world);
-        let mut picked: [Option<PlaceSite>; 5] = [None; 5];
+        let mut picked: [Option<PlaceSite>; 6] = [None; 6];
         for reg in self.realm.world.loaded_regions() {
             world::structures::places(&ctx, reg, |ps| {
                 let idx = ps.kind as usize;
@@ -49,6 +49,7 @@ impl Game {
                 PlaceKind::Wreck => self.shoot_wreck(r, ps),
                 PlaceKind::Tower => self.shoot_surface_place(r, ps, "smoke_place_tower.png", 14, 7.5, 6.0),
                 PlaceKind::SunSpire => self.shoot_surface_place(r, ps, "smoke_place_sun_spire.png", 15, 7.5, 5.0),
+                PlaceKind::TrenchShrine => self.shoot_trench(r, ps),
             }
             println!("place gallery: {name} at floor {}", ps.site.floor);
         }
@@ -109,6 +110,24 @@ impl Game {
         self.stand_looking(stand, (k + 7.).max(ground + 2.5), self.cell_point(centre, k + 1.5));
         self.sync_viewpoint_chunks(r, self.player.up(), self.player.body.y, true);
         self.render_shot(r, "smoke_place_wreck.png", false, false);
+    }
+
+    fn shoot_trench(&mut self, r: &mut Renderer, ps: PlaceSite) {
+        let lat = &self.realm.world.grid.lat;
+        let centre = ps.centre(lat);
+        let dir = self.realm.world.grid.center(centre);
+        let k = ps.site.floor as f32;
+        let sea = self.realm.world.spec().sea_level as f32;
+        let stand = ps.tile(lat, (4, 0));
+        let away = (self.realm.world.grid.center(stand) - dir).normalize_or(planet::tangent_frame(dir).0);
+        let cam_t = self.tiles_toward(centre, away, 7);
+        self.inv = Inventory::new();
+        self.hotbar = 0;
+        self.time = noon_at(dir);
+        let cam_y = (k + 4.5).min(sea - 1.2);
+        self.stand_looking(cam_t, cam_y, self.cell_point(centre, k + 3.2));
+        self.sync_viewpoint_chunks(r, self.player.up(), cam_y, true);
+        self.render_shot(r, "smoke_place_trench.png", false, false);
     }
 
     fn shoot_surface_place(&mut self, r: &mut Renderer, ps: PlaceSite, file: &str, dist: usize, lift: f32, look_lift: f32) {

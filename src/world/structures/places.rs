@@ -26,6 +26,7 @@ pub enum PlaceKind {
     Wreck,
     Tower,
     SunSpire,
+    TrenchShrine,
 }
 
 impl PlaceKind {
@@ -35,6 +36,7 @@ impl PlaceKind {
         PlaceKind::Wreck,
         PlaceKind::Tower,
         PlaceKind::SunSpire,
+        PlaceKind::TrenchShrine,
     ];
 
     pub fn spec(self) -> &'static PlaceSpec {
@@ -50,7 +52,11 @@ impl PlaceKind {
 
 /// The farthest any surface place reaches in worlds made by `gen_version`.
 fn surface_reach(gen_version: u32) -> i32 {
-    [PlaceKind::Wreck, PlaceKind::Tower, PlaceKind::SunSpire].iter().map(|k| k.reach(gen_version)).max().unwrap_or(3)
+    [PlaceKind::Wreck, PlaceKind::Tower, PlaceKind::SunSpire, PlaceKind::TrenchShrine]
+        .iter()
+        .map(|k| k.reach(gen_version))
+        .max()
+        .unwrap_or(3)
 }
 
 /// How an above-ground place is marked in coarse far-terrain rendering.
@@ -113,6 +119,14 @@ pub static PLACES: &[PlaceSpec] = &[
         biomes: &[biomes::SUN_DUNES],
         loot: LootTable::Shrine,
         landmark: Some(LandmarkKind::SunSpire),
+    },
+    PlaceSpec {
+        name: "Trench Shrine",
+        reach: 4,
+        odds: 5,
+        biomes: &[biomes::COLD_DEEPS],
+        loot: LootTable::Trench,
+        landmark: None,
     },
 ];
 
@@ -216,7 +230,9 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
     let sun = PlaceKind::SunSpire.spec();
     let wreck = PlaceKind::Wreck.spec();
     let tower = PlaceKind::Tower.spec();
-    if !h.is_multiple_of(sun.odds) && !h.is_multiple_of(wreck.odds) && !h.is_multiple_of(tower.odds) {
+    let trench = PlaceKind::TrenchShrine.spec();
+    let may_trench = gen_version >= 12 && h.is_multiple_of(trench.odds);
+    if !h.is_multiple_of(sun.odds) && !h.is_multiple_of(wreck.odds) && !h.is_multiple_of(tower.odds) && !may_trench {
         return None;
     }
     let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
@@ -281,6 +297,28 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
         });
         if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, tower.reach) {
             return Some(PlaceSite { kind: PlaceKind::Tower, site });
+        }
+    }
+
+    // 4. Trench Shrine in Cold Deeps (generator v12+).
+    if may_trench
+        && c.height >= 12
+        && c.height <= sea - 9
+        && in_face_bounds(lat, origin, trench.reach)
+    {
+        let sea_biome = biomes::classify_sea(sea - c.height, c.climate.temp, c.climate.moist);
+        if sea_biome == biomes::COLD_DEEPS {
+            let site = Site { origin, turn, floor: c.height, biome: sea_biome };
+            let ok = disk(trench.reach).all(|off| {
+                lat.point_of_tile(site.tile(lat, off))
+                    .is_some_and(|p| {
+                        let sh = sample(p).height;
+                        sh <= sea - 5 && (sh - c.height).abs() <= 4
+                    })
+            });
+            if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, trench.reach) {
+                return Some(PlaceSite { kind: PlaceKind::TrenchShrine, site });
+            }
         }
     }
     None
@@ -526,6 +564,7 @@ impl PlaceBuilder<'_> {
             PlaceKind::Wreck => self.build_wreck(),
             PlaceKind::Tower => self.build_tower(),
             PlaceKind::SunSpire => self.build_sun_spire(),
+            PlaceKind::TrenchShrine => self.build_trench_shrine(),
         }
     }
 
@@ -810,6 +849,54 @@ impl PlaceBuilder<'_> {
         self.put_crate((1, 0), k + 2);
         self.put(rotate((1, 0), 2), k + 2, LANTERN);
         self.put(rotate((1, 0), 4), k + 2, LANTERN);
+    }
+
+    /// Ribbed abyss-stone & coral-brick sunken sanctuary in Cold Deeps with
+    /// glowing sea-lamp dome, central bubbling brine vent, and twin loot crates.
+    fn build_trench_shrine(&mut self) {
+        let k = self.ps.site.floor;
+        // Stepped abyss-stone foundation filled down to solid seabed.
+        for p in disk(4) {
+            let d = hex_dist(p);
+            if let Some(col) = self.column(p) {
+                for v in col[1..k as usize].iter_mut().rev() {
+                    if v.block().is_opaque() {
+                        break;
+                    }
+                    *v = ABYSS_STONE.into();
+                }
+            }
+            self.put(p, k, if d <= 2 { CORAL_BRICK } else { ABYSS_STONE });
+            for dy in 1..=8 {
+                self.clear_fill(p, k + dy);
+            }
+            if d <= 2 {
+                self.put(p, k + 1, if d == 1 { CORAL_BRICK } else { ABYSS_STONE });
+            }
+        }
+        // Six ribbed abyss-stone pillars rising into an arched sea-lamp dome.
+        for arm in 0..6 {
+            let outer = rotate((3, 0), arm);
+            for dy in 1..=5 {
+                self.put(outer, k + dy, if dy == 3 { CORAL_BRICK } else { ABYSS_STONE });
+            }
+            self.put(outer, k + 6, SEA_LAMP);
+            // Inward arch ribs connecting each pillar to the central keystone.
+            self.put(rotate((2, 0), arm), k + 6, CORAL_BRICK);
+            self.put(rotate((1, 0), arm), k + 7, ABYSS_STONE);
+            // Outer low parapet coral accents and glowing bulbs.
+            let corner = rotate((4, 0), arm);
+            self.put(corner, k + 1, if arm % 2 == 0 { CORAL_TEAL } else { CORAL_ROSE });
+            if arm % 2 == 0 {
+                self.put(rotate((2, 0), arm), k + 2, BRINE_BULB);
+            }
+        }
+        // Central thermal brine vent under the crown sea-lamp keystone.
+        self.put((0, 0), k + 1, BRINE_VENT);
+        self.put((0, 0), k + 7, SEA_LAMP);
+        // Two loot crates on inner sanctuary plinths.
+        self.put_crate(rotate((1, 0), 1), k + 2);
+        self.put_crate(rotate((1, 0), 4), k + 2);
     }
 }
 

@@ -22,6 +22,7 @@ pub enum LootTable {
     Shrine = 5,
     Lens = 6,
     Stacks = 7,
+    Trench = 8,
 }
 
 impl LootTable {
@@ -33,6 +34,7 @@ impl LootTable {
         LootTable::Shrine,
         LootTable::Lens,
         LootTable::Stacks,
+        LootTable::Trench,
     ];
 
     pub fn def(self) -> &'static LootTableDef {
@@ -178,6 +180,24 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::DEW_SALT, 1, 3, 22), row(items::SKYQUILL, 1, 2, 12),
             row(items::BOOK, 1, 1, 28), row(items::REED_PAPER, 4, 8, 12),
             gear(items::HEARTSTONE_MANTLE, 5, 100), row(items::VEIL_SILK, 1, 2, 10),
+        ],
+    },
+    LootTableDef {
+        id: LootTable::Trench,
+        name: "Trench Shrine",
+        rolls: (3, 5),
+        entries: &[
+            row(items::DRIED_KELP, 4, 10, 16),
+            row(items::SEA_SPONGE, 2, 5, 14),
+            row(items::SEA_LAMP, 1, 3, 14),
+            row(items::CORAL_BRICK, 4, 12, 12),
+            row(items::BRINE_BULB, 2, 5, 12),
+            row(items::INK_SAC, 2, 5, 10),
+            row(items::GLIMMER, 2, 4, 10),
+            row(items::STAR_GRIT, 2, 4, 10),
+            row(items::IRON_BAR, 2, 5, 10),
+            gear(items::DIVING_HELM, 6, 25),
+            gear(items::GLIMMER_SWORD, 3, 25),
         ],
     },
 ];

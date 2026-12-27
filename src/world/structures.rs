@@ -510,7 +510,7 @@ mod tests {
             ruins(&ctx, r, |s| occupied.extend(disk(RUIN_REACH).map(|p| s.tile(&ctx.lat, p))));
         }
         let mut seen_centres = HashSet::new();
-        let mut counts = [0usize; 5];
+        let mut counts = [0usize; 6];
         for r in w.loaded_regions() {
             places(&ctx, r, |ps| {
                 let c = ps.centre(&ctx.lat);
@@ -560,6 +560,14 @@ mod tests {
                         assert_eq!(ps.site.biome, biomes::SUN_DUNES);
                         assert_eq!(w.get(c, ps.site.floor + 8), PRISM_CRYSTAL);
                         assert_eq!(w.get(c, ps.site.floor + 10), LAMP);
+                    }
+                    PlaceKind::TrenchShrine => {
+                        assert_eq!(ps.site.biome, biomes::COLD_DEEPS);
+                        assert!(ps.site.floor + 7 <= sea, "trench shrine must sit underwater ({} vs sea {sea})", ps.site.floor);
+                        assert_eq!(w.get(c, ps.site.floor + 1), BRINE_VENT);
+                        assert_eq!(w.get(c, ps.site.floor + 7), SEA_LAMP);
+                        let crate_n = disk(2).filter(|&off| w.get(ps.tile(&ctx.lat, off), ps.site.floor + 2) == CRATE).count();
+                        assert_eq!(crate_n, 2, "trench shrine must hold two crates");
                     }
                 }
             });
