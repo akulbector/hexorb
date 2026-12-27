@@ -36,7 +36,7 @@ impl Motes {
     }
 
     pub fn mine(&mut self, w: &World, (t,k): (u32,i32), b: world::Block) {
-        if crate::defs::ores::ORES.iter().any(|o| o.block == b) {
+        if craft::boon::ore(b) {
             self.give(w.grid.center(t)*w.spec().radius(k as f32+0.5), Source::Ore);
         }
     }
@@ -114,10 +114,14 @@ impl Game {
                 m.pos += (p-m.pos).normalize()*dt*6.*s;
                 return true;
             }
-            let v = if let (Some(i),Role::Host(h)) = (guest,&mut *role) {
-                &mut h.clients[i].needs.vitals
-            } else { &mut self.needs.vitals };
-            v.xp = v.xp.saturating_add(m.points);
+            if let (Some(i),Role::Host(h)) = (guest,&mut *role) {
+                let c = &mut h.clients[i];
+                c.needs.vitals.xp = c.needs.vitals.xp.saturating_add(m.points);
+                if c.inv.mend(m.points) { c.sync_inventory(); }
+            } else {
+                self.needs.vitals.xp = self.needs.vitals.xp.saturating_add(m.points);
+                self.inv.mend(m.points);
+            }
             false
         });
     }

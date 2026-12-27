@@ -366,3 +366,34 @@ fn a_guest_flips_a_lever_and_both_see_the_door_it_is_wired_to_open() {
     assert_eq!((h.realm.world.voxel(l[5], 101), g.realm.world.voxel(l[5], 101)), (open, open));
     assert_eq!(g.realm.world.voxel(l[0], 101), world::Voxel::new(world::LEVER, 1));
 }
+
+#[test]
+fn bench_spending_uses_the_hosts_points_and_gear() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h,addr) = host();
+    let mut g = join(&mut h,&addr,"Jo",flat_world());
+    let t = g.player.body.tile;
+    h.change_block(t,101,world::FACET_BENCH);
+    let cell = h.realm.world.cell_index(t,101);
+    let action = net::InvAction::Imprint{cell,slot:0,offer:0};
+    let Role::Host(host) = &mut h.role else { unreachable!() };
+    let c = &mut host.clients[0];
+    c.inv = craft::Inventory::new();
+    c.inv.add(craft::IRON_PICK,1);
+    c.inv.add(craft::STAR_GRIT,2);
+    c.sync_inventory();
+    g.needs.vitals.xp = 500;
+    g.send_inv_action(action);
+    settle(&mut [&mut h,&mut g]);
+    assert!(g.inv.slot(0).unwrap().mark.is_none());
+    let Role::Host(host) = &mut h.role else { unreachable!() };
+    host.clients[0].needs.vitals.xp = 120;
+    g.send_inv_action(action);
+    g.send_inv_action(action);
+    settle(&mut [&mut h,&mut g]);
+    let mark = g.inv.slot(0).unwrap().mark.unwrap();
+    assert_eq!(g.needs.vitals.xp,120-24*mark.cost());
+    assert_eq!(g.inv.count(craft::STAR_GRIT),1);
+    let bad = Msg::InvAction{action:net::InvAction::Imprint{cell,slot:255,offer:3}};
+    assert!(Msg::decode(&bad.encode()[4..]).is_err());
+}

@@ -121,9 +121,8 @@ impl Game {
         if !want || self.attack_cd > 0.0 {
             return;
         }
-        let held = self.held();
         let falling = combat::falling(self.player.body.on_ground, self.player.body.vy);
-        let blow = combat::swing(held, falling, self.player.up());
+        let blow = combat::armed(&self.inv, self.hotbar, falling, self.player.up());
         if self.target_mob.is_none() && self.target_player.is_none() {
             if self.dig.is_none() && self.hand_swing == 0.0 {
                 self.hand_swing = 0.01;
@@ -131,7 +130,7 @@ impl Game {
             return;
         }
         self.hand_swing = 0.01;
-        self.attack_cd = held.def().attack_cooldown;
+        self.attack_cd = self.inv.cooldown(self.hotbar);
         self.recovery.fought();
         self.wear_held_tool(1);
         self.audio.play(Sfx::MobHurt);
@@ -186,11 +185,12 @@ impl Game {
                     self.dig = None;
                 } else {
                     let held = self.held();
-                    let need = craft::dig_time(b, held);
+                    let need = self.inv.dig_seconds(self.hotbar,b);
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
                         let old_voxel = self.realm.world.voxel(cell.0, cell.1);
                         let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
+                        let extra = self.inv.extra_ore(self.hotbar,b);
                         let drop = craft::block_drop_rolled(b, held, roll);
                         if !self.role.is_guest() {
                             self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
@@ -201,7 +201,7 @@ impl Game {
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
                                 self.realm.motes.mine(&self.realm.world,cell,b);
-                                self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
+                                for _ in 0..=extra { self.realm.drops.mined(&self.realm.world, cell, item, self.player.up()); }
                                 // A merged double slab drops both slabs.
                                 if b.def().shape == world::Shape::Half && old_voxel.state() == 2 {
                                     self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
@@ -272,6 +272,10 @@ impl Game {
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);
+            if !shift && b == world::FACET_BENCH {
+                self.open_bench(hit);
+                return true;
+            }
             if !shift && b == world::SIGN {
                 self.edit_sign(hit);
                 return true;

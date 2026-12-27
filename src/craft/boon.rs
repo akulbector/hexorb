@@ -15,7 +15,8 @@ impl Boon {
         let d = item.def();
         if d.durability == 0 || d.max_stack != 1 { return false; }
         match self {
-            Self::Cut | Self::Vein => d.tool.is_some() && !item.is_sword(),
+            Self::Vein => d.tool.is_some_and(|t| t.class == crate::defs::ToolClass::Pick),
+            Self::Cut => d.tool.is_some() && !item.is_sword(),
             Self::Edge | Self::Push | Self::Tempo => item.is_sword(),
             Self::Shell | Self::Air => d.wear.is_some(),
             Self::Mend => true,
@@ -45,6 +46,56 @@ impl Stack {
         }
         Ok(stack)
     }
+}
+
+pub fn ore(b: Block) -> bool {
+    crate::defs::ores::ORES.iter().any(|o| o.block == b)
+        || matches!(b, crate::world::SEAM_ORE | crate::world::HEARTSTONE_ORE)
+}
+
+impl Inventory {
+    pub fn rank(&self, slot: usize, boon: Boon) -> f32 {
+        self.slot(slot).and_then(|s| s.mark).filter(|m| m.boon == boon).map_or(0.,|m| m.rank as f32)
+    }
+    pub fn worn_rank(&self, boon: Boon) -> f32 {
+        (INV_SLOTS..SLOTS).map(|i| self.rank(i,boon)).sum()
+    }
+    pub fn air_time(&self, dt: f32) -> f32 { dt / (1.+self.worn_rank(Boon::Air)*0.25) }
+    pub fn cooldown(&self, slot: usize) -> f32 {
+        self.hotbar_item(slot).def().attack_cooldown / (1.+self.rank(slot,Boon::Tempo)*0.16)
+    }
+    pub fn dig_seconds(&self, slot: usize, b: Block) -> f32 {
+        dig_time(b,self.hotbar_item(slot)) / (1.+self.rank(slot,Boon::Cut)*0.28)
+    }
+    pub fn extra_ore(&self, slot: usize, b: Block) -> u8 {
+        if ore(b) { self.rank(slot,Boon::Vein) as u8 } else { 0 }
+    }
+    pub fn mend(&mut self, points: u32) -> bool {
+        for st in self.slots.iter_mut().flatten() {
+            if let Some(Mark{boon:Boon::Mend,rank}) = st.mark && st.durability < st.max_durability() {
+                let gain = (points.min(24) as u16 * u16::from(rank)).div_ceil(3);
+                st.durability = (st.durability + gain).min(st.max_durability());
+                return true;
+            }
+        }
+        false
+    }
+}
+
+impl Mark {
+    pub fn label(self) -> String { format!("{:?} {}",self.boon,self.rank) }
+    pub fn cost(self) -> u32 { 1 + u32::from(self.rank) }
+}
+
+pub fn offers(seed: u64, item: Item) -> impl Iterator<Item=Mark> {
+    use Boon::*;
+    let mut pool = [Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend];
+    let mut hash = seed ^ u64::from(item.0).wrapping_mul(0x9e3779b97f4a7c15);
+    pool.rotate_left((hash % 8) as usize);
+    pool.into_iter().filter(move |b| b.fits(item)).take(3).map(move |boon| {
+        hash = hash.wrapping_mul(6364136223846793005).wrapping_add(1);
+        Mark { boon, rank: 1+((hash >> 32)%3) as u8 }
+    })
 }
 
 #[cfg(test)]

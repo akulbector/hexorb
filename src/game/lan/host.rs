@@ -324,6 +324,11 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::Imprint{cell,slot,offer} => {
+                if let Some(body) = &c.body {
+                    crate::game::bench::imprint(world, body, &mut c.inv, &mut c.needs.vitals, cell, slot as usize, offer as usize);
+                }
+            }
             net::InvAction::Stock { slot, item } => {
                 if self.creative && let Some(item) = craft::Item::known(item) {
                     c.inv.stock(slot as usize, item);
@@ -574,7 +579,7 @@ impl Game {
                         if !self.creative && let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             self.realm.motes.mine(&self.realm.world,(t,k),cb);
                             let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
-                            self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
+                            for _ in 0..=c.inv.extra_ore(slot,cb) { self.realm.drops.mined(&self.realm.world, (t, k), item, miner); }
                             if cb.def().shape == world::Shape::Half && cur.state() == 2 {
                                 self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
                             }

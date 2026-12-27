@@ -11,6 +11,7 @@ use glam::{Quat, Vec3};
 /// Inputs driving the first-person hand pose for one frame.
 #[derive(Clone, Copy, Debug)]
 pub struct HandState {
+    pub marked: bool,
     pub item: Item,
     /// 0 at rest, > 0 during dig/attack/place swing (0..=1).
     pub swing: f32,
@@ -29,6 +30,7 @@ pub struct HandState {
 impl Default for HandState {
     fn default() -> Self {
         Self {
+            marked: false,
             item: NOTHING,
             swing: 0.0,
             guarding: false,
@@ -284,7 +286,11 @@ pub fn mesh_first_person(
             looks::SHIRT,
             false,
         );
+        let first = out.len();
         push_item_3d(out, anchor, [bx, by, bz], st.item, 1.0, st.draw_frac);
+        if st.marked {
+            for v in &mut out[first..] { v.data |= 1 << 28; }
+        }
     }
 
     // Light by the brighter of the player's eye cell and the cell just in front,

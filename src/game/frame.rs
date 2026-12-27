@@ -93,6 +93,7 @@ impl Game {
         } else {
             let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
             let st = hand::HandState {
+                marked: self.inv.slot(self.hotbar).is_some_and(|s| s.mark.is_some()),
                 item: self.held(),
                 swing: self.hand_swing,
                 guarding: self.guarding(),

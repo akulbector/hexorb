@@ -497,6 +497,8 @@ items! {
     238 DROPPER signal("Dropper", blocks::DROPPER, &sp::DROPPER);
     239 CHIME signal("Chime", blocks::CHIME, &sp::CHIME);
     240 SIGN pictured(block_item("Sign", blocks::SIGN), sp::drawn(&sp::SIGN, sp::SIGNAL_PAL));
+    241 FACET_BENCH pictured(block_item("Facet bench", blocks::FACET_BENCH), sp::drawn(&sp::FACET_BENCH, sp::FACET_PAL));
+    242 STAR_GRIT ItemDef { name: "Star grit", sprite: Some(sp::tinted(&sp::CRYSTALS,[0.80,0.48,1.])), model: Model::Gem([0.80,0.48,1.]), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

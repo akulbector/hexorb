@@ -39,6 +39,7 @@ use InvFocus::*;
 
 pub(super) struct InvUi {
     pub palette: palette::Palette,
+    pub bench: Option<world::Cell>,
     pub deal:Option<barter::Deal>,
     pub store: Option<OpenStore>,
     /// seconds left of the look of a trade that went through
@@ -58,7 +59,7 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { bench: None, palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     /// Show new contents for the open container at `cell`, if that is the
     /// one open. A picked container slot whose stack changed (another
@@ -82,6 +83,7 @@ impl InvUi {
     }
     pub fn clear(&mut self) {
         self.palette.open = false;
+        self.bench = None;
         self.deal=None;
         self.store = None;
         self.deal_flash = 0.0;
@@ -219,6 +221,7 @@ impl Game {
         true
     }
     pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
+        if self.inv_ui.bench.is_some() { return; }
         if let Some(open) = &mut self.inv_ui.store {
             let lay = store_layout(self.screen.0, self.screen.1, open.rows());
             if let Some(slot) = lay.slot_at(x, y, open.slots.len()) {
@@ -229,6 +232,7 @@ impl Game {
         if !self.inv_ui.palette.open && self.inv_ui.deal.is_none(){self.point(x, y);}
     }
     pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
+        if let Some(cell) = self.inv_ui.bench { return self.bench_click(cell,x,y); }
         if self.inv_ui.store.is_some() {
             let quick = !right && (self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight));
             self.store_click(x, y, right, quick);
@@ -243,6 +247,7 @@ impl Game {
         }
     }
     pub(super) fn inv_scroll(&mut self, delta: f32) {
+        if self.inv_ui.bench.is_some() { return; }
         if self.inv_ui.store.is_some() { return; }
         if self.inv_ui.palette.open { self.inv_ui.palette.scroll(delta); return; }
         if self.inv_ui.deal.is_some(){return}
@@ -259,6 +264,7 @@ impl Game {
         if self.inv_ui.store.is_some() {
             return self.store_key(code);
         }
+        if self.inv_ui.bench.is_some() && !matches!(code, KeyC | KeyE | Escape) { return false; }
         if self.inv_ui.palette.open && !matches!(code, KeyC | KeyE | Escape) {
             if let Some(i) = digit_to_hotbar(code) { self.hotbar = i; }
             return false;

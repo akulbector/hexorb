@@ -85,6 +85,15 @@ impl Game {
         let xp = self.needs.vitals.xp;
         self.needs.vitals.xp = 87;
         self.ui_pair(r, "experience");
+        let pack = self.inv.clone();
+        self.inv = Inventory::new();
+        for item in [craft::IRON_PICK,craft::IRON_SWORD,craft::IRON_HELM,craft::STAR_GRIT] {
+            self.inv.add(item,1);
+        }
+        self.open_bench((self.player.body.tile, self.player.body.y as i32));
+        self.ui_pair(r,"bench");
+        self.close_craft();
+        self.inv = pack;
         self.needs.vitals.xp = xp;
         self.chat.push("Mira: Near the bridge".into());
         self.chat.push("Kai: On my way".into());

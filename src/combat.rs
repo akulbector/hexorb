@@ -3,6 +3,7 @@
 //! hit, and health coming back out of combat. The numbers come from
 //! `defs::combat::RULES`, the item table and the creature table.
 
+use crate::craft::boon::Boon;
 use crate::craft::{Inventory, Item, ARMOUR_SLOTS, INV_SLOTS};
 pub use crate::defs::combat::RULES;
 pub const REGEN_FOOD: f32 = 70.;
@@ -26,6 +27,13 @@ pub fn swing(item: Item, falling: bool, from: Vec3) -> Blow {
     Blow { damage: d.damage * bonus, knockback: d.knockback, from }
 }
 
+pub fn armed(inv: &Inventory, slot: usize, falling: bool, from: Vec3) -> Blow {
+    let mut hit = swing(inv.hotbar_item(slot),falling,from);
+    hit.damage += inv.rank(slot,Boon::Edge)*1.5;
+    hit.knockback += inv.rank(slot,Boon::Push)*2.;
+    hit
+}
+
 /// The damage left of a hit after the armour worn in `inv`, and the
 /// pieces that broke. Every worn piece wears a little from each hit.
 /// Falls and lava are not hits and do not go through armour.
@@ -35,8 +43,9 @@ pub fn absorb(inv: &mut Inventory, damage: f32) -> (f32, Vec<Item>) {
         return (damage, Vec::new());
     }
     let cut = (defence * RULES.armour_per_point).min(RULES.armour_most);
+    let shell = 1. / (1. + inv.worn_rank(Boon::Shell)*0.08);
     let broken = (0..ARMOUR_SLOTS).filter_map(|i| inv.damage_slot(INV_SLOTS + i, RULES.armour_wear)).collect();
-    (damage * (1.0 - cut), broken)
+    (damage * (1.0 - cut) * shell, broken)
 }
 
 /// A hit on a player at `dir` facing `heading` who may be guarding with a

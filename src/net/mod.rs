@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 21;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -113,6 +113,7 @@ pub struct Welcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvAction {
     Stock { slot: u8, item: u16 },
+    Imprint { cell: u64, slot: u8, offer: u8 },
     Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},
     Use { slot:u8, cell:u64 },

@@ -889,6 +889,11 @@ blocks! {
         fixture: Some(Fixture { stem: (0.05, 0.24), head: (0.48, 0.26), stem_look: LOG }),
         look: Look::flat([0.94, 0.74, 0.44]), colour: [0.94, 0.74, 0.44], ..FIXTURE
     };
+    118 FACET_BENCH BlockDef {
+        name: "Facet bench", drop: Some(items::FACET_BENCH), hardness: 2.4, tool: ToolClass::Pick,
+        look: Look::speckle([0.22,0.14,0.32],0.85,0.15).with(Pattern::Capped,[0.46,0.90,0.89],[0.62,0.32,0.65]),
+        colour: [0.32,0.22,0.42], ..SOLID
+    };
 }
 
 impl Block {

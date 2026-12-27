@@ -370,10 +370,10 @@ impl Client {
         if self.attack_cd > 0.0 {
             return None;
         }
-        let held = if slot < craft::HOTBAR_SLOTS { self.inv.hotbar_item(slot) } else { craft::NOTHING };
-        self.attack_cd = held.def().attack_cooldown * 0.85;
+        if slot >= craft::HOTBAR_SLOTS { return None; }
+        self.attack_cd = self.inv.cooldown(slot) * 0.85;
         let falling = self.last.as_ref().is_some_and(|p| flag_set(p.flags, FALLING_BIT));
-        Some(combat::swing(held, falling, from))
+        Some(combat::armed(&self.inv,slot,falling,from))
     }
 
     pub(crate) fn notify_broken(&mut self, item: craft::Item) {

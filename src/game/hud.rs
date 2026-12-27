@@ -163,7 +163,7 @@ impl Game {
                 hud.rect(x, y0, x + slot, y0 + slot, [0.15, 0.15, 0.15, 1.0]);
             }
             if let Some(st) = self.inv.slot(i) {
-                Self::draw_item_icon(hud, x + 6.0 * s, y0 + 6.0 * s, slot - 12.0 * s, st.item);
+                self.gear_icon(hud,x+slot/2.,y0+slot/2.,slot-12.*s,st);
                 if st.max_durability() > 0 {
                     Self::draw_durability_bar(hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
                 } else {
@@ -236,7 +236,7 @@ mod tests {
         hud.labels = Some(Vec::new());
         g.paint_hud(&mut hud);
         let labels: Vec<&str> = hud.labels.as_ref().unwrap().iter().map(|(_, s)| s.as_str()).collect();
-        assert_eq!(labels, vec!["7"], "durable items draw durability bars, not a count of 1");
+        assert_eq!(labels, vec!["7","0"], "only the block count and level appear");
     }
 
     #[test]

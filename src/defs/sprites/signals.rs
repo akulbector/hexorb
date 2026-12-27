@@ -253,3 +253,25 @@ pub const SIGN: Grid = [
     "......kkkk......",
     "................",
 ];
+
+pub const FACET_PAL: &Palette = &[
+    ('d',0x382744),('p',0x754d90),('P',0xb684cf),('t',0x359caa),('T',0x80fff0),('w',0xf4fffd),
+];
+pub const FACET_BENCH: Grid = [
+    "................",
+    ".......kk.......",
+    "......kTwk......",
+    ".....kTTwtk.....",
+    "......kTtk......",
+    ".kkkkkkkkkkkkkk.",
+    "kTTTTTTTTTTTTTTk",
+    "kttttttttttttttk",
+    "kPPPPPPPPPPPPPPk",
+    ".kppddddddddppk.",
+    "..kPpk....kpPk..",
+    "..kPpkkkkkkpPk..",
+    "..kPpddddddpPk..",
+    "..kPpk....kpPk..",
+    ".kpppk....kpppk.",
+    ".kkkkk....kkkkk.",
+];

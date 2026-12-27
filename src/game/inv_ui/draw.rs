@@ -147,6 +147,7 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
+        if self.inv_ui.bench.is_some() { return self.draw_bench(hud); }
         if let Some(d)=self.inv_ui.deal {self.draw_deal(hud,d);return}
         if let Some(open) = &self.inv_ui.store {
             self.draw_store_screen(hud, open);
@@ -186,8 +187,10 @@ impl Game {
         };
         if let Some(item) = selected.filter(|&i| i != NOTHING) {
             let (x, y) = lay.xy(530., 351.);
-            let px = Hud::fit_px(item.name(), 2.1 * lay.s, 490. * lay.s);
-            hud.text(x - Hud::text_width(item.name(), px) / 2., y, item.name(), px, WHITE);
+            let mark = free.slot(ui.slot_cursor).filter(|_| ui.focus == Slots).and_then(|s| s.mark);
+            let label = mark.map_or_else(|| item.name().into(), |m| format!("{}   {}", item.name(),m.label()));
+            let px = Hud::fit_px(&label, 2.1 * lay.s, 490. * lay.s);
+            hud.text(x - Hud::text_width(&label, px) / 2., y, &label, px, WHITE);
         }
         if let Some((slot, split)) = ui.held
             && let Some(st) = free.slot(slot)
@@ -283,7 +286,7 @@ impl Game {
             square(hud, x, y, 24. * s, edge);
             square(hud, x, y, 22. * s, if idx < HOTBAR_SLOTS { BASE } else { [0.065, 0.085, 0.13, 1.] });
             if let Some(st) = free.slot(idx) {
-                icon(hud, x, y, 32. * s, st.item, false);
+                self.gear_icon(hud,x,y,32.*s,st);
                 if st.max_durability() > 0 {
                     Self::draw_durability_bar(hud, l + 4. * s, b - 7. * s, 40. * s, 3. * s, st.durability, st.max_durability());
                 } else {
@@ -328,7 +331,7 @@ impl Game {
             square(hud, x, y, 22. * s, bg);
             let st = if idx < SLOTS { self.inv.slot(idx) } else { open.slot(idx - SLOTS) };
             if let Some(st) = st {
-                icon(hud, x, y, 32. * s, st.item, false);
+                self.gear_icon(hud,x,y,32.*s,st);
                 if st.max_durability() > 0 {
                     Self::draw_durability_bar(hud, l + 4. * s, b - 7. * s, 40. * s, 3. * s, st.durability, st.max_durability());
                 } else {

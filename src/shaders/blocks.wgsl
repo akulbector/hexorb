@@ -193,7 +193,12 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
         sh = sample_shadow(wpos, sn, dist, i.clip.xy);
     }
     let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, emissive, i.light, sh);
-    return vec4<f32>(tone_map(col), 1.0);
+    var rgb = tone_map(col);
+    if (i.data & 0x10000000u) != 0u {
+        let wave = sin(dot(i.clip.xy, vec2<f32>(0.035,0.045)) - u.cam.w * 3.0);
+        rgb = mix(rgb, vec3<f32>(0.77,0.68,1.0), 0.27 * smoothstep(0.45,1.0,wave));
+    }
+    return vec4<f32>(rgb, 1.0);
 }
 
 // Solid blocks. This shader must never discard: a shader that can discard

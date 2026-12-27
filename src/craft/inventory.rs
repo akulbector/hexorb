@@ -51,7 +51,7 @@ pub struct Inventory {
     /// INV_SLOTS, then the armour slots. Adding, counting, removing and
     /// crafting use only the hotbar and storage, so worn armour is never
     /// spent or filled with other things.
-    slots: [Option<Stack>; SLOTS],
+    pub(super) slots: [Option<Stack>; SLOTS],
 }
 
 impl Default for Inventory {

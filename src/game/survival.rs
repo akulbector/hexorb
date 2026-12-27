@@ -150,7 +150,7 @@ impl Game {
             let damage = self
                 .needs
                 .drain(dt, a, self.player.body.in_water, self.player.health)
-                + self.needs.breathe(dt, &self.realm.world, &self.player.body);
+                + self.needs.breathe(self.inv.air_time(dt), &self.realm.world, &self.player.body);
             if damage > 0. {
                 self.hurt(damage, None);
             }
@@ -170,7 +170,7 @@ impl Game {
                 let swim = world::fluid_at(&self.realm.world, body.tile, body.y + 0.75)
                     .is_some_and(|(lava, _)| !lava);
                 let damage = c.needs.drain(dt, p.activity, swim, p.health)
-                    + c.needs.breathe(dt, &self.realm.world, body);
+                    + c.needs.breathe(c.inv.air_time(dt), &self.realm.world, body);
                 if damage > 0. {
                     c.conn.send(&crate::net::Msg::Hurt {
                         damage,
