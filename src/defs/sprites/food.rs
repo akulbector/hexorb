@@ -1,9 +1,9 @@
 //! Food, seeds and saplings. See `mod.rs` for how the grids are read.
 use super::{Grid, Palette};
 pub const LOAF_PAL: &Palette = &[('c', 0xd08a3a), ('d', 0xf0c070), ('b', 0xa86228), ('a', 0x6a3a18)];
-pub const RAW_MEAT_PAL: &Palette = &[('f', 0xf0e0d0), ('r', 0xd84848), ('R', 0xf07a7a), ('d', 0x9a2a2a), ('b', 0xf0ece0), ('B', 0xc8c0b0)];
+pub const RAW_MEAT_PAL: &Palette = &[('f', 0xf8dcdc), ('r', 0xe04050), ('R', 0xff8a8a), ('d', 0xa02838), ('b', 0xf0ece0), ('B', 0xc8c0b0)];
 pub const WHEAT_PAL: &Palette = &[('a', 0xf0b828), ('A', 0xffe070), ('b', 0xb07818), ('s', 0xc89838), ('t', 0x8a5a20), ('g', 0x4a8a2a), ('G', 0x78b848)];
-pub const SEED_PAL: &Palette = &[('a', 0xc8b07a), ('b', 0x8a7448)];
+pub const SEED_PAL: &Palette = &[('a', 0xd8c8a0), ('b', 0x7a6440)];
 pub const LEAF_PAL: &Palette = &[('g', 0x3a8a30), ('G', 0x6ac050)];
 pub const POD_PAL: &Palette = &[('g', 0x2e7a2a), ('G', 0x5cb048)];
 pub const CRISP_PAL: &Palette = &[('c', 0xd8a050), ('f', 0xf07020), ('b', 0xb07830), ('a', 0x7a4a18)];
@@ -71,41 +71,41 @@ pub const FISH: Grid = [
 ];
 
 pub const SHEAF: Grid = [
-    "...k...k...k....",
-    "..kAk.kAk.kAk...",
-    ".kAaAkAaAkAaAk..",
-    ".kaAakaAakaAak..",
-    ".kAaAkAaAkAaAk..",
-    "..kaAaAaAaAak...",
-    "..kbaAaAaAabk...",
-    "...kbsbsbsbk....",
-    "....ksssssk.....",
-    "....ktttttk.....",
-    "....ksssssk.....",
-    "...ksskskssk....",
-    "..ksskkskkssk...",
-    ".kssk.ksk.kssk..",
-    "..kk...k...kk...",
-    "................",
+    "...........kk...",
+    "..........kAAk..",
+    "......kk.kAaaAk.",
+    ".....kAAkkAaaAk.",
+    "....kAaaAkAaaAAk",
+    "....kAaaAkkAaAaA",
+    ".....kAaAkksAaaA",
+    "......ksAkAskAAk",
+    ".......ksAsskkk.",
+    "......kttttk....",
+    ".....kssstk.....",
+    "....kssksk......",
+    "...kssk.k.......",
+    "..kssk..........",
+    ".kskk...........",
+    "..k.............",
 ];
 
 pub const SEEDS: Grid = [
     "................",
-    "........k.......",
-    ".......k3k......",
-    "...k..k3abk.....",
-    "..k3k.kaabk.k...",
-    ".k3abk.kbk.k3k..",
-    ".kaabk..k.k3abk.",
-    "..kbk.k...kaabk.",
-    "...k.k3k...kbk..",
-    "....k3abk..kk...",
-    "....kaabk.k3k...",
-    ".....kbk.k3abk..",
-    "......k..kaabk..",
-    "..........kbk...",
-    "...........k....",
-    "................",
+    "....kk..........",
+    "...k33k.....kk..",
+    "..k3aabk...k33k.",
+    "..kaaabk..k3aabk",
+    "...kabbk..kaaabk",
+    "....kkkkk..kabbk",
+    "......k33k..kkk.",
+    ".....k3aabk.....",
+    ".....kaaabk.....",
+    "..kk..kabbk.kk..",
+    ".k33k..kkk.k33k.",
+    "k3aabk....k3aabk",
+    "kaaabk....kaaabk",
+    ".kabbk.....kabbk",
+    "..kkk.......kkk.",
 ];
 
 pub const SAPLING: Grid = [
@@ -207,17 +207,17 @@ pub const PIE: Grid = [
     "................",
     "................",
     "................",
-    "............kk..",
-    "..........kkcck.",
-    "........kkccfck.",
-    "......kkccffffck",
-    "....kkccffffffck",
-    "..kkccfffffffcck",
-    ".kccccccccccccck",
-    ".kbbbbbbbbbbbbbk",
-    ".kaaaaaaaaaaaaak",
-    "..kkkkkkkkkkkkk.",
-    "................",
+    "....kkkkkkkk....",
+    "..kkcbcbcbcbkk..",
+    ".kccffcffcffcck.",
+    "kcfcffcffcffcfck",
+    "kcccccccccccccck",
+    "kcffcffcffcffcck",
+    ".kcccccccccccck.",
+    "kbbbbbbbbbbbbbbk",
+    ".kbbbbbbbbbbbbk.",
+    "..kaaaaaaaaaak..",
+    "...kkkkkkkkkk...",
     "................",
     "................",
 ];

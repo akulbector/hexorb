@@ -259,7 +259,7 @@ items! {
     8 PLANKS block_item("Planks", blocks::PLANKS);
     9 BRICK block_item("Brick", blocks::BRICK);
     10 LAMP block_item("Lamp", blocks::LAMP);
-    11 LAVA pictured(block_item("Lava", blocks::LAVA), sp::drawn(&sp::LAVA, sp::LAVA_PAL));
+    11 LAVA block_item("Lava", blocks::LAVA);
     12 STICK ItemDef { sprite: Some(sp::tinted(&sp::STICK, WOOD_COLOUR)), name: "Stick", model: Model::Stick, ..PLAIN };
     13 WOOD_PICK tool("Wood pick", Model::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
     14 STONE_PICK tool("Stone pick", Model::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
@@ -314,7 +314,7 @@ items! {
     63 REEDS pictured(block_item("Reeds", blocks::REEDS), sp::drawn(&sp::REEDS, sp::REEDS_PAL));
     64 PITCHCOAL ItemDef { sprite: Some(sp::drawn(&sp::COAL, sp::COAL_PAL)), name: "Pitchcoal", model: Model::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
     65 RAW_COPPER ItemDef { sprite: Some(sp::sprite(&sp::RAW, sp::RAW_PAL, [0.84, 0.46, 0.24])), name: "Raw copper", model: Model::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
-    66 COPPER_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, COPPER_COLOUR)), name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
+    66 COPPER_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, [0.95, 0.56, 0.38])), name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
     67 COPPER_PICK tool("Copper pick", Model::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
     68 COPPER_SHOVEL tool("Copper shovel", Model::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
     69 COPPER_AXE tool("Copper axe", Model::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
@@ -360,8 +360,8 @@ items! {
     109 COMPOST ItemDef { sprite: Some(sp::drawn(&sp::COMPOST, sp::COMPOST_PAL)), name:"Leaf compost",compost:true,model:Model::Seed([0.47,0.31,0.17]),..PLAIN};
     110 PITCH_TORCH pictured(block_item("Pitch torch", blocks::PITCH_TORCH), sp::drawn(&sp::TORCH, sp::TORCH_PAL));
     111 LANTERN pictured(block_item("Lantern", blocks::LANTERN), sp::drawn(&sp::LANTERN, sp::LANTERN_PAL));
-    112 GLASS block_item("Glass", blocks::GLASS);
-    113 WINDOW block_item("Window", blocks::WINDOW);
+    112 GLASS pictured(block_item("Glass", blocks::GLASS), sp::drawn(&sp::GLASS, sp::GLASS_PAL));
+    113 WINDOW pictured(block_item("Window", blocks::WINDOW), sp::drawn(&sp::WINDOW, sp::WINDOW_PAL));
     114 LOOP_LINE grouped(Group::Folk, ItemDef { sprite: Some(sp::sprite(&sp::ROD, sp::ROD_PAL, [0.98, 0.48, 0.66])), name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,model:Model::Sling([0.98,0.48,0.66]),..PLAIN});
     115 SUN_CAKE grouped(Group::Folk, ItemDef { sprite: Some(sp::drawn(&sp::CAKE, sp::CAKE_PAL)), name:"Sun cake",nutrition:66,model:Model::Chunk([0.98,0.73,0.15]),..PLAIN});
     116 STAR_PICK grouped(Group::Folk, tool("Star pick",Model::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370));
@@ -474,11 +474,11 @@ items! {
     220 RAFT pictured(grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, model: Model::Raft(WOOD_COLOUR), ..PLAIN }), sp::sprite(&sp::RAFT, sp::RAFT_PAL, WOOD_COLOUR));
     221 HATCH pictured(block_item("Hex hatch", blocks::HATCH), sp::drawn(&sp::HATCH, sp::HATCH_PAL));
     222 MARKER pictured(block_item("Marker post", blocks::MARKER), sp::drawn(&sp::MARKER, sp::MARKER_PAL));
-    223 GOLD_DYE ItemDef { sprite: Some(sp::tinted(&sp::DYE, blocks::MARKER_COLORS[1])), name: "Gold dye", dye: Some(1), model: Model::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
-    224 SKY_DYE ItemDef { sprite: Some(sp::tinted(&sp::DYE, blocks::MARKER_COLORS[2])), name: "Sky dye", dye: Some(2), model: Model::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
-    225 ROSE_DYE ItemDef { sprite: Some(sp::tinted(&sp::DYE, blocks::MARKER_COLORS[3])), name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
-    226 MINT_DYE ItemDef { sprite: Some(sp::tinted(&sp::DYE, blocks::MARKER_COLORS[4])), name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
-    227 EMBER_DYE ItemDef { sprite: Some(sp::tinted(&sp::DYE, blocks::MARKER_COLORS[5])), name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
+    223 GOLD_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[1])), name: "Gold dye", dye: Some(1), model: Model::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
+    224 SKY_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[2])), name: "Sky dye", dye: Some(2), model: Model::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
+    225 ROSE_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[3])), name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
+    226 MINT_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[4])), name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
+    227 EMBER_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[5])), name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

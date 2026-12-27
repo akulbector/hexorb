@@ -8,8 +8,9 @@ pub const STONE_PAL: &Palette = &[('a', 0x55555c), ('b', 0x85858c), ('c', 0xb0b0
 pub const PEARL_PAL: &Palette = &[('a', 0x9a8a90), ('b', 0xd0c0c0), ('c', 0xf0e8e0)];
 pub const PEAT_PAL: &Palette = &[('a', 0x24180e), ('b', 0x3e2a18), ('c', 0x5a4028), ('f', 0x7a6040)];
 pub const LEATHER_PAL: &Palette = &[('b', 0x5c3418), ('c', 0x8e5428), ('d', 0xa86a38)];
-pub const WOOL_PAL: &Palette = &[('c', 0xf6f4ee), ('b', 0xb4b8c2), ('l', 0xdcdce2)];
+pub const WOOL_PAL: &Palette = &[('c', 0xf6f4ee), ('b', 0x8a909c), ('l', 0xdcdce2)];
 pub const FEATHER_PAL: &Palette = &[('c', 0xd8e4ee), ('b', 0x9fb0c0), ('q', 0xe8e0d0)];
+pub const BOWL_PAL: &Palette = &[('a', 0x5a3a20), ('b', 0x8a5a30)];
 pub const COMPOST_PAL: &Palette = &[('d', 0x4a3220), ('c', 0x6a4a2c), ('b', 0x2e2014), ('g', 0x5a8a30), ('l', 0xa08030)];
 
 pub const INGOT: Grid = [
@@ -318,19 +319,19 @@ pub const FEATHER: Grid = [
 
 pub const DYE: Grid = [
     "................",
+    "................",
+    "................",
     ".......kk.......",
-    "....k.k33k..k...",
-    "...k3k3443kk3k..",
-    "..k343444433k3k.",
-    "..kk3444w44433k.",
-    ".k334444444443k.",
-    "k34444444444432k",
-    ".k3344444444432k",
-    "..k34444444332k.",
-    ".k3444444443kk..",
-    "..k3223442232k..",
-    "...kkkkk22kkk...",
-    "........kk......",
+    "......k44k......",
+    ".....k4443k.....",
+    "....k444433k....",
+    "...k4w444433kk..",
+    "..k44444433333k.",
+    ".kaaaaaaaaaaaak.",
+    "..kbbbbbbbbbbk..",
+    "...kbbbbbbbbk...",
+    "....kkkkkkkk....",
+    "................",
     "................",
     "................",
 ];
