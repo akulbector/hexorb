@@ -234,3 +234,22 @@ pub const CHIME: Grid = [
     "................",
     "................",
 ];
+
+pub const SIGN: Grid = [
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    "kGGGGGGGGGGGGGGk",
+    "kCggggggggggggCk",
+    "kCckkkkkkkkcccCk",
+    "kCggggggggggggCk",
+    "kCckkkkkkkkkccCk",
+    "kCggggggggggggCk",
+    "kCCCCCCCCCCCCCCk",
+    ".kkkkkkkkkkkkkk.",
+    "......kCck......",
+    "......kCck......",
+    "......kCck......",
+    "......kCck......",
+    "......kkkk......",
+    "................",
+];

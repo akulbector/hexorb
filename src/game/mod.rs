@@ -1,3 +1,4 @@
+mod signs;
 mod chat;
 mod palette;
 mod calls;

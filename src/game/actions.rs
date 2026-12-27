@@ -270,6 +270,10 @@ impl Game {
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);
+            if !shift && b == world::SIGN {
+                self.edit_sign(hit);
+                return true;
+            }
             if !shift && b == world::BED {
                 self.use_bed(hit);
                 return true;
@@ -338,7 +342,9 @@ impl Game {
             return false;
         };
         let state = if block.def().fixture.is_some() {
-            self.realm.world.fixture_state(cell, hit)
+            self.realm.world.fixture_state(cell, hit).map(|s| {
+                if block == world::SIGN && s == 0 { 7 + self.realm.world.facing_edge(cell.0, self.player.body.dir) } else { s }
+            })
         } else if let Some(kind) = block.def().climb {
             self.realm.world.climb_state(cell, hit, kind)
         } else if block.def().shape == world::Shape::Half {
@@ -383,6 +389,7 @@ impl Game {
         } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
             self.full_notice_shown = false;
             self.change_block(cell.0, cell.1, block);
+            if block.block() == world::SIGN { self.edit_sign(cell); }
             self.hand_swing = 0.01;
             self.audio.play(Sfx::Place);
             let got = self.realm.world.get(cell.0, cell.1);

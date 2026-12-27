@@ -8,6 +8,8 @@ pub mod caves;
 pub mod core;
 pub mod climate;
 pub mod flora;
+mod signs;
+pub use signs::valid_sign;
 mod fixture;
 pub mod light;
 pub mod farm;
@@ -74,7 +76,7 @@ impl Voxel {
     pub fn known(self) -> Option<Voxel> {
         let d = BLOCKS.get(self.block().0 as usize)?;
         if d.gate && self.state()>1 {return None;}
-        if d.fixture.is_some() && self.state()>6 {return None;}
+        if d.fixture.is_some() && self.state() > if self.block() == SIGN { 12 } else { 6 } {return None;}
         match d.climb {
             Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,
             Some(Climb::Hang) if self.state() > 6 => return None,
@@ -151,6 +153,7 @@ pub struct World {
     /// here so it can be sent to the guests.
     pub net_dirty: Option<Vec<Cell>>,
     /// Placed dyeable marker posts in this realm: `(tile, layer) -> dye colour 0..6`.
+    pub signs: BTreeMap<Cell, String>,
     pub markers: HashMap<(u32, i32), u8>,
     /// cells where a signal part or a gate came or went, for
     /// `game::signal` to look at around them; guests clear it unread
@@ -190,6 +193,7 @@ impl World {
             stone_made: 0,
             kept_sections: Vec::new(),
             net_dirty: None,
+            signs: BTreeMap::new(),
             markers: HashMap::new(),
             signal_dirty: Vec::new(),
         }
@@ -405,6 +409,7 @@ impl World {
             let i = self.cell_index(t, k);
             self.signal_dirty.push(i);
         }
+        if old.block() == SIGN && v.block() != SIGN { self.signs.remove(&self.cell_index(t,k)); }
         if v.block().def().marker {
             self.markers.insert((t, k), v.state());
         } else if old.block().def().marker {

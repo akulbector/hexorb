@@ -884,6 +884,11 @@ blocks! {
     114 PUSH_ARM BlockDef { name: "Pusher arm", hardness: UNBREAKABLE, opaque: false, dim: 0, spawn_on: false, signal: Some(Signal::Arm), look: Look::speckle([0.74, 0.58, 0.36], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]), colour: [0.74, 0.58, 0.36], sound: Sound::Wood, ..SOLID };
     115 DROPPER BlockDef { storage: 9, ..machine("Dropper", items::DROPPER, Signal::Dropper, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Bricks, [0.20, 0.20, 0.22], [0.0; 3])) };
     116 CHIME machine("Chime", items::CHIME, Signal::Chime, Look::speckle([0.78, 0.80, 0.84], 0.9, 0.12).with(Pattern::Rings, [0.86, 0.66, 0.30], [0.60, 0.62, 0.66]));
+    117 SIGN BlockDef {
+        name: "Sign", drop: Some(items::SIGN),
+        fixture: Some(Fixture { stem: (0.05, 0.24), head: (0.48, 0.26), stem_look: LOG }),
+        look: Look::flat([0.94, 0.74, 0.44]), colour: [0.94, 0.74, 0.44], ..FIXTURE
+    };
 }
 
 impl Block {

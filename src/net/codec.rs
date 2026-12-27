@@ -480,6 +480,7 @@ impl Msg {
             Msg::HitPlayer { .. } => 15,
             Msg::Hurt { .. } => 16,
             Msg::EntitySound { .. } => 17,
+            Msg::Sign(..) => 40,
             Msg::Chat(_) => 39,
             Msg::Notice { .. } => 18,
             Msg::Bye => 19,
@@ -512,6 +513,7 @@ impl Msg {
                 w.str(name);
                 w.u64(*grid_hash);
             }
+            Msg::Sign(cell, line) => { w.u64(*cell); w.str(line); }
             Msg::Chat(reason) | Msg::Refuse { reason } | Msg::Notice { text: reason } => w.str(reason),
             Msg::Welcome(wl) => put_welcome(w, wl),
             Msg::Cells { cells } => {
@@ -657,6 +659,12 @@ impl Msg {
             15 => Msg::HitPlayer { id: r.u16()?, slot: r.u8()?, from: r.v3()? },
             16 => get_hurt(&mut r)?,
             17 => Msg::EntitySound { kind: r.u16()?, pos: r.v3()?, cry: r.u8()? },
+            40 => {
+                let cell = r.u64()?;
+                let line = r.str()?;
+                if !crate::world::valid_sign(&line) { return Err("Invalid sign".into()); }
+                Msg::Sign(cell, line)
+            }
             39 => {
                 let line = r.str()?;
                 if line.len() > 118 || !line.is_ascii() { return Err("Invalid chat".into()); }

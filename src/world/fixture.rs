@@ -10,7 +10,7 @@ impl World {
         let nb = self.grid.neighbors(t);
         let (t, k) = match state {
             _ if k < 1 || k >= self.spec().layers => return None,
-            0 => (t, k - 1),
+            0 | 7..=12 => (t, k - 1),
             s if (s as usize) <= nb.len() => (nb[s as usize - 1], k),
             _ => return None,
         };
@@ -52,7 +52,7 @@ impl World {
     /// 0..sides, and other blocks are placed in state 0.
     pub fn can_place(&self, t: u32, k: i32, v: Voxel) -> bool {
         if v.block().def().fixture.is_some() {
-            self.holds(t, k, v.state())
+            (v.state() <= 6 || (v.block() == SIGN && v.state() as usize <= 6 + self.grid.sides(t))) && self.holds(t, k, v.state())
         } else if let Some(kind) = v.block().def().climb {
             self.holds_climb(t, k, kind, v.state())
         } else if v.block().def().marker {

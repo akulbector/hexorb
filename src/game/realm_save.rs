@@ -91,6 +91,7 @@ impl Game {
             kept.push((hearth::SECTION.to_string(), hearth));
             let entities = g.realm.saved_entities();
             g.realm.world.save_folder(dir, about, &state, &players, &entities)?;
+            g.realm.world.save_signs(dir)?;
             g.realm.signals.write_file(&dir.join(SIGNALS_FILE), &g.realm.world)?;
             g.realm.storage.write_file(&dir.join("storage.bin"))
         });
@@ -99,6 +100,7 @@ impl Game {
             let entities = r.saved_entities();
             let rdir = dir.join(r.id.def().folder);
             r.world.save_realm_folder(&rdir, &entities)?;
+            r.world.save_signs(&rdir)?;
             r.storage.write_file(&rdir.join("storage.bin"))?;
             r.signals.write_file(&rdir.join(SIGNALS_FILE), &r.world)?;
         }
@@ -110,6 +112,7 @@ impl Game {
         let rdir = dir.join(r.id.def().folder);
         let (entities, edits) = World::read_realm_folder(&rdir, r.world.spec());
         r.world.apply_cell_edits(&edits);
+        r.world.load_signs(&rdir);
         r.storage = storage::Storage::read_file(&rdir.join("storage.bin"), &r.world.grid);
         r.signals = super::signal::Signals::read_file(&rdir.join(SIGNALS_FILE), &r.world);
         r.restore_entities(&entities);

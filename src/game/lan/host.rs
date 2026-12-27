@@ -241,6 +241,7 @@ impl Game {
 
     fn host_handle_here(&mut self, id: u16, m: Msg) {
         match m {
+            Msg::Sign(cell, line) => self.write_sign(Some(id), cell, line),
             Msg::Chat(line) => self.guest_chat(id, &line),
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
             Msg::InvAction { action } => self.host_inv_action(id, action),
@@ -524,7 +525,15 @@ impl Game {
             if !cells.is_empty() {
                 let mine: Vec<(world::Cell, world::Voxel)> = cells.iter().copied().filter(|&(i, _)| c.regions.contains(&((i / per) as u32))).collect();
                 if !mine.is_empty() {
-                    c.conn.send(&Msg::Cells { cells: mine });
+                    let changes = Msg::Cells { cells: mine };
+                    c.conn.send(&changes);
+                    if let Msg::Cells { cells } = changes {
+                        for (i,v) in cells {
+                            if v.block() == world::SIGN {
+                                c.conn.send(&Msg::Sign(i, self.realm.world.signs.get(&i).cloned().unwrap_or_default()));
+                            }
+                        }
+                    }
                 }
             }
             if let Some(ref wm) = weather_msg {
@@ -630,6 +639,9 @@ fn send_region(world: &World, c: &mut Client, r: u32, hash: u64) {
     let edits: Vec<(world::Cell, world::Voxel)> = world.edits.range(start..start + per).map(|(&i, _)| (i, world.voxel_at(i))).collect();
     for part in edits.chunks(50_000) {
         c.conn.send(&Msg::Cells { cells: part.to_vec() });
+    }
+    for (&cell, line) in world.signs.range(start..start + per) {
+        c.conn.send(&Msg::Sign(cell, line.clone()));
     }
     c.conn.send(&Msg::RegionDone { region: r });
     c.regions.insert(r);

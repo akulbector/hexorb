@@ -786,3 +786,24 @@ fn doors_and_hatches_sync_over_lan_pass_light_and_toggle_collision() {
     assert_eq!(g.realm.world.voxel(hatch_t, 100).state(), 1);
     assert!(!body.overlaps(&h.realm.world, body.dir, hatch_t, 100.9), "open hatch clears the shaft");
 }
+
+#[test]
+fn a_guest_can_edit_only_nearby_signs() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Dana", flat_world());
+    let t = g.player.body.tile;
+    for k in [101, 120] {
+        h.realm.world.set_edit(t,k-1,world::STONE);
+        h.realm.world.set_edit(t,k,world::Voxel::new(world::SIGN,7));
+    }
+    settle(&mut [&mut h,&mut g]);
+    for k in [101,120] {
+        g.write_sign(None,g.realm.world.cell_index(t,k),"Pier".into());
+    }
+    settle(&mut [&mut h,&mut g]);
+    let near = h.realm.world.cell_index(t,101);
+    assert_eq!(h.realm.world.signs.get(&near).unwrap(),"Pier");
+    assert_eq!(g.realm.world.signs,h.realm.world.signs);
+    assert_eq!(h.realm.world.signs.len(),1);
+}

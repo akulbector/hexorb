@@ -46,6 +46,17 @@ impl Game {
         assert_eq!(got(pusher).block(), world::PUSH_ARM, "the pusher is out");
         self.sync_viewpoint_chunks(r, self.player.up(), y, true);
         self.render_shot(r, "smoke_signal_after.png", false, false);
+        let post = self.tiles_toward(t, -north, 3);
+        let stand = self.tiles_toward(post, -north, 2);
+        self.time = noon_at(dir);
+        let w = &mut self.realm.world;
+        let facing = w.facing_edge(post, w.grid.center(stand));
+        w.set_edit(post,k,Voxel::new(world::SIGN,7+facing));
+        w.set_sign(w.cell_index(post,k), "West\nPier".into());
+        self.stand_looking(stand, y, self.cell_point(post, y+0.68));
+        self.settle_signals(r);
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "smoke_sign.png", false, false);
         let s = &self.realm.signals;
         println!("signal scene: {} jobs last tick, {} queued", s.work, s.queued());
     }

@@ -181,6 +181,7 @@ pub enum Msg {
     Hurt { damage: f32, from: Option<[f32; 3]>, knockback: f32 },
     /// sound `cry` (see `mobs::Cry`) of an entity kind, heard at `pos`
     EntitySound { kind: u16, pos: [f32; 3], cry: u8 },
+    Sign(u64, String),
     Chat(String),
     Notice { text: String },
     Bye,

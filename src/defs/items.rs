@@ -496,6 +496,7 @@ items! {
     237 PULLER signal("Puller", blocks::PULLER, &sp::PULLER);
     238 DROPPER signal("Dropper", blocks::DROPPER, &sp::DROPPER);
     239 CHIME signal("Chime", blocks::CHIME, &sp::CHIME);
+    240 SIGN pictured(block_item("Sign", blocks::SIGN), sp::drawn(&sp::SIGN, sp::SIGNAL_PAL));
 }
 
 pub const GOODS: [(Item, Item); 6] = [

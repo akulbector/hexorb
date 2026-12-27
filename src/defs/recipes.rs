@@ -184,6 +184,7 @@ pub const RECIPES: &[Recipe] = &[
     mix([PUSHER,WOOL,E,E,E,E,E],(PULLER,1)),
     pattern([COPPER_BAR,STONE,STONE,STONE,E,STONE,STONE],DROPPER),
     mix([IRON_BAR,COPPER_BAR,STICK,E,E,E,E],(CHIME,1)),
+    mix([PLANKS,PLANKS,PLANKS,STICK,E,E,E],(SIGN,1)),
 ];
 
 impl Recipe {

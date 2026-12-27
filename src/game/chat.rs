@@ -5,6 +5,7 @@ use std::time::Instant;
 
 #[derive(Default)]
 pub(super) struct Chat {
+    pub sign: Option<world::Cell>,
     pub entry: Option<String>,
     lines: VecDeque<(Instant, String)>,
     last: Option<Instant>,
@@ -29,6 +30,7 @@ impl Chat {
 
 impl Game {
     pub(super) fn open_chat(&mut self) {
+        self.chat.sign = None;
         self.keys.clear();
         self.mouse_left = false;
         self.mouse_right = false;
@@ -38,6 +40,7 @@ impl Game {
     }
 
     pub(super) fn type_line(&mut self, key: KeyCode, text: &str) {
+        if self.chat.sign.is_some() { return self.type_sign(key, text); }
         let Some(line) = &mut self.chat.entry else { return };
         match key {
             KeyCode::Escape => self.chat.entry = None,
@@ -109,6 +112,7 @@ impl Game {
             }
             return true;
         }
+        if self.chat.sign.is_some() && let Some(line) = &self.chat.entry { signs::panel(hud, line); return true; }
         let open = self.chat.entry.is_some();
         if self.debug && !open { return false; }
         let mut y = top - 58.*s;

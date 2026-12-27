@@ -6,6 +6,7 @@ use crate::world::light::{Light, OPEN_SKY};
 use crate::world::Region;
 
 mod parts;
+mod sign;
 
 /// Light and see-through flag of a cell.
 type Seen = (Light, bool);
@@ -485,6 +486,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(sig) = b.def().signal {
                 parts::emit_part(&ctx, sig, cell.state(), fluid_top, target);
+            } else if b == crate::world::SIGN {
+                sign::emit(&ctx, cell.state(), target);
             } else if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
             } else if b.def().marker {
