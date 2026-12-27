@@ -182,6 +182,8 @@ struct Game {
     eat_crumb_cd: f32,
     /// smoothed sky/fog tint for the biome the player is in
     sky_tint: Vec3,
+    haze_density: f32,
+    haze_tint: Vec3,
     /// fluid the camera is under, from the last frame (Some(true) for lava)
     eye_fluid: Option<bool>,
     /// smoothed sprint FOV boost (0..1)
@@ -403,6 +405,8 @@ impl Game {
             dig_chip_cd: 0.0,
             eat_crumb_cd: 0.0,
             sky_tint: Vec3::ONE,
+            haze_density: 0.0,
+            haze_tint: Vec3::new(0.5, 0.55, 0.52),
             eye_fluid: None,
             fov_boost: 0.0,
             bob_phase: 0.0,

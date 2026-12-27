@@ -184,6 +184,17 @@ impl Game {
                     &lw,
                     self.settings.particles,
                 );
+            } else if self.settings.atmosphere == crate::settings::AtmosphereQuality::Full
+                && self.realm.world.biome(tile) == crate::defs::biomes::SUN_DUNES
+                && lw.wind_strength > 0.25
+            {
+                self.particles.emit_sand_haze(
+                    &self.realm.world,
+                    eye,
+                    tile,
+                    lw.wind_dir * lw.wind_strength,
+                    self.settings.particles,
+                );
             }
             self.particles.emit_ambient_embers(&self.realm.world, eye, tile, self.settings.particles);
             if self.eye_fluid == Some(false) && self.sim_steps.is_multiple_of(18) {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::coarse::ViewDistance;
 use crate::planet::{PlanetSize, SIZES};
-use crate::settings::{GraphicsSettings, ParticleAmount, ShadowQuality, WaterQuality, parse_bool};
+use crate::settings::{AtmosphereQuality, GraphicsSettings, ParticleAmount, ShadowQuality, WaterQuality, parse_bool};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum NetSmoke {
@@ -111,6 +111,10 @@ impl Cli {
                     c.settings.water = parse_water(&value()?)?;
                     settings_explicit = true;
                 }
+                "--atmosphere" => {
+                    c.settings.atmosphere = parse_atmosphere(&value()?)?;
+                    settings_explicit = true;
+                }
                 "--clouds" => {
                     c.settings.clouds = parse_toggle("--clouds", &value()?)?;
                     settings_explicit = true;
@@ -143,7 +147,7 @@ impl Cli {
                 "--help" | "-h" => {
                     println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
-                    println!("       --preset default|fast --shadows off|low|high --water simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
+                    println!("       --preset default|fast --shadows off|low|high --water simple|full --atmosphere simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
                     println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --icon-sheet | --render-audio DIR");
                     std::process::exit(0);
                 }
@@ -200,6 +204,10 @@ fn parse_water(name: &str) -> Result<WaterQuality, String> {
     WaterQuality::by_name(name).ok_or_else(|| format!("unknown water {name} (options: simple, full)"))
 }
 
+fn parse_atmosphere(name: &str) -> Result<AtmosphereQuality, String> {
+    AtmosphereQuality::by_name(name).ok_or_else(|| format!("unknown atmosphere {name} (options: simple, full)"))
+}
+
 fn parse_particles(name: &str) -> Result<ParticleAmount, String> {
     ParticleAmount::by_name(name).ok_or_else(|| format!("unknown particles {name} (options: off, low, full)"))
 }
@@ -235,6 +243,8 @@ mod tests {
         assert_eq!(parse_shadows("HIGH"), Ok(ShadowQuality::High));
         assert!(parse_shadows("ultra").is_err());
         assert_eq!(parse_water("simple"), Ok(WaterQuality::Simple));
+        assert_eq!(parse_atmosphere("simple"), Ok(AtmosphereQuality::Simple));
+        assert_eq!(parse_atmosphere("FULL"), Ok(AtmosphereQuality::Full));
         assert_eq!(parse_particles("low"), Ok(ParticleAmount::Low));
         assert_eq!(parse_toggle("--clouds", "off"), Ok(false));
         assert_eq!(parse_toggle("--clouds", "on"), Ok(true));

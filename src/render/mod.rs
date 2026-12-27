@@ -54,6 +54,8 @@ pub struct Uniforms {
     /// x: camera underwater depth (blocks below sea surface), y: wind gust
     /// strength (0..1), z: lightning flash (0..1), w: local fog bank density (0..1)
     pub atm_fx: [f32; 4],
+    /// rgb: linear fog bank / sand haze tint, w: atmosphere full (1) or simple (0)
+    pub fog_bank: [f32; 4],
     pub lights: [[f32; 4]; 8],
 }
 

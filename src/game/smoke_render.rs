@@ -113,6 +113,7 @@ impl Game {
         self.render_held_items(r);
         self.render_settings_shots(r);
         self.render_sea_biomes(r);
+        self.render_haze_shots(r);
 
         self.settings = saved;
         self.realm.weather.set_forced(0.0);
@@ -432,6 +433,30 @@ impl Game {
         self.render_shot(r, "render_snow.png", false, false);
         self.realm.weather.set_forced(0.0);
         self.particles.clear();
+
+        // 6. Thunderstorm with darkened sky, slanted heavy rain, lightning rod, and sky bolt.
+        let rod_t = self.tiles_toward(rain_t, east, 7);
+        let rod_h = self.realm.world.surface_height(rod_t);
+        self.realm.world.set_edit(rod_t, rod_h + 1, world::LIGHTNING_ROD);
+        self.realm.world.settle_light();
+        self.stand_looking(rain_t, rh as f32 + 1.5, self.cell_point(rod_t, rod_h as f32 + 7.0));
+        self.sync_viewpoint_chunks(r, self.player.up(), rh as f32 + 1.0, true);
+        self.realm.weather.set_forced_storm();
+        self.storm.bolts.clear();
+        let _ = self.trigger_lightning(rod_t);
+        self.storm.flash = 0.55;
+        let lw = self.local_weather();
+        let eye = self.player.eye_world(self.realm.world.spec());
+        for _ in 0..45 {
+            self.particles.emit_weather_local(&self.realm.world, eye, self.player.body.tile, &lw, ParticleAmount::Full);
+            self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
+        }
+        self.render_shot(r, "render_thunderstorm.png", false, false);
+        self.storm.bolts.clear();
+        self.storm.flash = 0.0;
+        self.storm.thunder.clear();
+        self.realm.weather.clear_storm();
+        self.particles.clear();
     }
 
     /// Showcase every remaining particle kind clearly in-world.
@@ -686,5 +711,57 @@ impl Game {
             self.render_shot(r, file, false, false);
         }
         self.particles.clear();
+    }
+
+    /// Smoke shots of Mire Fen fog bank and windy Sun Dunes sand haze.
+    fn render_haze_shots(&mut self, r: &mut Renderer) {
+        use crate::defs::biomes;
+        let sea = self.realm.world.spec().sea_level;
+        self.settings = GraphicsSettings::default();
+        self.realm.weather.clear_storm();
+        self.particles.clear();
+        for (biome, file, windy) in [
+            (biomes::MIRE_FEN, "smoke_fen_fog.png", false),
+            (biomes::SUN_DUNES, "smoke_dune_haze.png", true),
+        ] {
+            let Some(t) = (0..self.realm.world.spec().tile_count() as u32).find(|&t| {
+                self.realm.world.is_loaded(t)
+                    && self.realm.world.biome(t) == biome
+                    && (self.realm.world.height(t) as i32) > sea
+                    && (self.realm.world.height(t) as i32) <= sea + 7
+            }) else {
+                continue;
+            };
+            let dir = self.realm.world.grid.center(t);
+            let h = self.realm.world.surface_height(t);
+            let east = planet::tangent_frame(dir).0;
+            let look_t = self.tiles_toward(t, east, 12);
+            let look_h = self.realm.world.surface_height(look_t);
+            self.time = noon_at(dir) - DAY_LENGTH * 0.06;
+            self.sky_tint = Vec3::from(biome.def().sky_tint);
+            if windy {
+                self.realm.weather.set_forced_storm();
+                self.realm.weather.forced = Some(world::weather::Precip::None);
+            } else {
+                self.realm.weather.clear_storm();
+            }
+            self.stand_looking(t, h as f32 + 1.8, self.cell_point(look_t, look_h as f32 + 2.0));
+            self.sync_viewpoint_chunks(r, self.player.up(), h as f32 + 1.5, true);
+            let lw = self.local_weather();
+            let (hd, hc) = self.local_haze(&lw, self.sun_dir());
+            self.haze_density = hd;
+            self.haze_tint = hc;
+            if windy {
+                let eye = self.player.eye_world(self.realm.world.spec());
+                for _ in 0..25 {
+                    self.particles.emit_sand_haze(&self.realm.world, eye, t, lw.wind_dir * lw.wind_strength, ParticleAmount::Full);
+                    self.particles.update(&self.realm.world, STEP, ParticleAmount::Full);
+                }
+            }
+            self.render_shot(r, file, false, false);
+            self.particles.clear();
+        }
+        self.realm.weather.clear_storm();
+        self.haze_density = 0.0;
     }
 }

@@ -12,6 +12,7 @@ struct U {
     realm: vec4<f32>,    // x 1 under a vault, y seam glow, z cos(cloud0_drift), w sin(cloud0_drift)
     hollow: vec4<f32>,   // xyz camera in the inside-out picture, w inversion constant (0 = drawn as stored)
     atm_fx: vec4<f32>,   // x underwater depth (blocks), y wind strength, z lightning flash, w fog bank density
+    fog_bank: vec4<f32>, // rgb linear fog bank / sand haze tint, w atmosphere full (1) or simple (0)
     lights: array<vec4<f32>, 8>,
 };
 
@@ -321,7 +322,7 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
 fn apply_atmosphere_sky(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open: f32, has_sky: bool, sky_in: vec3<f32>) -> vec3<f32> {
     var col = col_in;
     let density = u.params.w;
-    if density > 0.0 || u.fog_tint.w > 0.0 || u.params.y > 0.5 {
+    if density > 0.0 || u.fog_tint.w > 0.0 || u.params.y > 0.5 || u.atm_fx.w > 0.001 {
         var fog = 0.0;
         if density > 0.0 {
             fog = clamp(1.0 - exp(-dist * density), 0.0, 0.85);
@@ -344,6 +345,14 @@ fn apply_atmosphere_sky(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open:
             }
             let fogc = mix(DARK_FOG, sky_fog, sky_open);
             col = mix(col, fogc, fog);
+        }
+        if u.params.y < 0.5 && u.atm_fx.w > 0.001 && !in_hollow() && !under_vault() {
+            let up = normalize(u.cam.xyz);
+            let day = smoothstep(-0.16, 0.22, dot(up, u.sun.xyz));
+            let low_band = 1.0 - smoothstep(-0.04, 0.44, dot(dir, up));
+            let bank = clamp(1.0 - exp(-dist * 0.036 * u.atm_fx.w), 0.0, 0.84) * low_band * sky_open;
+            let haze_col = u.fog_bank.rgb * (0.14 + 0.86 * day) * mix(1.0, 0.55, u.sky_fx.y);
+            col = mix(col, haze_col, bank);
         }
         if u.params.y > 1.5 {
             col = mix(col, LAVA_FOG, clamp(dist * 0.52, 0.0, 0.96));

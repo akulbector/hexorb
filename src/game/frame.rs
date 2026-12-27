@@ -237,6 +237,13 @@ impl Game {
         let weather_snow = if lw.precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
         let wind_storm = if self.orbit { 0.0 } else { lw.wind_strength.max(lw.storm) };
         let flash = if self.orbit { 0.0 } else { self.storm.flash };
+        let (target_haze, target_haze_col) = self.local_haze(&lw, sun);
+        self.haze_density += (target_haze - self.haze_density) * 0.12;
+        if target_haze > 0.01 {
+            self.haze_tint = self.haze_tint.lerp(target_haze_col, 0.12);
+        }
+        let atm_full = if self.settings.atmosphere == crate::settings::AtmosphereQuality::Full { 1.0 } else { 0.0 };
+        let haze_out = if self.orbit || atm_full < 0.5 { 0.0 } else { self.haze_density };
         let tint_lin = Vec3::new(tint.x.max(0.0).powf(2.2), tint.y.max(0.0).powf(2.2), tint.z.max(0.0).powf(2.2));
         let drift_a0 = self.time * 0.0042 * (145.0 / sea_r.max(36.0));
         let (drift_s0, drift_c0) = drift_a0.sin_cos();
@@ -258,7 +265,8 @@ impl Game {
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
             realm: [if vault { 1.0 } else { 0.0 }, seams, drift_c0, drift_s0],
             hollow,
-            atm_fx: [uw_depth, wind_storm, flash, 0.0],
+            atm_fx: [uw_depth, wind_storm, flash, haze_out],
+            fog_bank: [self.haze_tint.x, self.haze_tint.y, self.haze_tint.z, atm_full],
             lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {

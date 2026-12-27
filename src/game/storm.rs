@@ -157,6 +157,61 @@ impl Game {
         self.realm.weather.sample(self.player.up(), w.biome(tile), layer, w.spec().sea_level)
     }
 
+    /// Compute local fog bank or sand haze `(density 0..1, linear rgb tint)`
+    /// for Mire Fen, dawn near water, and windy Sun Dunes.
+    pub(super) fn local_haze(&self, lw: &world::weather::LocalWeather, sun: Vec3) -> (f32, Vec3) {
+        if self.orbit
+            || self.under_vault()
+            || self.eye_fluid.is_some()
+            || !self.realm.id.def().weather
+            || self.settings.atmosphere == crate::settings::AtmosphereQuality::Simple
+        {
+            return (0.0, Vec3::ZERO);
+        }
+        let w = &self.realm.world;
+        let tile = self.player.body.tile;
+        let biome = w.biome(tile);
+        let sea = w.spec().sea_level as f32;
+        let y = self.player.body.y;
+        let mut best_d = 0.0f32;
+        let mut best_c = Vec3::new(0.5, 0.55, 0.52);
+
+        // 1. Mire Fen low-lying mist bank.
+        if biome == crate::defs::biomes::MIRE_FEN && y <= sea + 11.0 {
+            let alt = (1.0 - ((y - sea - 2.0).max(0.0) / 9.0)).clamp(0.0, 1.0);
+            let d = (0.58 + 0.20 * lw.wet) * alt;
+            if d > best_d {
+                best_d = d;
+                best_c = Vec3::new(0.38, 0.48, 0.43);
+            }
+        }
+        // 2. Sun Dunes blowing sand haze on windy days.
+        if biome == crate::defs::biomes::SUN_DUNES && lw.wind_strength > 0.22 {
+            let d = ((lw.wind_strength - 0.18) / 0.82).clamp(0.0, 1.0) * 0.72;
+            if d > best_d {
+                best_d = d;
+                best_c = Vec3::new(0.68, 0.45, 0.21);
+            }
+        }
+        // 3. Morning fog bank near water around dawn.
+        let sun_up = self.player.up().dot(sun);
+        if (-0.08..=0.22).contains(&sun_up) && y <= sea + 6.0 {
+            let near_water = w.grid.ring(tile, 3).into_iter().any(|t| {
+                w.is_loaded(t) && world::is_water_like(w.get(t, w.spec().sea_level))
+            });
+            if near_water {
+                let x = (sun_up - 0.05) * 7.0;
+                let dawn = (-x * x).exp();
+                let d = 0.58 * dawn;
+                if d > best_d {
+                    best_d = d;
+                    best_c = Vec3::new(0.62, 0.60, 0.56);
+                }
+            }
+        }
+        (best_d, best_c)
+    }
+
     /// Step lightning bolt lifetimes, sky flash decay, delayed thunder, and
     /// host-side thunderstorm strike scheduling.
     pub(super) fn step_storm(&mut self, guest: bool, dt: f32) {
@@ -375,5 +430,36 @@ mod tests {
         assert!(!g.sleeping);
         assert_eq!(g.realm.weather.storm, 0.0, "sleeping must clear thunderstorm");
         assert_eq!(g.realm.weather.wet, 0.0, "sleeping must clear rain");
+    }
+
+    #[test]
+    fn fog_banks_and_dune_haze_respond_to_biome_dawn_wind_and_quality_setting() {
+        let mut w = World::flat(Grid::new(planet::PlanetSpec::default_size()), 50);
+        let sea = w.spec().sea_level;
+        let center = w.grid.locate(Vec3::Y);
+        w.set_biome(center, crate::defs::biomes::MIRE_FEN);
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(center), sea as f32 + 1.5);
+        let lw = g.local_weather();
+        let (fen_d, _) = g.local_haze(&lw, g.player.up());
+        assert!(fen_d > 0.35, "Mire Fen should have a fog bank ({fen_d:.2})");
+        // Simple atmosphere setting turns fog banks off.
+        g.settings.atmosphere = crate::settings::AtmosphereQuality::Simple;
+        assert_eq!(g.local_haze(&lw, g.player.up()).0, 0.0);
+        g.settings.atmosphere = crate::settings::AtmosphereQuality::Full;
+        // Windy Sun Dunes produces warm sand haze.
+        g.realm.world.set_biome(center, crate::defs::biomes::SUN_DUNES);
+        let windy = world::weather::LocalWeather { wind_strength: 0.85, ..lw };
+        let (dune_d, dune_c) = g.local_haze(&windy, g.player.up());
+        assert!(dune_d > 0.4 && dune_c.x > dune_c.z, "windy Sun Dunes must produce warm sand haze");
+        // Dawn near water produces morning mist.
+        g.realm.world.set_biome(center, crate::defs::biomes::MEADOW);
+        let nb = g.realm.world.grid.neighbors(center)[0];
+        g.realm.world.set_edit(nb, sea, world::WATER);
+        let up = g.player.up();
+        let east = planet::tangent_frame(up).0;
+        let dawn_sun = (east + up * 0.06).normalize();
+        let (dawn_d, _) = g.local_haze(&lw, dawn_sun);
+        assert!(dawn_d > 0.3, "dawn near water should produce a mist bank ({dawn_d:.2})");
     }
 }

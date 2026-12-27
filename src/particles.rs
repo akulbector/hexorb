@@ -547,6 +547,45 @@ impl Particles {
         }
     }
 
+    /// Spawn drifting warm sand motes in windy Sun Dunes.
+    pub fn emit_sand_haze(
+        &mut self,
+        world: &World,
+        eye: Vec3,
+        center_tile: u32,
+        wind: Vec3,
+        amount: ParticleAmount,
+    ) {
+        let budget = amount.budget().min(MAX_PARTICLES);
+        if budget == 0 || self.list.len() >= budget {
+            return;
+        }
+        let tries = (6.0 * wind.length().clamp(0.0, 1.0) * amount.scale()).round() as usize;
+        let up = eye.normalize_or(Vec3::Y);
+        let (e1, e2) = planet::tangent_frame(up);
+        let wind_tang = wind - up * wind.dot(up);
+        for _ in 0..tries {
+            if self.list.len() >= budget {
+                break;
+            }
+            let ang = self.next_f32() * std::f32::consts::TAU;
+            let rad = 2.0 + self.next_f32() * 13.0;
+            let h = (self.next_f32() - 0.35) * 6.0;
+            let pos = eye + (e1 * ang.cos() + e2 * ang.sin()) * rad + up * h;
+            let tile = world.grid.locate_from(pos.normalize_or(up), center_tile);
+            let max_life = 0.9 + self.next_f32() * 0.9;
+            self.list.push(LiveParticle {
+                kind: ParticleKind::Snow,
+                pos,
+                vel: wind_tang * 6.5 + up * 0.15,
+                age: 0.0,
+                max_life,
+                color: [0.88, 0.72, 0.44],
+                tile_hint: tile,
+            });
+        }
+    }
+
     /// Sample a few nearby cells each step to spawn lava and torch embers without scanning the world.
     pub fn emit_ambient_embers(
         &mut self,

@@ -101,6 +101,35 @@ impl WaterQuality {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum AtmosphereQuality {
+    Simple,
+    #[default]
+    Full,
+}
+
+impl AtmosphereQuality {
+    pub const ALL: [AtmosphereQuality; 2] = [AtmosphereQuality::Simple, AtmosphereQuality::Full];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            AtmosphereQuality::Simple => "Simple",
+            AtmosphereQuality::Full => "Full",
+        }
+    }
+
+    pub fn by_name(s: &str) -> Option<AtmosphereQuality> {
+        Self::ALL.into_iter().find(|v| v.name().eq_ignore_ascii_case(s))
+    }
+
+    pub fn toggle(self) -> Self {
+        match self {
+            AtmosphereQuality::Simple => AtmosphereQuality::Full,
+            AtmosphereQuality::Full => AtmosphereQuality::Simple,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum ParticleAmount {
     Off,
     Low,
@@ -186,6 +215,7 @@ pub struct GraphicsSettings {
     pub view_distance: ViewDistance,
     pub shadows: ShadowQuality,
     pub water: WaterQuality,
+    pub atmosphere: AtmosphereQuality,
     pub clouds: bool,
     pub particles: ParticleAmount,
     pub view_bob: bool,
@@ -202,6 +232,7 @@ impl Default for GraphicsSettings {
             view_distance: ViewDistance::default(),
             shadows: ShadowQuality::Low,
             water: WaterQuality::Full,
+            atmosphere: AtmosphereQuality::Full,
             clouds: true,
             particles: ParticleAmount::Full,
             view_bob: true,
@@ -222,6 +253,7 @@ impl GraphicsSettings {
             view_distance: ViewDistance::default(),
             shadows: ShadowQuality::Off,
             water: WaterQuality::Simple,
+            atmosphere: AtmosphereQuality::Simple,
             clouds: false,
             particles: ParticleAmount::Off,
             view_bob: true,
@@ -237,6 +269,7 @@ impl GraphicsSettings {
         let def = Self::default();
         if self.shadows == def.shadows
             && self.water == def.water
+            && self.atmosphere == def.atmosphere
             && self.clouds == def.clouds
             && self.particles == def.particles
         {
@@ -245,6 +278,7 @@ impl GraphicsSettings {
         let fast = Self::fast();
         if self.shadows == fast.shadows
             && self.water == fast.water
+            && self.atmosphere == fast.atmosphere
             && self.clouds == fast.clouds
             && self.particles == fast.particles
         {
@@ -292,10 +326,11 @@ impl GraphicsSettings {
 
     pub fn to_text(self) -> String {
         format!(
-            "view_distance={}\nshadows={}\nwater={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\nmaster_volume={}\nmusic_volume={}\nambience_volume={}\neffects_volume={}\n",
+            "view_distance={}\nshadows={}\nwater={}\natmosphere={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\nmaster_volume={}\nmusic_volume={}\nambience_volume={}\neffects_volume={}\n",
             self.view_distance.name(),
             self.shadows.name(),
             self.water.name(),
+            self.atmosphere.name(),
             if self.clouds { "on" } else { "off" },
             self.particles.name(),
             if self.view_bob { "on" } else { "off" },
@@ -326,6 +361,11 @@ impl GraphicsSettings {
                 "water" => {
                     if let Some(w) = WaterQuality::by_name(v) {
                         s.water = w;
+                    }
+                }
+                "atmosphere" => {
+                    if let Some(a) = AtmosphereQuality::by_name(v) {
+                        s.atmosphere = a;
                     }
                 }
                 "clouds" => {
@@ -402,6 +442,7 @@ pub enum SettingRow {
     ViewDistance,
     Shadows,
     Water,
+    Atmosphere,
     Clouds,
     Particles,
     ViewBob,
@@ -413,11 +454,12 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 12] = [
+    pub const ALL: [SettingRow; 13] = [
         SettingRow::Preset,
         SettingRow::ViewDistance,
         SettingRow::Shadows,
         SettingRow::Water,
+        SettingRow::Atmosphere,
         SettingRow::Clouds,
         SettingRow::Particles,
         SettingRow::ViewBob,
@@ -438,6 +480,7 @@ impl SettingRow {
             SettingRow::ViewDistance => "View",
             SettingRow::Shadows => "Shadows",
             SettingRow::Water => "Water",
+            SettingRow::Atmosphere => "Atmosphere",
             SettingRow::Clouds => "Clouds",
             SettingRow::Particles => "Particles",
             SettingRow::ViewBob => "Bob",
@@ -455,6 +498,7 @@ impl SettingRow {
             SettingRow::ViewDistance => s.view_distance.name().into(),
             SettingRow::Shadows => s.shadows.name().into(),
             SettingRow::Water => s.water.name().into(),
+            SettingRow::Atmosphere => s.atmosphere.name().into(),
             SettingRow::Clouds => if s.clouds { "On" } else { "Off" }.into(),
             SettingRow::Particles => s.particles.name().into(),
             SettingRow::ViewBob => if s.view_bob { "On" } else { "Off" }.into(),
@@ -482,6 +526,7 @@ impl SettingRow {
             },
             SettingRow::Shadows => s.shadows.index() as f32 / 2.0,
             SettingRow::Water => if s.water == WaterQuality::Full { 1.0 } else { 0.35 },
+            SettingRow::Atmosphere => if s.atmosphere == AtmosphereQuality::Full { 1.0 } else { 0.35 },
             SettingRow::Clouds => if s.clouds { 1.0 } else { 0.0 },
             SettingRow::Particles => s.particles.index() as f32 / 2.0,
             SettingRow::ViewBob => if s.view_bob { 1.0 } else { 0.0 },
@@ -501,6 +546,7 @@ impl SettingRow {
             SettingRow::ViewDistance => s.view_distance = if forward { s.view_distance.next() } else { s.view_distance.prev() },
             SettingRow::Shadows => s.shadows = if forward { s.shadows.next() } else { s.shadows.prev() },
             SettingRow::Water => s.water = s.water.toggle(),
+            SettingRow::Atmosphere => s.atmosphere = s.atmosphere.toggle(),
             SettingRow::Clouds => s.clouds = !s.clouds,
             SettingRow::Particles => s.particles = if forward { s.particles.next() } else { s.particles.prev() },
             SettingRow::ViewBob => s.view_bob = !s.view_bob,
@@ -597,6 +643,7 @@ mod tests {
             view_distance: ViewDistance::Far,
             shadows: ShadowQuality::High,
             water: WaterQuality::Simple,
+            atmosphere: AtmosphereQuality::Simple,
             clouds: false,
             particles: ParticleAmount::Low,
             view_bob: false,

@@ -290,3 +290,39 @@ fn sea_systems_stay_within_frame_budget_on_standard_world() {
     println!("Standard sea perf (kelp+coral+20 sea mobs+bubbles): avg={sea_avg:.3}ms worst={sea_worst:.3}ms");
     assert!(sea_avg < 1.5, "sea systems regressed: {sea_avg:.3} ms");
 }
+
+#[test]
+fn storm_systems_stay_within_frame_budget_on_standard_world() {
+    let mut g = standard_game();
+    g.realm.weather.set_forced_storm();
+    let up = g.player.up();
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let tile = g.player.body.tile;
+    let lw = g.local_weather();
+    // Fill particle pool with heavy storm rain and trigger a live lightning bolt.
+    for _ in 0..40 {
+        g.particles.emit_weather_local(&g.realm.world, eye, tile, &lw, crate::settings::ParticleAmount::Full);
+        g.particles.update(&g.realm.world, STEP, crate::settings::ParticleAmount::Full);
+    }
+    let _ = g.trigger_lightning(tile);
+    assert!(g.particles.len() >= 200, "storm should have many particles ({})", g.particles.len());
+    let mut bolt_verts = Vec::with_capacity(512);
+    let (storm_avg, storm_worst) = measure_frames(180, |f| {
+        if f % 20 == 0 {
+            let _ = g.trigger_lightning(tile);
+        }
+        let lw = g.local_weather();
+        let _ = g.local_haze(&lw, up);
+        g.step_storm(false, STEP);
+        g.particles.emit_weather_local(&g.realm.world, eye, tile, &lw, crate::settings::ParticleAmount::Full);
+        g.particles.update(&g.realm.world, STEP, crate::settings::ParticleAmount::Full);
+        g.particles.build_instances(&g.realm.world);
+        bolt_verts.clear();
+        g.storm.mesh_bolts(&mut bolt_verts);
+    });
+    println!(
+        "Standard storm perf ({} particles + bolt + regional weather): avg={storm_avg:.3}ms worst={storm_worst:.3}ms",
+        g.particles.len()
+    );
+    assert!(storm_avg < 1.5, "storm systems regressed: {storm_avg:.3} ms");
+}
