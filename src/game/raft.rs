@@ -39,10 +39,12 @@ pub(super) struct Rafts {
 }
 
 impl Raft {
-    /// World-space seat position for seat 0 (front driver) or seat 1 (rear passenger).
+    /// World-space seat position for seat 0 (front driver) or seat 1
+    /// (passenger). The passenger sits behind and to the left, away from
+    /// the oar, so the driver's shoulders do not block their view ahead.
     pub fn seat_dir(&self, spec: &PlanetSpec, seat: usize) -> Vec3 {
-        let offset = if seat == 0 { 0.12 } else { -0.48 };
-        let m = self.heading * offset;
+        let (ahead, right) = if seat == 0 { (0.12, 0.) } else { (-0.3, -0.5) };
+        let m = self.heading * ahead + self.heading.cross(self.body.dir) * right;
         let len = m.length();
         if len < 1e-5 {
             return self.body.dir;
@@ -526,6 +528,22 @@ mod tests {
         g.break_raft(id);
         assert!(g.realm.rafts.list.is_empty());
         assert_eq!(g.realm.drops.list[0].state.stack, craft::Stack::new(craft::RAFT, 1).unwrap());
+    }
+
+    #[test]
+    fn the_passenger_sits_beside_the_drivers_line_of_sight() {
+        let (g, t) = water_game();
+        let spec = g.realm.world.spec();
+        let dir = g.realm.world.grid.center(t);
+        let mut rafts = Rafts::default();
+        let id = rafts.spawn(&g.realm.world, dir, 50.85, g.player.heading);
+        let r = rafts.by_id_mut(id).unwrap();
+        let (driver, passenger) = (r.seat_dir(spec, 0), r.seat_dir(spec, 1));
+        let gap = (passenger - driver) * spec.r_sea;
+        let side = gap.reject_from(r.heading).reject_from(r.body.dir).length();
+        assert!(side >= 0.49, "passenger only {side} blocks to the side");
+        assert!(gap.dot(r.heading) < 0., "passenger sits behind the driver");
+        assert!(spec.blocks_between(passenger, r.body.dir) < RAFT_HALF_W, "passenger stays on the deck");
     }
 
     #[test]
