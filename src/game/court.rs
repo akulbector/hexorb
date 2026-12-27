@@ -162,6 +162,25 @@ fn destination(w: &World, s: Site, slot: usize, light: f32, shelter: bool) -> u3
     }
 }
 
+/// The tile of the bed that belongs to resident `slot`; it is also where
+/// that resident goes at night.
+fn bed_tile(w: &World, s: Site, slot: usize) -> u32 {
+    destination(w, s, slot, -1., false)
+}
+
+fn has_bed(w: &World, s: Site, t: u32) -> bool {
+    w.get(t, floor(w, t, s.floor) + 1) == world::BED
+}
+
+/// A bed for resident `slot` tonight: their own, or else one whose owner is
+/// not in the court. `None` means they stay awake at home.
+fn free_bed(w: &World, s: Site, slot: usize, present: [bool; 7], taken: (&HashSet<u32>, &[Option<u32>; 7])) -> Option<u32> {
+    std::iter::once(slot)
+        .chain((0..7).filter(|&o| o != slot && !present[o]))
+        .map(|o| bed_tile(w, s, o))
+        .find(|&t| has_bed(w, s, t) && !taken.0.contains(&t) && !taken.1.contains(&Some(t)))
+}
+
 impl Courts {
     pub(super) fn reserve(&mut self, tile: u32) { self.reserved.insert(tile); }
 
@@ -246,25 +265,29 @@ impl Courts {
                 town.food = town.food.saturating_sub(1);
             }
             town.grow(w, m, s);
+            let present = town.people.map(|id| self.indices.contains_key(&id));
+            let mut claimed = [None; 7];
             for (slot, id) in town.people.iter().enumerate() {
                 let Some(&i) = self.indices.get(id) else {
                     continue;
                 };
                 let mob = &mut m.list[i];
-                let goal = destination(w, s, slot, light, wet > 0.3 || alarm);
+                let mut goal = destination(w, s, slot, light, wet > 0.3 || alarm);
                 if self.reserved.contains(&goal) {
                     mob.state.waypoint = None;
                     mob.state.charge = 0.;
                     continue;
                 }
+                let bed = (light < 0.).then(|| free_bed(w, s, slot, present, (&self.reserved, &claimed))).flatten();
+                claimed[slot] = bed;
+                goal = bed.unwrap_or(goal);
                 let y = mob.body.y.round() as i32;
                 let next = self.route.next(w, mob.body.tile, y, goal);
                 mob.state.waypoint = next;
-                mob.state.charge = if light < 0. && mob.body.tile == goal {
-                    1.
-                } else {
-                    0.
-                };
+                // The sun is read at the bed itself, so a resident gets up as
+                // soon as it is light there, even if the court's centre is not.
+                let dark = w.grid.center(goal).dot(sun) < 0.;
+                mob.state.charge = if dark && bed == Some(mob.body.tile) { 1. } else { 0. };
                 if let Some(t) = next
                     && let Some(k) = landing(w, t, y)
                     && w.get(t, k) == world::SHUTTER
@@ -369,6 +392,63 @@ mod tests {
             assert_eq!(resident.asleep(), asleep);
         }
         assert!(courts.reserved.is_empty());
+    }
+
+    fn night_court() -> (World, Site, Courts, Mobs, Body) {
+        let w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let s = w.loaded_regions().find_map(|r| w.region(r)?.sites.first().copied()).unwrap();
+        let up = w.grid.center(s.tile(&w.grid.lat, (0, 0)));
+        let p = Body::new(&w, up, s.floor as f32 + 4., 0.3, 1.8);
+        (w, s, Courts::default(), Mobs::new(17), p)
+    }
+
+    fn run(w: &mut World, courts: &mut Courts, mobs: &mut Mobs, p: &Body, sun: Vec3, steps: usize) {
+        let mut storage = storage::Storage::default();
+        for _ in 0..steps {
+            courts.step(w, mobs, &mut storage, &[p], (sun, 0.), STEP);
+            mobs.update_safe(w, &[p], &[0.], sun, &mobs::Spawning::OFF, STEP);
+        }
+    }
+
+    fn remove_bed(w: &mut World, s: Site, slot: usize) {
+        let t = bed_tile(w, s, slot);
+        let k = floor(w, t, s.floor) + 1;
+        assert_eq!(w.get(t, k), world::BED);
+        w.set_edit(t, k, AIR);
+    }
+
+    #[test]
+    fn a_resident_without_a_bed_takes_a_spare_one_or_stays_awake() {
+        let (mut w, s, mut courts, mut mobs, p) = night_court();
+        let t = s.tile(&w.grid.lat, (0, 0));
+        let night = -w.grid.center(t);
+        remove_bed(&mut w, s, 0);
+        run(&mut w, &mut courts, &mut mobs, &p, night, 900);
+        let people = courts.records[&t].people;
+        let asleep = |mobs: &Mobs, slot: usize| mobs.list[mobs.index_of(people[slot]).unwrap()].asleep();
+        assert!(asleep(&mobs, 0), "the child's bed is free while there is no child");
+        assert_eq!(mobs.list[mobs.index_of(people[0]).unwrap()].body.tile, bed_tile(&w, s, 6));
+        remove_bed(&mut w, s, 6);
+        run(&mut w, &mut courts, &mut mobs, &p, night, 60);
+        assert!(!asleep(&mobs, 0), "no bed is left, so nobody lies on the floor");
+        assert!(asleep(&mobs, 2));
+    }
+
+    #[test]
+    fn residents_get_up_when_it_is_light_at_their_bed() {
+        let (mut w, s, mut courts, mut mobs, p) = night_court();
+        let t = s.tile(&w.grid.lat, (0, 0));
+        let centre = w.grid.center(t);
+        let bed = w.grid.center(bed_tile(&w, s, 0));
+        run(&mut w, &mut courts, &mut mobs, &p, -centre, 900);
+        let id = courts.records[&t].people[0];
+        assert!(mobs.list[mobs.index_of(id).unwrap()].asleep());
+        // Dawn reaches the bed before the middle of the court.
+        let sideways = (bed - centre).normalize();
+        let sun = (sideways - centre * 0.02).normalize();
+        assert!(sun.dot(centre) < 0. && sun.dot(bed) > 0.);
+        run(&mut w, &mut courts, &mut mobs, &p, sun, 30);
+        assert!(!mobs.list[mobs.index_of(id).unwrap()].asleep());
     }
 
     #[test]
