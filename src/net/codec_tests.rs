@@ -22,6 +22,20 @@ fn bad_use_slots_are_rejected() {
 }
 
 #[test]
+fn bad_names_are_rejected() {
+    for name in ["", "   ", "a name far too long", "caf\u{e9}"] {
+        let mut w = W::default();
+        w.u8(11);
+        w.u8(0);
+        w.u32(9);
+        w.str(name);
+        assert!(get_inv_action(&mut R::new(&w.0)).is_err(), "{name:?}");
+    }
+    assert!(get_inv_action(&mut R::new(&[11, 9, 9, 0, 0, 0, 0, 0])).is_err(), "a slot past the hotbar");
+    assert!(get_inv_action(&mut R::new(&[11, 0, 9, 0, 0, 0, 5, 0, 80])).is_err(), "a cut name");
+}
+
+#[test]
 fn invalid_player_input_and_vitals_are_rejected(){
     let mut w=W::default();
     let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4],held:0};
@@ -119,6 +133,7 @@ fn every_message() -> Vec<Msg> {
         Msg::InvAction { action: InvAction::Stock { slot: 4, item: craft::BRICK.0 } },
         Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
         Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
+        Msg::InvAction { action: InvAction::Name { slot: 2, id: 9, name: crate::mobs::Name::new("Pip").unwrap() } },
         Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
         Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
         Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },

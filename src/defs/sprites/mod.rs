@@ -14,6 +14,7 @@ mod blocks;
 mod food;
 mod gear;
 mod signals;
+mod tack;
 mod terrain;
 mod things;
 
@@ -21,6 +22,7 @@ pub use blocks::*;
 pub use food::*;
 pub use gear::*;
 pub use signals::*;
+pub use tack::*;
 pub use terrain::*;
 pub use things::*;
 

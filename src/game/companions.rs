@@ -1,4 +1,5 @@
-//! The game's side of companions: the signs shown after a feeding.
+//! The game's side of companions: the signs shown after a feeding and
+//! naming with a name tag.
 use super::*;
 use crate::particles::ParticleKind;
 
@@ -21,5 +22,40 @@ impl Game {
             let at = m.body.world_at(spec, m.body.height + 0.2);
             self.particles.emit(kind, at, Some(colour), self.settings.particles, m.body.tile);
         }
+    }
+}
+
+impl Game {
+    /// Opens the text entry for naming creature `id`.
+    pub(super) fn start_naming(&mut self, id: u32) {
+        self.open_chat();
+        self.chat.naming = Some(id);
+    }
+
+    pub(super) fn type_name(&mut self, key: KeyCode, text: &str) {
+        let (Some(id), Some(line)) = (self.chat.naming, &mut self.chat.entry) else { return };
+        match key {
+            KeyCode::Escape => {}
+            KeyCode::Backspace => { line.pop(); return; }
+            KeyCode::Enter | KeyCode::NumpadEnter => {
+                if let Some(name) = mobs::Name::new(line) {
+                    let slot = self.hotbar;
+                    if self.role.is_guest() {
+                        self.send_inv_action(crate::net::InvAction::Name { slot: slot as u8, id, name });
+                    } else if self.realm.mobs.name(&self.realm.world, &mut self.inv, slot, &self.player.body, id, name) {
+                        self.audio.play(Sfx::Place);
+                    }
+                }
+            }
+            _ => {
+                for c in text.chars() {
+                    line.push(c);
+                    if line.len() > mobs::NAME_MAX || !(' '..='~').contains(&c) { line.pop(); }
+                }
+                return;
+            }
+        }
+        self.chat.naming = None;
+        self.chat.entry = None;
     }
 }

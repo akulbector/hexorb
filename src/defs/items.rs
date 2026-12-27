@@ -76,6 +76,13 @@ pub enum Model {
     Raft([f32; 3]),
 }
 
+/// What an item does when it is used on a creature.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fitting {
+    /// gives the creature a name, which also keeps it from despawning
+    NameTag,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Group {
     #[default]
@@ -142,6 +149,8 @@ pub struct ItemDef {
     pub wear: Option<Wear>,
     /// dye colour index (0..6) when applied to a marker post
     pub dye: Option<u8>,
+    /// what it does when used on a creature
+    pub fitting: Option<Fitting>,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -164,6 +173,7 @@ const PLAIN: ItemDef = ItemDef {
     ammo: None,
     wear: None,
     dye: None,
+    fitting: None,
 };
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
@@ -502,6 +512,7 @@ items! {
     243 PLACE_NEST builder(Group::Creatures, block_item("Creature nest", blocks::NEST));
     244 CALL_DOG call("Dog callstone", Kind::Dog);
     245 CALL_CAT call("Cat callstone", Kind::Cat);
+    246 NAME_TAG grouped(Group::Creatures, ItemDef { name: "Name tag", fitting: Some(Fitting::NameTag), sprite: Some(sp::drawn(&sp::NAME_TAG, sp::TACK_PAL)), model: Model::Chunk([0.86,0.76,0.56]), max_stack: 16, ..PLAIN });
 }
 
 pub const GOODS: [(Item, Item); 6] = [

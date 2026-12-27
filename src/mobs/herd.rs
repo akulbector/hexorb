@@ -116,15 +116,11 @@ impl Mobs {
         id: u32,
         key: OwnerKey,
     ) -> bool {
-        let Some(i) = self.index_of(id) else {
+        let Some(i) = self.in_reach(w, player, id).filter(|_| slot < HOTBAR_SLOTS) else {
             return false;
         };
-        let m = &mut self.list[i];
-        let kind = m.state.kind;
-        let (dir, y) = (m.body.dir, m.body.y);
-        if slot >= HOTBAR_SLOTS || w.spec().blocks_between(dir, player.dir) > 5. || (y - player.y).abs() > 4. {
-            return false;
-        }
+        let kind = self.list[i].state.kind;
+        let (dir, y) = (self.list[i].body.dir, self.list[i].body.y);
         if let Some(done) = self.befriend(i, inv, slot, key) {
             return done;
         }

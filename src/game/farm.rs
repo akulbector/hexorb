@@ -21,6 +21,13 @@ impl Game {
     pub(super) fn use_field(&mut self) -> bool {
         let held = self.held();
         if let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i))
+            && held.def().fitting == Some(crate::craft::Fitting::NameTag)
+        {
+            let id = m.id;
+            self.start_naming(id);
+            return true;
+        }
+        if let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i))
             && m.tended_with(held)
         {
             let id = m.id;

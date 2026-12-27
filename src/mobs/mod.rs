@@ -12,7 +12,7 @@ use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
 mod bond;
-pub use bond::{owner_key, Bond, OwnerKey};
+pub use bond::{owner_key, Bond, Name, OwnerKey, NAME_MAX};
 mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;
@@ -533,6 +533,7 @@ impl Mobs {
 }
 mod ai;
 mod companion;
+mod tack;
 mod figure;
 mod ambush;
 mod deep;

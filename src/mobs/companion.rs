@@ -181,18 +181,18 @@ impl Mob {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::craft;
     use crate::planet::Grid;
 
-    fn field() -> (World, Vec3) {
+    pub(in crate::mobs) fn field() -> (World, Vec3) {
         let w = World::flat(Grid::new(PlanetSpec::default_size()), 50);
         let dir = w.grid.center(300);
         (w, dir)
     }
 
-    fn away(w: &World, dir: Vec3, blocks: f32) -> Vec3 {
+    pub(in crate::mobs) fn away(w: &World, dir: Vec3, blocks: f32) -> Vec3 {
         (dir + tangent_frame(dir).0 * blocks / w.spec().r_sea).normalize()
     }
 

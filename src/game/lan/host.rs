@@ -345,6 +345,9 @@ impl Game {
                     c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
                 }
             }
+            net::InvAction::Name { slot, id, name } => {
+                if let Some(body) = &c.body { self.realm.mobs.name(&self.realm.world, &mut c.inv, slot as usize, body, id, name); }
+            }
             net::InvAction::Tend{slot,id}=>{
                 if let Some(body)=&c.body {self.realm.tend(&mut c.inv,slot as usize,body,id,mobs::owner_key(&c.name));}
             }

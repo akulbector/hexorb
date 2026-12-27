@@ -27,24 +27,10 @@ pub(super) fn emit(c: &CellMeshCtx<'_>, state: u8, out: &mut Vec<Vertex>) {
             let top = mid + front*0.044*s + up*((lines as f32*0.5-i as f32)*9.-1.)*px;
             for (j,ch) in line.chars().enumerate() {
                 let origin = top + right*((j as f32-line.len() as f32*0.5)*6.+0.5)*px;
-                letter(out,ch,origin,right*px,up*px,front);
+                letter(out,ch,origin,right*px,up*px,front,crate::world::BASALT.material());
             }
         }
     }
     let light = c.own_light();
     for v in &mut out[start..] { v.light = light; }
-}
-
-fn letter(out: &mut Vec<Vertex>, ch: char, origin: Vec3, x: Vec3, y: Vec3, front: Vec3) {
-    for (row,bits) in crate::text::glyph(ch).into_iter().enumerate() {
-        let mut col = 0;
-        while col < 5 {
-            let start = col;
-            while col < 5 && bits & (16 >> col) != 0 { col += 1; }
-            if col == start { col += 1; continue; }
-            let a = origin - y*row as f32 + x*start as f32;
-            let b = a + x*(col-start) as f32;
-            emit_quad(out, [a,b,b-y,a-y].map(|p| vert(p,[0.;2],crate::world::BASALT.material(),2,3)),front);
-        }
-    }
 }

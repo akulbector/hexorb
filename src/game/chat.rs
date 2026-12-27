@@ -7,6 +7,8 @@ use std::time::Instant;
 pub(super) struct Chat {
     pub roster: Option<[(u16,u8); crate::net::MAX_PLAYERS]>,
     pub sign: Option<world::Cell>,
+    /// the creature being named with a name tag
+    pub naming: Option<u32>,
     pub entry: Option<String>,
     lines: VecDeque<(Instant, String)>,
     last: Option<Instant>,
@@ -32,6 +34,7 @@ impl Chat {
 impl Game {
     pub(super) fn open_chat(&mut self) {
         self.chat.sign = None;
+        self.chat.naming = None;
         self.keys.clear();
         self.pending_attack = false;
         self.pending_place = false;
@@ -44,6 +47,7 @@ impl Game {
 
     pub(super) fn type_line(&mut self, key: KeyCode, text: &str) {
         if self.chat.sign.is_some() { return self.type_sign(key, text); }
+        if self.chat.naming.is_some() { return self.type_name(key, text); }
         let Some(line) = &mut self.chat.entry else { return };
         match key {
             KeyCode::Escape => self.chat.entry = None,
@@ -126,7 +130,7 @@ impl Game {
             }
             return true;
         }
-        if self.chat.sign.is_some() && let Some(line) = &self.chat.entry { signs::panel(hud, line); return true; }
+        if (self.chat.sign.is_some() || self.chat.naming.is_some()) && let Some(line) = &self.chat.entry { signs::panel(hud, line); return true; }
         let open = self.chat.entry.is_some();
         if self.debug && !open { return false; }
         let mut y = top - 58.*s;

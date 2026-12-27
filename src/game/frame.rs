@@ -69,6 +69,7 @@ impl Game {
         self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
         let eye = self.player.eye_world(self.realm.world.spec());
+        self.mesh_name_label(eye);
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.
             if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
@@ -106,6 +107,19 @@ impl Game {
             };
             hand::mesh_first_person(&self.realm.world, eye, self.player.look_dir(), self.player.up(), self.player.body.tile, &st, &mut self.hand_buf);
         }
+    }
+
+    /// The name of the creature the player looks at, over its head.
+    fn mesh_name_label(&mut self, eye: Vec3) {
+        let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else { return };
+        let name = m.state.bond.name;
+        if name.is_empty() { return; }
+        let spec = self.realm.world.spec();
+        let mid = m.body.world_at(spec, m.body.height + 0.55);
+        let up = mid.normalize_or(Vec3::Y);
+        let front = (eye - mid).reject_from_normalized(up).normalize_or(planet::tangent_frame(up).1);
+        let px = 0.035 * (spec.radius(m.body.y + 1.0) - spec.radius(m.body.y));
+        mesh::push_label(&mut self.mob_buf, name.as_str(), mid, up.cross(front) * px, up * px, front);
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {

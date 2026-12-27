@@ -118,6 +118,8 @@ pub enum InvAction {
     Imprint { cell: u64, slot: u8, offer: u8 },
     Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},
+    /// name creature `id` with the name tag in hotbar `slot`
+    Name { slot: u8, id: u32, name: crate::mobs::Name },
     Use { slot:u8, cell:u64 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },

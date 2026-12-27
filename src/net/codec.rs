@@ -254,6 +254,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
         InvAction::Imprint{cell,slot,offer} => { w.u8(10); w.u64(cell); w.u8(slot); w.u8(offer); }
         InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
+        InvAction::Name { slot, id, name } => { w.u8(11); w.u8(slot); w.u32(id); w.str(name.as_str()); }
         InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u64(cell); }
         InvAction::Swap { a, b } => {
             w.u8(1);
@@ -284,6 +285,11 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        11 => {
+            let (slot, id) = (hotbar(r)?, r.u32()?);
+            let name = crate::mobs::Name::new(&r.str()?).ok_or("Invalid name")?;
+            Ok(InvAction::Name { slot, id, name })
+        }
         10 => {
             let (cell,slot,offer) = (r.u64()?,r.u8()?,r.u8()?);
             if slot as usize >= crate::craft::SLOTS || offer >= 3 { return Err("Invalid offer".into()); }

@@ -326,6 +326,34 @@ pub fn push_cube(out: &mut Vec<Vertex>, c: Vec3, a: [Vec3; 3], id: Material) {
     push_box(out, c, a, id, false);
 }
 
+/// One glyph of `crate::text`, its top left corner at `origin`; `x` and
+/// `y` are the size of one glyph pixel across and up.
+pub fn letter(out: &mut Vec<Vertex>, ch: char, origin: Vec3, x: Vec3, y: Vec3, front: Vec3, m: Material) {
+    for (row,bits) in crate::text::glyph(ch).into_iter().enumerate() {
+        let mut col = 0;
+        while col < 5 {
+            let start = col;
+            while col < 5 && bits & (16 >> col) != 0 { col += 1; }
+            if col == start { col += 1; continue; }
+            let a = origin - y*row as f32 + x*start as f32;
+            let b = a + x*(col-start) as f32;
+            emit_quad(out, [a,b,b-y,a-y].map(|p| vert(p,[0.;2],m,2,3)), front);
+        }
+    }
+}
+
+/// One line of pale text on a dark plate, centred on `mid` and facing
+/// `front`; `x` and `y` are the size of one glyph pixel.
+pub fn push_label(out: &mut Vec<Vertex>, text: &str, mid: Vec3, x: Vec3, y: Vec3, front: Vec3) {
+    let n = text.chars().count() as f32;
+    let depth = front * x.length() * 0.5;
+    push_box(out, mid, [x * (n * 3.0 + 1.0), y * 5.0, depth], crate::world::BASALT.material(), false);
+    for (j, ch) in text.chars().enumerate() {
+        let origin = mid + depth * 1.2 + x * ((j as f32 - n * 0.5) * 6.0 + 0.5) + y * 3.5;
+        letter(out, ch, origin, x, y, front, crate::world::SNOW.material());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
