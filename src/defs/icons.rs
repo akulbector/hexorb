@@ -48,11 +48,12 @@ pub fn draws_as_column(b: Block) -> bool {
 
 // The column is a hexagon of corner radius 1 with a corner toward the eye,
 // so two sides show as on a cube drawn in perspective. It is `HEIGHT` tall
-// and seen from 56 degrees above, steep enough that the top shows as a
-// hexagon and the block does not read as a barrel.
-const HEIGHT: f32 = 1.0;
+// and seen from 46 degrees above, steep enough that the top shows as a
+// hexagon and the block does not read as a barrel, with sides tall enough
+// to show bricks and boards.
+const HEIGHT: f32 = 1.2;
 const APOTHEM: f32 = 0.866_025_4;
-const PITCH: f32 = 0.98;
+const PITCH: f32 = 0.80;
 /// Pixels per unit, so the column is 11 pixels wide and 15 tall.
 const SCALE: f32 = 6.6;
 /// The background of an inventory cell, seen through glass.
@@ -111,23 +112,27 @@ fn enter(planes: &[Plane], origin: Vec3, dir: Vec3) -> Option<(f32, usize)> {
 }
 
 /// Block `def`'s colour at `point` on a face with outward `normal`,
-/// before shading.
+/// before shading. One texel of the block's look covers one icon pixel, so
+/// the pattern stays as sharp as it is in the world.
 fn texel(def: &BlockDef, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3]> {
-    let cell = |v: f32| (v * 8.0).clamp(0.0, 7.0) as u32;
     let look = &def.look;
-    let (u, v, c) = if normal.y.abs() > 0.5 {
-        let (u, v) = (cell((point.x + APOTHEM) / (2.0 * APOTHEM)), cell((point.z + 1.0) * 0.5));
-        // farmland shows its furrows on top
-        let furrow = matches!(def.tick, Some((_, _, Tick::Moisture))) && v % 2 == 1;
-        (u, v, top_pixel(look, point, u, v, seed)?.map(|c| if furrow { c * 0.62 } else { c }))
+    let top = normal.y.abs() > 0.5;
+    let (x, y) = if top {
+        ((point.x + APOTHEM) * SCALE, (point.z + 1.0) * SCALE * PITCH.sin())
     } else {
         let (u, v) = side_uv(normal, point);
-        (cell(u), cell(v), look.side_pixel(cell(u), cell(v), seed)?)
+        (u * SCALE * APOTHEM, v * HEIGHT * SCALE * PITCH.cos())
     };
-    let hole = crate::noise::hash01(u as i64, v as i64, seed as i64 + normal.x.to_bits() as i64, 0x1C4);
-    Some(if def.sapling.is_some() && hole < 0.22 {
+    let (x, y) = (x.max(0.0) as u32, y.max(0.0) as u32);
+    let c = if top { top_pixel(look, point, x, y, seed)? } else { look.side_pixel(side_x(look, x, y), side_y(look, y), seed)? };
+    // farmland shows its furrows on top
+    let furrow = top && matches!(def.tick, Some((_, _, Tick::Moisture))) && y % 2 == 1;
+    let hole = crate::noise::hash01(x as i64, y as i64, seed as i64 + normal.x.to_bits() as i64, 0x1C4);
+    Some(if furrow {
+        c.map(|v| v * 0.62)
+    } else if def.sapling.is_some() && hole < 0.22 {
         // leaves have dark gaps between them
-        c.map(|x| x * 0.35)
+        c.map(|v| v * 0.35)
     } else if def.translucent && c == look.a {
         // glass lets the cell behind show through
         [0, 1, 2].map(|i| c[i] + (CELL[i] - c[i]) * 0.55)
@@ -136,17 +141,38 @@ fn texel(def: &BlockDef, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3
     })
 }
 
+/// The texel column for pixel `x` across a side: bricks are laid in
+/// courses three pixels high with offset joints, and a pane's frame sits on
+/// the edges of the face.
+fn side_x(look: &Look, x: u32, y: u32) -> u32 {
+    match look.pattern {
+        Pattern::Bricks => (x + if (y / 3) % 2 == 1 { 4 } else { 1 }) % 8,
+        Pattern::Pane => [0, 1, 3, 5, 6, 7][x.min(5) as usize],
+        _ => x % 8,
+    }
+}
+
+/// The texel row for pixel `y` down a side; see `side_x`.
+fn side_y(look: &Look, y: u32) -> u32 {
+    match look.pattern {
+        Pattern::Bricks => (y / 3) % 2 * 4 + [0, 1, 3][(y % 3) as usize],
+        Pattern::Pane => [0, 1, 3, 5, 6, 7][y.min(5) as usize],
+        _ => y % 8,
+    }
+}
+
 /// Where `point` lies on a side face, from 0 to 1 across and down.
 fn side_uv(normal: Vec3, point: Vec3) -> (f32, f32) {
     (Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5, 1.0 - point.y / HEIGHT)
 }
 
-/// The top of a block: the end rings of a log, the turf of a capped block,
-/// otherwise the same picture as a side.
-fn top_pixel(look: &Look, point: Vec3, u: u32, v: u32, seed: u32) -> Option<[f32; 3]> {
+/// The top of a block at pixel `x`, `y`: the end rings of a log, the turf
+/// of a capped block, clear glass, bricks in courses, otherwise the same
+/// picture as a side.
+fn top_pixel(look: &Look, point: Vec3, x: u32, y: u32, seed: u32) -> Option<[f32; 3]> {
     let speck = |c: [f32; 3]| {
-        let n = crate::noise::hash01(u as i64, v as i64, seed as i64, 0x1C3);
-        c.map(|x| (x * (look.lo + look.amp * n)).min(1.0))
+        let n = crate::noise::hash01(x as i64, y as i64, seed as i64, 0x1C3);
+        c.map(|v| (v * (look.lo + look.amp * n)).min(1.0))
     };
     match look.pattern {
         Pattern::Capped => Some(speck(look.a)),
@@ -154,7 +180,9 @@ fn top_pixel(look: &Look, point: Vec3, u: u32, v: u32, seed: u32) -> Option<[f32
             let r = (point.x * point.x + point.z * point.z).sqrt();
             Some(if r > 0.78 { look.a } else if ((r * 5.0) as u32).is_multiple_of(2) { look.b } else { look.c })
         }
-        _ => look.side_pixel(u, v, seed),
+        Pattern::Pane => Some(look.a),
+        Pattern::Bricks => look.side_pixel(side_x(look, x, y), side_y(look, y), seed),
+        _ => look.side_pixel(x % 8, y % 8, seed),
     }
 }
 
@@ -173,7 +201,7 @@ fn column(b: Block) -> Pixels {
     // middle of the column on screen, between its lowest front and highest back point
     let mid = (HEIGHT * cos + 2.0 * sin) * 0.5 - sin;
     let mut p: Pixels = [[None; SIZE]; SIZE];
-    // which face each pixel shows: 0 none, 1 a top, 2 and up a side or riser
+    // what each pixel shows: 0 nothing, 1 a top, 2 a side or riser
     let mut faces = [[0u8; SIZE]; SIZE];
     for (y, row) in p.iter_mut().enumerate() {
         for (x, px) in row.iter_mut().enumerate() {
@@ -186,7 +214,7 @@ fn column(b: Block) -> Pixels {
                 let fire = fire_pixel(def.icon_fire, plane.normal, point);
                 let base = fire.or_else(|| texel(def, plane.normal, point, b.0 as u32));
                 *px = base.map(|c| c.map(|v| v * shade(plane.normal, def.look.glow || fire.is_some())));
-                faces[y][x] = if plane.normal.y > 0.5 { 1 } else { 2 + (n * 16 + i) as u8 };
+                faces[y][x] = if plane.normal.y > 0.5 { 1 } else { 2 };
             }
         }
     }
@@ -195,8 +223,7 @@ fn column(b: Block) -> Pixels {
     p
 }
 
-/// Lightens the front rim of each top and darkens the corner between two
-/// sides, so the hexagon reads at 16 pixels.
+/// Lightens the front rim of each top, so the hexagon reads at 16 pixels.
 fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
     let scale = |c: &mut Option<[f32; 3]>, s: f32| *c = c.map(|c| c.map(|v| (v * s).min(1.0)));
     for y in 0..SIZE {
@@ -204,8 +231,6 @@ fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
             let f = faces[y][x];
             if f == 1 && y + 1 < SIZE && faces[y + 1][x] > 1 {
                 scale(&mut p[y][x], 1.22);
-            } else if f > 1 && x > 0 && faces[y][x - 1] > 1 && faces[y][x - 1] != f {
-                scale(&mut p[y][x], 0.72);
             }
         }
     }
