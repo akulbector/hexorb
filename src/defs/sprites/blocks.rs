@@ -28,6 +28,8 @@ pub const GLASS_PAL: &Palette = &[('f', 0xe8f4fa), ('g', 0x5a8aa8), ('G', 0xf0fa
 pub const WINDOW_PAL: &Palette = &[('a', 0x6a4020), ('b', 0xa06a38), ('g', 0x5a8aa8), ('G', 0xf0faff)];
 pub const LAVA_PAL: &Palette = &[('a', 0x8a1a08), ('b', 0xe04a10), ('c', 0xff9020), ('d', 0xffe070), ('s', 0x55555c), ('S', 0x85858c)];
 pub const BIN_PAL: &Palette = &[('a', 0x5a3818), ('b', 0x9a6a38), ('c', 0xc48a50), ('r', 0xd03028), ('R', 0xff7060), ('y', 0xe8b030), ('g', 0x4a9a30)];
+pub const CRATE_PAL: &Palette = &[('a', 0x5a3818), ('b', 0x9a6a38), ('c', 0xc48a50), ('d', 0x7a4e26)];
+pub const COFFER_PAL: &Palette = &[('a', 0x3a3a42), ('b', 0x6a6a74), ('c', 0x9a9aa4), ('w', 0x4a3020), ('W', 0x7a5030), ('y', 0xe8c050)];
 pub const ASH_REEDS_PAL: &Palette = &[('b', 0x8a8078), ('B', 0xbcb2a8), ('g', 0x5a5450)];
 pub const FROST_PAL: &Palette = &[('g', 0x6a9aa0), ('G', 0xe0f4ff)];
 
@@ -108,22 +110,22 @@ pub const LADDER: Grid = [
 ];
 
 pub const ROPE: Grid = [
-    "......kkk.......",
-    ".....kbabk......",
-    "....kakkkbk.....",
-    "....kbkkkak.....",
-    ".....kababk.....",
-    ".....kbakk......",
-    ".....kabk.......",
-    ".....kbak.......",
-    ".....kabk.......",
-    ".....kbak.......",
-    ".....kabk.......",
-    ".....kbak.......",
-    ".....kabk.......",
-    "....kbaabk......",
-    "....kakbkak.....",
-    ".....k.k.k......",
+    "................",
+    "....kkkkkkk.....",
+    "..kkbabababkk...",
+    ".kbakkkkkkkabk..",
+    ".kabkkkkkkkbak..",
+    "..kbababababk...",
+    ".kbakkkkkkkabk..",
+    ".kabkkkkkkkbak..",
+    "..kbababababk...",
+    ".kbakkkkkkkabk..",
+    ".kabkkkkkkkbak..",
+    "..kbababababak..",
+    "...kkkkkkkkkabk.",
+    "............kbak",
+    ".............kak",
+    "..............k.",
 ];
 
 pub const FENCE: Grid = [
@@ -768,6 +770,44 @@ pub const FOOD_BIN: Grid = [
     "kaaaaaaaaaaaak..",
     ".kkkkkkkkkkkk...",
     "................",
+    "................",
+    "................",
+];
+
+pub const CRATE: Grid = [
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    "kaaaaaaaaaaaaaak",
+    "kaccccccccccccak",
+    "kacbbdbbbbdbbcak",
+    "kacbcdbbbbdcbcak",
+    "kacbbcdbbdcbbcak",
+    "kacbbdcbbcdbbcak",
+    "kacbbdbccbdbbcak",
+    "kacbbdbccbdbbcak",
+    "kacbbdcbbcdbbcak",
+    "kacbcdbbbbdcbcak",
+    "kaccccccccccccak",
+    "kaaaaaaaaaaaaaak",
+    ".kkkkkkkkkkkkkk.",
+    "................",
+];
+
+pub const COFFER: Grid = [
+    "................",
+    "...kkkkkkkkkk...",
+    "..kcccccccccck..",
+    ".kcbbbbbbbbbbck.",
+    "kcbWWbWWWWbWWbck",
+    "kbbbbbbbbbbbbbbk",
+    "kaaaaaaaaaaaaaak",
+    "kbWWbWWyyWWbWWbk",
+    "kbwwbwwyywwbwwbk",
+    "kbwwbwwwwwwbwwbk",
+    "kbwwbwwwwwwbwwbk",
+    "kbbbbbbbbbbbbbbk",
+    "kaaaaaaaaaaaaaak",
+    ".kkkkkkkkkkkkkk.",
     "................",
     "................",
 ];

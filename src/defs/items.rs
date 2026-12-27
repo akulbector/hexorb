@@ -461,8 +461,8 @@ items! {
     207 CALL_SLAG_RAM call("Slag ram callstone", Kind::SlagRam);
     208 CALL_SHARDSHELL call("Shardshell callstone", Kind::Shardshell);
     209 CALL_CINDERMITE call("Cindermite callstone", Kind::Cindermite);
-    210 CRATE block_item("Hex crate", blocks::CRATE);
-    211 COFFER block_item("Iron coffer", blocks::COFFER);
+    210 CRATE pictured(block_item("Hex crate", blocks::CRATE), sp::drawn(&sp::CRATE, sp::CRATE_PAL));
+    211 COFFER pictured(block_item("Iron coffer", blocks::COFFER), sp::drawn(&sp::COFFER, sp::COFFER_PAL));
     212 LADDER pictured(block_item("Hex ladder", blocks::LADDER), sp::drawn(&sp::LADDER, &[]));
     213 ROPE pictured(block_item("Climb rope", blocks::ROPE), sp::drawn(&sp::ROPE, sp::ROPE_PAL));
     214 PLANK_SLAB block_item("Plank slab", blocks::PLANK_SLAB);
