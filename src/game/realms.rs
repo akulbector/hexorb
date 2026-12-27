@@ -97,6 +97,7 @@ impl Game {
         self.update_rafts(dt);
         self.step_keeper(dt);
         self.guest_needs(dt);
+        self.step_steepers(dt);
         if self.sim_steps.is_multiple_of(4) {
             self.step_held_maps();
         }

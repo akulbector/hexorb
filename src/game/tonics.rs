@@ -39,7 +39,7 @@ impl Steeping {
 impl Game {
     pub(super) fn step_steepers(&mut self, dt: f32) {
         let w = &self.realm.world;
-        if self.needs.steep.step(dt, &mut self.inv, w, &self.player.body, !self.role.is_guest()) {
+        if self.here() && self.needs.steep.step(dt, &mut self.inv, w, &self.player.body, !self.role.is_guest()) {
             self.audio.play(Sfx::Craft);
         }
         if let Role::Host(h) = &mut self.role {

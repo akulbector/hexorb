@@ -43,6 +43,22 @@ fn the_host_simulates_a_realm_only_a_guest_is_in() {
     for _ in 0..3 { super::tests::settle(&mut [&mut h,&mut g]); }
     assert_eq!(g.chat.roster.unwrap()[0],(0,13));
     let surface_edits = h.realm.world.edits.len();
+    h.in_realm(RealmId::CORE, |h| {
+        let Role::Host(host) = &mut h.role else { unreachable!() };
+        let c = &mut host.clients[0];
+        let w = &mut h.realm.world;
+        let body = crate::player::Body::new(w, dir, 108., 0.3, 1.8);
+        w.set_edit(body.tile, 107, world::STEEPER);
+        c.inv.add(craft::WATER_FLASK, 1);
+        c.inv.add(craft::ROOT, 1);
+        let brew = craft::tonics::plain(crate::effects::Effect::Mend);
+        let id = craft::RECIPES.iter().position(|r| r.output.0 == brew).unwrap();
+        assert!(c.needs.steep.start(id, &c.inv, w, &body));
+        c.body = Some(body);
+    });
+    h.step_away(crate::game::STEP);
+    let Role::Host(host) = &h.role else { unreachable!() };
+    assert!(host.clients[0].needs.steep.progress() > 0.);
     let cow = h.in_realm(RealmId::CORE, |h| {
         let i = h.realm.mobs.spawn(&h.realm.world, Kind::Cow, dir, 115.0);
         h.realm.mobs.list[i].id
