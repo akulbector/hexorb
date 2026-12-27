@@ -6,6 +6,7 @@ use super::blocks::{self, Block, ToolClass};
 use super::looks::{self, Material};
 use super::shots::Shot;
 use super::creatures::Kind;
+use super::sprites::{self as sp, Sprite};
 
 /// An item id. Ids are saved in world files, so an item keeps its id
 /// forever; new items take the next free id.
@@ -87,6 +88,11 @@ const fn call(name: &'static str, kind: Kind) -> ItemDef {
     })
 }
 
+/// A placeable item, or a piece of armour, pictured by its own sprite.
+const fn pictured(item: ItemDef, sprite: Sprite) -> ItemDef {
+    ItemDef { sprite: Some(sprite), ..item }
+}
+
 const fn builder(group: Group, item: ItemDef) -> ItemDef {
     ItemDef { creative_only: true, ..grouped(group, item) }
 }
@@ -121,6 +127,8 @@ pub struct ItemDef {
     /// uses before it breaks, 0 if it never wears out
     pub durability: u16,
     pub model: Model,
+    /// inventory picture; without one, a placeable item shows its block
+    pub sprite: Option<Sprite>,
     /// seconds to draw it fully when it is a launcher, 0 otherwise
     pub draw: f32,
     /// what it flies as when a launcher throws it
@@ -146,6 +154,7 @@ const PLAIN: ItemDef = ItemDef {
     max_stack: 64,
     durability: 0,
     model: Model::Block,
+    sprite: None,
     draw: 0.0,
     ammo: None,
     wear: None,
@@ -157,7 +166,24 @@ const fn block_item(name: &'static str, b: Block) -> ItemDef {
 }
 
 const fn tool(name: &'static str, model: Model, class: ToolClass, tier: u8, speeds: &'static [(ToolClass, f32)], damage: f32, durability: u16) -> ItemDef {
-    ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, model, ..PLAIN }
+    ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, model, sprite: tool_sprite(model, class), ..PLAIN }
+}
+
+/// The picture of a digging tool: its class decides the shape and the
+/// colour of its model's head the tint.
+const fn tool_sprite(model: Model, class: ToolClass) -> Option<Sprite> {
+    let colour = match model {
+        Model::Pick(c) | Model::Shovel(c) | Model::Axe(c) => c,
+        _ => return None,
+    };
+    let grid = match class {
+        ToolClass::Pick => &sp::PICK,
+        ToolClass::Shovel => &sp::SHOVEL,
+        ToolClass::Axe => &sp::AXE,
+        ToolClass::Hoe => &sp::HOE,
+        _ => return None,
+    };
+    Some(sp::tinted(grid, colour))
 }
 
 const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, durability: u16, knockback: f32) -> ItemDef {
@@ -170,12 +196,19 @@ const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, dura
         max_stack: 1,
         durability,
         model: Model::Sword(colour),
+        sprite: Some(sp::sprite(&sp::SWORD, sp::SWORD_PAL, colour)),
         ..PLAIN
     }
 }
 
 const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Material, defence: f32, durability: u16) -> ItemDef {
-    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), wear: Some(Wear { slot, defence, look }), ..PLAIN }
+    let grid = match slot {
+        Head => &sp::HELMET,
+        Body => &sp::CHESTPLATE,
+        Legs => &sp::LEGGINGS,
+        Feet => &sp::BOOTS,
+    };
+    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), sprite: Some(sp::tinted(grid, colour)), wear: Some(Wear { slot, defence, look }), ..PLAIN }
 }
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
@@ -203,6 +236,15 @@ const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
 const CORE_COLOUR: [f32; 3] = [0.95, 0.56, 0.98];
 const LEATHER_COLOUR: [f32; 3] = [0.57, 0.3, 0.13];
 const HEART_COLOUR: [f32; 3] = [1.0, 0.24, 0.30];
+const BULB_COLOUR: [f32; 3] = [0.96, 0.26, 0.52];
+const POD_COLOUR: [f32; 3] = [0.26, 0.93, 0.94];
+const PEAR_COLOUR: [f32; 3] = [1.0, 0.42, 0.12];
+// leaf colours of the saplings, one per kind of tree
+const BROAD_LEAF: [f32; 3] = [0.23, 0.72, 0.34];
+const PINE_LEAF: [f32; 3] = [0.20, 0.58, 0.36];
+const SCRUB_LEAF: [f32; 3] = [0.58, 0.62, 0.28];
+const FEN_LEAF: [f32; 3] = [0.24, 0.48, 0.22];
+const PRISM_LEAF: [f32; 3] = [0.40, 0.82, 0.92];
 use ArmourSlot::{Body, Feet, Head, Legs};
 
 items! {
@@ -218,14 +260,14 @@ items! {
     9 BRICK block_item("Brick", blocks::BRICK);
     10 LAMP block_item("Lamp", blocks::LAMP);
     11 LAVA block_item("Lava", blocks::LAVA);
-    12 STICK ItemDef { name: "Stick", model: Model::Stick, ..PLAIN };
+    12 STICK ItemDef { sprite: Some(sp::tinted(&sp::STICK, WOOD_COLOUR)), name: "Stick", model: Model::Stick, ..PLAIN };
     13 WOOD_PICK tool("Wood pick", Model::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
     14 STONE_PICK tool("Stone pick", Model::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
     15 GLIMMER_PICK tool("Glimmer pick", Model::Pick(GLIMMER_COLOUR), ToolClass::Pick, 4, &[(ToolClass::Pick, 7.5), (ToolClass::Shovel, 1.5)], 5.0, 400);
     16 WOOD_SHOVEL tool("Wood shovel", Model::Shovel(WOOD_COLOUR), ToolClass::Shovel, 1, &[(ToolClass::Shovel, 2.5)], 2.5, 60);
-    17 GLIMMER ItemDef { name: "Glimmer", model: Model::Gem(GLIMMER_COLOUR), ..PLAIN };
-    18 RAW_IRON ItemDef { name: "Raw iron", model: Model::Chunk([0.78, 0.56, 0.42]), ..PLAIN };
-    19 IRON_BAR ItemDef { name: "Iron bar", model: Model::Ingot(IRON_COLOUR), ..PLAIN };
+    17 GLIMMER ItemDef { sprite: Some(sp::tinted(&sp::GEM, GLIMMER_COLOUR)), name: "Glimmer", model: Model::Gem(GLIMMER_COLOUR), ..PLAIN };
+    18 RAW_IRON ItemDef { sprite: Some(sp::tinted(&sp::NUGGET, [0.78, 0.56, 0.42])), name: "Raw iron", model: Model::Chunk([0.78, 0.56, 0.42]), ..PLAIN };
+    19 IRON_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, IRON_COLOUR)), name: "Iron bar", model: Model::Ingot(IRON_COLOUR), ..PLAIN };
     20 IRON_PICK tool("Iron pick", Model::Pick(IRON_COLOUR), ToolClass::Pick, 3, &[(ToolClass::Pick, 5.5)], 4.0, 250);
     21 STONE_SHOVEL tool("Stone shovel", Model::Shovel(STONE_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 4.0)], 3.0, 130);
     22 IRON_SHOVEL tool("Iron shovel", Model::Shovel(IRON_COLOUR), ToolClass::Shovel, 3, &[(ToolClass::Shovel, 6.0)], 3.5, 250);
@@ -239,16 +281,16 @@ items! {
     30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
     31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
     32 FURNACE block_item("Furnace", blocks::FURNACE);
-    33 RAW_MEAT ItemDef { nutrition:7,  name: "Raw meat", model: Model::Chunk([0.92,0.28,0.26]), ..PLAIN };
-    34 LEATHER ItemDef { name: "Leather", model: Model::Chunk([0.57,0.3,0.13]), ..PLAIN };
-    35 WOOL ItemDef { name: "Wool", model: Model::Chunk([0.94,0.88,0.76]), ..PLAIN };
-    36 FEATHER ItemDef { name: "Feather", model: Model::Chunk([0.86,0.94,1.]), ..PLAIN };
-    37 PEAT ItemDef { name: "Peat", model: Model::Chunk([0.24,0.17,0.1]), ..PLAIN };
-    38 SHARD ItemDef { name: "Shard", model: Model::Gem([0.6,0.95,1.]), ..PLAIN };
-    39 SLING ItemDef { name: "Sling", model: Model::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
-    40 SLING_STONE ItemDef { name: "Sling stone", model: Model::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
-    41 CINDER ItemDef { name: "Cinder", model: Model::Gem([0.95,0.45,0.12]), ..PLAIN };
-    42 CINDER_SHOT ItemDef { name: "Cinder shot", model: Model::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::Cinder), ..PLAIN };
+    33 RAW_MEAT ItemDef { sprite: Some(sp::drawn(&sp::CHOP, sp::RAW_MEAT_PAL)), nutrition:7,  name: "Raw meat", model: Model::Chunk([0.92,0.28,0.26]), ..PLAIN };
+    34 LEATHER ItemDef { sprite: Some(sp::drawn(&sp::HIDE, sp::LEATHER_PAL)), name: "Leather", model: Model::Chunk([0.57,0.3,0.13]), ..PLAIN };
+    35 WOOL ItemDef { sprite: Some(sp::drawn(&sp::YARN, sp::WOOL_PAL)), name: "Wool", model: Model::Chunk([0.94,0.88,0.76]), ..PLAIN };
+    36 FEATHER ItemDef { sprite: Some(sp::drawn(&sp::FEATHER, sp::FEATHER_PAL)), name: "Feather", model: Model::Chunk([0.86,0.94,1.]), ..PLAIN };
+    37 PEAT ItemDef { sprite: Some(sp::drawn(&sp::PEAT, sp::PEAT_PAL)), name: "Peat", model: Model::Chunk([0.24,0.17,0.1]), ..PLAIN };
+    38 SHARD ItemDef { sprite: Some(sp::tinted(&sp::SHARD, [0.6, 0.95, 1.0])), name: "Shard", model: Model::Gem([0.6,0.95,1.]), ..PLAIN };
+    39 SLING ItemDef { sprite: Some(sp::sprite(&sp::SLING, sp::SLING_PAL, LEATHER_COLOUR)), name: "Sling", model: Model::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
+    40 SLING_STONE ItemDef { sprite: Some(sp::drawn(&sp::PEBBLE, sp::STONE_PAL)), name: "Sling stone", model: Model::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
+    41 CINDER ItemDef { sprite: Some(sp::drawn(&sp::EMBER, sp::CINDER_PAL)), name: "Cinder", model: Model::Gem([0.95,0.45,0.12]), ..PLAIN };
+    42 CINDER_SHOT ItemDef { sprite: Some(sp::drawn(&sp::FIREBALL, sp::CINDER_PAL)), name: "Cinder shot", model: Model::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::Cinder), ..PLAIN };
     43 LEATHER_HOOD armour("Leather hood", Head, LEATHER_COLOUR, looks::LEATHER_WORN, 1., 80);
     44 LEATHER_JERKIN armour("Leather jerkin", Body, LEATHER_COLOUR, looks::LEATHER_WORN, 3., 80);
     45 LEATHER_LEGGINGS armour("Leather leggings", Legs, LEATHER_COLOUR, looks::LEATHER_WORN, 2., 80);
@@ -261,23 +303,23 @@ items! {
     52 GLIMMER_CUIRASS armour("Glimmer cuirass", Body, GLIMMER_COLOUR, looks::GLIMMER_WORN, 8., 320);
     53 GLIMMER_GREAVES armour("Glimmer greaves", Legs, GLIMMER_COLOUR, looks::GLIMMER_WORN, 6., 320);
     54 GLIMMER_BOOTS armour("Glimmer boots", Feet, GLIMMER_COLOUR, looks::GLIMMER_WORN, 3., 320);
-    55 BED block_item("Bed", blocks::BED);
+    55 BED pictured(block_item("Bed", blocks::BED), sp::drawn(&sp::BED, sp::BED_PAL));
     56 RED_SAND block_item("Ochre sand", blocks::RED_SAND);
     57 SANDSTONE block_item("Sandstone", blocks::SANDSTONE);
     58 BASALT block_item("Hex basalt", blocks::BASALT);
     59 CLAY_MUD block_item("Silt", blocks::CLAY_MUD);
-    60 SEEDS ItemDef { sows: Some(blocks::GRAIN), name: "Wild seeds", model: Model::Seed([0.64, 0.76, 0.30]), ..PLAIN };
-    61 SUNPETAL block_item("Sunpetal", blocks::SUNPETAL);
-    62 SKYBELL block_item("Skybell", blocks::SKYBELL);
-    63 REEDS block_item("Reeds", blocks::REEDS);
-    64 PITCHCOAL ItemDef { name: "Pitchcoal", model: Model::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
-    65 RAW_COPPER ItemDef { name: "Raw copper", model: Model::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
-    66 COPPER_BAR ItemDef { name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
+    60 SEEDS ItemDef { sprite: Some(sp::tinted(&sp::SEEDS, [0.64, 0.76, 0.30])), sows: Some(blocks::GRAIN), name: "Wild seeds", model: Model::Seed([0.64, 0.76, 0.30]), ..PLAIN };
+    61 SUNPETAL pictured(block_item("Sunpetal", blocks::SUNPETAL), sp::drawn(&sp::SUNFLOWER, sp::FLOWER_Y_PAL));
+    62 SKYBELL pictured(block_item("Skybell", blocks::SKYBELL), sp::drawn(&sp::BELLFLOWER, sp::FLOWER_B_PAL));
+    63 REEDS pictured(block_item("Reeds", blocks::REEDS), sp::drawn(&sp::REEDS, sp::REEDS_PAL));
+    64 PITCHCOAL ItemDef { sprite: Some(sp::drawn(&sp::COAL, sp::COAL_PAL)), name: "Pitchcoal", model: Model::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
+    65 RAW_COPPER ItemDef { sprite: Some(sp::tinted(&sp::NUGGET, [0.84, 0.46, 0.24])), name: "Raw copper", model: Model::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
+    66 COPPER_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, COPPER_COLOUR)), name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
     67 COPPER_PICK tool("Copper pick", Model::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
     68 COPPER_SHOVEL tool("Copper shovel", Model::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
     69 COPPER_AXE tool("Copper axe", Model::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
     70 COPPER_SWORD sword("Copper sword", COPPER_COLOUR, 2, 7.25, 190, 8.75);
-    71 CORESTONE ItemDef { name: "Corestone", model: Model::Gem(CORE_COLOUR), ..PLAIN };
+    71 CORESTONE ItemDef { sprite: Some(sp::tinted(&sp::ORB, CORE_COLOUR)), name: "Corestone", model: Model::Gem(CORE_COLOUR), ..PLAIN };
     72 CORESTONE_PICK tool("Corestone pick", Model::Pick(CORE_COLOUR), ToolClass::Pick, 5, &[(ToolClass::Pick, 11.0), (ToolClass::Shovel, 3.0), (ToolClass::Axe, 2.0)], 6.0, 750);
     73 CORESTONE_SWORD sword("Corestone sword", CORE_COLOUR, 5, 13.0, 750, 10.5);
     74 CORESTONE_CUIRASS armour("Corestone cuirass", Body, CORE_COLOUR, looks::CORE_WORN, 10., 500);
@@ -287,62 +329,62 @@ items! {
     78 IRON_HOE tool("Iron hoe",Model::Pick(IRON_COLOUR),ToolClass::Hoe,3,&[(ToolClass::Hoe,2.)],2.,199);
     79 GLIMMER_HOE tool("Glimmer hoe",Model::Pick(GLIMMER_COLOUR),ToolClass::Hoe,4,&[(ToolClass::Hoe,2.)],2.,247);
     80 CORE_HOE tool("Core hoe",Model::Pick(CORE_COLOUR),ToolClass::Hoe,5,&[(ToolClass::Hoe,2.)],2.,295);
-    81 GRAIN ItemDef { nutrition:4, name:"Amber sheaf",model:Model::Chunk([0.98,0.72,0.13]),..PLAIN};
-    82 ROOT ItemDef { nutrition:12, name:"Rose bulb",model:Model::Chunk([0.96,0.26,0.52]),..PLAIN};
-    83 POD ItemDef { nutrition:9, name:"Pool pod",model:Model::Chunk([0.26,0.93,0.94]),..PLAIN};
-    84 MELON ItemDef { nutrition:16, name:"Ember pear",model:Model::Chunk([1.,0.42,0.12]),..PLAIN};
-    85 ROOT_SEED ItemDef {name:"Rose bulb seeds",model:Model::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
-    86 POD_SEED ItemDef {name:"Pool pod seeds",model:Model::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
-    87 PEAR_SEED ItemDef {name:"Ember pear seeds",model:Model::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
-    88 BROAD_SAPLING ItemDef {name:"Broad sapling",model:Model::Seed([0.2,0.7,0.12]),sows:Some(blocks::BROAD_SAPLING),..PLAIN};
-    89 PINE_SAPLING ItemDef {name:"Pine sapling",model:Model::Seed([0.2,0.7,0.3]),sows:Some(blocks::PINE_SAPLING),..PLAIN};
-    90 SCRUB_SAPLING ItemDef {name:"Scrub sapling",model:Model::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
-    91 FEN_SAPLING ItemDef {name:"Fen sapling",model:Model::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
-    92 PRISM_SAPLING ItemDef {name:"Prism sapling",model:Model::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
-    93 FENCE block_item("Rail fence",blocks::FENCE);
-    94 GATE block_item("Swing gate",blocks::GATE);
-    95 BUCKET ItemDef {bucket:Some(blocks::AIR),name:"Copper bucket",model:Model::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
-    96 MILK ItemDef { nutrition:14, returns:Some(BUCKET),name:"Milk",model:Model::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
-    97 ROAST ItemDef {name:"Roast meat",nutrition:32,model:Model::Chunk([0.65,0.23,0.12]),..PLAIN};
-    98 LOAF ItemDef {name:"Amber loaf",nutrition:21,model:Model::Chunk([0.92,0.61,0.18]),..PLAIN};
-    99 BAKED ItemDef {name:"Baked bulb",nutrition:24,model:Model::Chunk([0.85,0.34,0.25]),..PLAIN};
-    100 CRISP ItemDef {name:"Pear crisp",nutrition:28,model:Model::Chunk([0.92,0.42,0.08]),..PLAIN};
-    101 SALAD ItemDef {name:"Fen salad",nutrition:34,model:Model::Chunk([0.42,0.82,0.36]),..PLAIN};
-    102 WRAP ItemDef {name:"Field wrap",nutrition:55,model:Model::Chunk([0.83,0.73,0.41]),..PLAIN};
-    103 WATER_PAIL ItemDef {name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,model:Model::Ingot([0.24,0.53,0.97]),..PLAIN};
-    104 LAVA_PAIL ItemDef {name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,model:Model::Ingot([1.,0.36,0.04]),..PLAIN};
-    105 LINE ItemDef {name:"Fishing line",draw:0.65,cast:Some(Shot::Float),durability:95,max_stack:1,model:Model::Sling([0.19,0.83,0.95]),..PLAIN};
-    106 FIN ItemDef {name:"Blue fin",nutrition:19,model:Model::Chunk([0.27,0.77,0.92]),..PLAIN};
-    107 DART ItemDef {name:"Reed dart",nutrition:16,model:Model::Chunk([0.47,0.76,0.3]),..PLAIN};
-    108 CHAR ItemDef {name:"Snow char",nutrition:23,model:Model::Chunk([0.95,0.57,0.53]),..PLAIN};
-    109 COMPOST ItemDef {name:"Leaf compost",compost:true,model:Model::Seed([0.47,0.31,0.17]),..PLAIN};
-    110 PITCH_TORCH block_item("Pitch torch", blocks::PITCH_TORCH);
-    111 LANTERN block_item("Lantern", blocks::LANTERN);
+    81 GRAIN ItemDef { sprite: Some(sp::drawn(&sp::SHEAF, sp::WHEAT_PAL)), nutrition:4, name:"Amber sheaf",model:Model::Chunk([0.98,0.72,0.13]),..PLAIN};
+    82 ROOT ItemDef { sprite: Some(sp::sprite(&sp::BULB, sp::LEAF_PAL, BULB_COLOUR)), nutrition:12, name:"Rose bulb",model:Model::Chunk([0.96,0.26,0.52]),..PLAIN};
+    83 POD ItemDef { sprite: Some(sp::tinted(&sp::POD, POD_COLOUR)), nutrition:9, name:"Pool pod",model:Model::Chunk([0.26,0.93,0.94]),..PLAIN};
+    84 MELON ItemDef { sprite: Some(sp::sprite(&sp::PEAR, sp::LEAF_PAL, PEAR_COLOUR)), nutrition:16, name:"Ember pear",model:Model::Chunk([1.,0.42,0.12]),..PLAIN};
+    85 ROOT_SEED ItemDef { sprite: Some(sp::tinted(&sp::SEEDS, BULB_COLOUR)), name:"Rose bulb seeds",model:Model::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
+    86 POD_SEED ItemDef { sprite: Some(sp::tinted(&sp::SEEDS, POD_COLOUR)), name:"Pool pod seeds",model:Model::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
+    87 PEAR_SEED ItemDef { sprite: Some(sp::tinted(&sp::SEEDS, PEAR_COLOUR)), name:"Ember pear seeds",model:Model::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
+    88 BROAD_SAPLING ItemDef { sprite: Some(sp::tinted(&sp::SAPLING, BROAD_LEAF)), name:"Broad sapling",model:Model::Seed([0.2,0.7,0.12]),sows:Some(blocks::BROAD_SAPLING),..PLAIN};
+    89 PINE_SAPLING ItemDef { sprite: Some(sp::tinted(&sp::PINE_SAPLING, PINE_LEAF)), name:"Pine sapling",model:Model::Seed([0.2,0.7,0.3]),sows:Some(blocks::PINE_SAPLING),..PLAIN};
+    90 SCRUB_SAPLING ItemDef { sprite: Some(sp::tinted(&sp::SAPLING, SCRUB_LEAF)), name:"Scrub sapling",model:Model::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
+    91 FEN_SAPLING ItemDef { sprite: Some(sp::tinted(&sp::SAPLING, FEN_LEAF)), name:"Fen sapling",model:Model::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
+    92 PRISM_SAPLING ItemDef { sprite: Some(sp::tinted(&sp::SAPLING, PRISM_LEAF)), name:"Prism sapling",model:Model::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
+    93 FENCE pictured(block_item("Rail fence",blocks::FENCE), sp::drawn(&sp::FENCE, sp::FENCE_PAL));
+    94 GATE pictured(block_item("Swing gate",blocks::GATE), sp::drawn(&sp::GATE, sp::FENCE_PAL));
+    95 BUCKET ItemDef { sprite: Some(sp::sprite(&sp::BUCKET, sp::BUCKET_PAL, [0.24, 0.14, 0.10])), bucket:Some(blocks::AIR),name:"Copper bucket",model:Model::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
+    96 MILK ItemDef { sprite: Some(sp::sprite(&sp::BUCKET, sp::BUCKET_PAL, [0.98, 0.96, 0.90])), nutrition:14, returns:Some(BUCKET),name:"Milk",model:Model::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
+    97 ROAST ItemDef { sprite: Some(sp::drawn(&sp::CHOP, sp::ROAST_PAL)), name:"Roast meat",nutrition:32,model:Model::Chunk([0.65,0.23,0.12]),..PLAIN};
+    98 LOAF ItemDef { sprite: Some(sp::drawn(&sp::LOAF, sp::LOAF_PAL)), name:"Amber loaf",nutrition:21,model:Model::Chunk([0.92,0.61,0.18]),..PLAIN};
+    99 BAKED ItemDef { sprite: Some(sp::sprite(&sp::BULB, sp::LEAF_PAL, [0.62, 0.38, 0.20])), name:"Baked bulb",nutrition:24,model:Model::Chunk([0.85,0.34,0.25]),..PLAIN};
+    100 CRISP ItemDef { sprite: Some(sp::drawn(&sp::PIE, sp::CRISP_PAL)), name:"Pear crisp",nutrition:28,model:Model::Chunk([0.92,0.42,0.08]),..PLAIN};
+    101 SALAD ItemDef { sprite: Some(sp::drawn(&sp::SALAD, sp::SALAD_PAL)), name:"Fen salad",nutrition:34,model:Model::Chunk([0.42,0.82,0.36]),..PLAIN};
+    102 WRAP ItemDef { sprite: Some(sp::drawn(&sp::WRAP, sp::WRAP_PAL)), name:"Field wrap",nutrition:55,model:Model::Chunk([0.83,0.73,0.41]),..PLAIN};
+    103 WATER_PAIL ItemDef { sprite: Some(sp::sprite(&sp::BUCKET, sp::BUCKET_PAL, [0.24, 0.53, 0.97])), name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,model:Model::Ingot([0.24,0.53,0.97]),..PLAIN};
+    104 LAVA_PAIL ItemDef { sprite: Some(sp::sprite(&sp::BUCKET, sp::BUCKET_PAL, [1.0, 0.36, 0.04])), name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,model:Model::Ingot([1.,0.36,0.04]),..PLAIN};
+    105 LINE ItemDef { sprite: Some(sp::sprite(&sp::ROD, sp::ROD_PAL, [0.19, 0.83, 0.95])), name:"Fishing line",draw:0.65,cast:Some(Shot::Float),durability:95,max_stack:1,model:Model::Sling([0.19,0.83,0.95]),..PLAIN};
+    106 FIN ItemDef { sprite: Some(sp::tinted(&sp::FISH, [0.27, 0.6, 0.92])), name:"Blue fin",nutrition:19,model:Model::Chunk([0.27,0.77,0.92]),..PLAIN};
+    107 DART ItemDef { sprite: Some(sp::tinted(&sp::FISH, [0.47, 0.76, 0.3])), name:"Reed dart",nutrition:16,model:Model::Chunk([0.47,0.76,0.3]),..PLAIN};
+    108 CHAR ItemDef { sprite: Some(sp::tinted(&sp::FISH, [0.95, 0.57, 0.53])), name:"Snow char",nutrition:23,model:Model::Chunk([0.95,0.57,0.53]),..PLAIN};
+    109 COMPOST ItemDef { sprite: Some(sp::drawn(&sp::COMPOST, sp::COMPOST_PAL)), name:"Leaf compost",compost:true,model:Model::Seed([0.47,0.31,0.17]),..PLAIN};
+    110 PITCH_TORCH pictured(block_item("Pitch torch", blocks::PITCH_TORCH), sp::drawn(&sp::TORCH, sp::TORCH_PAL));
+    111 LANTERN pictured(block_item("Lantern", blocks::LANTERN), sp::drawn(&sp::LANTERN, sp::LANTERN_PAL));
     112 GLASS block_item("Glass", blocks::GLASS);
     113 WINDOW block_item("Window", blocks::WINDOW);
-    114 LOOP_LINE grouped(Group::Folk, ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,model:Model::Sling([0.98,0.48,0.66]),..PLAIN});
-    115 SUN_CAKE grouped(Group::Folk, ItemDef {name:"Sun cake",nutrition:66,model:Model::Chunk([0.98,0.73,0.15]),..PLAIN});
+    114 LOOP_LINE grouped(Group::Folk, ItemDef { sprite: Some(sp::sprite(&sp::ROD, sp::ROD_PAL, [0.98, 0.48, 0.66])), name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,model:Model::Sling([0.98,0.48,0.66]),..PLAIN});
+    115 SUN_CAKE grouped(Group::Folk, ItemDef { sprite: Some(sp::drawn(&sp::CAKE, sp::CAKE_PAL)), name:"Sun cake",nutrition:66,model:Model::Chunk([0.98,0.73,0.15]),..PLAIN});
     116 STAR_PICK grouped(Group::Folk, tool("Star pick",Model::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370));
-    117 FOG_ROLL grouped(Group::Folk, ItemDef {name:"Mist roll",nutrition:72,model:Model::Chunk([0.45,0.88,0.72]),..PLAIN});
-    118 PETAL_CAP grouped(Group::Folk, armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210));
+    117 FOG_ROLL grouped(Group::Folk, ItemDef { sprite: Some(sp::drawn(&sp::SWIRL, sp::ROLL_PAL)), name:"Mist roll",nutrition:72,model:Model::Chunk([0.45,0.88,0.72]),..PLAIN});
+    118 PETAL_CAP pictured(grouped(Group::Folk, armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210)), sp::drawn(&sp::PETAL_CAP, sp::PETAL_PAL));
     119 FORK_AXE grouped(Group::Folk, tool("Fork axe",Model::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300));
     // from the core realm, Cinderdeep
     120 CINDER_ROCK grouped(Group::Realm, block_item("Cinder rock", blocks::CINDER_ROCK));
     121 ASH grouped(Group::Realm, block_item("Ash", blocks::ASH));
-    122 HEARTSTONE grouped(Group::Realm, ItemDef { name: "Heartstone", model: Model::Gem(HEART_COLOUR), ..PLAIN });
-    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { name: "Seam crystal", model: Model::Gem([1.0, 0.76, 0.34]), ..PLAIN });
+    122 HEARTSTONE grouped(Group::Realm, ItemDef { sprite: Some(sp::tinted(&sp::HEART, HEART_COLOUR)), name: "Heartstone", model: Model::Gem(HEART_COLOUR), ..PLAIN });
+    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { sprite: Some(sp::sprite(&sp::CRYSTALS, sp::SEAM_PAL, [1.0, 0.76, 0.34])), name: "Seam crystal", model: Model::Gem([1.0, 0.76, 0.34]), ..PLAIN });
     124 SHARD_STALK grouped(Group::Realm, block_item("Shard stalk", blocks::SHARD_STALK));
-    125 CINDER_PEARL grouped(Group::Realm, ItemDef { name: "Cinder pearl", model: Model::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
+    125 CINDER_PEARL grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::PEARL, sp::PEARL_PAL)), name: "Cinder pearl", model: Model::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
     126 CINDER_BRICK grouped(Group::Realm, block_item("Cinder brick", blocks::CINDER_BRICK));
     127 SEAM_LAMP grouped(Group::Realm, block_item("Seam lamp", blocks::SEAM_LAMP));
     128 HEARTSTONE_PICK grouped(Group::Realm, tool("Heartstone pick", Model::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100));
     129 HEARTSTONE_SWORD grouped(Group::Realm, sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0));
     130 HEARTSTONE_MANTLE grouped(Group::Realm, armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700));
-    131 WAYGLASS grouped(Group::Realm, ItemDef { name: "Wayglass", model: Model::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
+    131 WAYGLASS grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::WAYGLASS, sp::WAYGLASS_PAL)), name: "Wayglass", model: Model::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
     132 WELLSTONE grouped(Group::Realm, block_item("Wellstone", blocks::WELLSTONE));
     // rung at a ring of wellstone, a bell lights the well and is used up; only
     // the Hexfolk make them, once their lens is built
-    133 DELVING_BELL grouped(Group::Realm, ItemDef { name: "Delving bell", model: Model::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
+    133 DELVING_BELL grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::BELL, sp::BELL_PAL)), name: "Delving bell", model: Model::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
     134 PLACE_GRASS builder(Group::Blocks, block_item("Grass", blocks::GRASS));
     135 PLACE_BEDROCK builder(Group::Blocks, block_item("Bedrock", blocks::BEDROCK));
     136 PLACE_ORE builder(Group::Blocks, block_item("Glimmer ore", blocks::ORE));
@@ -358,46 +400,46 @@ items! {
     146 PLACE_SCRUB_LEAVES builder(Group::Blocks, block_item("Scrub leaves", blocks::SCRUB_LEAVES));
     147 PLACE_FEN_LEAVES builder(Group::Blocks, block_item("Fen leaves", blocks::FEN_LEAVES));
     148 PLACE_PRISM_CRYSTAL builder(Group::Blocks, block_item("Prism crystal", blocks::PRISM_CRYSTAL));
-    149 PLACE_TALL_GRASS builder(Group::Blocks, block_item("Tall grass", blocks::TALL_GRASS));
-    150 PLACE_THORNBUSH builder(Group::Blocks, block_item("Thornbush", blocks::THORNBUSH));
-    151 PLACE_FROST_TUFT builder(Group::Blocks, block_item("Frost tuft", blocks::FROST_TUFT));
-    152 PLACE_PRISM_SPROUT builder(Group::Blocks, block_item("Prism sprout", blocks::PRISM_SPROUT));
+    149 PLACE_TALL_GRASS pictured(builder(Group::Blocks, block_item("Tall grass", blocks::TALL_GRASS)), sp::drawn(&sp::TUFT, sp::GRASS_PAL));
+    150 PLACE_THORNBUSH pictured(builder(Group::Blocks, block_item("Thornbush", blocks::THORNBUSH)), sp::drawn(&sp::THORNS, sp::THORN_PAL));
+    151 PLACE_FROST_TUFT pictured(builder(Group::Blocks, block_item("Frost tuft", blocks::FROST_TUFT)), sp::drawn(&sp::TUFT, sp::FROST_PAL));
+    152 PLACE_PRISM_SPROUT pictured(builder(Group::Blocks, block_item("Prism sprout", blocks::PRISM_SPROUT)), sp::sprite(&sp::SPROUT, sp::SPROUT_PAL, [0.82, 0.58, 1.0]));
     153 PLACE_COAL_ORE builder(Group::Blocks, block_item("Pitchcoal ore", blocks::COAL_ORE));
     154 PLACE_COPPER_ORE builder(Group::Blocks, block_item("Copper ore", blocks::COPPER_ORE));
     155 PLACE_ASTRAL_ORE builder(Group::Blocks, block_item("Corestone ore", blocks::ASTRAL_ORE));
     156 PLACE_TILLED builder(Group::Farm, block_item("Dry furrow", blocks::TILLED));
     157 PLACE_WET builder(Group::Farm, block_item("Wet furrow", blocks::WET));
-    158 PLACE_GRAIN builder(Group::Farm, block_item("Amber sheaf plant", blocks::GRAIN));
-    159 PLACE_ROOT builder(Group::Farm, block_item("Rose bulb plant", blocks::ROOT));
-    160 PLACE_POD builder(Group::Farm, block_item("Pool pod plant", blocks::POD));
-    161 PLACE_MELON builder(Group::Farm, block_item("Ember pear plant", blocks::MELON));
-    162 PLACE_BROAD_SAPLING builder(Group::Farm, block_item("Broad sapling plant", blocks::BROAD_SAPLING));
-    163 PLACE_PINE_SAPLING builder(Group::Farm, block_item("Pine sapling plant", blocks::PINE_SAPLING));
-    164 PLACE_SCRUB_SAPLING builder(Group::Farm, block_item("Scrub sapling plant", blocks::SCRUB_SAPLING));
-    165 PLACE_FEN_SAPLING builder(Group::Farm, block_item("Fen sapling plant", blocks::FEN_SAPLING));
-    166 PLACE_PRISM_SAPLING builder(Group::Farm, block_item("Prism sapling plant", blocks::PRISM_SAPLING));
-    167 PLACE_SHUTTER builder(Group::Folk, block_item("Fold door", blocks::SHUTTER));
+    158 PLACE_GRAIN pictured(builder(Group::Farm, block_item("Amber sheaf plant", blocks::GRAIN)), sp::drawn(&sp::CROP_WHEAT, sp::WHEAT_PAL));
+    159 PLACE_ROOT pictured(builder(Group::Farm, block_item("Rose bulb plant", blocks::ROOT)), sp::sprite(&sp::CROP_BULB, sp::LEAF_PAL, BULB_COLOUR));
+    160 PLACE_POD pictured(builder(Group::Farm, block_item("Pool pod plant", blocks::POD)), sp::sprite(&sp::CROP_POD, sp::POD_PLANT_PAL, POD_COLOUR));
+    161 PLACE_MELON pictured(builder(Group::Farm, block_item("Ember pear plant", blocks::MELON)), sp::sprite(&sp::CROP_PEAR, sp::LEAF_PAL, PEAR_COLOUR));
+    162 PLACE_BROAD_SAPLING pictured(builder(Group::Farm, block_item("Broad sapling plant", blocks::BROAD_SAPLING)), sp::tinted(&sp::SAPLING_PLANTED, BROAD_LEAF));
+    163 PLACE_PINE_SAPLING pictured(builder(Group::Farm, block_item("Pine sapling plant", blocks::PINE_SAPLING)), sp::tinted(&sp::PINE_PLANTED, PINE_LEAF));
+    164 PLACE_SCRUB_SAPLING pictured(builder(Group::Farm, block_item("Scrub sapling plant", blocks::SCRUB_SAPLING)), sp::tinted(&sp::SAPLING_PLANTED, SCRUB_LEAF));
+    165 PLACE_FEN_SAPLING pictured(builder(Group::Farm, block_item("Fen sapling plant", blocks::FEN_SAPLING)), sp::tinted(&sp::SAPLING_PLANTED, FEN_LEAF));
+    166 PLACE_PRISM_SAPLING pictured(builder(Group::Farm, block_item("Prism sapling plant", blocks::PRISM_SAPLING)), sp::tinted(&sp::SAPLING_PLANTED, PRISM_LEAF));
+    167 PLACE_SHUTTER pictured(builder(Group::Folk, block_item("Fold door", blocks::SHUTTER)), sp::drawn(&sp::DOOR, sp::DOOR_PAL));
     168 PLACE_SUN_TILE builder(Group::Folk, block_item("Sun tile", blocks::SUN_TILE));
     169 PLACE_TIDE_TILE builder(Group::Folk, block_item("Tide tile", blocks::TIDE_TILE));
     170 PLACE_CACHE builder(Group::Folk, block_item("Food bin", blocks::CACHE));
-    171 PLACE_LOOM builder(Group::Folk, block_item("Cord wheel", blocks::LOOM));
-    172 PLACE_PRESS builder(Group::Folk, block_item("Oil press", blocks::PRESS));
-    173 PLACE_LENS builder(Group::Folk, block_item("Lens table", blocks::LENS));
-    174 PLACE_RACK builder(Group::Folk, block_item("Drying rack", blocks::RACK));
-    175 PLACE_DYE builder(Group::Folk, block_item("Dye bath", blocks::DYE));
+    171 PLACE_LOOM pictured(builder(Group::Folk, block_item("Cord wheel", blocks::LOOM)), sp::drawn(&sp::WHEEL, sp::WHEEL_PAL));
+    172 PLACE_PRESS pictured(builder(Group::Folk, block_item("Oil press", blocks::PRESS)), sp::drawn(&sp::PRESS, sp::PRESS_PAL));
+    173 PLACE_LENS pictured(builder(Group::Folk, block_item("Lens table", blocks::LENS)), sp::drawn(&sp::LENS, sp::LENS_PAL));
+    174 PLACE_RACK pictured(builder(Group::Folk, block_item("Drying rack", blocks::RACK)), sp::drawn(&sp::RACK, sp::RACK_PAL));
+    175 PLACE_DYE pictured(builder(Group::Folk, block_item("Dye bath", blocks::DYE)), sp::sprite(&sp::TUB, sp::TUB_PAL, [0.52, 0.2, 0.77]));
     176 PLACE_VENT_ROCK builder(Group::Realm, block_item("Vent rock", blocks::VENT_ROCK));
     177 PLACE_HEARTSTONE_ORE builder(Group::Realm, block_item("Heartstone ore", blocks::HEARTSTONE_ORE));
     178 PLACE_SEAM_ORE builder(Group::Realm, block_item("Seam ore", blocks::SEAM_ORE));
-    179 PLACE_SHARD_BLOOM builder(Group::Realm, block_item("Shard bloom", blocks::SHARD_BLOOM));
-    180 PLACE_EMBER_MOSS builder(Group::Realm, block_item("Ember moss", blocks::EMBER_MOSS));
-    181 PLACE_ASH_REED builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED));
+    179 PLACE_SHARD_BLOOM pictured(builder(Group::Realm, block_item("Shard bloom", blocks::SHARD_BLOOM)), sp::sprite(&sp::BLOOM, sp::BLOOM_PAL, [0.86, 0.52, 0.98]));
+    180 PLACE_EMBER_MOSS pictured(builder(Group::Realm, block_item("Ember moss", blocks::EMBER_MOSS)), sp::drawn(&sp::MOSS, sp::MOSS_PAL));
+    181 PLACE_ASH_REED pictured(builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED)), sp::drawn(&sp::REEDS, sp::ASH_REEDS_PAL));
     182 PLACE_SCALD_VENT builder(Group::Realm, block_item("Scald vent", blocks::SCALD_VENT));
-    183 PLACE_WELL_LIGHT builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT));
-    184 PLACE_BRAZIER builder(Group::Realm, block_item("Brazier", blocks::BRAZIER));
-    185 PLACE_BRAZIER_LIT builder(Group::Realm, block_item("Lit brazier", blocks::BRAZIER_LIT));
-    186 PLACE_BRAZIER_KINDLED builder(Group::Realm, block_item("Kindled brazier", blocks::BRAZIER_KINDLED));
-    187 PLACE_HEARTH builder(Group::Realm, block_item("Cold hearth", blocks::HEARTH));
-    188 PLACE_HEARTH_LIT builder(Group::Realm, block_item("Kindled hearth", blocks::HEARTH_LIT));
+    183 PLACE_WELL_LIGHT pictured(builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT)), sp::tinted(&sp::GLOW, blocks::WELL_GLOW));
+    184 PLACE_BRAZIER pictured(builder(Group::Realm, block_item("Brazier", blocks::BRAZIER)), sp::drawn(&sp::BRAZIER_COLD, sp::BRAZIER_PAL));
+    185 PLACE_BRAZIER_LIT pictured(builder(Group::Realm, block_item("Lit brazier", blocks::BRAZIER_LIT)), sp::sprite(&sp::BRAZIER_FIRE, sp::BRAZIER_PAL, [1.0, 0.55, 0.15]));
+    186 PLACE_BRAZIER_KINDLED pictured(builder(Group::Realm, block_item("Kindled brazier", blocks::BRAZIER_KINDLED)), sp::sprite(&sp::BRAZIER_FIRE, sp::BRAZIER_PAL, [1.0, 0.88, 0.5]));
+    187 PLACE_HEARTH pictured(builder(Group::Realm, block_item("Cold hearth", blocks::HEARTH)), sp::drawn(&sp::HEARTH_COLD, sp::HEARTH_PAL));
+    188 PLACE_HEARTH_LIT pictured(builder(Group::Realm, block_item("Kindled hearth", blocks::HEARTH_LIT)), sp::sprite(&sp::HEARTH_LIT, sp::HEARTH_PAL, [1.0, 0.55, 0.2]));
     189 CALL_MOSSBACK call("Mossback callstone", Kind::Mossback);
     190 CALL_GLOOMSTALKER call("Gloomstalker callstone", Kind::Gloomstalker);
     191 CALL_COW call("Cow callstone", Kind::Cow);
@@ -421,22 +463,22 @@ items! {
     209 CALL_CINDERMITE call("Cindermite callstone", Kind::Cindermite);
     210 CRATE block_item("Hex crate", blocks::CRATE);
     211 COFFER block_item("Iron coffer", blocks::COFFER);
-    212 LADDER block_item("Hex ladder", blocks::LADDER);
-    213 ROPE block_item("Climb rope", blocks::ROPE);
+    212 LADDER pictured(block_item("Hex ladder", blocks::LADDER), sp::drawn(&sp::LADDER, &[]));
+    213 ROPE pictured(block_item("Climb rope", blocks::ROPE), sp::drawn(&sp::ROPE, sp::ROPE_PAL));
     214 PLANK_SLAB block_item("Plank slab", blocks::PLANK_SLAB);
     215 STONE_SLAB block_item("Stone slab", blocks::STONE_SLAB);
     216 BRICK_SLAB block_item("Brick slab", blocks::BRICK_SLAB);
     217 PLANK_STEP block_item("Plank step", blocks::PLANK_STEP);
     218 STONE_STEP block_item("Stone step", blocks::STONE_STEP);
     219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
-    220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, model: Model::Raft(WOOD_COLOUR), ..PLAIN });
-    221 HATCH block_item("Hex hatch", blocks::HATCH);
-    222 MARKER block_item("Marker post", blocks::MARKER);
-    223 GOLD_DYE ItemDef { name: "Gold dye", dye: Some(1), model: Model::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
-    224 SKY_DYE ItemDef { name: "Sky dye", dye: Some(2), model: Model::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
-    225 ROSE_DYE ItemDef { name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
-    226 MINT_DYE ItemDef { name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
-    227 EMBER_DYE ItemDef { name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
+    220 RAFT pictured(grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, model: Model::Raft(WOOD_COLOUR), ..PLAIN }), sp::sprite(&sp::RAFT, sp::RAFT_PAL, WOOD_COLOUR));
+    221 HATCH pictured(block_item("Hex hatch", blocks::HATCH), sp::drawn(&sp::HATCH, sp::HATCH_PAL));
+    222 MARKER pictured(block_item("Marker post", blocks::MARKER), sp::drawn(&sp::MARKER, sp::MARKER_PAL));
+    223 GOLD_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[1])), name: "Gold dye", dye: Some(1), model: Model::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
+    224 SKY_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[2])), name: "Sky dye", dye: Some(2), model: Model::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
+    225 ROSE_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[3])), name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
+    226 MINT_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[4])), name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
+    227 EMBER_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[5])), name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

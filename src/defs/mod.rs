@@ -42,11 +42,13 @@ pub mod realms;
 pub mod blocks;
 pub mod combat;
 pub mod creatures;
+pub mod icons;
 pub mod items;
 pub mod looks;
 pub mod ores;
 pub mod recipes;
 pub mod shots;
+pub mod sprites;
 
 pub use blocks::*;
 
@@ -56,6 +58,7 @@ pub use blocks::*;
 pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
+    icons::check()?;
     biomes::check()?;
     ores::check()?;
     creatures::check()?;

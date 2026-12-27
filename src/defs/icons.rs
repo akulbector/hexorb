@@ -1,0 +1,256 @@
+//! The inventory picture of every item as 16 by 16 pixels. An item with a
+//! sprite shows it; any other placeable item shows its block as a small
+//! hexagonal column seen from the front and above, with the block's own
+//! look on the top and the sides. Callstones are pictured from their
+//! creature's model instead (`game/calls.rs`).
+
+use super::blocks::{Block, Shape};
+use super::items::{ITEMS, Item};
+use super::looks::{Look, Pattern};
+use super::sprites::SIZE;
+use glam::Vec3;
+use std::sync::LazyLock;
+
+/// A picture, row 0 at the top; None where it is empty.
+pub type Pixels = [[Option<[f32; 3]>; SIZE]; SIZE];
+
+static ICONS: LazyLock<Vec<Option<Pixels>>> = LazyLock::new(|| (0..ITEMS.len()).map(|i| draw(Item(i as u16))).collect());
+
+/// The picture of `item`, or None for an item that has none here.
+pub fn pixels(item: Item) -> Option<&'static Pixels> {
+    ICONS.get(item.0 as usize)?.as_ref()
+}
+
+fn draw(item: Item) -> Option<Pixels> {
+    let def = item.def();
+    if def.summons.is_some() {
+        return None;
+    }
+    if let Some(s) = def.sprite {
+        let mut p = [[None; SIZE]; SIZE];
+        for (y, row) in p.iter_mut().enumerate() {
+            for (x, px) in row.iter_mut().enumerate() {
+                *px = s.pixel(x, y);
+            }
+        }
+        return Some(p);
+    }
+    def.places.filter(|b| draws_as_column(*b)).map(column)
+}
+
+/// True for blocks pictured as a column: anything that fills its cell or
+/// part of it as solid stone, earth, wood or liquid.
+pub fn draws_as_column(b: Block) -> bool {
+    let d = b.def();
+    d.look.pattern != Pattern::Plant && d.fixture.is_none() && d.climb.is_none() && !d.marker
+        && !d.rail && d.tray.is_none() && d.shape != Shape::Hatch
+}
+
+// The column is a hexagon of corner radius 1 with a flat edge toward the
+// eye, `HEIGHT` tall, seen from 38 degrees above.
+const HEIGHT: f32 = 1.1;
+const APOTHEM: f32 = 0.866_025_4;
+const PITCH: f32 = 0.66;
+/// Pixels per unit, so the column is 14 pixels wide.
+const SCALE: f32 = 7.0;
+
+/// One flat side of a convex solid: points p with `normal . p <= offset`.
+#[derive(Clone, Copy)]
+struct Plane {
+    normal: Vec3,
+    offset: f32,
+}
+
+/// The convex pieces of a block's shape, at most two, each up to 9 planes.
+fn pieces(shape: Shape) -> Vec<Vec<Plane>> {
+    let prism = |y0: f32, y1: f32, cut: bool| {
+        let mut planes = vec![
+            Plane { normal: Vec3::Y, offset: y1 * HEIGHT },
+            Plane { normal: Vec3::NEG_Y, offset: -y0 * HEIGHT },
+        ];
+        for i in 0..6 {
+            let a = (30.0 + 60.0 * i as f32).to_radians();
+            planes.push(Plane { normal: Vec3::new(a.cos(), 0.0, a.sin()), offset: APOTHEM });
+        }
+        if cut {
+            // the upper half of a step stands at the back, its riser facing the eye
+            planes.push(Plane { normal: Vec3::Z, offset: 0.0 });
+        }
+        planes
+    };
+    match shape {
+        Shape::Half => vec![prism(0.0, 0.5, false)],
+        Shape::Step => vec![prism(0.0, 0.5, false), prism(0.5, 1.0, true)],
+        Shape::Full | Shape::Hatch => vec![prism(0.0, 1.0, false)],
+    }
+}
+
+/// Where the ray from `origin` along `dir` enters the solid, and the index
+/// of the plane it enters through.
+fn enter(planes: &[Plane], origin: Vec3, dir: Vec3) -> Option<(f32, usize)> {
+    let (mut t0, mut t1, mut hit) = (f32::MIN, f32::MAX, None);
+    for (i, &p) in planes.iter().enumerate() {
+        let (along, gap) = (p.normal.dot(dir), p.offset - p.normal.dot(origin));
+        if along.abs() < 1e-6 {
+            if gap < 0.0 {
+                return None;
+            }
+        } else if along < 0.0 {
+            if gap / along > t0 {
+                (t0, hit) = (gap / along, Some(i));
+            }
+        } else {
+            t1 = t1.min(gap / along);
+        }
+    }
+    hit.filter(|_| t0 < t1).map(|p| (t0, p))
+}
+
+/// The look's colour at `point` on a face with outward `normal`, before shading.
+fn texel(look: &Look, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3]> {
+    let cell = |v: f32| (v * 8.0).clamp(0.0, 7.0) as u32;
+    if normal.y.abs() > 0.5 {
+        let (u, v) = ((point.x + 1.0) * 0.5, (point.z + APOTHEM) / (2.0 * APOTHEM));
+        return top_pixel(look, point, cell(u), cell(v), seed);
+    }
+    let along = Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5;
+    look.side_pixel(cell(along), cell(1.0 - point.y / HEIGHT), seed)
+}
+
+/// The top of a block: the end rings of a log, the turf of a capped block,
+/// otherwise the same picture as a side.
+fn top_pixel(look: &Look, point: Vec3, u: u32, v: u32, seed: u32) -> Option<[f32; 3]> {
+    let speck = |c: [f32; 3]| {
+        let n = crate::noise::hash01(u as i64, v as i64, seed as i64, 0x1C3);
+        c.map(|x| (x * (look.lo + look.amp * n)).min(1.0))
+    };
+    match look.pattern {
+        Pattern::Capped => Some(speck(look.a)),
+        Pattern::Rings => {
+            let r = (point.x * point.x + point.z * point.z).sqrt();
+            Some(if r > 0.78 { look.a } else if ((r * 5.0) as u32).is_multiple_of(2) { look.b } else { look.c })
+        }
+        _ => look.side_pixel(u, v, seed),
+    }
+}
+
+/// How bright a face is: lit from the upper left.
+fn shade(normal: Vec3, glow: bool) -> f32 {
+    let s = if normal.y > 0.5 { 1.0 } else if normal.x < -0.3 { 0.8 } else if normal.x > 0.3 { 0.5 } else { 0.64 };
+    if glow { 1.0 - (1.0 - s) * 0.4 } else { s }
+}
+
+/// Block `b` as a column, outlined in a dark shade of its own colour.
+fn column(b: Block) -> Pixels {
+    let def = b.def();
+    let solids = pieces(def.shape);
+    let (sin, cos) = PITCH.sin_cos();
+    let (right, up, dir) = (Vec3::X, Vec3::new(0.0, cos, -sin), Vec3::new(0.0, -sin, -cos));
+    // middle of the column on screen, between its lowest front and highest back point
+    let mid = (HEIGHT * cos + 2.0 * APOTHEM * sin) * 0.5 - APOTHEM * sin;
+    let mut p: Pixels = [[None; SIZE]; SIZE];
+    // which face each pixel shows: 0 none, 1 a top, 2 and up a side or riser
+    let mut faces = [[0u8; SIZE]; SIZE];
+    for (y, row) in p.iter_mut().enumerate() {
+        for (x, px) in row.iter_mut().enumerate() {
+            let (sx, sy) = ((x as f32 + 0.5 - 8.0) / SCALE, mid - (y as f32 + 0.5 - 8.0) / SCALE);
+            let origin = right * sx + up * sy - dir * 10.0;
+            let hits = solids.iter().enumerate().filter_map(|(n, s)| enter(s, origin, dir).map(|(t, i)| (t, n, i)));
+            if let Some((t, n, i)) = hits.min_by(|a, b| a.0.total_cmp(&b.0)) {
+                let plane = solids[n][i];
+                let point = origin + dir * t;
+                let fire = fire_pixel(def.icon_fire, plane.normal, point);
+                let base = fire.or_else(|| texel(&def.look, plane.normal, point, b.0 as u32));
+                *px = base.map(|c| c.map(|v| v * shade(plane.normal, def.look.glow || fire.is_some())));
+                faces[y][x] = if plane.normal.y > 0.5 { 1 } else { 2 + (n * 16 + i) as u8 };
+            }
+        }
+    }
+    mark_edges(&mut p, &faces);
+    outline(&mut p, def.look.a.map(|v| v * 0.3));
+    p
+}
+
+/// Lightens the front rim of each top and darkens the corner between two
+/// sides, so the hexagon reads at 16 pixels.
+fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
+    let scale = |c: &mut Option<[f32; 3]>, s: f32| *c = c.map(|c| c.map(|v| (v * s).min(1.0)));
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let f = faces[y][x];
+            if f == 1 && y + 1 < SIZE && faces[y + 1][x] > 1 {
+                scale(&mut p[y][x], 1.22);
+            } else if f > 1 && x > 0 && faces[y][x - 1] > 1 && faces[y][x - 1] != f {
+                scale(&mut p[y][x], 0.72);
+            }
+        }
+    }
+}
+
+/// The fire opening on the front of a furnace, if `point` is in it.
+fn fire_pixel(fire: Option<[f32; 3]>, normal: Vec3, point: Vec3) -> Option<[f32; 3]> {
+    let fire = fire.filter(|_| normal.z > 0.9)?;
+    let (u, v) = ((point.x + 0.5) * 8.0, (1.0 - point.y / HEIGHT) * 8.0);
+    let flame = (2.5..5.5).contains(&u) && (5.0..7.0).contains(&v) || (3.5..4.5).contains(&u) && (4.0..5.0).contains(&v);
+    let opening = (1.0..7.0).contains(&u) && (3.0..7.0).contains(&v);
+    if flame { Some(fire) } else if opening { Some([0.08, 0.06, 0.06]) } else { None }
+}
+
+/// Fills every empty pixel beside a drawn one with `colour`.
+fn outline(p: &mut Pixels, colour: [f32; 3]) {
+    let filled = |p: &Pixels, x: i32, y: i32| (0..SIZE as i32).contains(&x) && (0..SIZE as i32).contains(&y) && p[y as usize][x as usize].is_some();
+    let before = *p;
+    for y in 0..SIZE as i32 {
+        for x in 0..SIZE as i32 {
+            if !filled(&before, x, y) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| filled(&before, x + dx, y + dy)) {
+                p[y as usize][x as usize] = Some(colour);
+            }
+        }
+    }
+}
+
+/// Checks that every item has a picture and that different items have
+/// different pictures.
+pub fn check() -> Result<(), String> {
+    for (i, def) in ITEMS.iter().enumerate().skip(1) {
+        if let Some(s) = def.sprite {
+            s.check().map_err(|e| format!("{}: {e}", def.name))?;
+        }
+        ensure!(def.summons.is_some() || pixels(Item(i as u16)).is_some(), "{}: has no sprite and does not place a block drawn as a column", def.name);
+        if let Some(p) = pixels(Item(i as u16))
+            && let Some(j) = (1..i).find(|&j| pixels(Item(j as u16)) == Some(p)) {
+            return Err(format!("{} and {} have the same picture", def.name, ITEMS[j].name));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defs::{blocks, items};
+
+    #[test]
+    fn every_item_has_a_picture_of_its_own() {
+        check().unwrap();
+    }
+
+    #[test]
+    fn a_furnace_shows_its_fire_and_a_slab_is_lower_than_its_block() {
+        let has = |item: Item, colour: [f32; 3]| pixels(item).unwrap().iter().flatten().any(|c| c.is_some_and(|c| c.iter().zip(colour).all(|(a, b)| (a - b).abs() < 0.2)));
+        assert!(has(items::FURNACE, [1.0, 0.55, 0.15]));
+        assert!(!has(items::STONE, [1.0, 0.55, 0.15]));
+        let top = |item: Item| pixels(item).unwrap().iter().position(|row| row.iter().any(Option::is_some));
+        assert!(top(items::STONE_SLAB) > top(items::STONE));
+        assert!(top(items::STONE_STEP) == top(items::STONE));
+    }
+
+    #[test]
+    fn plants_fittings_and_furniture_are_not_drawn_as_columns() {
+        for b in [blocks::TALL_GRASS, blocks::PITCH_TORCH, blocks::LADDER, blocks::MARKER, blocks::FENCE, blocks::LOOM, blocks::HATCH] {
+            assert!(!draws_as_column(b), "{}", b.def().name);
+            assert!(Item::placing(b).and_then(|i| i.def().sprite).is_some(), "{} has a sprite", b.def().name);
+        }
+        assert!(draws_as_column(blocks::STONE_SLAB));
+    }
+}

@@ -1,170 +1,29 @@
 use super::*;
-use crate::defs::items::ArmourSlot;
-
-/// Rectangles (left, top, right, bottom in eighths of the icon) that make
-/// each armour icon.
-fn armour_shape(slot: ArmourSlot) -> &'static [[f32; 4]] {
-    match slot {
-        ArmourSlot::Head => &[[2.5, 1.2, 5.5, 2.0], [1.5, 2.0, 6.5, 4.0], [1.5, 4.0, 2.6, 6.2], [5.4, 4.0, 6.5, 6.2]],
-        ArmourSlot::Body => &[[0.8, 1.5, 7.2, 3.0], [2.0, 3.0, 6.0, 6.6]],
-        ArmourSlot::Legs => &[[2.0, 1.2, 6.0, 2.6], [2.0, 2.6, 3.6, 6.8], [4.4, 2.6, 6.0, 6.8]],
-        ArmourSlot::Feet => &[[1.2, 3.4, 3.2, 6.8], [0.6, 5.4, 3.2, 6.8], [4.8, 3.4, 6.8, 6.8], [4.8, 5.4, 7.4, 6.8]],
-    }
-}
-
-/// The placed block's side face drawn pixel by pixel from its look, with
-/// a fire opening for blocks that have one.
-fn draw_block_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
-    let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
-    let u = size / 8.0;
-    let Some(block) = item.def().places else {
-        hud.rect(x, y, x + size, y + size, [1.0, 0.0, 1.0, 1.0]);
-        return;
-    };
-    let def = block.def();
-    if def.marker {
-        hud.rect(x + 3.4 * u, y + 3.0 * u, x + 4.6 * u, y + 7.5 * u, rgba(def.look.c));
-        hud.rect(x + 2.0 * u, y + 0.8 * u, x + 6.0 * u, y + 3.6 * u, rgba(def.look.b));
-        return;
-    }
-    if let Some(kind) = def.climb {
-        match kind {
-            crate::defs::blocks::Climb::Wall => {
-                hud.rect(x + 1.2 * u, y + 0.5 * u, x + 2.4 * u, y + 7.5 * u, rgba(def.look.b));
-                hud.rect(x + 5.6 * u, y + 0.5 * u, x + 6.8 * u, y + 7.5 * u, rgba(def.look.b));
-                for r in [1.4, 3.1, 4.8, 6.4] {
-                    hud.rect(x + 1.8 * u, y + r * u, x + 6.2 * u, y + (r + 0.8) * u, rgba(def.look.a));
-                }
-            }
-            crate::defs::blocks::Climb::Hang => {
-                hud.rect(x + 3.4 * u, y + 0.4 * u, x + 4.6 * u, y + 7.6 * u, rgba(def.look.a));
-                for r in [1.6, 3.8, 6.0] {
-                    hud.rect(x + 2.7 * u, y + r * u, x + 5.3 * u, y + (r + 0.9) * u, rgba(def.look.b));
-                }
-            }
-        }
-        return;
-    }
-    for py in 0..8 {
-        for px in 0..8 {
-            let skip = match def.shape {
-                crate::defs::blocks::Shape::Half => py < 4,
-                crate::defs::blocks::Shape::Step => py < 4 && px < 4,
-                crate::defs::blocks::Shape::Hatch => !(1..=6).contains(&py),
-                crate::defs::blocks::Shape::Full => false,
-            };
-            if skip {
-                continue;
-            }
-            if let Some(c) = def.look.side_pixel(px, py, block.0 as u32) {
-                let (l, t) = (x + px as f32 * u, y + py as f32 * u);
-                hud.rect(l, t, l + u, t + u, rgba(c));
-            }
-        }
-    }
-    if def.shape == crate::defs::blocks::Shape::Hatch {
-        hud.rect(x + 3.0 * u, y + 3.4 * u, x + 5.0 * u, y + 4.6 * u, [0.76, 0.78, 0.82, 1.0]);
-    }
-    if let Some(fire) = def.icon_fire {
-        hud.rect(x + 1.5 * u, y + 3.0 * u, x + 6.5 * u, y + 7.0 * u, [0.08, 0.06, 0.06, 1.0]);
-        hud.rect(x + 2.5 * u, y + 5.0 * u, x + 5.5 * u, y + 7.0 * u, rgba(fire));
-        hud.rect(x + 3.5 * u, y + 4.0 * u, x + 4.5 * u, y + 5.0 * u, rgba(fire));
-    }
-}
+use crate::defs::{icons, sprites};
 
 impl Game {
+    /// The inventory picture of `item` filling the square at (x, y) of side
+    /// `size`. Each row of the 16 by 16 picture is drawn as runs of one colour.
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
-        let rgba = |c: [f32; 3]| [c[0], c[1], c[2], 1.0];
-        let u = size / 8.0;
         if let Some(kind) = item.def().summons {
             super::calls::picture(hud, x, y, size, kind);
             return;
         }
-        let handle = |hud: &mut Hud| {
-            for i in 0..6 {
-                let fx = x + (1.0 + i as f32) * u;
-                let fy = y + (6.0 - i as f32) * u;
-                hud.rect(fx, fy, fx + u, fy + u, [0.5, 0.36, 0.2, 1.0]);
-            }
-        };
-        if (item.def().bucket.is_some() || item.def().returns.is_some()) && let Model::Ingot(colour)=item.def().model {
-            hud.rect(x+u,y+2.*u,x+7.*u,y+6.*u,[0.69,0.36,0.15,1.]);
-            hud.rect(x+2.*u,y+6.*u,x+6.*u,y+7.*u,[0.47,0.24,0.11,1.]);
-            hud.rect(x+u,y+u,x+7.*u,y+2.*u,[1.,0.68,0.4,1.]);
-            let liquid=if item.def().bucket==Some(AIR){[0.28,0.16,0.12]}else{colour};
-            hud.rect(x+1.5*u,y+2.*u,x+6.5*u,y+4.*u,rgba(liquid));
-            return;
-        }
-        match item.def().model {
-            Model::Block => draw_block_icon(hud, x, y, size, item),
-            Model::Stick => handle(hud),
-            Model::Pick(c) => {
-                handle(hud);
-                hud.rect(x + 3.0 * u, y + 0.5 * u, x + 7.5 * u, y + 1.6 * u, rgba(c));
-                hud.rect(x + 6.4 * u, y + 0.5 * u, x + 7.5 * u, y + 4.5 * u, rgba(c));
-            }
-            Model::Shovel(c) => {
-                handle(hud);
-                hud.rect(x + 5.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.0 * u, rgba(c));
-            }
-            Model::Axe(c) => {
-                handle(hud);
-                hud.rect(x + 4.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.5 * u, rgba(c));
-                hud.rect(x + 5.5 * u, y + 3.5 * u, x + 7.5 * u, y + 4.8 * u, rgba(c));
-            }
-            Model::Sword(c) => {
-                hud.rect(x + 0.8 * u, y + 5.8 * u, x + 2.4 * u, y + 7.4 * u, [0.5, 0.36, 0.2, 1.0]);
-                hud.rect(x + 1.5 * u, y + 4.4 * u, x + 3.8 * u, y + 5.6 * u, [0.45, 0.34, 0.22, 1.0]);
-                hud.rect(x + 2.4 * u, y + 5.0 * u, x + 3.6 * u, y + 6.4 * u, [0.45, 0.34, 0.22, 1.0]);
-                for i in 0..5 {
-                    let fx = x + (2.6 + i as f32 * 0.9) * u;
-                    let fy = y + (4.2 - i as f32 * 0.9) * u;
-                    hud.rect(fx, fy, fx + 1.4 * u, fy + 1.4 * u, rgba(c));
+        let Some(pixels) = icons::pixels(item) else { return };
+        let u = size / sprites::SIZE as f32;
+        for (row, line) in pixels.iter().enumerate() {
+            let mut col = 0;
+            while col < line.len() {
+                let Some(c) = line[col] else {
+                    col += 1;
+                    continue;
+                };
+                let start = col;
+                while col < line.len() && line[col] == Some(c) {
+                    col += 1;
                 }
-            }
-            Model::Gem(c) => {
-                hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, rgba(c));
-                hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, rgba(c));
-            }
-            Model::Chunk(c) => {
-                hud.rect(x + 2.0 * u, y + 2.0 * u, x + 6.5 * u, y + 6.0 * u, rgba(c));
-                hud.rect(x + 1.5 * u, y + 3.2 * u, x + 7.0 * u, y + 5.2 * u, rgba(c));
-            }
-            Model::Ingot(c) => {
-                hud.rect(x + 1.2 * u, y + 3.0 * u, x + 6.8 * u, y + 5.6 * u, rgba(c));
-                let hi = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
-                hud.rect(x + 2.0 * u, y + 2.2 * u, x + 6.0 * u, y + 3.2 * u, hi);
-            }
-            Model::Armour(slot, c) => {
-                for &[l, t, r, b] in armour_shape(slot) {
-                    hud.rect(x + l * u, y + t * u, x + r * u, y + b * u, rgba(c));
-                }
-            }
-            Model::Sling(c) => {
-                let cord = [0.82, 0.78, 0.7, 1.0];
-                for i in 0..4 {
-                    let f = i as f32;
-                    hud.rect(x + (1.0 + f) * u, y + (1.0 + f) * u, x + (1.8 + f) * u, y + (1.8 + f) * u, cord);
-                    hud.rect(x + (6.2 - f) * u, y + (1.0 + f) * u, x + (7.0 - f) * u, y + (1.8 + f) * u, cord);
-                }
-                hud.rect(x + 2.6 * u, y + 4.6 * u, x + 5.4 * u, y + 6.8 * u, rgba(c));
-            }
-            Model::Seed(c) => {
-                let tip = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
-                for (dx, dy) in [(1.5, 4.2), (3.8, 2.0), (4.6, 4.8)] {
-                    hud.rect(x + dx * u, y + dy * u, x + (dx + 1.8) * u, y + (dy + 1.8) * u, rgba(c));
-                    hud.rect(x + (dx + 0.4) * u, y + (dy - 0.6) * u, x + (dx + 1.4) * u, y + dy * u, tip);
-                }
-            }
-            Model::Raft(c) => {
-                let dark = [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65, 1.0];
-                // Three lashed hexagonal logs + cross ties + steering oar.
-                for dy in [2.0, 3.6, 5.2] {
-                    hud.rect(x + 0.8 * u, y + dy * u, x + 7.2 * u, y + (dy + 1.2) * u, rgba(c));
-                }
-                hud.rect(x + 2.0 * u, y + 1.8 * u, x + 2.7 * u, y + 6.6 * u, dark);
-                hud.rect(x + 5.3 * u, y + 1.8 * u, x + 6.0 * u, y + 6.6 * u, dark);
-                hud.rect(x + 3.4 * u, y + 0.6 * u, x + 4.4 * u, y + 2.2 * u, [0.5, 0.36, 0.2, 1.0]);
+                let top = y + row as f32 * u;
+                hud.rect(x + start as f32 * u, top, x + col as f32 * u, top + u, [c[0], c[1], c[2], 1.0]);
             }
         }
     }
@@ -370,12 +229,12 @@ mod tests {
     }
 
     #[test]
-    fn furnace_icon_shows_an_opening_that_plain_blocks_lack() {
-        let rects = |item| {
-            let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
-            Game::draw_item_icon(&mut hud, 10.0, 10.0, 32.0, item);
-            hud.v.len()
-        };
-        assert!(rects(craft::FURNACE) > rects(craft::STONE));
+    fn an_icon_is_drawn_as_runs_of_its_pixels() {
+        let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
+        Game::draw_item_icon(&mut hud, 0.0, 0.0, 32.0, craft::RAW_MEAT);
+        let runs: usize = icons::pixels(craft::RAW_MEAT).unwrap().iter().map(|row| {
+            row.iter().enumerate().filter(|&(x, c)| c.is_some() && (x == 0 || row[x - 1] != *c)).count()
+        }).sum();
+        assert_eq!(hud.v.len(), runs * 6);
     }
 }
