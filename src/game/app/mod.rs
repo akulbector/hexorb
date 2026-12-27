@@ -567,6 +567,13 @@ pub(crate) fn run() {
             std::process::exit(2);
         }
     };
+    if cli.icon_sheet {
+        if let Err(e) = crate::game::icon_sheet::write_all() {
+            eprintln!("Could not write the icon sheet: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let headless = cli.headless();
     let mut app = App::new(cli, startup);
     if headless {

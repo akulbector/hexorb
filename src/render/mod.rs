@@ -12,6 +12,7 @@ use winit::window::Window;
 mod batch;
 mod buffers;
 mod capture;
+pub(crate) use capture::write_png;
 mod frame;
 mod pipelines;
 mod shadow_pass;

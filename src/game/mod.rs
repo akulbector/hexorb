@@ -24,6 +24,7 @@ mod frame;
 mod gallery;
 pub(crate) mod hand;
 mod hud;
+mod icon_sheet;
 mod input;
 mod inv_ui;
 mod lan;

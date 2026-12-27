@@ -98,7 +98,7 @@ fn opaque_rgba(data: &[u8], w: u32, h: u32, bpr: u32, bgra: bool) -> Vec<u8> {
     rgba
 }
 
-fn write_png(path: &str, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
+pub(crate) fn write_png(path: &str, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
     enc.set_color(png::ColorType::Rgba);

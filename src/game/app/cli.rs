@@ -14,6 +14,8 @@ pub(super) struct Cli {
     pub(super) smoke: bool,
     /// the short smoke run of the core realm, `--smoke-realm`
     pub(super) realm_smoke: bool,
+    /// write every inventory picture to `icon_sheet.png` and exit, `--icon-sheet`
+    pub(super) icon_sheet: bool,
     pub(super) uncapped: bool,
     /// show a window during smoke tests (default: headless, nothing on screen)
     pub(super) window: bool,
@@ -40,6 +42,7 @@ impl Cli {
         let mut c = Cli {
             smoke: false,
             realm_smoke: false,
+            icon_sheet: false,
             uncapped: false,
             window: false,
             net_smoke: None,
@@ -65,6 +68,7 @@ impl Cli {
             match a {
                 "--smoke-test" => c.smoke = true,
                 "--smoke-realm" => (c.smoke, c.realm_smoke) = (true, true),
+                "--icon-sheet" => c.icon_sheet = true,
                 "--uncapped" => c.uncapped = true,
                 "--window" => c.window = true,
                 "--smoke-test-net" => c.net_smoke = Some(NetSmoke::Host),
@@ -136,7 +140,7 @@ impl Cli {
                     println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       --preset default|fast --shadows off|low|high --water simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
-                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm   (scripted tests; no window unless --window)");
+                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --icon-sheet   (scripted tests; no window unless --window)");
                     std::process::exit(0);
                 }
                 _ => return Err(format!("unknown option {a} (try --help)")),
