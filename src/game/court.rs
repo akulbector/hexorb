@@ -171,6 +171,17 @@ fn landing(w: &World, t: u32, k: i32) -> Option<i32> {
     None
 }
 
+/// The layer a creature lands on when it walks from layer `k` of column
+/// `from` into column `to`. It walks in at its old height before it steps
+/// up or down, so a step down needs headroom in `to` at the old height
+/// and a step up needs headroom over `from` at the new one; a lamp over a
+/// doorway beside higher ground blocks the way in from that side.
+fn passage(w: &World, from: u32, k: i32, to: u32) -> Option<i32> {
+    let h = landing(w, to, k)?;
+    let head = if h < k { w.get(to, k + 1) } else { w.get(from, h + 1) };
+    (!head.is_solid() || head.def().gate).then_some(h)
+}
+
 impl Route {
     fn next(&mut self, w: &World, start: u32, y: i32, goal: u32) -> Option<u32> {
         if start == goal {
@@ -178,6 +189,9 @@ impl Route {
         }
         self.queue.clear();
         self.seen.clear();
+        // A creature on the edge of a higher neighbour stands above its own
+        // column's floor; plan from the floor it will drop to.
+        let y = landing(w, start, y).unwrap_or(y);
         self.queue.push((start, y, start));
         self.seen.insert(start);
         let mut i = 0;
@@ -188,7 +202,7 @@ impl Route {
                 if self.seen.contains(&n) || !w.is_loaded(n) {
                     continue;
                 }
-                let Some(h) = landing(w, n, k) else { continue };
+                let Some(h) = passage(w, t, k, n) else { continue };
                 let via = if t == start { n } else { first };
                 if n == goal {
                     return Some(via);
@@ -483,6 +497,25 @@ mod tests {
         run(&mut w, &mut courts, &mut mobs, &p, night, 60);
         assert!(!asleep(&mobs, 0), "no bed is left, so nobody lies on the floor");
         assert!(asleep(&mobs, 2));
+    }
+
+    #[test]
+    fn a_resident_walks_to_a_spare_bed_in_another_house() {
+        for gone in 1..6 {
+            let (mut w, s, mut courts, mut mobs, p) = night_court();
+            let t = s.tile(&w.grid.lat, (0, 0));
+            let night = -w.grid.center(t);
+            remove_bed(&mut w, s, 0);
+            remove_bed(&mut w, s, 6);
+            run(&mut w, &mut courts, &mut mobs, &p, night, 1);
+            let people = courts.records[&t].people;
+            let i = mobs.index_of(people[gone]).unwrap();
+            mobs.list.remove(i);
+            run(&mut w, &mut courts, &mut mobs, &p, night, 1800);
+            let m = &mobs.list[mobs.index_of(people[0]).unwrap()];
+            assert_eq!(m.body.tile, bed_tile(&w, s, gone), "resident 0 reached the bed of house {gone}, at {} {}", m.body.tile, m.body.y);
+            assert!(m.asleep());
+        }
     }
 
     #[test]
