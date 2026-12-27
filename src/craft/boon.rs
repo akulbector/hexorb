@@ -113,7 +113,7 @@ mod tests {
         assert_eq!(inv.slot(1),Some(st));
         let msg = Msg::Inventory{ slots:Box::new(*inv.slots()) };
         assert!(matches!(Msg::decode(&msg.encode()[4..]), Ok(Msg::Inventory{slots}) if *slots == *inv.slots()));
-        let msg = Msg::StoreContents{cell:5, slots:vec![Some(st)]};
+        let msg = Msg::StoreContents{cell:crate::net::StoreKey::Creature(5), slots:vec![Some(st)]};
         let mut bytes = msg.encode();
         assert!(matches!(Msg::decode(&bytes[4..]),Ok(Msg::StoreContents{slots,..}) if slots == [Some(st)]));
         *bytes.last_mut().unwrap() = 255;

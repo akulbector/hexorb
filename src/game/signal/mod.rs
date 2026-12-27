@@ -224,7 +224,7 @@ impl Signals {
 
     /// A stored item thrown out of dropper `c` into the cell in front.
     fn throw_out(&mut self, w: &World, around: &mut Around, c: Cell, front: (u32, i32)) {
-        let Some(slots) = around.storage.boxes.get_mut(&w.cell_of(c)) else { return };
+        let Some(slots) = around.storage.boxes.get_mut(&w.cell_of(c).into()) else { return };
         let Some(slot) = slots.slots.iter_mut().find(|s| s.is_some()) else { return };
         let Some(stack) = *slot else { return };
         *slot = (stack.count > 1).then(|| Stack { count: stack.count - 1, ..stack });

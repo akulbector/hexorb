@@ -10,14 +10,14 @@ mod draw;
 use draw::{inv_layout, store_layout};
 
 pub(super) struct OpenStore {
-    pub cell: Cell,
+    pub cell: crate::net::StoreKey,
     pub slots: Vec<Option<craft::Stack>>,
     /// Unified slot cursor: 0..SLOTS player, SLOTS..SLOTS + slots.len() container.
     pub cursor: usize,
 }
 
 impl OpenStore {
-    pub fn new(cell: Cell, slots: Vec<Option<craft::Stack>>) -> Self {
+    pub fn new(cell: crate::net::StoreKey, slots: Vec<Option<craft::Stack>>) -> Self {
         let cursor = if slots.is_empty() { 0 } else { SLOTS };
         Self { cell, slots, cursor }
     }
@@ -64,7 +64,7 @@ impl InvUi {
     /// Show new contents for the open container at `cell`, if that is the
     /// one open. A picked container slot whose stack changed (another
     /// player took it) is let go. False when another container is open.
-    pub fn refresh_store(&mut self, cell: Cell, slots: &[Option<craft::Stack>]) -> bool {
+    pub fn refresh_store(&mut self, cell: crate::net::StoreKey, slots: &[Option<craft::Stack>]) -> bool {
         let Some(open) = &mut self.store else { return false };
         if open.cell != cell {
             return false;

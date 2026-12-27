@@ -140,13 +140,13 @@ fn every_message() -> Vec<Msg> {
         Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },
         Msg::InvAction { action: InvAction::Craft { recipe: 4 } },
         Msg::InvAction { action: InvAction::Drop { slot: 3, all: true } },
-        Msg::OpenStore { cell: 42 },
+        Msg::OpenStore { cell: StoreKey::Block((42, 5)) },
         Msg::CloseStore,
-        Msg::StoreContents { cell: 42, slots: vec![Stack::new(craft::STONE, 5), None, Stack::with_durability(craft::WOOD_PICK, 1, 20)] },
-        Msg::StoreContents { cell: 42, slots: vec![] },
-        Msg::StoreAction { cell: 42, op: StoreOp::MoveOrSwap { from: 0, to: SLOTS as u8 } },
-        Msg::StoreAction { cell: 42, op: StoreOp::Split { from: SLOTS as u8, to: 1 } },
-        Msg::StoreAction { cell: 42, op: StoreOp::QuickMove { slot: SLOTS as u8 } },
+        Msg::StoreContents { cell: StoreKey::Block((42, 5)), slots: vec![Stack::new(craft::STONE, 5), None, Stack::with_durability(craft::WOOD_PICK, 1, 20)] },
+        Msg::StoreContents { cell: StoreKey::Block((42, 5)), slots: vec![] },
+        Msg::StoreAction { cell: StoreKey::Block((42, 5)), op: StoreOp::MoveOrSwap { from: 0, to: SLOTS as u8 } },
+        Msg::StoreAction { cell: StoreKey::Block((42, 5)), op: StoreOp::Split { from: SLOTS as u8, to: 1 } },
+        Msg::StoreAction { cell: StoreKey::Block((42, 5)), op: StoreOp::QuickMove { slot: SLOTS as u8 } },
         Msg::RaftAction { action: RaftAction::Place { cell: 99, slot: 1 } },
         Msg::RaftAction { action: RaftAction::Board { id: 1 << 30 | 7 } },
         Msg::RaftAction { action: RaftAction::Leave },
@@ -172,16 +172,20 @@ fn bad_raft_messages_are_rejected() {
 
 #[test]
 fn bad_store_messages_are_rejected() {
+    for tag in [32, 34, 35] {
+        assert!(Msg::decode(&[tag, 2, 0, 0, 0, 0]).is_err());
+        assert!(Msg::decode(&[tag, 1, 0]).is_err());
+    }
     // StoreContents with slot count > MAX_STORE_SLOTS.
     let mut bad = vec![34];
-    bad.extend_from_slice(&42u64.to_le_bytes());
+    bad.extend_from_slice(&[0, 42, 0, 0, 0, 5, 0]);
     bad.push((MAX_STORE_SLOTS + 1) as u8);
     assert!(Msg::decode(&bad).is_err());
     // StoreAction with out-of-range slots or unknown op.
     let bad_slot = (SLOTS + MAX_STORE_SLOTS) as u8;
     for op in [&[0u8][..], &[1, bad_slot, 0], &[2, 0, bad_slot], &[3, bad_slot]] {
         let mut bytes = vec![35];
-        bytes.extend_from_slice(&42u64.to_le_bytes());
+        bytes.extend_from_slice(&[0, 42, 0, 0, 0, 5, 0]);
         bytes.extend_from_slice(op);
         assert!(Msg::decode(&bytes).is_err());
     }

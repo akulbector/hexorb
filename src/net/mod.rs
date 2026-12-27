@@ -42,7 +42,34 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 24;
+pub const PROTOCOL: u32 = 25;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum StoreKey {
+    Block((u32, i32)),
+    Creature(u32),
+}
+
+impl From<(u32, i32)> for StoreKey {
+    fn from(cell: (u32, i32)) -> Self { Self::Block(cell) }
+}
+
+impl StoreKey {
+    pub fn write(self, w: &mut W) {
+        match self {
+            Self::Block((t, k)) => { w.u8(0); w.u32(t); w.u16(k as u16); }
+            Self::Creature(id) => { w.u8(1); w.u32(id); }
+        }
+    }
+
+    pub fn read(r: &mut R) -> Result<Self, String> {
+        match r.u8()? {
+            0 => Ok(Self::Block((r.u32()?, i32::from(r.u16()?)))),
+            1 => Ok(Self::Creature(r.u32()?)),
+            _ => Err("Unknown storage key".into()),
+        }
+    }
+}
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -220,13 +247,13 @@ pub enum Msg {
     /// the surface
     Respawned,
     /// guest -> host: open the storage container at `cell`
-    OpenStore { cell: u64 },
+    OpenStore { cell: StoreKey },
     /// guest -> host: closed the open storage container
     CloseStore,
     /// host -> guest: contents of the container at `cell` (empty closes it)
-    StoreContents { cell: u64, slots: Vec<Option<Stack>> },
+    StoreContents { cell: StoreKey, slots: Vec<Option<Stack>> },
     /// guest -> host: move, split or quick-move inside the open container at `cell`
-    StoreAction { cell: u64, op: StoreOp },
+    StoreAction { cell: StoreKey, op: StoreOp },
     /// guest -> host: place, board, steer, leave or break a water raft
     RaftAction { action: RaftAction },
     /// host -> guest: tile ids of Hexfolk courts discovered so far (shown on the wayglass)

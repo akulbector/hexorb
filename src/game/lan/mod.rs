@@ -293,7 +293,7 @@ pub struct Client {
     /// their journey through a well, until it arrives
     journey: Option<wells_net::Journey>,
     /// storage container cell currently open on this client
-    pub open_store: Option<(u32, i32)>,
+    pub open_store: Option<crate::net::StoreKey>,
 }
 
 pub struct HostNet {

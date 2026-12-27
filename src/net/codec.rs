@@ -383,8 +383,8 @@ fn get_moved(r: &mut R) -> Result<Msg, String> {
     Ok(Msg::Moved { realm, dir, y })
 }
 
-fn put_store_contents(w: &mut W, cell: u64, slots: &[Option<Stack>]) {
-    w.u64(cell);
+fn put_store_contents(w: &mut W, cell: StoreKey, slots: &[Option<Stack>]) {
+    cell.write(w);
     w.u8(slots.len() as u8);
     for s in slots {
         match s {
@@ -399,7 +399,7 @@ fn put_store_contents(w: &mut W, cell: u64, slots: &[Option<Stack>]) {
 }
 
 fn get_store_contents(r: &mut R) -> Result<Msg, String> {
-    let cell = r.u64()?;
+    let cell = StoreKey::read(r)?;
     let n = r.u8()? as usize;
     if n > MAX_STORE_SLOTS || n.saturating_mul(6) > r.remaining() {
         return Err("Invalid container slot count".into());
@@ -596,10 +596,11 @@ impl Msg {
             }
             Msg::Wake => {}
             Msg::Courts(data)=>w.bytes(data),
-            Msg::EnterWell { cell } | Msg::OpenStore { cell } => w.u64(*cell),
+            Msg::EnterWell { cell } => w.u64(*cell),
+            Msg::OpenStore { cell } => cell.write(w),
             Msg::StoreContents { cell, slots } => put_store_contents(w, *cell, slots),
             Msg::StoreAction { cell, op } => {
-                w.u64(*cell);
+                cell.write(w);
                 put_store_op(w, *op);
             }
             Msg::RaftAction { action } => put_raft_action(w, *action),
@@ -724,10 +725,10 @@ impl Msg {
                 1 => Msg::Mode(true),
                 _ => return Err("Unknown world mode".into()),
             },
-            32 => Msg::OpenStore { cell: r.u64()? },
+            32 => Msg::OpenStore { cell: StoreKey::read(&mut r)? },
             33 => Msg::CloseStore,
             34 => get_store_contents(&mut r)?,
-            35 => Msg::StoreAction { cell: r.u64()?, op: get_store_op(&mut r)? },
+            35 => Msg::StoreAction { cell: StoreKey::read(&mut r)?, op: get_store_op(&mut r)? },
             36 => Msg::RaftAction { action: get_raft_action(&mut r)? },
             42 => {
                 let n = r.count(4)?;
