@@ -27,7 +27,7 @@ fn row(r: i32) -> impl Iterator<Item = (Hex, f32)> {
 }
 
 impl PlaceBuilder<'_> {
-    pub(super) fn build_wreck(&mut self) {
+    pub(super) fn build_wreck_v8(&mut self) {
         let k = self.ps.site.floor;
         let under = k < self.ctx.spec.sea_level;
         for r in ROWS {
@@ -142,6 +142,39 @@ impl PlaceBuilder<'_> {
         // stands on the beach the way a tree trunk would.
         for q in 0..=3 {
             self.put((q, -3), if q < 2 { k + 1 } else { k }, PINE_LOG);
+        }
+    }
+}
+
+impl PlaceBuilder<'_> {
+    pub(super) fn build_wreck(&mut self) {
+        let k = self.ps.site.floor;
+        // A continuous rail follows the outside of the deck. Keep the
+        // hold open above both crates, even on a submerged wreck.
+        for r in ROWS {
+            for (p, x) in row(r) {
+                for dy in 1..=8 {
+                    self.clear_fill(p, k + dy);
+                }
+                self.put(p, k - 2, SAND);
+                self.put(p, k - 1, SAND);
+                self.put(p, k, PLANKS);
+                let rail = r.abs() == 2 || x <= -3.5 || x >= 2.5;
+                if rail {
+                    self.put(p, k + 1, PLANKS);
+                    self.put(p, k + 2, if x >= 3. { PLANKS } else { PLANK_SLAB });
+                } else if r != 0 || !(-2. ..=0.).contains(&x) {
+                    self.put(p, k + 1, PLANKS);
+                }
+            }
+        }
+        self.put_crate((-2, 0), k + 1);
+        if splitmix(self.ctx.seed ^ self.tile((0, 0)) as u64).is_multiple_of(2) {
+            self.put_crate((2, 0), k + 2);
+        }
+        // A single narrow spar leans aft in two connected steps.
+        for (q, dy) in [(1, 2), (1, 3), (0, 3), (0, 4), (0, 5), (-1, 5), (-1, 6)] {
+            self.put((q, 0), k + dy, FENCE);
         }
     }
 }

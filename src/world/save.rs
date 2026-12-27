@@ -47,7 +47,7 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// regions can be made on their own. Version 5 adds ruined wells, version 6
 /// adds the ember hearth in Cinderdeep, and version 7 adds mines, vaults,
 /// wrecks, watchcairns, sun spires and court banner spires.
-pub const GENERATOR_VERSION: u32 = 8;
+pub const GENERATOR_VERSION: u32 = 9;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// version 6 changes only the core, so edits from version 2 are kept.

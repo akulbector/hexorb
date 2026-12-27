@@ -522,6 +522,7 @@ impl PlaceBuilder<'_> {
             PlaceKind::Mine => self.build_mine(),
             PlaceKind::Vault => self.build_vault(),
             PlaceKind::Wreck if self.ctx.gen_version < 8 => self.build_wreck_v7(),
+            PlaceKind::Wreck if self.ctx.gen_version == 8 => self.build_wreck_v8(),
             PlaceKind::Wreck => self.build_wreck(),
             PlaceKind::Tower => self.build_tower(),
             PlaceKind::SunSpire => self.build_sun_spire(),
@@ -569,6 +570,8 @@ impl PlaceBuilder<'_> {
                 self.put(mid, k + 4, STONE);
                 for side in [-1, 1] {
                     let wall = rotate((d, side), arm);
+                    // The first inner wall belongs to the hub, including its loot nook.
+                    if self.ctx.gen_version >= 9 && hex_dist(wall) == 1 { continue; }
                     self.put(wall, k, STONE);
                     if d % 2 == 0 {
                         // Timber prop post and cross-brace.
@@ -815,4 +818,36 @@ pub(super) fn stamp_places(ctx: &GenCtx, region: usize, out: &mut Region, cells:
     places(ctx, region, |ps| {
         PlaceBuilder { ps, ctx, region, out, cells }.build();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_loot_crates_survive_every_rotation() {
+        let ctx = GenCtx::new(&Grid::new(PlanetSpec::new(80)), 42);
+        let n = ctx.spec.layers as usize;
+        let mut cells = vec![Voxel::from(STONE); crate::planet::SLOTS * n];
+        for &kind in PlaceKind::ALL {
+            for turn in 0..6 {
+                let origin = Pt { f: 0, i: 16, j: 16 };
+                let ps = PlaceSite { kind, site: Site { origin, turn, floor: 35, biome: biomes::MEADOW } };
+                let regions: std::collections::BTreeSet<_> =
+                    ps.footprint(&ctx.lat, ctx.gen_version).map(Grid::region_of).collect();
+                let mut count = 0;
+                for region in regions {
+                    cells.fill(STONE.into());
+                    let mut out = Region::blank(n);
+                    PlaceBuilder { ps, ctx: &ctx, region, out: &mut out, cells: &mut cells }.build();
+                    for (t, k, _) in out.loot_crates {
+                        assert_eq!(cells[slot(t) * n + k as usize].block(), CRATE, "{kind:?} turn {turn}");
+                        count += 1;
+                    }
+                }
+                assert!(count > 0);
+                if kind == PlaceKind::Mine { assert_eq!(count, 3); }
+            }
+        }
+    }
 }
