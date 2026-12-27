@@ -12,9 +12,10 @@ const WORLD: &[(&str, &str)] = &[
     ("WASD", "Move"),
     ("WW / Ctrl / R", "Sprint"),
     ("Space", "Jump / swim / rise"),
-    ("Shift", "Descend"),
+    ("Shift", "Descend / get off"),
     ("Left click", "Hit / dig (hold)"),
     ("Right click", "Place / use / trade"),
+    ("  on an animal", "Feed / fit / ride"),
     ("Hold right", "Eat / draw / guard"),
     ("1-9 / wheel", "Select slot"),
     ("Q / Shift Q", "Drop one / stack"),
@@ -314,7 +315,7 @@ impl Game {
             let x = left + (22. + col as f32 * 376.) * s;
             hud.text(x, top + 21. * s, title, 2.5 * s, GOLD);
             for (i, &(key, action)) in rows.iter().enumerate() {
-                let spacing = if self.creative { 21. } else { 22.5 };
+                let spacing = if self.creative { 20. } else { 21.5 };
                 let action = match (self.creative, key) {
                     (true, "E / C") => "Palette / craft",
                     (true, "Wheel") => "Pages / recipes",
