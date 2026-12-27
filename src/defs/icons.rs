@@ -4,7 +4,7 @@
 //! look on the top and the sides. Callstones are pictured from their
 //! creature's model instead (`game/calls.rs`).
 
-use super::blocks::{Block, Shape};
+use super::blocks::{Block, BlockDef, Shape, Tick};
 use super::items::{ITEMS, Item};
 use super::looks::{Look, Pattern};
 use super::sprites::SIZE;
@@ -46,13 +46,17 @@ pub fn draws_as_column(b: Block) -> bool {
         && !d.rail && d.tray.is_none() && d.shape != Shape::Hatch
 }
 
-// The column is a hexagon of corner radius 1 with a flat edge toward the
-// eye, `HEIGHT` tall, seen from 38 degrees above.
-const HEIGHT: f32 = 1.1;
+// The column is a hexagon of corner radius 1 with a corner toward the eye,
+// so two sides show as on a cube drawn in perspective. It is `HEIGHT` tall
+// and seen from 56 degrees above, steep enough that the top shows as a
+// hexagon and the block does not read as a barrel.
+const HEIGHT: f32 = 1.0;
 const APOTHEM: f32 = 0.866_025_4;
-const PITCH: f32 = 0.66;
-/// Pixels per unit, so the column is 14 pixels wide.
-const SCALE: f32 = 7.0;
+const PITCH: f32 = 0.98;
+/// Pixels per unit, so the column is 11 pixels wide and 15 tall.
+const SCALE: f32 = 6.6;
+/// The background of an inventory cell, seen through glass.
+const CELL: [f32; 3] = [0.09, 0.15, 0.22];
 
 /// One flat side of a convex solid: points p with `normal . p <= offset`.
 #[derive(Clone, Copy)]
@@ -69,7 +73,7 @@ fn pieces(shape: Shape) -> Vec<Vec<Plane>> {
             Plane { normal: Vec3::NEG_Y, offset: -y0 * HEIGHT },
         ];
         for i in 0..6 {
-            let a = (30.0 + 60.0 * i as f32).to_radians();
+            let a = (60.0 * i as f32).to_radians();
             planes.push(Plane { normal: Vec3::new(a.cos(), 0.0, a.sin()), offset: APOTHEM });
         }
         if cut {
@@ -106,15 +110,35 @@ fn enter(planes: &[Plane], origin: Vec3, dir: Vec3) -> Option<(f32, usize)> {
     hit.filter(|_| t0 < t1).map(|p| (t0, p))
 }
 
-/// The look's colour at `point` on a face with outward `normal`, before shading.
-fn texel(look: &Look, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3]> {
+/// Block `def`'s colour at `point` on a face with outward `normal`,
+/// before shading.
+fn texel(def: &BlockDef, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3]> {
     let cell = |v: f32| (v * 8.0).clamp(0.0, 7.0) as u32;
-    if normal.y.abs() > 0.5 {
-        let (u, v) = ((point.x + 1.0) * 0.5, (point.z + APOTHEM) / (2.0 * APOTHEM));
-        return top_pixel(look, point, cell(u), cell(v), seed);
-    }
-    let along = Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5;
-    look.side_pixel(cell(along), cell(1.0 - point.y / HEIGHT), seed)
+    let look = &def.look;
+    let (u, v, c) = if normal.y.abs() > 0.5 {
+        let (u, v) = (cell((point.x + APOTHEM) / (2.0 * APOTHEM)), cell((point.z + 1.0) * 0.5));
+        // farmland shows its furrows on top
+        let furrow = matches!(def.tick, Some((_, _, Tick::Moisture))) && v % 2 == 1;
+        (u, v, top_pixel(look, point, u, v, seed)?.map(|c| if furrow { c * 0.62 } else { c }))
+    } else {
+        let (u, v) = side_uv(normal, point);
+        (cell(u), cell(v), look.side_pixel(cell(u), cell(v), seed)?)
+    };
+    let hole = crate::noise::hash01(u as i64, v as i64, seed as i64 + normal.x.to_bits() as i64, 0x1C4);
+    Some(if def.sapling.is_some() && hole < 0.22 {
+        // leaves have dark gaps between them
+        c.map(|x| x * 0.35)
+    } else if def.translucent && c == look.a {
+        // glass lets the cell behind show through
+        [0, 1, 2].map(|i| c[i] + (CELL[i] - c[i]) * 0.55)
+    } else {
+        c
+    })
+}
+
+/// Where `point` lies on a side face, from 0 to 1 across and down.
+fn side_uv(normal: Vec3, point: Vec3) -> (f32, f32) {
+    (Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5, 1.0 - point.y / HEIGHT)
 }
 
 /// The top of a block: the end rings of a log, the turf of a capped block,
@@ -136,7 +160,7 @@ fn top_pixel(look: &Look, point: Vec3, u: u32, v: u32, seed: u32) -> Option<[f32
 
 /// How bright a face is: lit from the upper left.
 fn shade(normal: Vec3, glow: bool) -> f32 {
-    let s = if normal.y > 0.5 { 1.0 } else if normal.x < -0.3 { 0.8 } else if normal.x > 0.3 { 0.5 } else { 0.64 };
+    let s = if normal.y > 0.5 { 1.0 } else if normal.x < -0.3 { 0.82 } else if normal.x > 0.3 { 0.56 } else { 0.68 };
     if glow { 1.0 - (1.0 - s) * 0.4 } else { s }
 }
 
@@ -147,7 +171,7 @@ fn column(b: Block) -> Pixels {
     let (sin, cos) = PITCH.sin_cos();
     let (right, up, dir) = (Vec3::X, Vec3::new(0.0, cos, -sin), Vec3::new(0.0, -sin, -cos));
     // middle of the column on screen, between its lowest front and highest back point
-    let mid = (HEIGHT * cos + 2.0 * APOTHEM * sin) * 0.5 - APOTHEM * sin;
+    let mid = (HEIGHT * cos + 2.0 * sin) * 0.5 - sin;
     let mut p: Pixels = [[None; SIZE]; SIZE];
     // which face each pixel shows: 0 none, 1 a top, 2 and up a side or riser
     let mut faces = [[0u8; SIZE]; SIZE];
@@ -160,7 +184,7 @@ fn column(b: Block) -> Pixels {
                 let plane = solids[n][i];
                 let point = origin + dir * t;
                 let fire = fire_pixel(def.icon_fire, plane.normal, point);
-                let base = fire.or_else(|| texel(&def.look, plane.normal, point, b.0 as u32));
+                let base = fire.or_else(|| texel(def, plane.normal, point, b.0 as u32));
                 *px = base.map(|c| c.map(|v| v * shade(plane.normal, def.look.glow || fire.is_some())));
                 faces[y][x] = if plane.normal.y > 0.5 { 1 } else { 2 + (n * 16 + i) as u8 };
             }
@@ -187,10 +211,11 @@ fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
     }
 }
 
-/// The fire opening on the front of a furnace, if `point` is in it.
+/// The fire opening on the left front side of a furnace, if `point` is in it.
 fn fire_pixel(fire: Option<[f32; 3]>, normal: Vec3, point: Vec3) -> Option<[f32; 3]> {
-    let fire = fire.filter(|_| normal.z > 0.9)?;
-    let (u, v) = ((point.x + 0.5) * 8.0, (1.0 - point.y / HEIGHT) * 8.0);
+    let fire = fire.filter(|_| normal.x < -0.3 && normal.z > 0.3)?;
+    let (u, v) = side_uv(normal, point);
+    let (u, v) = (u * 8.0, v * 8.0);
     let flame = (2.5..5.5).contains(&u) && (5.0..7.0).contains(&v) || (3.5..4.5).contains(&u) && (4.0..5.0).contains(&v);
     let opening = (1.0..7.0).contains(&u) && (3.0..7.0).contains(&v);
     if flame { Some(fire) } else if opening { Some([0.08, 0.06, 0.06]) } else { None }
