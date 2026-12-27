@@ -235,7 +235,7 @@ impl Game {
             return;
         }
         let s = hud.scale;
-        let (cx, top) = (hud.w * 0.5, 14.0 * s);
+        let (cx, top) = (hud.w * 0.5, wayglass_top(hud.w, s));
         let half = 120.0 * s;
         hud.rect(cx - half, top + 5.0 * s, cx + half, top + 7.0 * s, [0.0, 0.0, 0.0, 0.45]);
         let up = self.player.up();
@@ -282,6 +282,19 @@ impl Game {
             hud.hex(x, top + 6.0 * s, r + 1.2 * s, [0.04, 0.05, 0.08, 0.85]);
             hud.hex(x, top + 6.0 * s, r, [c[0], c[1], c[2], 0.95]);
         }
+    }
+}
+
+fn wayglass_top(width: f32, scale: f32) -> f32 {
+    // Allow room for the air row as well as food and health.
+    if width * 0.5 - 128. * scale < 530. * scale { 39. * scale } else { 14. * scale }
+}
+
+#[test]
+fn narrow_wayglass_clears_the_vitals() {
+    for (w, h) in [(706., 720.), (800., 600.)] {
+        let s = text::ui_scale(w, h);
+        assert!(wayglass_top(w, s) - 2. * s > 27. * s);
     }
 }
 

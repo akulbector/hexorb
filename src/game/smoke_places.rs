@@ -54,6 +54,11 @@ impl Game {
         }
 
         self.shoot_court_far(r);
+        for (kind, file) in [(PlaceKind::Tower, "smoke_far_tower.png"), (PlaceKind::SunSpire, "smoke_far_spire.png")] {
+            if let Some(ps) = picked[kind as usize] {
+                self.shoot_surface_place(r, ps, file, 58, 22., 6.);
+            }
+        }
     }
 
     fn shoot_mine(&mut self, r: &mut Renderer, ps: PlaceSite) {
@@ -146,6 +151,8 @@ impl Game {
         self.stand_looking(stand, (k + 22.0).max(ground + 12.0), self.cell_point(centre, k + 5.0));
         self.sync_viewpoint_chunks(r, self.player.up(), self.player.body.y, true);
         self.render_shot(r, "smoke_place_court_far.png", true, false);
+        self.render_shot_sized(r, "smoke_wayglass_706.png", 706, 600, true, false);
+        self.render_shot_sized(r, "smoke_wayglass_800.png", 800, 600, true, false);
     }
 
     fn open_view_dir(&self, centre: u32, dist: usize) -> Vec3 {
