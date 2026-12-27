@@ -125,6 +125,9 @@ impl Game {
         self.realm.world.set_raw(tile, layer, old);
         self.respawn();
         self.ui_pair(r, "death");
+        self.open_pause();
+        self.ui_pair(r, "pause");
+        self.close_pause();
         let mut m = menu::Menu::new("Player".into());
         menu_pair(r, &mut m, "main");
         m.screen = menu::Screen::Settings;
@@ -176,6 +179,8 @@ impl Game {
         m.worlds.new_name = "Planet 5".into();
         m.worlds.size = 3;
         menu_pair(r, &mut m, "create");
+        m.screen = menu::Screen::Rename;
+        menu_pair(r, &mut m, "rename");
         m.screen = menu::Screen::Delete;
         menu_pair(r, &mut m, "delete");
     }

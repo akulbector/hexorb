@@ -22,7 +22,7 @@ impl Game {
 
     /// Holding the right button with a sword raises it to guard.
     pub(super) fn guarding(&self) -> bool {
-        self.held().is_sword() && self.mouse_right && !self.craft_open
+        self.held().is_sword() && self.mouse_right && !self.craft_open && !self.pause_open && !self.settings_open && !self.help
     }
 
     fn can_be_hurt(&self) -> bool {
@@ -35,9 +35,10 @@ impl Game {
         if !self.can_be_hurt() {
             return;
         }
-        // the world does not pause while crafting, so a hit closes the screen
+        // the world does not pause while crafting or on LAN, so a hit closes the screen
         self.help = false;
         self.close_craft();
+        self.close_pause();
         self.wake();
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;
@@ -93,6 +94,7 @@ impl Game {
         self.wake();
         self.particles.clear();
         self.close_craft();
+        self.close_pause();
         // stalkers near the spawn point are removed (on a guest the host does
         // it), and for a few seconds no stalker targets or hurts the player
         self.realm.mobs.clear_stalkers_near(self.realm.world.spec(), self.player.body.dir);
@@ -108,6 +110,9 @@ impl Game {
 
     /// One simulation step of `dt` seconds (always STEP outside tests).
     pub(super) fn update(&mut self, dt: f32) {
+        if self.is_paused() {
+            return;
+        }
         if self.smoke && self.smoke_net.is_none() {
             self.smoke_script();
         }

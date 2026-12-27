@@ -38,7 +38,7 @@ impl Cli {
         Self::parse_args(&std::env::args().skip(1).collect::<Vec<_>>())
     }
 
-    fn parse_args(args: &[String]) -> Result<Cli, String> {
+    pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {
         let mut c = Cli {
             smoke: false,
             realm_smoke: false,

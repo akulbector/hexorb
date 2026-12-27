@@ -289,7 +289,7 @@ impl Game {
     /// release. A guest asks the host to throw.
     pub(super) fn aim(&mut self, dt: f32) {
         let def = self.held().def();
-        if def.draw <= 0.0 || self.craft_open || self.lost_reason().is_some() {
+        if def.draw <= 0.0 || self.craft_open || self.pause_open || self.settings_open || self.help || self.lost_reason().is_some() {
             self.drawn = 0.0;
             return;
         }

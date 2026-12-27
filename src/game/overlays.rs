@@ -19,8 +19,7 @@ const WORLD: &[(&str, &str)] = &[
     ("1-9 / wheel", "Select slot"),
     ("Q / Shift Q", "Drop one / stack"),
     ("E / C", "Inventory / craft"),
-    ("Esc", "Release mouse"),
-    ("Esc twice", "Save and quit"),
+    ("Esc", "Pause menu"),
     ("G", "Mode (solo / host)"),
 ];
 const PANELS: &[(&str, &str)] = &[
@@ -41,6 +40,34 @@ const PANELS: &[(&str, &str)] = &[
     ("H / Esc", "Close help"),
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PauseBtn {
+    Resume,
+    Settings,
+    SaveToMenu,
+    QuitGame,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PauseAction {
+    None,
+    SaveToMenu,
+    QuitGame,
+}
+
+const PAUSE_BUTTONS: [(PauseBtn, &str); 4] = [
+    (PauseBtn::Resume, "Resume"),
+    (PauseBtn::Settings, "Settings"),
+    (PauseBtn::SaveToMenu, "Save and quit to menu"),
+    (PauseBtn::QuitGame, "Quit game"),
+];
+
+struct PauseLayout {
+    scale: f32,
+    panel: [f32; 4],
+    buttons: [([f32; 4], PauseBtn, &'static str); 4],
+}
+
 struct SettingsLayout {
     scale: f32,
     panel: [f32; 4],
@@ -48,35 +75,108 @@ struct SettingsLayout {
 }
 
 impl Game {
-    pub(super) fn overlay_key(&mut self, key: KeyCode) -> bool {
-        if key == KeyCode::KeyH || (self.help && key == KeyCode::Escape) {
-            self.help = !self.help;
-            if self.help {
-                self.settings_open = false;
-            }
-            self.pending_attack = false;
-            self.pending_place = false;
-            self.mouse_left = false;
-            self.mouse_right = false;
-            self.drawn = 0.0;
-            return true;
+    fn close_settings(&mut self) {
+        self.settings_open = false;
+        if !self.pause_open {
+            self.regrab = true;
         }
-        if key == KeyCode::KeyV && !self.help && !self.craft_open {
-            self.settings_open = !self.settings_open;
-            if self.settings_open {
-                self.ungrab = true;
-            } else {
+    }
+
+    fn pause_layout(w: f32, h: f32) -> PauseLayout {
+        let s = text::ui_scale(w, h).min(h / 480.0);
+        let bw = (360.0 * s).min(w - 40.0 * s);
+        let bh = 34.0 * s;
+        let gap = 10.0 * s;
+        let pw = (bw + 32.0 * s).min(w - 20.0 * s);
+        let top_pad = 50.0 * s;
+        let n = PAUSE_BUTTONS.len();
+        let ph = top_pad + n as f32 * bh + (n - 1) as f32 * gap + 20.0 * s;
+        let left = (w - pw) * 0.5;
+        let top = (h - ph) * 0.5;
+        let x0 = (w - bw) * 0.5;
+        let buttons = std::array::from_fn(|i| {
+            let y = top + top_pad + i as f32 * (bh + gap);
+            let (btn, label) = PAUSE_BUTTONS[i];
+            ([x0, y, x0 + bw, y + bh], btn, label)
+        });
+        PauseLayout { scale: s, panel: [left, top, left + pw, top + ph], buttons }
+    }
+
+    fn pause_activate(&mut self, btn: PauseBtn) -> PauseAction {
+        match btn {
+            PauseBtn::Resume => {
+                self.pause_open = false;
                 self.regrab = true;
+                PauseAction::None
             }
-            return true;
+            PauseBtn::Settings => {
+                self.settings_open = true;
+                self.settings_sel = 0;
+                PauseAction::None
+            }
+            PauseBtn::SaveToMenu => PauseAction::SaveToMenu,
+            PauseBtn::QuitGame => PauseAction::QuitGame,
         }
+    }
+
+    pub(super) fn pause_key(&mut self, key: KeyCode) -> PauseAction {
+        let n = PAUSE_BUTTONS.len();
+        match key {
+            KeyCode::Escape => self.pause_activate(PauseBtn::Resume),
+            KeyCode::ArrowUp | KeyCode::KeyW => {
+                self.pause_sel = (self.pause_sel + n - 1) % n;
+                PauseAction::None
+            }
+            KeyCode::ArrowDown | KeyCode::KeyS | KeyCode::Tab => {
+                self.pause_sel = (self.pause_sel + 1) % n;
+                PauseAction::None
+            }
+            KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
+                self.pause_activate(PAUSE_BUTTONS[self.pause_sel].0)
+            }
+            _ => PauseAction::None,
+        }
+    }
+
+    pub(super) fn pause_hover(&mut self, x: f32, y: f32) {
+        let (w, h) = self.screen;
+        let layout = Self::pause_layout(w, h);
+        if let Some(i) = layout.buttons.iter().position(|(r, _, _)| crate::menu::hit_rect(*r, x, y)) {
+            self.pause_sel = i;
+        }
+    }
+
+    pub(super) fn pause_click(&mut self, x: f32, y: f32) -> PauseAction {
+        let (w, h) = self.screen;
+        let layout = Self::pause_layout(w, h);
+        for (i, (r, btn, _)) in layout.buttons.into_iter().enumerate() {
+            if crate::menu::hit_rect(r, x, y) {
+                self.pause_sel = i;
+                return self.pause_activate(btn);
+            }
+        }
+        PauseAction::None
+    }
+
+    pub(super) fn draw_pause(&self, hud: &mut Hud) {
+        hud.rect(0.0, 0.0, hud.w, hud.h, [0.02, 0.03, 0.06, 0.50]);
+        let layout = Self::pause_layout(hud.w, hud.h);
+        let s = layout.scale;
+        let [left, top, right, bottom] = layout.panel;
+        hud.rect(left, top, right, bottom, PANEL);
+        let title = "Paused";
+        let tpx = Hud::fit_px(title, 2.5 * s, right - left - 20.0 * s);
+        hud.text((hud.w - Hud::text_width(title, tpx)) * 0.5, top + 14.0 * s, title, tpx, GOLD);
+        for (i, (rect, _, label)) in layout.buttons.into_iter().enumerate() {
+            crate::menu::draw_button(hud, rect, label, i == self.pause_sel, false);
+        }
+    }
+
+    pub(super) fn overlay_key(&mut self, key: KeyCode) -> bool {
         if self.settings_open {
             let n = crate::settings::SettingRow::ALL.len() + 1;
             match key {
-                KeyCode::Escape => {
-                    self.settings_open = false;
-                    self.regrab = true;
-                }
+                KeyCode::Escape | KeyCode::KeyV => self.close_settings(),
                 KeyCode::ArrowUp | KeyCode::KeyW => self.settings_sel = (self.settings_sel + n - 1) % n,
                 KeyCode::ArrowDown | KeyCode::KeyS | KeyCode::Tab => self.settings_sel = (self.settings_sel + 1) % n,
                 KeyCode::ArrowLeft | KeyCode::KeyA => {
@@ -102,12 +202,29 @@ impl Game {
                             self.settings.save_default();
                         }
                     } else {
-                        self.settings_open = false;
-                        self.regrab = true;
+                        self.close_settings();
                     }
                 }
                 _ => {}
             }
+            return true;
+        }
+        if key == KeyCode::KeyH || (self.help && key == KeyCode::Escape) {
+            self.help = !self.help;
+            if self.help {
+                self.settings_open = false;
+            }
+            self.pending_attack = false;
+            self.pending_place = false;
+            self.mouse_left = false;
+            self.mouse_right = false;
+            self.drawn = 0.0;
+            return true;
+        }
+        if key == KeyCode::KeyV && !self.help && !self.craft_open {
+            self.settings_open = true;
+            self.settings_sel = 0;
+            self.ungrab = true;
             return true;
         }
         if key == KeyCode::F3 && !self.help {
@@ -141,26 +258,27 @@ impl Game {
         SettingsLayout { scale: s, panel: [left, top, left + pw, top + ph], rows: rects }
     }
 
+    pub(super) fn settings_hover(&mut self, x: f32, y: f32) {
+        let (w, h) = self.screen;
+        let layout = Self::settings_layout(w, h);
+        if let Some(i) = layout.rows.iter().position(|(r, _)| crate::menu::hit_rect(*r, x, y)) {
+            self.settings_sel = i;
+        }
+    }
+
     pub(super) fn settings_click(&mut self, x: f32, y: f32) {
         let (w, h) = self.screen;
         let layout = Self::settings_layout(w, h);
-        for (i, ([l, t, r, b], row)) in layout.rows.into_iter().enumerate() {
-            if x >= l && x <= r && y >= t && y <= b {
+        for (i, (rect, row)) in layout.rows.into_iter().enumerate() {
+            if crate::menu::hit_rect(rect, x, y) {
                 self.settings_sel = i;
                 if let Some(row) = row {
-                    let frac = (x - l) / (r - l).max(1.0);
-                    if row == crate::settings::SettingRow::Fov {
-                        let bar_frac = ((frac - 0.34) / 0.38).clamp(0.0, 1.0);
-                        row.set_fraction(&mut self.settings, bar_frac);
-                    } else {
-                        row.step(&mut self.settings, 1);
-                    }
+                    crate::settings::click_row(rect, row, &mut self.settings, x);
                     if !self.smoke {
                         self.settings.save_default();
                     }
                 } else {
-                    self.settings_open = false;
-                    self.regrab = true;
+                    self.close_settings();
                 }
                 return;
             }
@@ -180,13 +298,7 @@ impl Game {
             if let Some(row) = row {
                 crate::settings::draw_row(hud, rect, row, &self.settings, selected);
             } else {
-                let [l, t, r, b] = rect;
-                let fill = if selected { [0.22, 0.31, 0.47, 0.96] } else { [0.16, 0.20, 0.30, 0.96] };
-                hud.rect(l, t, r, b, fill);
-                let label = "Done";
-                let px = Hud::fit_px(label, 1.9 * s, r - l - 14.0 * s);
-                let tw = Hud::text_width(label, px);
-                hud.text((l + r - tw) * 0.5, t + (b - t - 7.0 * px) * 0.5, label, px, WHITE);
+                crate::menu::draw_button(hud, rect, "Back", selected, false);
             }
         }
     }
@@ -307,5 +419,95 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn pause_menu_buttons_hover_keyboard_and_layout() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        for (w, h) in [(1280., 720.), (800., 600.)] {
+            g.open_pause();
+            let mut hud = Hud::from_buf(Vec::new(), w, h);
+            hud.labels = Some(Vec::new());
+            g.draw_pause(&mut hud);
+            let labels = hud.labels.as_ref().unwrap();
+            assert_eq!(labels.len(), 5);
+            for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {
+                assert!(*l >= 6. && *t >= 6. && *r <= w - 6. && *b <= h - 6., "{lbl} out of bounds at {w}x{h}");
+                for ([x, y, u, v], other) in &labels[..i] {
+                    assert!(r <= x || u <= l || b <= y || v <= t, "{other} overlaps {lbl} at {w}x{h}");
+                }
+            }
+        }
+        g.screen = (1280., 720.);
+        g.open_pause();
+        let layout = Game::pause_layout(1280., 720.);
+        let center = |i: usize| {
+            let r = layout.buttons[i].0;
+            ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5)
+        };
+        // Hover moves selection, Up/Down wrap, Enter activates
+        let (x, y) = center(2);
+        g.pause_hover(x, y);
+        assert_eq!(g.pause_sel, 2);
+        assert_eq!(g.pause_key(KeyCode::ArrowDown), PauseAction::None);
+        assert_eq!(g.pause_sel, 3);
+        assert_eq!(g.pause_key(KeyCode::Enter), PauseAction::QuitGame);
+        assert_eq!(g.pause_key(KeyCode::ArrowUp), PauseAction::None);
+        assert_eq!(g.pause_sel, 2);
+        assert_eq!(g.pause_key(KeyCode::Enter), PauseAction::SaveToMenu);
+        // Click Settings opens settings while keeping pause active; Back returns to pause
+        let (sx, sy) = center(1);
+        assert_eq!(g.pause_click(sx, sy), PauseAction::None);
+        assert!(g.settings_open && g.pause_open);
+        assert!(g.overlay_key(KeyCode::Escape));
+        assert!(!g.settings_open && g.pause_open && !g.regrab);
+        // Click Resume closes pause and requests regrab
+        let (rx, ry) = center(0);
+        assert_eq!(g.pause_click(rx, ry), PauseAction::None);
+        assert!(!g.pause_open && g.regrab);
+        // Escape while paused resumes
+        g.open_pause();
+        g.regrab = false;
+        assert_eq!(g.pause_key(KeyCode::Escape), PauseAction::None);
+        assert!(!g.pause_open && g.regrab);
+    }
+
+    #[test]
+    fn single_player_pause_freezes_world_simulation() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: false });
+        g.safe = 0.0;
+        let tile = g.player.body.tile;
+        // Put player in mid-air so gravity would pull them down
+        g.player.body.y = 65.0;
+        g.player.body.vy = -3.0;
+        g.player.body.on_ground = false;
+        // Place water above air so fluids would flow
+        g.realm.world.set_edit(tile, 55, world::WATER);
+        // Spawn a creature nearby
+        let mob_dir = g.realm.world.grid.center(g.realm.world.grid.neighbors(tile)[0]);
+        g.realm.mobs.spawn(&g.realm.world, Kind::Mossback, mob_dir, 51.01);
+        let t0 = g.time;
+        let y0 = g.player.body.y;
+        let vy0 = g.player.body.vy;
+        let food0 = g.needs.vitals.food;
+        let mob0 = g.realm.mobs.list[0].body.dir;
+        let water_below0 = g.realm.world.get(tile, 54);
+        g.open_pause();
+        assert!(g.is_paused());
+        for _ in 0..30 {
+            g.update(STEP);
+        }
+        assert_eq!(g.time, t0, "time froze");
+        assert_eq!(g.player.body.y, y0, "falling froze");
+        assert_eq!(g.player.body.vy, vy0, "velocity froze");
+        assert_eq!(g.needs.vitals.food, food0, "hunger froze");
+        assert_eq!(g.realm.mobs.list[0].body.dir, mob0, "creatures froze");
+        assert_eq!(g.realm.world.get(tile, 54), water_below0, "fluids froze");
+        g.close_pause();
+        for _ in 0..30 {
+            g.update(STEP);
+        }
+        assert!(g.time > t0, "time resumes");
+        assert!(g.player.body.y < y0, "falling resumes");
     }
 }

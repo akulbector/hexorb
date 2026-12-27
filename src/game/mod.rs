@@ -122,8 +122,11 @@ struct Game {
     frame_no: u32,
     last: Instant,
     help: bool,
+    pause_open: bool,
+    pause_sel: usize,
     settings_open: bool,
     settings_sel: usize,
+    disconnect_sel: Option<usize>,
     debug: bool,
     frame_ms: f32,
     target: Option<(Cell, Option<Cell>)>,
@@ -333,8 +336,11 @@ impl Game {
             frame_no: 0,
             last: Instant::now(),
             help: false,
+            pause_open: false,
+            pause_sel: 0,
             settings_open: false,
             settings_sel: 0,
+            disconnect_sel: None,
             debug: false,
             frame_ms: 0.,
             target: None,
@@ -483,6 +489,30 @@ impl Game {
     /// True during the first seconds after a respawn, when mobs ignore the player.
     fn safe_hidden(&self) -> bool {
         self.safe > mobs::SAFE_TIME - mobs::SAFE_HIDDEN
+    }
+
+    pub(super) fn is_paused(&self) -> bool {
+        self.pause_open && matches!(self.role, Role::Single)
+    }
+
+    pub(super) fn open_pause(&mut self) {
+        self.pause_open = true;
+        self.pause_sel = 0;
+        self.ungrab = true;
+        self.pending_attack = false;
+        self.pending_place = false;
+        self.mouse_left = false;
+        self.mouse_right = false;
+        self.drawn = 0.0;
+        self.sprint = Default::default();
+    }
+
+    pub(super) fn close_pause(&mut self) {
+        if self.pause_open {
+            self.pause_open = false;
+            self.settings_open = false;
+            self.regrab = true;
+        }
     }
 
     fn close_craft(&mut self) {

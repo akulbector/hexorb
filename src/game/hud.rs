@@ -54,7 +54,7 @@ impl Game {
 
     pub(super) fn paint_hud(&self, hud: &mut Hud) {
         if self.lost_reason().is_some() {
-            draw_disconnected(hud);
+            draw_disconnected(hud, self.disconnect_sel);
             return;
         }
         if self.help {
@@ -63,6 +63,10 @@ impl Game {
         }
         if self.settings_open {
             self.draw_settings(hud);
+            return;
+        }
+        if self.pause_open {
+            self.draw_pause(hud);
             return;
         }
         if self.craft_open {
@@ -198,22 +202,21 @@ impl Game {
     }
 }
 
-pub(super) fn disconnect_buttons(w: f32, h: f32) -> [(KeyCode, &'static str, [f32; 4]); 2] {
+pub(super) fn disconnect_buttons(w: f32, h: f32) -> [(bool, &'static str, [f32; 4]); 2] {
     let s = text::ui_scale(w, h);
-    [(KeyCode::Enter, "Menu", -138.), (KeyCode::Escape, "Quit", 8.)].map(|(key, label, dx)| {
+    [(false, "Menu", -138.), (true, "Quit", 8.)].map(|(quit, label, dx)| {
         let x = w / 2. + dx * s;
-        (key, label, [x, h / 2., x + 130. * s, h / 2. + 42. * s])
+        (quit, label, [x, h / 2., x + 130. * s, h / 2. + 42. * s])
     })
 }
 
-fn draw_disconnected(hud: &mut Hud) {
+fn draw_disconnected(hud: &mut Hud, sel: Option<usize>) {
     let (w, h, s) = (hud.w, hud.h, hud.scale);
     hud.rect(0., h / 2. - 74. * s, w, h / 2. + 68. * s, [0., 0., 0., 0.8]);
     let title = "Disconnected";
     hud.text((w - Hud::text_width(title, 2.5 * s)) / 2., h / 2. - 41. * s, title, 2.5 * s, [1., 0.7, 0.5, 1.]);
-    for (_, label, [x, y, r, b]) in disconnect_buttons(w, h) {
-        hud.rect(x, y, r, b, [0.18, 0.25, 0.36, 1.]);
-        hud.text((x + r - Hud::text_width(label, 2. * s)) / 2., y + 14. * s, label, 2. * s, [1.; 4]);
+    for (i, (_, label, rect)) in disconnect_buttons(w, h).into_iter().enumerate() {
+        crate::menu::draw_button(hud, rect, label, sel == Some(i), false);
     }
 }
 

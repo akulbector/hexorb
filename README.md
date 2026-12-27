@@ -19,7 +19,7 @@ cargo run --release
 
 The first build downloads the dependencies and takes a few minutes. On Linux, install the packages in [UBUNTU.md](UBUNTU.md) first.
 
-The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Settings**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a mode (Survival or Creative), a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--mode survival|creative` (new worlds only), `--size SIZE`, `--seed N`, `--view-distance Near|Medium|Far|Horizon`, `--preset Default|Fast`, `--shadows Off|Low|High`, `--water Simple|Full`, `--clouds On|Off`, `--particles Off|Low|Full`, `--view-bob On|Off`, and `--fov 60..100` if given.
+The start screen offers **Single player**, **Host LAN**, **Join LAN**, **Settings** and **Quit**. Single player opens the list of saved worlds with their size and when they were last played; from there you can play, rename or delete a world (after a confirmation), or make a new one with a name, a mode (Survival or Creative), a size and a seed (blank for a random one). Host LAN plays the world you played last. `--world NAME` plays the world called NAME and creates it if it does not exist, with `--mode survival|creative` (new worlds only), `--size SIZE`, `--seed N`, `--view-distance Near|Medium|Far|Horizon`, `--preset Default|Fast`, `--shadows Off|Low|High`, `--water Simple|Full`, `--clouds On|Off`, `--particles Off|Low|Full`, `--view-bob On|Off`, and `--fov 60..100` if given.
 
 ## Controls
 
@@ -28,7 +28,7 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 | H | Controls and LAN details. H or Esc closes help. The world keeps running. |
 | F3 | Toggle coordinates, frame time, mode flags and entity counts |
 | Click | Capture the mouse |
-| Esc | Free the mouse; Esc again saves and quits |
+| Esc | Pause menu (pauses solo play) |
 | Mouse | Look |
 | W A S D | Move |
 | Space | Jump (one-block ledges need a jump), swim up, climb ladders and ropes, climb out of water onto a bank (hold forward too), or rise when flying |

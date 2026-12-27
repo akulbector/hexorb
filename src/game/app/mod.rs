@@ -323,9 +323,11 @@ impl App {
 
     /// Drop the current game and show the start screen again.
     fn back_to_menu(&mut self) {
+        self.set_grab(false);
         if let Some(g) = &mut self.game {
-            g.guest_leave();
+            self.menu.settings = g.settings;
             g.host_shutdown();
+            g.guest_leave();
         }
         self.game = None;
         if let Some(r) = &mut self.renderer {
@@ -335,12 +337,30 @@ impl App {
         self.menu.busy = false;
         // back to the main screen, as the prompt says, not the join list
         self.menu.close_join();
-        self.set_grab(false);
+    }
+
+    fn save_and_back_to_menu(&mut self) {
+        if let Some(g) = &mut self.game
+            && !g.role.is_guest()
+        {
+            g.save();
+        }
+        self.back_to_menu();
+    }
+
+    fn apply_pause_action(&mut self, action: overlays::PauseAction) {
+        match action {
+            overlays::PauseAction::None => {}
+            overlays::PauseAction::SaveToMenu => self.save_and_back_to_menu(),
+            overlays::PauseAction::QuitGame => self.quit(),
+        }
     }
 
     fn quit(&mut self) {
         if let Some(g) = &mut self.game {
-            g.save();
+            if !g.role.is_guest() {
+                g.save();
+            }
             g.host_shutdown();
             g.guest_leave();
         }
@@ -497,17 +517,21 @@ impl App {
         game.screen = (renderer.config.width as f32, renderer.config.height as f32);
         game.net_frame_begin();
         // fixed-rate simulation: the number of steps depends on real time only
-        let steps = if fixed {
-            1
+        if game.is_paused() {
+            game.acc = 0.0;
         } else {
-            game.acc += dt;
-            let n = (game.acc / STEP).floor() as u32;
-            game.acc -= n as f32 * STEP;
-            n.min(15)
-        };
-        for _ in 0..steps {
-            game.update(STEP);
-            game.net_step();
+            let steps = if fixed {
+                1
+            } else {
+                game.acc += dt;
+                let n = (game.acc / STEP).floor() as u32;
+                game.acc -= n as f32 * STEP;
+                n.min(15)
+            };
+            for _ in 0..steps {
+                game.update(STEP);
+                game.net_step();
+            }
         }
         game.after_steps(renderer);
         game.net_frame_end();

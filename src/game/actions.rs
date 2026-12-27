@@ -102,7 +102,7 @@ impl Game {
 
     pub(super) fn attack(&mut self, dt: f32) {
         self.attack_cd = (self.attack_cd - dt).max(0.0);
-        let want = (self.pending_attack || self.mouse_left) && !self.craft_open && self.lost_reason().is_none();
+        let want = (self.pending_attack || self.mouse_left) && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
         if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
             && let Some(rid) = self.target_raft
         {
@@ -177,7 +177,7 @@ impl Game {
 
     pub(super) fn dig_block(&mut self, dt: f32) {
         if self.creative { return; }
-        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && self.lost_reason().is_none();
+        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);

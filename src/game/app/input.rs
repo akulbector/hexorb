@@ -25,13 +25,18 @@ impl App {
     fn key(&mut self, code: KeyCode) {
         let Some(game) = &mut self.game else { return };
         if game.lost_reason().is_some() {
-            match code {
-                KeyCode::Enter | KeyCode::NumpadEnter => {
-                    self.back_to_menu();
-                }
-                KeyCode::Escape => self.done = true,
-                _ => {}
+            if matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Escape) {
+                self.back_to_menu();
             }
+            return;
+        }
+        if game.settings_open {
+            game.overlay_key(code);
+            return;
+        }
+        if game.pause_open {
+            let action = game.pause_key(code);
+            self.apply_pause_action(action);
             return;
         }
         if game.overlay_key(code) {
@@ -45,11 +50,8 @@ impl App {
         }
         match code {
             KeyCode::Escape => {
-                if game.grabbed {
-                    self.set_grab(false);
-                } else {
-                    self.quit();
-                }
+                game.open_pause();
+                self.set_grab(false);
             }
             KeyCode::KeyC => {
                 game.open_inventory(inv_ui::InvFocus::Craft);
@@ -101,7 +103,7 @@ impl App {
                 self.key(code);
             }
             if let Some(g) = &mut self.game {
-                if code == KeyCode::KeyW && !event.repeat && g.grabbed && !g.craft_open && !g.help && !g.settings_open {
+                if code == KeyCode::KeyW && !event.repeat && g.grabbed && !g.craft_open && !g.help && !g.settings_open && !g.pause_open {
                     g.sprint.tap();
                 }
                 g.keys.insert(code);
@@ -129,9 +131,13 @@ impl App {
             if state == ElementState::Pressed && button == MouseButton::Left {
                 let (w, h) = g.screen;
                 let (x, y) = self.cursor;
-                for (key, _, [l, t, r, b]) in hud::disconnect_buttons(w, h) {
-                    if x >= l && x <= r && y >= t && y <= b {
-                        self.key(key);
+                for (quit, _, rect) in hud::disconnect_buttons(w, h) {
+                    if crate::menu::hit_rect(rect, x, y) {
+                        if quit {
+                            self.done = true;
+                        } else {
+                            self.back_to_menu();
+                        }
                         break;
                     }
                 }
@@ -144,6 +150,13 @@ impl App {
         if g.settings_open {
             if state == ElementState::Pressed && button == MouseButton::Left {
                 g.settings_click(g.cursor.0, g.cursor.1);
+            }
+            return;
+        }
+        if g.pause_open {
+            if state == ElementState::Pressed && button == MouseButton::Left {
+                let action = g.pause_click(g.cursor.0, g.cursor.1);
+                self.apply_pause_action(action);
             }
             return;
         }
@@ -190,7 +203,7 @@ impl App {
             return;
         }
         let Some(g) = &mut self.game else { return };
-        if !g.help && !g.settings_open && d.abs() >= 0.5 {
+        if !g.help && !g.settings_open && !g.pause_open && d.abs() >= 0.5 {
             if g.craft_open {
                 g.inv_scroll(d);
             } else {
@@ -239,7 +252,16 @@ impl ApplicationHandler for App {
                 }
                 if let Some(g) = &mut self.game {
                     g.cursor = self.cursor;
-                    if g.craft_open && !g.help {
+                    if g.lost_reason().is_some() {
+                        let (w, h) = g.screen;
+                        g.disconnect_sel = hud::disconnect_buttons(w, h)
+                            .iter()
+                            .position(|(_, _, r)| crate::menu::hit_rect(*r, g.cursor.0, g.cursor.1));
+                    } else if g.settings_open {
+                        g.settings_hover(g.cursor.0, g.cursor.1);
+                    } else if g.pause_open {
+                        g.pause_hover(g.cursor.0, g.cursor.1);
+                    } else if g.craft_open && !g.help {
                         g.inv_hover(g.cursor.0, g.cursor.1);
                     }
                 }
@@ -261,6 +283,7 @@ impl ApplicationHandler for App {
             && !g.craft_open
             && !g.help
             && !g.settings_open
+            && !g.pause_open
         {
             g.player.turn(delta.0 as f32 * 0.0025, delta.1 as f32 * 0.0025);
         }
@@ -270,5 +293,86 @@ impl ApplicationHandler for App {
         if !self.tick() {
             event_loop.exit();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_app() -> App {
+        let cli = Cli::parse_args(&[]).unwrap();
+        let mut app = App::new(cli, Instant::now());
+        let w = World::flat(Grid::new(crate::planet::PlanetSize::by_name("Small").unwrap().spec()), 100);
+        let mut g = Game::new(w, GameOpts { smoke: false });
+        g.grabbed = true;
+        app.game = Some(g);
+        app
+    }
+
+    #[test]
+    fn escape_opens_pause_never_quits_and_closes_other_screens_first() {
+        let mut app = test_app();
+        // Escape opens pause menu and never quits even if pressed repeatedly
+        app.key(KeyCode::Escape);
+        assert!(app.game.as_ref().unwrap().pause_open && !app.done);
+        app.key(KeyCode::Escape);
+        assert!(!app.game.as_ref().unwrap().pause_open && !app.done);
+        app.key(KeyCode::Escape);
+        app.key(KeyCode::Escape);
+        assert!(!app.done);
+
+        // Escape with crafting open closes crafting, does not open pause
+        app.game.as_mut().unwrap().open_inventory(inv_ui::InvFocus::Craft);
+        app.key(KeyCode::Escape);
+        assert!(!app.game.as_ref().unwrap().craft_open && !app.game.as_ref().unwrap().pause_open);
+
+        // Escape with inventory open closes inventory, does not open pause
+        app.game.as_mut().unwrap().open_inventory(inv_ui::InvFocus::Slots);
+        app.key(KeyCode::Escape);
+        assert!(!app.game.as_ref().unwrap().craft_open && !app.game.as_ref().unwrap().pause_open);
+
+        // Escape with help open closes help, does not open pause
+        app.key(KeyCode::KeyH);
+        assert!(app.game.as_ref().unwrap().help);
+        app.key(KeyCode::Escape);
+        assert!(!app.game.as_ref().unwrap().help && !app.game.as_ref().unwrap().pause_open);
+
+        // Escape with a storage container open closes container, does not open pause
+        {
+            let g = app.game.as_mut().unwrap();
+            let tile = g.player.body.tile;
+            let layer = g.player.body.y.floor() as i32;
+            g.realm.world.set_edit(tile, layer, crate::defs::blocks::CRATE);
+            g.open_storage((tile, layer));
+            assert!(g.craft_open && g.inv_ui.store.is_some());
+        }
+        app.key(KeyCode::Escape);
+        assert!(!app.game.as_ref().unwrap().craft_open && app.game.as_ref().unwrap().inv_ui.store.is_none());
+        assert!(!app.game.as_ref().unwrap().pause_open);
+    }
+
+    #[test]
+    fn pause_save_to_menu_and_quit_save_the_world() {
+        let base = std::env::temp_dir().join(format!("hexorb-pause-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("SavedWorld");
+        let place = Place { dir: dir.clone(), about: crate::world::About::new("SavedWorld", 160, 1), old_file: None };
+
+        let mut app = test_app();
+        app.cli.size = crate::planet::PlanetSize::by_name("Small").unwrap();
+        app.game.as_mut().unwrap().place = Some(place.clone());
+        app.apply_pause_action(overlays::PauseAction::SaveToMenu);
+        assert!(app.game.is_none() && !app.done);
+        assert!(dir.join("world.bin").exists(), "Save and quit to menu writes save");
+
+        // Quit game saves and marks app done
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app2 = test_app();
+        app2.game.as_mut().unwrap().place = Some(place);
+        app2.apply_pause_action(overlays::PauseAction::QuitGame);
+        assert!(app2.done);
+        assert!(dir.join("world.bin").exists(), "Quit game writes save");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

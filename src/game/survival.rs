@@ -103,7 +103,7 @@ impl Needs {
 impl Game {
     pub(super) fn activity(&self) -> u8 {
         let mut a = 0;
-        if self.mouse_right && !self.help && !self.craft_open && self.target_mob.is_none() {
+        if self.mouse_right && !self.help && !self.craft_open && !self.pause_open && !self.settings_open && self.target_mob.is_none() {
             a |= EAT;
         }
 

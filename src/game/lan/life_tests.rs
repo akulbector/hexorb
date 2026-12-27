@@ -260,3 +260,29 @@ fn remote_legs_swing_faster_over_the_same_time_when_sprinting() {
     let sprint = swing(crate::player::SPRINT_SPEED);
     assert!(walk > 0. && (sprint / walk - 1.3).abs() < 0.01);
 }
+
+#[test]
+fn pause_menu_keeps_lan_running_closes_on_hit_and_host_shutdown_disconnects_guest() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Bob", flat_world());
+    h.safe = 0.0;
+    g.safe = 0.0;
+
+    h.open_pause();
+    g.open_pause();
+    assert!(!h.is_paused() && !g.is_paused(), "LAN host and guest never pause");
+    let ht0 = h.time;
+    let gt0 = g.time;
+    step_all(&mut [&mut h, &mut g], 20);
+    assert!(h.time > ht0 && g.time > gt0, "LAN world keeps running with pause menu open");
+
+    h.hurt(2.0, None);
+    assert!(!h.pause_open && h.regrab, "hit closes host pause menu");
+    g.hurt(2.0, None);
+    assert!(!g.pause_open && g.regrab, "hit closes guest pause menu");
+
+    h.host_shutdown();
+    settle(&mut [&mut h, &mut g]);
+    assert!(g.lost_reason().is_some(), "guest sees disconnected screen when host leaves");
+}
