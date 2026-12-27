@@ -144,12 +144,12 @@ fn texel(def: &BlockDef, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3
     })
 }
 
-/// The texel column for pixel `x` across a side: bricks are laid in
-/// courses three pixels high with offset joints, and a pane's frame sits on
-/// the edges of the face.
+/// The texel column for pixel `x` across a side: bricks are four pixels
+/// long and three high, with the joints offset course by course, and a
+/// pane's frame sits on the edges of the face.
 fn side_x(look: &Look, x: u32, y: u32) -> u32 {
     match look.pattern {
-        Pattern::Bricks => (x + if (y / 3) % 2 == 1 { 4 } else { 1 }) % 8,
+        Pattern::Bricks => if (y / 3) % 2 == 1 { (x + 2) % 4 + 4 } else { x % 4 },
         Pattern::Pane => [0, 1, 3, 5, 6, 7][x.min(5) as usize],
         _ => x % 8,
     }
