@@ -10,6 +10,7 @@ pub(super) const GLIDE: u8 = 16;
 
 #[derive(Default)]
 pub(super) struct Needs {
+    pub steep: super::tonics::Steeping,
     pub vitals: Vitals,
     pub bite: f32,
     chewing: Option<(usize, Item)>,
@@ -76,8 +77,9 @@ impl Needs {
     ) -> bool {
         let item = inv.hotbar_item(slot);
         let food = item.def().nutrition;
-        let next =
-            (activity & EAT != 0 && food > 0 && self.vitals.food < 99.5).then_some((slot, item));
+        let drink = item.def().tonic.filter(|t| !t.thrown);
+        let edible = drink.is_some() || (food > 0 && self.vitals.food < 99.5);
+        let next = (activity & EAT != 0 && edible).then_some((slot, item));
         if next != self.chewing {
             self.bite = 0.;
             self.chewing = next;
@@ -93,6 +95,7 @@ impl Needs {
         if !authority {
             return false;
         }
+        if let Some(t) = drink { t.give(&mut self.vitals.effects); }
         self.vitals.food = (self.vitals.food + food as f32).min(100.);
         if let Some(ret) = item.def().returns {
             inv.replace_single(slot, ret);
@@ -199,6 +202,7 @@ impl Game {
     }
 
     pub(super) fn draw_needs(&self, hud: &mut Hud) {
+        self.draw_effects(hud);
         let s = hud.scale;
         if self.eye_fluid == Some(false) {
             for i in 0..8 {
@@ -274,6 +278,10 @@ mod tests {
         assert_eq!(n.breathe(1., &w, &b), 2.);
         assert_eq!(n.breathe(0.2, &w, &b), 0.);
         assert_eq!(n.breathe(1.2, &w, &b), 2.);
+        n.vitals.effects.apply(crate::effects::Effect::Gills, 1, false);
+        assert_eq!(n.breathe(1., &w, &b), 0.);
+        assert_eq!(n.vitals.air, 12.);
+        n.vitals.effects.tick(40.);
         w.set_edit(100, 52, AIR);
         assert_eq!(n.breathe(3., &w, &b), 0.);
         assert_eq!(n.vitals.air, 16.);

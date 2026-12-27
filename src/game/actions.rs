@@ -45,6 +45,13 @@ impl Game {
     pub(super) fn craft(&mut self, r: usize) -> bool {
         let world = &self.realm.world;
         let (tile, y) = (self.player.body.tile, self.player.body.y);
+        if RECIPES[r].station == Some(world::STEEPER) {
+            if self.needs.steep.start(r, &self.inv, world, &self.player.body) {
+                self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
+                return true;
+            }
+            return false;
+        }
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
                 self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });

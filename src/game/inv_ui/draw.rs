@@ -224,7 +224,13 @@ impl Game {
             hud.rect(x + 11. * s - d, y + d - 2. * s, x + 16. * s - d, y + d + 2. * s, arrow);
         }
         if n == 2 {
-            // Flames between the ore and the fuel identify the station.
+            if ui.station == Some(world::STEEPER) {
+                let (x, y) = lay.xy(299., 236.);
+                let progress = self.needs.steep.progress();
+                hud.rect(x - 31.*s, y, x + 31.*s, y + 6.*s, EDGE);
+                hud.rect(x - 31.*s, y, x + (62.*progress - 31.)*s, y + 6.*s, BLUE);
+            }
+            // Flames between the inputs show the heat.
             let (x, y) = lay.xy(165., 211.);
             for (dx, h) in [(-9., 17.), (-3., 28.), (3., 22.), (9., 13.)] {
                 hud.rect(x + dx * s, y + (14. - h) * s, x + (dx + 6.) * s, y + 14. * s, [1., 0.41, 0.09, 1.]);

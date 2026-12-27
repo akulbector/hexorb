@@ -302,6 +302,7 @@ mod tests {
             if have.contains(&LINE) {
                 for b in crate::defs::biomes::BIOMES.iter().filter(|b| b.fish != NOTHING) {progress|=have.insert(b.fish);}
             }
+            if have.contains(&FLASK_EMPTY) { progress |= have.insert(WATER_FLASK); }
             if have.contains(&BUCKET) {
                 for (i,d) in ITEMS.iter().enumerate() {
                     if d.bucket.is_some_and(crate::world::is_fluid) {progress |= have.insert(Item(i as u16));}

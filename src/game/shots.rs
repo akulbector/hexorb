@@ -30,6 +30,7 @@ pub enum Owner {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flying {
+    pub tonic: Option<craft::tonics::Tonic>,
     pub id: u32,
     pub kind: Shot,
     pub pos: Vec3,
@@ -74,6 +75,10 @@ pub(super) fn load(inv: &mut Inventory, slot: usize, creative: bool) -> Option<(
         let shot = inv.hotbar_item(slot).def().cast.or_else(|| inv.ammunition(inv.hotbar_item(slot).def().bow).map(|(_, shot)| shot))?;
         return Some((shot, None));
     }
+    if inv.hotbar_item(slot).def().tonic.is_some_and(|t| t.thrown) {
+        inv.take_from_slot(slot, 1)?;
+        return Some((Shot::Flask, None));
+    }
     if let Some(shot)=inv.hotbar_item(slot).def().cast {
         return Some((shot,inv.damage_slot(slot,1)));
     }
@@ -85,7 +90,7 @@ pub(super) fn load(inv: &mut Inventory, slot: usize, creative: bool) -> Option<(
 impl Shots {
     /// Throw a `kind` projectile from `pos` along `aim` at `power` (0..1)
     /// of its full speed and damage.
-    pub fn fire(&mut self, spec: &PlanetSpec, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &Flying {
+    pub fn fire(&mut self, spec: &PlanetSpec, kind: Shot, pos: Vec3, aim: Vec3, power: f32, owner: Owner) -> &mut Flying {
         if kind.def().fishes {
             self.list.retain(|s| s.owner!=owner || !s.kind.def().fishes);
         }
@@ -103,9 +108,10 @@ impl Shots {
             owner,
             damage: d.damage * power,
             age: 0.0,
+            tonic: None,
             impact: None,
         });
-        self.list.last().unwrap()
+        self.list.last_mut().unwrap()
     }
 
     pub fn restore(&mut self, s: Flying) {
@@ -275,6 +281,10 @@ impl Game {
     }
 
     fn shot_landed(&mut self, what: Struck, s: &Flying, at: Vec3) {
+        if let Some(tonic) = s.tonic {
+            self.burst_tonic(tonic, at);
+            return;
+        }
         let from = (at - s.vel.normalize_or(Vec3::ZERO) * 2.0).normalize();
         let blow = combat::Blow { damage: s.damage, knockback: s.kind.def().knockback, from };
         let kind = match what {
@@ -364,7 +374,7 @@ impl Game {
             return;
         }
         if let Some((shot, broken)) = load(&mut self.inv, self.hotbar, self.creative) {
-            self.realm.shots.fire(self.realm.world.spec(), shot, eye, look, power, Owner::Player(0));
+            self.realm.shots.fire(self.realm.world.spec(), shot, eye, look, power, Owner::Player(0)).tonic = def.tonic;
             if let Some(b) = broken {
                 self.audio.play(Sfx::ToolBreak);
                 self.say(format!("{} broke", b.name()));
@@ -383,13 +393,14 @@ impl Game {
         if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
             return;
         }
+        let tonic = c.inv.hotbar_item(slot).def().tonic;
         let Some((shot, broken)) = load(&mut c.inv, slot, self.creative) else { return };
         c.attack_cd = c.inv.hotbar_item(slot).def().draw.max(0.5) * MIN_POWER * 0.85;
         if let Some(b) = broken {
             c.notify_broken(b);
         }
         c.sync_inventory();
-        self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, power, Owner::Player(id));
+        self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, power, Owner::Player(id)).tonic = tonic;
         if self.smoke {
             self.net_log(format!("guest {id} threw a {}", shot.def().name));
         }
@@ -420,6 +431,7 @@ pub(super) fn shot_entity(s: &Flying) -> NetEntity {
     }
     w.f32(s.damage);
     w.f32(s.age);
+    if let Some(t) = s.tonic { w.u16(t.item().0); }
     if let Some(impact) = s.impact { impact.write(&mut w); }
     NetEntity { id: s.id, kind: SHOT_KIND, pos: s.pos.into(), heading: s.vel.into(), body: w.0 }
 }
@@ -437,13 +449,18 @@ pub(super) fn read_shot(spec: &PlanetSpec, e: &NetEntity) -> Option<Flying> {
     };
     let (damage, age) = (r.f32().ok()?, r.f32().ok()?);
     let (pos, vel) = (Vec3::from(e.pos), Vec3::from(e.heading));
+    let tonic = if kind == Shot::Flask {
+        let t = Item::known(r.u16().ok()?)?.def().tonic?;
+        if !t.thrown || !r.done() { return None; }
+        Some(t)
+    } else { None };
     let impact = if r.done() { None } else { Some(Impact::read(&mut r, kind)?) };
     let sane = pos.is_finite() && vel.is_finite() && age.is_finite() && r.done();
     let y = spec.layer_of_radius(pos.length());
     if !sane || !(0.0..=spec.fly_ceiling() + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
         return None;
     }
-    let s = Flying { id: e.id, kind, pos, vel, owner, damage, age, impact };
+    let s = Flying { tonic, id: e.id, kind, pos, vel, owner, damage, age, impact };
     (0.0..s.lifetime()).contains(&age).then_some(s)
 }
 

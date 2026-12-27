@@ -75,6 +75,24 @@ Click a stack and then a hex to place one item. Right-click a hex to clear it. W
 
 The strip above the grid shows available and previously made results. Click an icon or scroll and hit Enter to fill its pattern. Dim icons show missing materials, and in the pattern a red cell marks each item you lack. Discoveries are local to the player name in `hexorb_book_<name>.txt`. A furnace uses six stone around an empty centre. Right-click the placed furnace for ore or food above the flame, fuel below and the result on the right.
 
+### Tonics
+
+Three glass make three flasks. Right-click water to fill one. Two copper bars, two bricks and a cinder make a Steeper. Its cinder bed stays hot. Open it with the right button, pick a picture and take the result to start a 2.5 second batch. Stay nearby and keep the ingredients in the pack until the batch finishes.
+
+| Add to a water flask | Tonic | Effect |
+| --- | --- | --- |
+| Skybell | Stride | 22% faster |
+| Pool pod | Leap | 22% more jump speed |
+| Rose bulb | Renewal | Recover half a health point per second |
+| Shard stalk | Coolskin | Half damage from lava and vents |
+| Blue fin | Gills | Breathe underwater |
+| Glimmer | Dusk sight | Light nearby terrain |
+| Feather | Drift | Fall at most five layers per second |
+| Cinder | Force | 30% more melee damage |
+| Shard | Shell | 25% less damage from attacks |
+
+Add ash to Renewal, Stride or Force to make Venom (lose half a point per second), Drag (28% slower) or Frailty (30% less melee damage). A dose lasts 40 seconds. Add a seam crystal for 90 seconds or star grit for twice the strength for 20 seconds. Strong Gills restores air faster. Hold the right button for 0.86 seconds to drink and keep the glass. Add pitchcoal to any dose to make a burst flask. Hold the right button to aim and release to throw. A burst reaches players and creatures within 3.25 blocks.
+
 ### First harvest
 
 1. Gather wild seeds from tall grass or frost tufts. Make a hoe with sticks in the centre and south cells and matching material in the north and northeast cells. Use planks, stone, copper bars, iron bars, glimmer or corestone.
@@ -170,7 +188,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 472 tests
+cargo test                        # 477 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; then open a heart gate, visit Hollowheart's biomes and creatures, beat the Heartkeeper, watch the ending, glide, go home, save and reload (core_*.png); no window

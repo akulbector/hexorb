@@ -65,6 +65,34 @@ impl Game {
         self.ui_pair(r, "off_hand");
     }
 
+    pub(super) fn tonic_gallery(&mut self, r: &mut Renderer) {
+        use crate::effects::Effect::*;
+        self.close_craft();
+        self.inv = Inventory::new();
+        for item in [craft::WATER_FLASK, craft::ROOT, craft::FLASK_EMPTY, craft::STAR_GRIT,
+                     craft::SEAM_CRYSTAL, craft::PITCHCOAL, craft::ASH] {
+            self.inv.add(item, 1);
+        }
+        self.open_inventory(inv_ui::InvFocus::Craft);
+        self.inv_ui.station = Some(world::STEEPER);
+        let id = RECIPES.iter().position(|r| r.output.0 == craft::tonics::plain(Mend)).unwrap();
+        self.choose_pattern(id);
+        self.ui_pair(r, "steeper");
+        self.close_craft();
+        self.message.1 = 0.;
+        self.needs.vitals.effects.apply(Pace, 2, false);
+        self.needs.vitals.effects.apply(Mend, 1, false);
+        self.needs.vitals.effects.apply(Drift, 1, true);
+        self.needs.vitals.effects.tick(12.);
+        self.ui_pair(r, "effects");
+        let eye = self.player.eye_world(self.realm.world.spec());
+        let at = eye + self.player.look_dir() * (eye.length() * (self.realm.world.spec().q - 1.) * 3.);
+        self.burst_tonic(craft::tonics::Tonic { kind: Gills, rank: 0, thrown: true }, at);
+        self.particles.update(&self.realm.world, 0.13, self.settings.particles);
+        self.particles.build_instances(&self.realm.world);
+        self.ui_pair(r, "burst");
+    }
+
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;

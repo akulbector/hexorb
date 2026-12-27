@@ -8,6 +8,7 @@ pub type Cells = [Item; 7];
 const E: Item = NOTHING;
 pub const EMPTY: Cells = [E; 7];
 
+#[derive(Clone, Copy)]
 pub struct Recipe {
     pub cells: Cells,
     pub output: (Item, u32),
@@ -52,7 +53,7 @@ const fn sword(m: Item, out: Item) -> Recipe {
     pattern([m, m, E, E, STICK, E, E], out)
 }
 
-pub const RECIPES: &[Recipe] = &[
+const HAND_AND_KILN: &[Recipe] = &[
     mix([LOG, E, E, E, E, E, E], (PLANKS, 4)),
     mix([PLANKS, PLANKS, E, E, E, E, E], (STICK, 4)),
     pick(PLANKS, WOOD_PICK),
@@ -211,7 +212,41 @@ pub const RECIPES: &[Recipe] = &[
     mix([CHART,REED_PAPER,E,E,E,E,E],(CHART,2)),
     mix([WIDE_CHART,REED_PAPER,E,E,E,E,E],(WIDE_CHART,2)),
     mix([FAR_CHART,REED_PAPER,E,E,E,E,E],(FAR_CHART,2)),
+    mix([GLASS, GLASS, GLASS, E, E, E, E], (FLASK_EMPTY, 3)),
+    mix([COPPER_BAR, COPPER_BAR, BRICK, BRICK, CINDER, E, E], (STEEPER, 1)),
 ];
+
+const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {
+    Recipe { station: Some(blocks::STEEPER), ..pattern([base, ingredient, E, E, E, E, E], result) }
+}
+
+const COUNT: usize = HAND_AND_KILN.len() + 6 * tonics::BREWS.len();
+pub const RECIPES: &[Recipe] = &recipes();
+
+const fn recipes() -> [Recipe; COUNT] {
+    let mut out = [HAND_AND_KILN[0]; COUNT];
+    let mut i = 0;
+    while i < HAND_AND_KILN.len() {
+        out[i] = HAND_AND_KILN[i];
+        i += 1;
+    }
+    let mut row = 0;
+    while row < tonics::BREWS.len() {
+        let brew = &tonics::BREWS[row];
+        let base = tonics::plain(brew.kind);
+        out[i] = steep(brew.base, brew.ingredient, base);
+        out[i + 1] = steep(base, STAR_GRIT, Item(base.0 + 1));
+        out[i + 2] = steep(base, SEAM_CRYSTAL, Item(base.0 + 2));
+        let mut form = 0;
+        while form < 3 {
+            out[i + 3 + form] = steep(Item(base.0 + form as u16), PITCHCOAL, Item(base.0 + 3 + form as u16));
+            form += 1;
+        }
+        i += 6;
+        row += 1;
+    }
+    out
+}
 
 impl Recipe {
     // Derive quantities from the drawing so host and preview cannot drift.
@@ -287,8 +322,8 @@ mod tests {
         }
     }
     #[test]
-    fn the_furnace_is_the_only_station_and_workshop_tables_are_not() {
-        assert!(is_station(blocks::FURNACE));
+    fn the_kiln_and_steeper_have_recipes_but_workshop_tables_do_not() {
+        assert!(is_station(blocks::FURNACE) && is_station(blocks::STEEPER));
         assert!(!is_station(blocks::LOOM) && !is_station(blocks::STONE));
     }
     #[test]

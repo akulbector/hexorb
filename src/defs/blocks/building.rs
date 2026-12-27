@@ -324,3 +324,11 @@ pub(super) const ROW_TUNE_BOX: BlockDef = BlockDef {
         Look::speckle([0.52, 0.34, 0.20], 0.85, 0.16).with(Pattern::Rings, [0.90, 0.72, 0.32], [0.36, 0.22, 0.12]),
     )
 };
+
+pub(super) const ROW_STEEPER: BlockDef = BlockDef {
+    name: "Steeper", drop: Some(items::STEEPER), hardness: 2.4, tool: ToolClass::Pick,
+    light: 6, sound: Sound::Stone, colour: [0.26, 0.52, 0.47],
+    look: Look::speckle([0.18, 0.38, 0.34], 0.78, 0.28)
+        .with(Pattern::Capped, [0.88, 0.48, 0.22], [0.42, 0.23, 0.12]),
+    icon_fire: Some([0.2, 1., 0.85]), ..SOLID
+};

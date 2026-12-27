@@ -414,6 +414,12 @@ impl Game {
             }
             net::InvAction::Craft { recipe } => {
                 if let Some(r) = craft::RECIPES.get(recipe as usize) {
+                    if r.station == Some(world::STEEPER) {
+                        if let Some(body) = &c.body {
+                            c.needs.steep.start(recipe as usize, &c.inv, world, body);
+                        }
+                        return;
+                    }
                     let pos = c.body.as_ref().map(|b| (b.tile, b.y));
                     let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
                     match c.inv.craft_with(r, check) {

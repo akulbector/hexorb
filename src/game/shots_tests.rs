@@ -117,7 +117,7 @@ fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
     assert!(g.player.health < MAX_HEALTH);
     // another player's stone passes through unless pvp is on
     let targets = g.shot_targets();
-    let s = Flying { impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
+    let s = Flying { tonic: None, impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
     let down = -g.player.up();
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, pvp: false }, &s, down, 4.0).map(|h| h.1), Some(Struck::Terrain));
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, pvp: true }, &s, down, 4.0).map(|h| h.1), Some(Struck::Player(0)));
@@ -304,4 +304,29 @@ fn a_cinder_arrow_burns_until_water_puts_it_out() {
     fly(&mut g, 2.);
     assert!(g.realm.shots.list.is_empty());
     assert_eq!(g.realm.mobs.list[i].state.health, hp - 1.);
+}
+
+#[test]
+fn burst_flasks_fly_with_their_dose_and_reach_nearby_creatures_only() {
+    use crate::effects::Effect::Drag;
+    let mut g = game();
+    let t = craft::tonics::Tonic { kind: Drag, rank: 1, thrown: true };
+    let (near, at) = cow_ahead(&mut g, 2.);
+    let (far, _) = cow_ahead(&mut g, 6.);
+    g.inv = Inventory::new();
+    g.inv.add(t.item(), 1);
+    g.mouse_right = true;
+    g.aim(0.5);
+    g.mouse_right = false;
+    g.aim(STEP);
+    assert_eq!(g.inv.count(t.item()), 0);
+    let shot = &g.realm.shots.list[0];
+    let mut e = shot_entity(shot);
+    assert_eq!(read_shot(g.realm.world.spec(), &e).as_ref(), Some(shot));
+    e.body.pop();
+    assert!(read_shot(g.realm.world.spec(), &e).is_none());
+    g.shot_landed(Struck::Creature(near), &shot.clone(), at);
+    assert_eq!(g.realm.mobs.list[near].state.effects.level(Drag), 2.);
+    assert_eq!(g.needs.vitals.effects.level(Drag), 2.);
+    assert_eq!(g.realm.mobs.list[far].state.effects.level(Drag), 0.);
 }

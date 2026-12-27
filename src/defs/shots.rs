@@ -81,6 +81,11 @@ shots! {
         fishes: false, name: "Keeper shard", speed: 13., gravity: 0., lifetime: 5., damage: 5., knockback: 5.,
         size: 0.16, look: LUMEN_GLOW,
     };
+    8 Flask ShotDef {
+        arrow: None, burn: false, glow: false,
+        fishes: false, name: "Burst flask", speed: 16., gravity: 0.85, lifetime: 4., damage: 0., knockback: 0.,
+        size: 0.13, look: VEIL,
+    };
 }
 
 pub fn check() -> Result<(), String> {
@@ -88,7 +93,7 @@ pub fn check() -> Result<(), String> {
         let d = s.def();
         ensure!(s as usize == i, "bad projectile id {s:?}");
         ensure!(
-            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && (d.damage > 0. || d.fishes) && d.size > 0.,
+            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && (d.damage > 0. || d.fishes || s == Shot::Flask) && d.size > 0.,
             "bad projectile {}",
             d.name
         );

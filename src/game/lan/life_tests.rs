@@ -492,3 +492,20 @@ fn charts_sync_to_guests_on_join_explore_and_copy() {
         .collect();
     assert_eq!(copies, vec![id, id]);
 }
+
+#[test]
+fn the_host_times_a_drink_and_sends_the_dose_and_empty_flask() {
+    use crate::effects::Effect::Spring;
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Brewer", flat_world());
+    let tonic = craft::tonics::plain(Spring);
+    h.give_guest_item(1, tonic, 1);
+    settle(&mut [&mut h, &mut g]);
+    g.mouse_right = true;
+    step_all(&mut [&mut h, &mut g], 30);
+    assert_eq!(g.inv.count(tonic), 1);
+    step_all(&mut [&mut h, &mut g], 50);
+    assert_eq!(g.inv.count(craft::FLASK_EMPTY), 1);
+    assert!(g.needs.vitals.effects.dose(Spring).left > 38.);
+}

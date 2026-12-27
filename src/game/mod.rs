@@ -59,6 +59,7 @@ mod smoke_signal;
 mod smoke_size;
 mod update;
 mod survival;
+mod tonics;
 mod stream;
 mod worlds;
 #[cfg(test)]

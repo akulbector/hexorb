@@ -152,6 +152,7 @@ impl Game {
         self.aim(dt);
         self.dig_block(dt);
         self.place_block();
+        self.step_steepers(dt);
         if self.sim_steps.is_multiple_of(4) && !guest {
             self.step_held_maps();
         }

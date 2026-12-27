@@ -419,6 +419,7 @@ blocks! {
     136 HEART_ALTAR_SET realms::ROW_HEART_ALTAR_SET;
     137 KEEPER_TROPHY realms::ROW_KEEPER_TROPHY;
     138 QUILL_LAMP realms::ROW_QUILL_LAMP;
+    139 STEEPER building::ROW_STEEPER;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

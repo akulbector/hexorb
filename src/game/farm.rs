@@ -48,7 +48,7 @@ impl Game {
             return true;
         }
         let cell = match self.held().def().bucket {
-            Some(AIR) => {
+            Some(AIR) | None if held == craft::FLASK_EMPTY || held == craft::BUCKET => {
                 let b = &self.player.body;
                 let reach = 6. * (self.realm.world.spec().radius(b.y + 1.) - self.realm.world.spec().radius(b.y));
                 actions::trace(
@@ -77,6 +77,7 @@ impl Game {
             || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
             || block.forge.is_some_and(|(fuel, _)| fuel == self.held())
             || self.realm.world.get(cell.0, cell.1) == crate::defs::blocks::TETHER_STONE
+            || held == craft::FLASK_EMPTY
             || self.held().def().bucket.is_some()
             || self.held().def().compost
             || hoe(self.held())
@@ -149,6 +150,10 @@ pub(super) fn use_cell(
     }
     let item = inv.hotbar_item(slot);
     let soil = w.get(t, k);
+    if item == craft::FLASK_EMPTY && soil == world::WATER {
+        inv.replace_single(slot, craft::WATER_FLASK);
+        return true;
+    }
     if let Some(contents) = item.def().bucket {
         let old = w.voxel(t, k);
         let fill = if contents == AIR && world::is_source(old) {

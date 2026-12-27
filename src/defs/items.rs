@@ -120,6 +120,7 @@ const fn grouped(group: Group, item: ItemDef) -> ItemDef {
 
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDef {
+    pub tonic: Option<tonics::Tonic>,
     group: Option<Group>,
     pub creative_only: bool,
     pub summons: Option<Kind>,
@@ -167,7 +168,10 @@ pub struct ItemDef {
     pub seeks: bool,
 }
 
+pub mod tonics;
+
 const PLAIN: ItemDef = ItemDef {
+    tonic: None,
     name: "",
     group: None,
     creative_only: false,
@@ -256,7 +260,8 @@ const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Ma
 macro_rules! items {
     ($($id:literal $name:ident $def:expr;)*) => {
         $(pub const $name: Item = Item($id);)*
-        pub static ITEMS: &[ItemDef] = &[$($def),*];
+        const BASE: &[ItemDef] = &[$($def),*];
+        pub static ITEMS: &[ItemDef] = &tonics::extend::<{BASE.len() + 6 * tonics::BREWS.len()}>(BASE);
         const _: () = {
             let ids = [$($name.0),*];
             let mut i = 0;
@@ -616,6 +621,9 @@ items! {
     284 PLACE_GATE_SOCKET_SET builder(Group::Realm, block_item("Set socket", blocks::GATE_SOCKET_SET));
     285 PLACE_HEART_ALTAR_SET builder(Group::Realm, block_item("Set heart altar", blocks::HEART_ALTAR_SET));
     286 PLACE_TETHER_SPENT builder(Group::Realm, block_item("Spent tether stone", blocks::TETHER_SPENT));
+    287 FLASK_EMPTY tonics::flask("Glass flask", [0.82, 0.90, 0.95], 0, None);
+    288 WATER_FLASK tonics::flask("Water flask", [0.18, 0.32, 0.86], 0, None);
+    289 STEEPER block_item("Steeper", blocks::STEEPER);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
@@ -703,12 +711,12 @@ pub fn check() -> Result<(), String> {
             None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some() || d.shield, "{n}: unexpected durability"),
         }
         if d.draw > 0.0 {
-            ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none(), "{n}: a launcher does not stack and wears out");
+            ensure!(d.max_stack == 1 && (d.durability > 0 || d.tonic.is_some_and(|t| t.thrown)) && d.tool.is_none(), "{n}: a launcher does not stack and wears out");
         }
         ensure!(d.ammo.is_none() || (d.max_stack > 1 && d.places.is_none()), "{n}: ammunition stacks and places nothing");
         ensure!(!d.glides || d.wear.is_some_and(|w| w.slot == ArmourSlot::Body), "{n}: a glider is worn on the body");
         if let Some(w) = d.wear {
-            ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none() && w.defence > 0.0, "{n}: armour does not stack, wears out and defends");
+            ensure!(d.max_stack == 1 && (d.durability > 0 || d.tonic.is_some_and(|t| t.thrown)) && d.tool.is_none() && w.defence > 0.0, "{n}: armour does not stack, wears out and defends");
             ensure!(looks::FIGURE_LOOKS.iter().any(|(m, _)| *m == w.look), "{n}: armour has no look");
         }
     }
