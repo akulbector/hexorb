@@ -138,7 +138,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 307 tests
+cargo test                        # 308 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; no window

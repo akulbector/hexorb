@@ -2,8 +2,8 @@
 //! keeps the same sight lines even if the terrain generator changes.
 use super::*;
 
-/// A player figure with no armour and the first cap colour.
-const PLAIN: mobs::Outfit = mobs::Outfit { cap: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false, held: craft::NOTHING };
+/// A player figure with no armour and the first shirt colour.
+const PLAIN: mobs::Outfit = mobs::Outfit { shirt: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false, held: craft::NOTHING };
 
 /// The raised platform and camera that figure screenshots share.
 pub(super) struct Stage {
@@ -78,10 +78,21 @@ impl Game {
             match kind {
                 Some(k) => self.figures(&mut vertices, k, &st, 0.),
                 None => {
-                    for (dir, feet, heading, walking) in st.spots() {
-                        let walk = if walking { 1.5 } else { 0. };
-                        mobs::mesh_player_into(self.realm.world.spec(), &mut vertices, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, PLAIN);
+                    let mut stage = self.stage();
+                    stage.eye = stage.base + (stage.up * 0.91 - stage.forward * 5.) * stage.s;
+                    let view = glam::camera::rh::view::look_to_mat4(stage.eye, stage.forward, stage.up);
+                    stage.vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(40f32.to_radians(), 16. / 9., 0.05) * view;
+                    stage.uniforms.view_proj = stage.vp.to_cols_array_2d();
+                    stage.uniforms.inv_view_proj = stage.vp.inverse().to_cols_array_2d();
+                    stage.uniforms.cam[..3].copy_from_slice(&stage.eye.to_array());
+                    for (walk, name) in [(-1.5, "smoke_stride_Player.png"), (0., "smoke_Player.png")] {
+                        for (dir, feet, heading, _) in stage.spots() {
+                            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk };
+                            mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
+                        }
+                        stage.shoot(renderer, std::mem::take(&mut vertices), name);
                     }
+                    continue;
                 }
             }
             st.shoot(renderer, vertices, &format!("smoke_{}.png", kind.map_or("Player", Kind::name)));

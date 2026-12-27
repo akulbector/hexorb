@@ -74,7 +74,7 @@ impl Game {
                 continue;
             }
             let feet = mobs::stance(&self.realm.world, r.feet, r.tile, r.y);
-            let outfit = mobs::Outfit { cap: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
+            let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
             if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);

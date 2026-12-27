@@ -204,8 +204,8 @@ pub const FLASH: Material = 188;
 pub const SHIRT: Material = 189;
 pub const TROUSERS: Material = 190;
 pub const SKIN: Material = 191;
-pub const VISOR: Material = 192;
-pub const CAP: Material = 193;
+pub const BOOT_HIDE: Material = 192;
+pub const TUNIC: Material = 193;
 
 pub const FLEECE: Material = 197;
 pub const PATCH: Material = 198;
@@ -255,13 +255,13 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (SPINE, Look::flat([0.70, 0.55, 0.95])),               // Gloomstalker spines
     (EMBER, Look::flat([1.0, 0.25, 0.15]).glowing()),      // Gloomstalker eyes
     (FLASH, Look::flat([0.95, 0.25, 0.2])),                // any creature while hurt
-    (SHIRT, Look::flat([0.18, 0.36, 0.72])),               // player shirt
+    (SHIRT, Look::flat([0.21, 0.32, 0.50])),               // player shirt
     (TROUSERS, Look::flat([0.36, 0.26, 0.18])),            // player trousers
     (SKIN, Look::flat([0.86, 0.68, 0.52])),                // player skin
-    (VISOR, Look::flat([0.08, 0.08, 0.10])),               // player eye band
-    (CAP, Look::flat([0.90, 0.20, 0.20])),                 // player caps, one per player id
-    (CAP + 1, Look::flat([0.95, 0.80, 0.20])),
-    (CAP + 2, Look::flat([0.25, 0.80, 0.35])),
+    (BOOT_HIDE, Look::flat([0.08, 0.08, 0.10])),               // shoes and belt
+    (TUNIC, Look::flat([0.90, 0.20, 0.20])),                 // player shirts, one per player id
+    (TUNIC + 1, Look::flat([0.95, 0.80, 0.20])),
+    (TUNIC + 2, Look::flat([0.25, 0.80, 0.35])),
     (FLEECE, Look::speckle([0.98, 0.92, 0.8], 0.91, 0.14)),
     (PATCH, Look::speckle([0.2, 0.105, 0.06], 0.91, 0.14)),
     (ROSE, Look::speckle([0.98, 0.55, 0.46], 0.91, 0.14)),
@@ -270,7 +270,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (COMB, Look::speckle([0.94, 0.13, 0.08], 0.91, 0.14)),
     (SLATE, Look::speckle([0.25, 0.23, 0.27], 0.91, 0.14)),
     (CREAM, Look::speckle([1., 0.94, 0.83], 0.91, 0.14)),
-    (CAP + 3, Look::flat([0.85, 0.40, 0.90])),
+    (TUNIC + 3, Look::flat([0.85, 0.40, 0.90])),
     (RAM_HIDE, Look::speckle([0.36, 0.31, 0.29], 0.7, 0.4)),    // slag ram hide
     (SEAM_GLOW, Look::flat([1.0, 0.76, 0.34]).glowing()),      // seams and eyes of core creatures
 ];

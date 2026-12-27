@@ -135,17 +135,17 @@ const PLATES: [&[Plate]; 4] = [
     ],
     &[
         Plate(Moves::Body, [0., 1.13, 0.], [0.245, 0.29, 0.162], 0.),
-        Plate(Moves::Arms, [0.304, 1.31, 0.], [0.1, 0.09, 0.12], 0.06),
+        Plate(Moves::Arms, [0.324, 1.31, 0.], [0.1, 0.09, 0.12], 0.06),
     ],
     &[Plate(Moves::Body, [0., 0.82, 0.], [0.24, 0.06, 0.135], 0.), Plate(Moves::Legs, [0.115, 0.5, 0.], [0.115, 0.27, 0.127], 0.3)],
-    &[Plate(Moves::Legs, [0.115, 0.1, 0.01], [0.118, 0.1, 0.135], 0.7)],
+    &[Plate(Moves::Legs, [0.115, 0.1, 0.01], [0.118, 0.098, 0.135], 0.7)],
 ];
 
 /// What tells players apart on their figure.
 #[derive(Clone, Copy)]
 pub struct Outfit {
-    /// one of four cap colours
-    pub cap: u8,
+    /// one of four shirt colours
+    pub shirt: u8,
     /// drawn in the hurt colour
     pub hurt: bool,
     /// armour worn, in `ArmourSlot` order
@@ -169,18 +169,33 @@ pub struct Posture {
     pub walk: f32,
 }
 
-/// A LAN player as others see them: a stocky figure with a blue tunic,
-/// brown trousers, a tan head with a dark visor band and a coloured cap,
-/// and the armour they wear; a helm replaces the cap.
+fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool) {
+    let mut part = |c, h, look| head.draw(out, c, h, look, 0., 0.);
+    part([0., 0.155, 0.], [0.18, 0.18, 0.18], SKIN);
+    for sign in [-1., 1.] {
+        part([sign * 0.082, 0.15, 0.181], [0.023, 0.031, 0.005], EYE);
+        if !helmet {
+            part([sign * 0.18, 0.208, -0.04], [0.012, 0.094, 0.155], PATCH);
+            part([sign * 0.18, 0.124, 0.025], [0.018, 0.038, 0.035], SKIN);
+        }
+    }
+    part([0., 0.052, 0.181], [0.042, 0.009, 0.004], PATCH);
+    if !helmet {
+        part([0., 0.32, 0.], [0.196, 0.047, 0.196], PATCH);
+        part([0., 0.16, -0.17], [0.19, 0.127, 0.025], PATCH);
+        part([-0.108, 0.26, 0.177], [0.074, 0.033, 0.015], PATCH);
+    }
+}
+
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
     let Posture { feet, up, heading, pitch, walk } = at;
-    let Outfit { cap, hurt, armour, guard, held } = outfit;
+    let Outfit { shirt, hurt, armour, guard, held } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
-    let swing = walk.sin() * 0.35;
-    let arm = |sign: f32| if guard { 1.25 } else { -sign * swing };
-    let cap_id = CAP + (cap % 4);
+    let swing = walk.sin() * 0.24;
+    let arm = |sign: f32| if guard { -1.25 } else { -sign * swing * 1.5 };
+    let colour = TUNIC + shirt % 4;
     let rig = Rig {
         base: feet,
         right,
@@ -190,11 +205,19 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         flash: hurt,
     };
     for sign in [-1., 1.] {
-        rig.draw(out, [sign * 0.115, 0.40, 0.], [0.103, 0.40, 0.115], TROUSERS, sign * swing, 0.40);
-        rig.draw(out, [sign * 0.304, 1.12, 0.], [0.084, 0.305, 0.105], SHIRT, arm(sign), 0.25);
+        let leg = sign * swing;
+        let x = sign * 0.115;
+        rig.draw(out, [x, 0.47, 0.], [0.109, 0.35, 0.115], TROUSERS, leg, 0.33);
+        rig.draw(out, [x, 0.071, 0.], [0.109, 0.069, 0.119], BOOT_HIDE, leg, 0.729);
+        let x = sign * 0.324;
+        rig.draw(out, [sign * 0.244, 1.35, 0.], [0.046, 0.06, 0.098], SHIRT, 0., 0.);
+        rig.draw(out, [x, 1.19, 0.], [0.104, 0.23, 0.112], SHIRT, arm(sign), 0.18);
+        rig.draw(out, [x, 0.885, 0.], [0.101, 0.088, 0.109], SKIN, arm(sign), 0.485);
     }
-    rig.draw(out, [0., 1.106, 0.], [0.23, 0.325, 0.145], SHIRT, 0., 0.);
-    rig.draw(out, [0., 1.45, 0.], [0.12, 0.09, 0.105], SKIN, 0., 0.);
+    rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.155], colour, 0., 0.);
+    rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.157], BOOT_HIDE, 0., 0.);
+    rig.draw(out, [0., 0.816, 0.158], [0.055, 0.032, 0.006], GOLD, 0., 0.);
+    rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], SKIN, 0., 0.);
     // Positive pitch looks up. Rotate the whole head about one neck joint.
     let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75);
     let head = Rig {
@@ -203,12 +226,7 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         fwd: q * fwd,
         ..rig
     };
-    head.draw(out, [0., 0.155, 0.], [0.18, 0.18, 0.18], SKIN, 0., 0.);
-    head.draw(out, [0., 0.187, 0.17], [0.161, 0.045, 0.025], VISOR, 0., 0.);
-    if armour[0] == crate::craft::NOTHING {
-        head.draw(out, [0., 0.36, 0.], [0.195, 0.04, 0.19], cap_id, 0., 0.);
-        head.draw(out, [0., 0.338, 0.213], [0.19, 0.017, 0.045], cap_id, 0., 0.);
-    }
+    face(&head, out, armour[0] != crate::craft::NOTHING);
     for (plates, item) in PLATES.iter().zip(armour) {
         let Some(wear) = item.def().wear else { continue };
         for &Plate(moves, c, h, pivot) in plates.iter() {
@@ -228,8 +246,8 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         let ra = arm(1.0);
         let q = Quat::from_axis_angle(right, ra);
         let (au, af) = (q * up, q * fwd);
-        let shoulder = feet + (right * 0.304 + up * 1.37) * s;
-        let hand_pos = shoulder - au * 0.56 * s + af * 0.16 * s;
+        let shoulder = feet + (right * 0.324 + up * 1.37) * s;
+        let hand_pos = shoulder - au * 0.485 * s + af * 0.16 * s;
         crate::game::hand::push_item_3d(out, hand_pos, [right, af, -au], held, s * 1.25, 0.0);
     }
 }
@@ -255,6 +273,22 @@ pub fn ray_hits_figure(spec: &PlanetSpec, origin: Vec3, dir: Vec3, max: f32, fee
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn eyes_and_shirt_follow_the_player_pose() {
+        let spec = PlanetSpec::default_size();
+        let mut v = Vec::new();
+        for shirt in 0..4 {
+            v.clear();
+            let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0. };
+            let outfit = Outfit { shirt, guard: false, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+            mesh_player_into(&spec, &mut v, pose, outfit);
+            assert!(v.iter().any(|p| p.data & 255 == (TUNIC + shirt) as u32));
+            for side in [-1., 1.] {
+                assert!(v.iter().any(|p| p.data & 255 == EYE as u32 && p.pos[0] * side > 0.));
+            }
+        }
+    }
+
     #[test]
     fn stance_on_a_step_finds_the_supporting_hex() {
         let mut world = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::default_size()), 50);
