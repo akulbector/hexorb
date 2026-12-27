@@ -134,7 +134,7 @@ const PLATES: [&[Plate]; 4] = [
         Plate(Moves::Head, [0., 0.17, -0.2], [0.19, 0.12, 0.022], 0.),
     ],
     &[
-        Plate(Moves::Body, [0., 1.13, 0.], [0.245, 0.29, 0.162], 0.),
+        Plate(Moves::Body, [0., 1.13, 0.], [0.245, 0.29, 0.17], 0.),
         Plate(Moves::Arms, [0.324, 1.31, 0.], [0.1, 0.09, 0.12], 0.06),
     ],
     &[Plate(Moves::Body, [0., 0.82, 0.], [0.24, 0.06, 0.135], 0.), Plate(Moves::Legs, [0.115, 0.5, 0.], [0.115, 0.27, 0.127], 0.3)],
@@ -194,7 +194,7 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
     let swing = walk.sin() * 0.24;
-    let arm = |sign: f32| if guard { -1.25 } else { -sign * swing * 1.5 };
+    let arm = |sign: f32| if guard { -1.25 } else { -sign * swing * 1.25 };
     let colour = TUNIC + shirt % 4;
     let rig = Rig {
         base: feet,
@@ -207,16 +207,16 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
     for sign in [-1., 1.] {
         let leg = sign * swing;
         let x = sign * 0.115;
-        rig.draw(out, [x, 0.47, 0.], [0.109, 0.35, 0.115], TROUSERS, leg, 0.33);
-        rig.draw(out, [x, 0.071, 0.], [0.109, 0.069, 0.119], BOOT_HIDE, leg, 0.729);
+        rig.draw(out, [x, 0.47, 0.], [0.112, 0.35, 0.124], TROUSERS, leg, 0.33);
+        rig.draw(out, [x, 0.071, 0.], [0.112, 0.069, 0.126], BOOT_HIDE, leg, 0.729);
         let x = sign * 0.324;
         rig.draw(out, [sign * 0.244, 1.35, 0.], [0.046, 0.06, 0.098], SHIRT, 0., 0.);
-        rig.draw(out, [x, 1.19, 0.], [0.104, 0.23, 0.112], SHIRT, arm(sign), 0.18);
-        rig.draw(out, [x, 0.885, 0.], [0.101, 0.088, 0.109], SKIN, arm(sign), 0.485);
+        rig.draw(out, [x, 1.19, 0.], [0.104, 0.23, 0.126], SHIRT, arm(sign), 0.18);
+        rig.draw(out, [x, 0.885, 0.], [0.101, 0.088, 0.121], SKIN, arm(sign), 0.485);
     }
-    rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.155], colour, 0., 0.);
-    rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.157], BOOT_HIDE, 0., 0.);
-    rig.draw(out, [0., 0.816, 0.158], [0.055, 0.032, 0.006], GOLD, 0., 0.);
+    rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
+    rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.162], BOOT_HIDE, 0., 0.);
+    rig.draw(out, [0., 0.816, 0.163], [0.055, 0.032, 0.006], GOLD, 0., 0.);
     rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], SKIN, 0., 0.);
     // Positive pitch looks up. Rotate the whole head about one neck joint.
     let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75);

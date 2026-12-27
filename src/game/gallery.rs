@@ -79,9 +79,9 @@ impl Game {
                 Some(k) => self.figures(&mut vertices, k, &st, 0.),
                 None => {
                     let mut stage = self.stage();
-                    stage.eye = stage.base + (stage.up * 0.91 - stage.forward * 5.) * stage.s;
+                    stage.eye = stage.base + (stage.up * 0.91 - stage.forward * 10.) * stage.s;
                     let view = glam::camera::rh::view::look_to_mat4(stage.eye, stage.forward, stage.up);
-                    stage.vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(40f32.to_radians(), 16. / 9., 0.05) * view;
+                    stage.vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(21f32.to_radians(), 16. / 9., 0.05) * view;
                     stage.uniforms.view_proj = stage.vp.to_cols_array_2d();
                     stage.uniforms.inv_view_proj = stage.vp.inverse().to_cols_array_2d();
                     stage.uniforms.cam[..3].copy_from_slice(&stage.eye.to_array());
