@@ -1,5 +1,6 @@
 use super::*;
 use crate::craft::Item;
+use std::f32::consts::FRAC_PI_2;
 
 // Collision can hold a body on the lip of the next hex before its centre
 // crosses the edge. Shift the stance towards that supporting tile only
@@ -148,9 +149,22 @@ impl Rig {
         }
         if sign > 0. && outfit.held != crate::craft::NOTHING {
             let hand = elbow.base + (elbow.fwd * 0.16 - elbow.up * 0.255) * self.s;
-            crate::game::hand::push_item_3d(out, hand, [self.right, elbow.fwd, -elbow.up], outfit.held, self.s * 1.25, 0.);
+            crate::game::hand::push_item_3d(out, hand, held_basis(&elbow), outfit.held, self.s * 1.45, 0.);
         }
     }
+}
+
+/// Axes for an item held in the right hand of a forearm `elbow`. Item
+/// models are flat outlines with the handle along their y axis. The handle
+/// points forward and up out of the fist, and the outline is turned
+/// outward about it, so a pick, axe or sword reads from the front and from
+/// the side.
+fn held_basis(elbow: &Rig) -> [Vec3; 3] {
+    let (down, fwd) = (-elbow.up, elbow.fwd);
+    let handle = (fwd * 0.75 - down * 0.66).normalize();
+    let flat = (-down * 0.75 - fwd * 0.66).normalize();
+    let across = (flat * 0.6 + elbow.right * 0.8).normalize();
+    [across, handle, handle.cross(across)]
 }
 
 /// What tells players apart on their figure.
@@ -179,6 +193,9 @@ pub struct Posture {
     pub pitch: f32,
     /// swing phase of arms and legs
     pub walk: f32,
+    /// 0 upright to 1 swimming: the body tips forward, the arms stroke
+    /// and the legs kick
+    pub swim: f32,
 }
 
 fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool) {
@@ -199,15 +216,30 @@ fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool) {
     }
 }
 
+/// How far a swimming body tips forward from upright, in radians.
+const SWIM_TILT: f32 = 1.3;
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
-    let Posture { feet, up, heading, pitch, walk } = at;
+    let Posture { feet, up, heading, pitch, walk, swim } = at;
     let Outfit { shirt, hurt, armour, guard, .. } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
+    let swim = swim.clamp(0., 1.);
     let swing = walk.sin() * 0.18;
-    let arm = |sign: f32| if guard { 1.25 } else { -sign * swing * 1.25 };
+    let stroke = |sign: f32| FRAC_PI_2 + FRAC_PI_2 * (walk * 0.8 + sign * FRAC_PI_2).sin();
+    let arm = |sign: f32| if guard { 1.25 } else { lerp(-sign * swing * 1.25, stroke(sign), swim) };
+    let kick = |sign: f32| lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim);
     let colour = TUNIC + shirt % 4;
+    // Tip the body forward about the hips so a swimmer lies in the water.
+    let tilt = Quat::from_axis_angle(right, -SWIM_TILT * swim);
+    let hips = feet + up * 0.8 * s;
+    let (up, fwd) = (tilt * up, tilt * fwd);
+    let feet = hips - up * 0.8 * s;
     let rig = Rig {
         base: feet,
         right,
@@ -217,15 +249,16 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         flash: hurt,
     };
     for sign in [-1., 1.] {
-        rig.leg(out, sign, sign * swing, &armour);
+        rig.leg(out, sign, kick(sign), &armour);
         rig.arm(out, sign, arm(sign), outfit);
     }
     rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
     rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.162], BOOT_HIDE, 0., 0.);
     rig.draw(out, [0., 0.816, 0.163], [0.055, 0.032, 0.006], GOLD, 0., 0.);
     rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], SKIN, 0., 0.);
-    // Positive pitch looks up. Rotate the whole head about one neck joint.
-    let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75);
+    // Positive pitch looks up. Rotate the whole head about one neck joint;
+    // a swimmer lifts it to look ahead.
+    let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75 + SWIM_TILT * 0.7 * swim);
     let head = Rig {
         base: feet + up * 1.46 * s,
         up: q * up,
@@ -275,7 +308,7 @@ mod tests {
         let mut v = Vec::new();
         for shirt in 0..4 {
             v.clear();
-            let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0. };
+            let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
             let outfit = Outfit { shirt, guard: false, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
             mesh_player_into(&spec, &mut v, pose, outfit);
             assert!(v.iter().any(|p| p.data & 255 == (TUNIC + shirt) as u32));
@@ -298,6 +331,44 @@ mod tests {
         let mut sole = v.iter().filter(|p| p.data & 255 == BOOT_HIDE as u32 && p.pos[1] < 0.05);
         let y = sole.next().unwrap().pos[1];
         assert!(y.abs() < 1e-5 && sole.all(|p| (p.pos[1] - y).abs() < 1e-5));
+    }
+
+    #[test]
+    fn a_held_tool_shows_its_outline_from_the_front_and_the_side() {
+        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false };
+        let elbow = rig.joint(0.324, 1.37, 0.).joint(0., -0.23, 0.);
+        for item in [crate::craft::WOOD_PICK, crate::craft::STONE_AXE, crate::craft::IRON_SWORD] {
+            let mut v = Vec::new();
+            crate::game::hand::push_item_3d(&mut v, Vec3::ZERO, held_basis(&elbow), item, 1., 0.);
+            let extent = |axis: Vec3| {
+                let d = v.iter().map(|p| Vec3::from(p.pos).dot(axis));
+                d.clone().fold(f32::MIN, f32::max) - d.fold(f32::MAX, f32::min)
+            };
+            // Seen from the front the outline spans right and up; from the side, forward and up.
+            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                assert!(extent(axis) > 0.12, "{} spans only {} along {axis}", item.name(), extent(axis));
+            }
+        }
+    }
+
+    #[test]
+    fn a_swimmer_lies_forward_with_the_head_up() {
+        let spec = PlanetSpec::default_size();
+        let feet = Vec3::Y * spec.r_sea;
+        let s = feet.length() * (spec.q - 1.0);
+        let outfit = Outfit { shirt: 0, guard: false, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+        let eyes = |swim: f32| {
+            let mut v = Vec::new();
+            mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim }, outfit);
+            let eye = v.iter().find(|p| p.data & 255 == EYE as u32).map(|p| (Vec3::from(p.pos) - feet) / s).unwrap();
+            let top = v.iter().map(|p| (Vec3::from(p.pos) - feet).y / s).fold(f32::MIN, f32::max);
+            (eye, top)
+        };
+        let (standing, tall) = eyes(0.);
+        let (swimming, low) = eyes(1.);
+        assert!(standing.y > 1.5 && tall > 1.7);
+        assert!(low < 1.45, "a swimmer is no taller than {low}");
+        assert!(-swimming.z > 0.8 && swimming.y > 0.6, "eyes ahead at {swimming}");
     }
 
     #[test]

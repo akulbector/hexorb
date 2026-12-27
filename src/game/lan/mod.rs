@@ -175,6 +175,9 @@ pub struct RemoteView {
     pub held: craft::Item,
     pub guarding: bool,
     pub sleeping: bool,
+    /// 0 upright to 1 swimming, eased so a pause in the stroke does not
+    /// snap the figure upright
+    pub swim: f32,
 }
 
 impl RemoteView {
@@ -196,10 +199,12 @@ impl RemoteView {
         self.held = p.held;
         self.guarding = flag_set(p.flags, GUARD_BIT);
         self.sleeping = flag_set(p.flags, SLEEP_BIT);
+        let swimming = flag_set(p.flags, WATER_BIT) && !flag_set(p.flags, FLY_BIT) && moved > 0.0001;
+        self.swim += (f32::from(u8::from(swimming)) - self.swim) * 0.12;
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], held: craft::NOTHING, guarding: false, sleeping: false }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], held: craft::NOTHING, guarding: false, sleeping: false, swim: 0.0 }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)

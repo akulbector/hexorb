@@ -171,7 +171,7 @@ impl Game {
                 // the middle one guards with its sword up
                 let outfit = mobs::Outfit { shirt: 1, hurt: false, armour, guard: i == 1, held: craft::NOTHING };
                 let walk = if walking { 1.5 } else { 0. };
-                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0.25, walk, swim: 0. }, outfit);
             }
             st.shoot(renderer, v, &format!("smoke_armour_{name}.png"));
         }

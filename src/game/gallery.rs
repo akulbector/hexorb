@@ -92,11 +92,31 @@ impl Game {
         for (walk, name) in [(-1.5, "smoke_stride_Player.png"), (0., "smoke_Player.png")] {
             let mut vertices = vec![];
             for (dir, feet, heading, _) in stage.spots() {
-                let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk };
+                let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk, swim: 0. };
                 mobs::mesh_player_into(&stage.spec, &mut vertices, pose, PLAIN);
             }
             stage.shoot(renderer, vertices, name);
         }
+    }
+
+    /// A swimmer at three points of the stroke, then a pick, an axe and a
+    /// sword held from the front, side and three-quarters
+    /// (`smoke_swim_Player.png`, `smoke_held_Player.png`).
+    pub(super) fn pose_gallery(&self, renderer: &mut Renderer) {
+        let st = self.stage();
+        let mut vertices = vec![];
+        for (i, (dir, feet, heading, _)) in st.spots().into_iter().enumerate() {
+            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: i as f32 * 1.3, swim: 1. };
+            mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
+        }
+        st.shoot(renderer, vertices, "smoke_swim_Player.png");
+        let mut vertices = vec![];
+        let tools = [craft::IRON_PICK, craft::STONE_AXE, craft::GLIMMER_SWORD];
+        for ((dir, feet, heading, _), held) in st.spots().into_iter().zip(tools) {
+            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0. };
+            mobs::mesh_player_into(&st.spec, &mut vertices, pose, mobs::Outfit { held, ..PLAIN });
+        }
+        st.shoot(renderer, vertices, "smoke_held_Player.png");
     }
 
     /// Three of `kind` on the stage's spots, `charge` of the way through a
@@ -260,7 +280,7 @@ impl Game {
                 m.mesh_into(w, 0., &mut v);
             } else {
                 let feet = mobs::stance(w, feet, low, y);
-                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0. }, PLAIN);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0. }, PLAIN);
             }
             let frame = Frame {
                 uniforms,

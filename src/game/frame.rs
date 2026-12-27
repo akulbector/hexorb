@@ -80,9 +80,9 @@ impl Game {
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
                 let s = self.realm.world.spec().radius(r.y + 1.0) - self.realm.world.spec().radius(r.y);
                 let feet = feet + (r.up * 0.12 - along * 0.9) * s;
-                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0 }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0, swim: 0.0 }, outfit);
             } else {
-                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim }, outfit);
             }
         }
         light_figures(&self.realm.world, self.player.body.tile, &mut self.mob_buf);

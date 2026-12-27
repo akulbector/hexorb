@@ -262,6 +262,26 @@ fn remote_legs_swing_faster_over_the_same_time_when_sprinting() {
 }
 
 #[test]
+fn a_remote_player_moving_in_water_swims_and_one_on_land_stands() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let game = Game::new(flat_world(), opts());
+    let world = &game.realm.world;
+    let swim = |flags: u8| {
+        let mut view = RemoteView::new(1, "Swimmer");
+        let mut pose = Pose::of_player(&game.net_player(1));
+        pose.pos = Vec3::Y * world.spec().r_sea;
+        pose.flags = flags;
+        for _ in 0..40 {
+            view.update(world, &pose);
+            pose.pos.x += 0.05;
+        }
+        view.swim
+    };
+    assert!(swim(1 << super::WATER_BIT) > 0.9);
+    assert!(swim(0) < 0.01);
+}
+
+#[test]
 fn pause_menu_keeps_lan_running_closes_on_hit_and_host_shutdown_disconnects_guest() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
