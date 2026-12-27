@@ -63,6 +63,7 @@ impl App {
             game.creative_gallery(renderer);
             game.build_gallery(renderer);
             game.pose_gallery(renderer);
+            game.tack_gallery(renderer);
             game.signal_gallery(renderer);
             game.places_gallery(renderer);
             return true;

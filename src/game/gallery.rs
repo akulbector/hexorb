@@ -119,6 +119,52 @@ impl Game {
         st.shoot(renderer, vertices, "smoke_held_Player.png");
     }
 
+    /// A rider on a saddled horse, a wild horse and a galloping rider
+    /// (`smoke_ride.png`); then a player followed by a tame dog in a rose
+    /// collar and a tame cat named Pip on a lead (`smoke_companions.png`).
+    pub(super) fn tack_gallery(&self, renderer: &mut Renderer) {
+        let st = self.stage();
+        let mut models = Mobs::new(1);
+        let mut riders = vec![];
+        let seat = Kind::Horse.def().mount.as_ref().map_or(1., |m| m.seat);
+        for (n, (dir, feet, heading, walking)) in st.spots().into_iter().enumerate() {
+            let i = models.spawn(&self.realm.world, Kind::Horse, dir, st.y);
+            let m = &mut models.list[i];
+            m.state.heading = heading;
+            if n != 1 {
+                m.state.bond = mobs::Bond { owner: Some(1), saddle: true, ..m.state.bond };
+                riders.push(mobs::Posture { feet: feet + dir * seat * st.s, up: dir, heading, pitch: 0., walk: 0., swim: 0. });
+            }
+            if walking {
+                m.body.vel = heading * 6.;
+            }
+        }
+        let mut vertices = vec![];
+        models.mesh_into(&self.realm.world, 0.17, &mut vertices);
+        for pose in riders {
+            mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
+        }
+        st.shoot(renderer, vertices, "smoke_ride.png");
+
+        let mut models = Mobs::new(1);
+        let [(owner, feet, heading, _), (dog, _, _, _), (cat, cat_feet, _, _)] = st.spots();
+        for (kind, dir, collar, name) in [(Kind::Dog, dog, 3, ""), (Kind::Cat, cat, 5, "Pip")] {
+            let i = models.spawn(&self.realm.world, kind, dir, st.y);
+            let m = &mut models.list[i];
+            m.state.heading = mobs::toward(dir, feet.normalize());
+            m.body.vel = m.state.heading * 3.;
+            m.state.bond = mobs::Bond { owner: Some(1), collar, name: mobs::Name::new(name).unwrap_or_default(), ..m.state.bond };
+        }
+        let mut vertices = vec![];
+        models.mesh_into(&self.realm.world, 0.17, &mut vertices);
+        mobs::mesh_player_into(&st.spec, &mut vertices, mobs::Posture { feet, up: owner, heading, pitch: 0., walk: 0.6, swim: 0. }, PLAIN);
+        let mid = cat_feet + st.up * 1.0 * st.s;
+        let front = (st.eye - mid).reject_from_normalized(st.up).normalize();
+        let px = 0.035 * st.s;
+        mesh::push_label(&mut vertices, "Pip", mid, st.up.cross(front) * px, st.up * px, front);
+        st.shoot(renderer, vertices, "smoke_companions.png");
+    }
+
     /// Three of `kind` on the stage's spots, `charge` of the way through a
     /// wind-up; the one on the right walks.
     pub(super) fn figures(&self, out: &mut Vec<mesh::Vertex>, kind: Kind, st: &Stage, charge: f32) {

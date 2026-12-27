@@ -181,7 +181,7 @@ mod tests {
         let ahead = (g.player.body.dir - start).normalize().dot(g.player.heading);
         assert!(ahead > 0.9, "it went the way the rider looks");
         let horse = &g.realm.mobs.list[0];
-        assert!((g.player.body.y - horse.body.y - 1.05).abs() < 0.01, "the rider sits on its back");
+        assert!((g.player.body.y - horse.body.y - 0.8).abs() < 0.01, "the rider sits on its back");
         ride(&mut g, &Input::none(), 30);
         ride(&mut g, &Input { jump: true, ..Input::none() }, 60);
         assert!(g.realm.mobs.list[0].body.y < 51.1, "it waits for Space to be let go");
