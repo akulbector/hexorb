@@ -241,3 +241,22 @@ fn guest_wakes_a_resident_counts_sleepers_and_keeps_the_bed() {
     step_all(&mut [&mut h, &mut g], 115);
     assert!(!h.sleeping && !g.sleeping && !h.is_night() && !g.is_night());
 }
+
+#[test]
+fn remote_legs_swing_faster_over_the_same_time_when_sprinting() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let game = Game::new(flat_world(), opts());
+    let world = &game.realm.world;
+    let swing = |speed: f32| {
+        let mut view = RemoteView::new(1, "Runner");
+        let mut pose = Pose::of_player(&game.net_player(1));
+        pose.pos = Vec3::Y * world.spec().r_sea;
+        view.update(world, &pose);
+        pose.pos.x += speed * 0.1;
+        view.update(world, &pose);
+        view.walk
+    };
+    let walk = swing(crate::player::WALK_SPEED);
+    let sprint = swing(crate::player::SPRINT_SPEED);
+    assert!(walk > 0. && (sprint / walk - 1.3).abs() < 0.01);
+}
