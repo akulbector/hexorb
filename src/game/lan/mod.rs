@@ -352,6 +352,9 @@ pub struct GuestNet {
     /// ids in the newest snapshot; mobs not in it are gone
     mob_ids: Vec<u32>,
     mob_seen: std::collections::HashSet<u32>,
+    carts: HashMap<u32, super::cart::CartTrack>,
+    cart_ids: Vec<u32>,
+    cart_seen: std::collections::HashSet<u32>,
     pub world_check: String,
     /// regions asked about that the host has not finished answering
     pub checks_wanted: usize,
@@ -732,6 +735,15 @@ impl Game {
                         }
                     }
                     self.realm.mobs.list = list;
+                    let mut carts = Vec::with_capacity(g.cart_ids.len());
+                    for id in &g.cart_ids {
+                        let Some(ct) = g.carts.get(id) else { continue };
+                        let Some(p) = ct.at(rt - RENDER_DELAY) else { continue };
+                        if let Some(c) = super::cart::cart_from_pose(&self.realm.world, *id, p) {
+                            carts.push(c);
+                        }
+                    }
+                    self.realm.carts.list = carts;
                 }
                 g.conn.flush();
             }

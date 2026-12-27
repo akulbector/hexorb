@@ -95,6 +95,7 @@ impl Game {
         self.update_drops(dt);
         self.update_shots(dt);
         self.update_rafts(dt);
+        self.update_carts(dt);
         self.step_keeper(dt);
         self.guest_needs(dt);
         self.step_steepers(dt);
@@ -149,6 +150,7 @@ impl Game {
     /// end of the frame (see `realm_changed`).
     pub(super) fn enter_realm(&mut self, id: RealmId, dir: Vec3, y: f32) {
         self.leave_raft();
+        self.leave_cart();
         self.leave_mount();
         if id != self.realm.id {
             self.ensure_realm(id);
@@ -172,6 +174,7 @@ impl Game {
         self.target = None;
         self.target_mob = None;
         self.target_raft = None;
+        self.target_cart = None;
         self.dig = None;
         self.particles.clear();
     }

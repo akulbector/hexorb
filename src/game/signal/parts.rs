@@ -347,7 +347,6 @@ impl Signals {
     }
 
     /// A cart rolls over a detector rail at `(t, k)`: pulse it on for `DETECTOR_TICKS`.
-    #[cfg(test)]
     pub fn trigger_detector(&mut self, w: &mut World, (t, k): (u32, i32)) {
         if !w.is_loaded(t) {
             return;

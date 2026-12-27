@@ -114,6 +114,7 @@ impl Game {
         self.render_settings_shots(r);
         self.render_sea_biomes(r);
         self.render_haze_shots(r);
+        self.render_rail_and_cart_showcase(r);
 
         self.settings = saved;
         self.realm.weather.set_forced(0.0);

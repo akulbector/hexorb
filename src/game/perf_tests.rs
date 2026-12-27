@@ -326,3 +326,70 @@ fn storm_systems_stay_within_frame_budget_on_standard_world() {
     );
     assert!(storm_avg < 1.5, "storm systems regressed: {storm_avg:.3} ms");
 }
+
+#[test]
+fn rail_and_cart_systems_stay_within_frame_budget_on_standard_world() {
+    let mut g = standard_game();
+    let start = g.player.body.tile;
+    let east = planet::tangent_frame(g.realm.world.grid.center(start)).0;
+    // Build a 200-cell connected closed-style rail corridor across the Standard world.
+    let mut line = Vec::with_capacity(200);
+    let mut visited = std::collections::HashSet::with_capacity(256);
+    let mut cur = start;
+    line.push(cur);
+    visited.insert(cur);
+    let mut heading = east;
+    while line.len() < 200 {
+        let c = g.realm.world.grid.center(cur);
+        let next = g.realm.world.grid.neighbors(cur).iter().copied()
+            .filter(|t| !visited.contains(t))
+            .max_by(|&a, &b| {
+                let da = (g.realm.world.grid.center(a) - c).normalize_or_zero().dot(heading);
+                let db = (g.realm.world.grid.center(b) - c).normalize_or_zero().dot(heading);
+                da.total_cmp(&db)
+            });
+        let Some(nt) = next else { break };
+        heading = (g.realm.world.grid.center(nt) - c).reject_from_normalized(g.realm.world.grid.center(nt)).normalize_or(heading);
+        line.push(nt);
+        visited.insert(nt);
+        cur = nt;
+    }
+    assert_eq!(line.len(), 200, "built 200 connected rail cells");
+    for (i, &t) in line.iter().enumerate() {
+        let prev = if i > 0 { g.realm.world.grid.center(line[i - 1]) } else { g.realm.world.grid.center(t) - east * 0.1 };
+        let s = crate::world::rail::place_state(&g.realm.world, t, 51, prev);
+        let blk = match i % 20 {
+            0 => world::POWERED_RAIL_LIT,
+            10 => world::DETECTOR_RAIL,
+            _ => world::TRACK_RAIL,
+        };
+        g.realm.world.set_edit(t, 51, world::Voxel::new(blk, s));
+        crate::world::rail::join_neighbors(&mut g.realm.world, t, 51);
+    }
+    // Spawn 10 moving carts (mix of Ride, Crate, Fuel) spaced along the 200-cell rail line.
+    for k in 0..10 {
+        let idx = k * 18 + 2;
+        let t = line[idx];
+        let dir_fwd = (g.realm.world.grid.center(line[idx + 1]) - g.realm.world.grid.center(t)).normalize();
+        let kind = match k % 3 {
+            0 => crate::game::cart::CartKind::Ride,
+            1 => crate::game::cart::CartKind::Crate,
+            _ => crate::game::cart::CartKind::Fuel,
+        };
+        let id = g.realm.carts.spawn(&g.realm.world, kind, g.realm.world.grid.center(t), 51.08, dir_fwd);
+        let c = g.realm.carts.by_id_mut(id).unwrap();
+        c.speed = 7.0;
+        if kind == crate::game::cart::CartKind::Fuel {
+            c.fuel = 60.0;
+        }
+    }
+    assert_eq!(g.realm.carts.list.len(), 10);
+    let mut cart_verts = Vec::with_capacity(4096);
+    let (rail_avg, rail_worst) = measure_frames(180, |_| {
+        g.update_carts(STEP);
+        cart_verts.clear();
+        g.realm.carts.mesh(g.realm.world.spec(), &mut cart_verts);
+    });
+    println!("Standard rail+cart perf (200 rails + 10 moving carts): avg={rail_avg:.3}ms worst={rail_worst:.3}ms");
+    assert!(rail_avg < 1.0, "200 rails + 10 carts regressed: {rail_avg:.3} ms");
+}

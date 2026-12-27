@@ -14,6 +14,7 @@ pub struct Realm {
     pub drops: drops::Drops,
     pub shots: shots::Shots,
     pub rafts: raft::Rafts,
+    pub carts: cart::Carts,
     pub courts: court::Courts,
     pub storage: storage::Storage,
     pub signals: super::signal::Signals,
@@ -101,6 +102,7 @@ impl Realm {
             drops: drops::Drops::default(),
             shots: shots::Shots::default(),
             rafts: raft::Rafts::default(),
+            carts: cart::Carts::default(),
             courts: Default::default(),
             storage: storage::Storage::default(),
             signals: Default::default(),
@@ -139,6 +141,13 @@ impl Realm {
             }
             !here
         });
+        self.carts.list.retain(|ct| {
+            let here = inside(ct.body.tile);
+            if here {
+                out.push(super::cart::cart_entity(&spec, ct));
+            }
+            !here
+        });
         let grid = &self.world.grid;
         self.shots.list.retain(|s| !inside(grid.locate(s.pos)));
         out
@@ -153,7 +162,8 @@ impl Realm {
             .iter()
             .map(|m| m.body.tile)
             .chain(self.drops.list.iter().map(|d| d.body.tile))
-            .chain(self.rafts.list.iter().map(|r| r.body.tile));
+            .chain(self.rafts.list.iter().map(|r| r.body.tile))
+            .chain(self.carts.list.iter().map(|c| c.body.tile));
         let away: BTreeSet<usize> = tiles.filter(|&t| !self.world.is_loaded(t)).map(Grid::region_of).collect();
         for r in away {
             let parked = self.take_entities_in(r);

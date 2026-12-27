@@ -154,7 +154,6 @@ pub fn active_edges(w: &World, t: u32, k: i32, state: u8) -> (u8, u8, Option<u8>
 }
 
 /// Next rail cell `(next_tile, next_layer)` reached by leaving `(t, k)` across `exit_edge`.
-#[cfg(test)]
 pub fn step_across(w: &World, t: u32, k: i32, exit_edge: u8, ascending: Option<u8>) -> Option<(u32, i32)> {
     let nb = w.grid.neighbors(t);
     let nt = *nb.get(exit_edge as usize)?;

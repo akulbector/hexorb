@@ -151,8 +151,9 @@ impl super::realm::Realm {
         let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
         let shots = self.shots.list.iter().map(shots::shot_entity);
         let rafts = self.rafts.list.iter().map(|r| raft::raft_entity(spec, r));
+        let carts = self.carts.list.iter().map(|c| cart::cart_entity(spec, c));
         let keeper = (self.id == crate::defs::realms::RealmId::HOLLOW).then(|| boss::keeper_entity(spec, &self.boss));
-        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).chain(self.motes.snapshots(saving)).chain(keeper).collect()
+        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).chain(carts).chain(self.motes.snapshots(saving)).chain(keeper).collect()
     }
 
     /// Put saved or parked entities back; malformed and repeated ones are skipped.
@@ -175,6 +176,8 @@ impl super::realm::Realm {
                 self.shots.restore(s);
             } else if let Some(r) = raft::read_raft(&self.world, e) {
                 self.rafts.restore(r);
+            } else if let Some(c) = cart::read_cart(&self.world, e) {
+                self.carts.restore(c);
             } else if let Some((kind, p)) = mob_pose(e, true) {
                 let y = self.world.spec().layer_of_radius(p.pos.length());
                 if e.id >> 31 != 0 || !(0.0..=self.world.spec().fly_ceiling() + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {
@@ -280,7 +283,7 @@ mod tests {
 
     #[test]
     fn every_kind_of_entity_has_its_own_kind_number() {
-        let others = [ITEM_KIND, shots::SHOT_KIND, raft::RAFT_KIND, experience::MOTE, boss::KEEPER_KIND];
+        let others = [ITEM_KIND, shots::SHOT_KIND, raft::RAFT_KIND, cart::CART_KIND, experience::MOTE, boss::KEEPER_KIND];
         assert_eq!(others.iter().collect::<HashSet<_>>().len(), others.len());
         assert!(others.iter().all(|&k| Kind::from_net_kind(k).is_none()));
     }

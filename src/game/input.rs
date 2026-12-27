@@ -70,7 +70,7 @@ impl Game {
         let slow = blocking || self.needs.bite > 0. || self.drawn > 0. || self.mouse_right &&
             (held.draw > 0. || (!self.creative && held.nutrition > 0 && self.needs.vitals.food < 99.5));
         let allowed = input.forward > 0. && !input.down && !self.player.body.blocked
-            && !slow && !self.riding_raft() && !self.orbit
+            && !slow && !self.riding_raft() && !self.riding_cart() && !self.orbit
             && (self.creative || self.needs.vitals.food > combat::REGEN_FOOD);
         self.sprint.latched &= allowed;
         input.sprint = allowed && (input.sprint || self.sprint.latched);

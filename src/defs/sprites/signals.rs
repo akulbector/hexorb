@@ -216,6 +216,63 @@ pub const DETECTOR_RAIL: Grid = [
     "...kk......kk...",
 ];
 
+pub const RIDE_CART: Grid = [
+    "................",
+    "................",
+    "................",
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    "kmmmmmmmmmmmmmmk",
+    "kmddddddddddddmk",
+    "kmMmmmmmmmmmmMmk",
+    "kmMMMMMMMMMMMMmk",
+    "kMmmmmmmmmmmmmMk",
+    ".kMMMMMMMMMMMMk.",
+    "..kkkkkkkkkkkk..",
+    "...kbbk..kbbk...",
+    "...kbmk..kbmk...",
+    "....kk....kk....",
+    "................",
+];
+
+pub const CRATE_CART: Grid = [
+    "................",
+    "....kkkkkkkk....",
+    "...kCCCCCCCCk...",
+    "...kCccCCccCk...",
+    ".kkkcCCCCCCckkk.",
+    "kmmmCCCCCCCCmmmk",
+    "kmddccccccccddmk",
+    "kmMmmmmmmmmmmMmk",
+    "kmMMMMMMMMMMMMmk",
+    "kMmmmmmmmmmmmmMk",
+    ".kMMMMMMMMMMMMk.",
+    "..kkkkkkkkkkkk..",
+    "...kbbk..kbbk...",
+    "...kbmk..kbmk...",
+    "....kk....kk....",
+    "................",
+];
+
+pub const FUEL_CART: Grid = [
+    "................",
+    "....kkkkkkkk....",
+    "...kSSSSSSSSk...",
+    "...kSssrrssSk...",
+    ".kkksSrRrrSskkk.",
+    "kmmmSsrrrrsSmmmk",
+    "kmddssssssssddmk",
+    "kmMmmmmmmmmmmMmk",
+    "kmMMMMMMMMMMMMmk",
+    "kMmmmmmmmmmmmmMk",
+    ".kMMMMMMMMMMMMk.",
+    "..kkkkkkkkkkkk..",
+    "...kbbk..kbbk...",
+    "...kbmk..kbmk...",
+    "....kk....kk....",
+    "................",
+];
+
 pub const REPEATER: Grid = [
     "................",
     "................",

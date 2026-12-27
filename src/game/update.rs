@@ -79,6 +79,7 @@ impl Game {
     /// which are always on the surface.
     pub(super) fn respawn(&mut self) {
         self.leave_raft();
+        self.leave_cart();
         self.deaths += 1;
         if !self.role.is_guest() {
             self.realm.motes.death(&self.realm.world, &self.player.body, &mut self.needs.vitals);
@@ -146,6 +147,7 @@ impl Game {
         self.update_drops(dt);
         self.update_shots(dt);
         self.update_rafts(dt);
+        self.update_carts(dt);
         if guest { self.coast_keeper(dt) } else { self.step_keeper(dt) }
         self.step_ending(dt);
         self.update_targets();
@@ -234,7 +236,7 @@ impl Game {
     }
 
     fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
-        if self.step_riding_player(input, dt) || self.step_riding_mount(input, dt) {
+        if self.step_riding_player(input, dt) || self.step_riding_cart(input, dt) || self.step_riding_mount(input, dt) {
             return;
         }
         let vy_before = self.player.body.vy;

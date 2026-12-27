@@ -673,6 +673,9 @@ items! {
     395 TRACK_RAIL pictured(grouped(Group::Signals, block_item("Track rail", blocks::TRACK_RAIL)), sp::drawn(&sp::TRACK_RAIL, sp::SIGNAL_PAL));
     396 POWERED_RAIL pictured(grouped(Group::Signals, block_item("Powered rail", blocks::POWERED_RAIL)), sp::drawn(&sp::POWERED_RAIL, sp::SIGNAL_PAL));
     397 DETECTOR_RAIL pictured(grouped(Group::Signals, block_item("Detector rail", blocks::DETECTOR_RAIL)), sp::drawn(&sp::DETECTOR_RAIL, sp::SIGNAL_PAL));
+    398 RIDE_CART pictured(grouped(Group::Signals, ItemDef { name: "Mine cart", max_stack: 1, model: Model::Ingot(IRON_COLOUR), ..PLAIN }), sp::drawn(&sp::RIDE_CART, sp::SIGNAL_PAL));
+    399 CRATE_CART pictured(grouped(Group::Signals, ItemDef { name: "Crate cart", max_stack: 1, model: Model::Ingot(WOOD_COLOUR), ..PLAIN }), sp::drawn(&sp::CRATE_CART, sp::SIGNAL_PAL));
+    400 FUEL_CART pictured(grouped(Group::Signals, ItemDef { name: "Push cart", max_stack: 1, model: Model::Ingot(STONE_COLOUR), ..PLAIN }), sp::drawn(&sp::FUEL_CART, sp::SIGNAL_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

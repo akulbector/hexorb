@@ -117,4 +117,119 @@ impl Game {
             self.after_steps(r);
         }
     }
+
+    /// Smoke shots of a hex rail line (curve, slope, powered, detector, switched junction)
+    /// and a mine cart with a seated rider seen from outside (`smoke_rail_line.png`, `smoke_cart_rider.png`).
+    pub(super) fn render_rail_and_cart_showcase(&mut self, r: &mut Renderer) {
+        use crate::world::rail;
+        self.realm.mobs.list.clear();
+        self.realm.drops.list.clear();
+        self.realm.carts.list.clear();
+        self.remotes.clear();
+        self.particles.clear();
+        self.realm.weather.clear_storm();
+        self.haze_density = 0.0;
+        self.settings = crate::settings::GraphicsSettings::default();
+
+        let (dir, _) = find_spawn(&self.realm.world, -first_spawn_dir());
+        let center = self.realm.world.grid.locate(dir);
+        let east = planet::tangent_frame(dir).0;
+        let north = dir.cross(east);
+        let stage = self.tiles_toward(center, east, 16);
+        let k = self.realm.world.surface_height(stage);
+        for tile in self.realm.world.grid.ring(stage, 10) {
+            for h in (k - 1)..=(k + 6) {
+                self.realm.world.set_edit(tile, h, if h < k { world::STONE } else if h == k { world::GRASS } else { AIR });
+            }
+        }
+        // Build a main line with straight, powered booster, detector, junction, curve, and ascending slope.
+        let p0 = self.tiles_toward(stage, -east, 4);
+        let main = signal::line(&self.realm.world, p0, self.tiles_toward(p0, east, 1), 9);
+        // Curve two tiles north-east from main[6], then ramp up onto a stone plinth at main[7..8].
+        let junc = main[3];
+        let branch1 = self.tiles_toward(junc, north, 1);
+        let branch2 = self.tiles_toward(branch1, (north + east).normalize(), 1);
+        let branch3 = self.tiles_toward(branch2, east, 1);
+        let lever_t = self.tiles_toward(junc, -north, 1);
+        // Raise a 1-block terrace at main[7] and main[8] so main[6] becomes an ascending slope!
+        self.realm.world.set_edit(main[7], k + 1, world::STONE);
+        self.realm.world.set_edit(main[8], k + 1, world::STONE);
+
+        let lay = |w: &mut World, t: u32, layer: i32, blk: world::Block, from_t: u32| {
+            let s = rail::place_state(w, t, layer, w.grid.center(from_t));
+            w.set_edit(t, layer, Voxel::new(blk, s));
+            rail::join_neighbors(w, t, layer);
+        };
+        let w = &mut self.realm.world;
+        for i in 0..=6 {
+            let blk = match i {
+                1 => world::POWERED_RAIL_LIT,
+                4 => world::DETECTOR_RAIL_LIT,
+                _ => world::TRACK_RAIL,
+            };
+            let prev = if i == 0 { main[1] } else { main[i - 1] };
+            lay(w, main[i], k + 1, blk, prev);
+        }
+        lay(w, main[7], k + 2, world::TRACK_RAIL, main[6]);
+        lay(w, main[8], k + 2, world::TRACK_RAIL, main[7]);
+        // Side branch curving off the junction + flipped lever switching it.
+        lay(w, branch1, k + 1, world::TRACK_RAIL, junc);
+        lay(w, branch2, k + 1, world::TRACK_RAIL, branch1);
+        lay(w, branch3, k + 1, world::TRACK_RAIL, branch2);
+        w.set_edit(lever_t, k + 1, Voxel::new(world::LEVER, 1));
+        let jv = w.voxel(junc, k + 1);
+        w.set_edit(junc, k + 1, Voxel::new(world::TRACK_RAIL, (jv.state() & 31) | rail::SWITCHED));
+        w.settle_light();
+
+        let cam_rail = self.tiles_toward(main[4], -north, 6);
+        self.time = noon_at(self.realm.world.grid.center(stage)) - DAY_LENGTH * 0.06;
+        self.sky_tint = Vec3::ONE;
+        self.stand_looking(cam_rail, k as f32 + 5.2, self.cell_point(main[4], k as f32 + 1.2));
+        self.sync_viewpoint_chunks(r, self.player.up(), k as f32 + 2.0, true);
+        self.render_shot(r, "smoke_rail_line.png", false, false);
+
+        // Shot 2: Ride cart with a seated rider seen from outside, followed by CrateCart and lit FuelCart.
+        let h_dir = (self.realm.world.grid.center(main[5]) - self.realm.world.grid.center(main[4])).normalize();
+        let ride_id = self.realm.carts.spawn(&self.realm.world, cart::CartKind::Ride, self.realm.world.grid.center(main[4]), k as f32 + 1.08, h_dir);
+        let crate_id = self.realm.carts.spawn(&self.realm.world, cart::CartKind::Crate, self.realm.world.grid.center(main[2]), k as f32 + 1.08, h_dir);
+        let fuel_id = self.realm.carts.spawn(&self.realm.world, cart::CartKind::Fuel, self.realm.world.grid.center(main[1]), k as f32 + 1.08, h_dir);
+        let _ = crate_id;
+        if let Some(rc) = self.realm.carts.by_id_mut(ride_id) {
+            rc.rider_player = Some(99);
+            rc.speed = 6.0;
+        }
+        if let Some(fc) = self.realm.carts.by_id_mut(fuel_id) {
+            fc.fuel = 40.0;
+            fc.speed = 6.0;
+        }
+        let rider_up = self.realm.world.grid.center(main[4]);
+        let rider_feet = rider_up * self.realm.world.spec().radius(k as f32 + 1.3);
+        self.remotes.push(lan::RemoteView {
+            id: 99,
+            name: "Rider".into(),
+            feet: rider_feet,
+            up: rider_up,
+            y: k as f32 + 1.3,
+            heading: h_dir,
+            pitch: 0.0,
+            walk: 0.0,
+            hurt: false,
+            tile: main[4],
+            health: MAX_HEALTH,
+            armour: [craft::IRON_HELM, craft::NOTHING, craft::NOTHING, craft::NOTHING],
+            held: craft::NOTHING,
+            off_hand: craft::NOTHING,
+            draw: 0.0,
+            guarding: false,
+            sleeping: false,
+            swim: 0.0,
+        });
+        let cam_cart = self.tiles_toward(main[3], (-north * 0.8 + east * 0.6).normalize(), 4);
+        self.stand_looking(cam_cart, k as f32 + 2.8, self.cell_point(main[3], k as f32 + 1.6));
+        self.sync_viewpoint_chunks(r, self.player.up(), k as f32 + 1.8, true);
+        self.render_shot(r, "smoke_cart_rider.png", false, false);
+
+        self.remotes.clear();
+        self.realm.carts.list.clear();
+    }
 }

@@ -87,6 +87,7 @@ impl Game {
         self.realm.drops.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
         self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
+        self.realm.carts.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.storm.mesh_bolts(&mut self.mob_buf);
         self.mesh_keeper();
         let eye = self.player.eye_world(self.realm.world.spec());
@@ -104,6 +105,12 @@ impl Game {
                 let spec = self.realm.world.spec();
                 let feet = m.body.world_at(spec, m.state.kind.def().mount.as_ref().map_or(0., |d| d.seat));
                 let pose = mobs::Posture { feet, up: m.body.dir, heading: m.state.heading, pitch: r.pitch, walk: 0., swim: 0. };
+                mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
+            } else if let Some(ci) = self.realm.carts.rider_cart(r.id) {
+                let c = &self.realm.carts.list[ci];
+                let spec = self.realm.world.spec();
+                let feet = c.body.world_at(spec, 0.22);
+                let pose = mobs::Posture { feet, up: c.body.dir, heading: c.heading, pitch: r.pitch, walk: 0., swim: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky

@@ -434,7 +434,7 @@ impl Game {
     }
 
     pub(super) fn host_raft_action(&mut self, id: u16, action: RaftAction) {
-        if self.host_mount_action(id, action) {
+        if self.host_cart_action(id, action) || self.host_mount_action(id, action) {
             return;
         }
         let world = &self.realm.world;

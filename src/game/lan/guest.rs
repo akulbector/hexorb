@@ -139,6 +139,9 @@ impl Game {
             mobs: HashMap::new(),
             mob_ids: Vec::new(),
             mob_seen: std::collections::HashSet::new(),
+            carts: HashMap::new(),
+            cart_ids: Vec::new(),
+            cart_seen: std::collections::HashSet::new(),
             world_check: String::new(),
             checks_wanted: 0,
             checks_at_join: 0,
@@ -359,6 +362,15 @@ impl Game {
         self.realm.drops.list = entities.iter().filter_map(|e| read_drop(&self.realm.world, e)).collect();
         self.realm.shots.list = entities.iter().filter_map(|e| crate::game::shots::read_shot(self.realm.world.spec(), e)).collect();
         self.realm.rafts.list = entities.iter().filter_map(|e| crate::game::raft::read_raft(&self.realm.world, e)).collect();
+        g.cart_ids.clear();
+        g.cart_seen.clear();
+        for e in entities {
+            let Some(pose) = crate::game::cart::read_cart_pose(e) else { continue };
+            g.cart_ids.push(e.id);
+            g.cart_seen.insert(e.id);
+            g.carts.entry(e.id).or_default().push(t, pose);
+        }
+        g.carts.retain(|id, _| g.cart_seen.contains(id));
         g.mob_ids.clear();
         g.mob_seen.clear();
         for e in entities {

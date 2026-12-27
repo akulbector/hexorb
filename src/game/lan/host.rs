@@ -246,6 +246,7 @@ impl Game {
         let realm = c.realm;
         self.in_realm(realm, |g| {
             g.realm.rafts.unseat(id);
+            g.realm.carts.unseat_player(id);
         });
         self.chat.push(format!("{} left", c.name));
         self.net_log(format!("{} left: {why}", c.name));
@@ -317,7 +318,9 @@ impl Game {
             if !held.is_sword() && (!c.inv.off_hand().def().shield || held.def().draw > 0. || held.def().nutrition > 0) {
                 p.flags &= !(1 << GUARD_BIT);
             }
-            let riding = self.realm.rafts.rider_seat(id).is_some() || self.realm.mobs.mount_of(id).is_some();
+            let riding = self.realm.rafts.rider_seat(id).is_some()
+                || self.realm.carts.rider_cart(id).is_some()
+                || self.realm.mobs.mount_of(id).is_some();
             if !c.accept_movement(world, &mut p, dir, self.creative, riding) {
                 return;
             }

@@ -31,6 +31,14 @@ impl Game {
         {
             dirs.push(tr.dir);
         }
+        // Ridden carts keep their region and the track ahead loaded.
+        let spec = self.realm.world.spec();
+        for c in &self.realm.carts.list {
+            if c.rider_player.is_some() {
+                let ahead = (c.body.dir + c.heading * spec.angle(12.0)).normalize_or(c.body.dir);
+                dirs.push(ahead);
+            }
+        }
     }
 
     /// Once per frame: install finished regions, drop far ones and ask for

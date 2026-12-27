@@ -136,7 +136,7 @@ impl Storage {
             }
             let valid_cell = match key {
                 StoreKey::Block((tile, layer)) => grid.is_tile(tile) && (0..grid.spec.layers).contains(&layer),
-                StoreKey::Creature(_) if cap == 9 => true,
+                StoreKey::Creature(_) if cap == 9 || cap == cart::CRATE_CART_SLOTS => true,
                 _ => return Err("Invalid saddlebags".into()),
             };
             let mut c = Container::empty(cap);
@@ -199,6 +199,9 @@ pub(super) fn in_reach(w: &World, body: &player::Body, (t, k): Cell, max_blocks:
 }
 
 fn owns_pack(realm: &realm::Realm, id: u32, owner: mobs::OwnerKey) -> bool {
+    if realm.carts.is_crate(id) {
+        return true;
+    }
     realm.mobs.index_of(id).is_some_and(|i| {
         let bond = realm.mobs.list[i].state.bond;
         bond.pack && bond.owner == Some(owner)
@@ -210,6 +213,7 @@ fn capacity(realm: &realm::Realm, key: StoreKey) -> usize {
     match key {
         StoreKey::Block((t, k)) if w.grid.is_tile(t) && w.is_loaded(t) && (0..w.spec().layers).contains(&k) =>
             w.get(t, k).def().storage as usize,
+        StoreKey::Creature(id) if realm.carts.is_crate(id) => cart::CRATE_CART_SLOTS,
         StoreKey::Creature(id) if realm.mobs.index_of(id).is_some_and(|i| realm.mobs.list[i].state.bond.pack) => 9,
         _ => 0,
     }
@@ -219,9 +223,13 @@ fn near(realm: &realm::Realm, body: &player::Body, key: StoreKey, reach: f32) ->
     let at = match key {
         StoreKey::Block(cell) => cell,
         StoreKey::Creature(id) => {
-            let Some(i) = realm.mobs.index_of(id) else { return false };
-            let b = &realm.mobs.list[i].body;
-            (b.tile, b.y as i32)
+            if let Some(c) = realm.carts.by_id(id) {
+                (c.body.tile, c.body.y as i32)
+            } else {
+                let Some(i) = realm.mobs.index_of(id) else { return false };
+                let b = &realm.mobs.list[i].body;
+                (b.tile, b.y as i32)
+            }
         }
     };
     in_reach(&realm.world, body, at, reach)

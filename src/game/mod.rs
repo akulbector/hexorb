@@ -18,6 +18,7 @@ mod realm;
 mod realms;
 mod realm_save;
 mod raft;
+mod cart;
 mod hearth;
 mod gates;
 mod boss;
@@ -155,6 +156,7 @@ struct Game {
     target: Option<(Cell, Option<Cell>)>,
     target_mob: Option<usize>,
     target_raft: Option<u32>,
+    target_cart: Option<u32>,
     /// the crosshair is on the Heartkeeper's core
     target_keeper: bool,
     /// seconds into the ending, while it shows
@@ -388,6 +390,7 @@ impl Game {
             target: None,
             target_mob: None,
             target_raft: None,
+            target_cart: None,
             target_keeper: false,
             ending: None,
             seen_ending: Default::default(),

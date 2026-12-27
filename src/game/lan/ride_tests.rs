@@ -96,3 +96,66 @@ fn guest_swaps_in_a_shield_then_draws_and_fires_a_bow() {
     assert_eq!(g.inv.off_hand(), craft::SHIELD);
     assert!(!h.realm.shots.list.is_empty());
 }
+
+#[test]
+fn guest_boards_and_rides_cart_smoothly_on_host_simulated_rails() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "RailRider", flat_world());
+    settle(&mut [&mut h, &mut g]);
+
+    // Build a 10-tile boosted rail line starting near the guest on host & guest.
+    let start = g.realm.world.grid.locate(g.ahead(1.5, 0.0));
+    let east = planet::tangent_frame(h.realm.world.grid.center(start)).0;
+    let mut tiles = vec![start];
+    let mut cur = start;
+    for _ in 1..10 {
+        let c = h.realm.world.grid.center(cur);
+        let next = h.realm.world.grid.neighbors(cur).iter().copied().max_by(|&a, &b| {
+            (h.realm.world.grid.center(a) - c).dot(east).total_cmp(&(h.realm.world.grid.center(b) - c).dot(east))
+        }).unwrap();
+        tiles.push(next);
+        cur = next;
+    }
+    for (idx, &t) in tiles.iter().enumerate() {
+        let s = crate::world::rail::place_state(&h.realm.world, t, 101, h.realm.world.grid.center(t) - east * 0.1);
+        let block = if idx == 1 { world::POWERED_RAIL_LIT } else { world::TRACK_RAIL };
+        h.realm.world.set_edit(t, 101, world::Voxel::new(block, s));
+        crate::world::rail::join_neighbors(&mut h.realm.world, t, 101);
+    }
+    // Place a switched-on lever next to the powered rail so signals keep it lit.
+    if let Some(&side_t) = h.realm.world.grid.neighbors(tiles[1]).iter().find(|&&n| !tiles.contains(&n)) {
+        h.realm.world.set_edit(side_t, 101, world::Voxel::new(world::LEVER, 1));
+    }
+    let id = h.realm.carts.spawn(
+        &h.realm.world,
+        crate::game::cart::CartKind::Ride,
+        h.realm.world.grid.center(tiles[0]),
+        101.08,
+        east,
+    );
+    real_time(&mut h, &mut g, 12);
+    assert!(g.realm.carts.by_id(id).is_some(), "guest sees host cart");
+    g.target_cart = Some(id);
+    assert!(g.use_cart(), "guest requests boarding the ride cart");
+    real_time(&mut h, &mut g, 12);
+    assert_eq!(h.realm.carts.rider_cart(1).map(|i| h.realm.carts.list[i].id), Some(id), "host seated guest in cart");
+    // Place the cart on the powered booster tile and let the host accelerate it along the line.
+    let start_dir = h.realm.world.grid.center(tiles[1]);
+    if let Some(c) = h.realm.carts.by_id_mut(id) {
+        c.body.dir = start_dir;
+        c.body.tile = tiles[1];
+        c.heading = (h.realm.world.grid.center(tiles[2]) - start_dir).normalize();
+        c.fix_heading();
+        c.speed = 6.0;
+    }
+    real_time(&mut h, &mut g, 45);
+    let spec = h.realm.world.spec();
+    let run = spec.blocks_between(start_dir, h.realm.carts.by_id(id).unwrap().body.dir);
+    assert!(run > 4.0, "host-simulated boosted cart moved guest {run:.2} blocks");
+    let guest_cart = g.realm.carts.by_id(id).unwrap().body.dir;
+    assert!(spec.blocks_between(g.player.body.dir, guest_cart) < 0.6, "guest sits smoothly in the cart it sees");
+    g.leave_cart();
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.realm.carts.rider_cart(1).is_none(), "guest dismounted cleanly");
+}

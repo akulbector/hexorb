@@ -98,6 +98,14 @@ impl Game {
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(id, _)| id)
         };
+        self.target_cart = if self.orbit || self.target_mob.is_some() || self.target_raft.is_some() {
+            None
+        } else {
+            self.realm.carts
+                .ray_hit(self.realm.world.spec(), eye, look, hit_reach + 0.8 * scale)
+                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
+                .map(|(id, _)| id)
+        };
         self.target_player = None;
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
@@ -122,6 +130,14 @@ impl Game {
             self.pending_attack = false;
             self.hand_swing = 0.01;
             self.break_raft(rid);
+            return;
+        }
+        if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
+            && let Some(cid) = self.target_cart
+        {
+            self.pending_attack = false;
+            self.hand_swing = 0.01;
+            self.break_cart(cid);
             return;
         }
         if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
@@ -284,7 +300,7 @@ impl Game {
             return true;
         }
         if !self.creative && self.held().def().creative_only { return false; }
-        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.board_mount() || self.use_field() { return true; }
+        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);
