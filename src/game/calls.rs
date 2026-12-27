@@ -15,6 +15,19 @@ fn figure_colour(mat: crate::defs::looks::Material) -> [f32; 3] {
     crate::defs::looks::FIGURE_LOOKS.iter().find(|(m, _)| *m == mat).map_or([0.5; 3], |(_, look)| look.a)
 }
 
+// Lift dark cloth and fur above the charcoal background. Keep the eyes
+// dark so they still stand out against the brighter face.
+fn picture_colour(mat: crate::defs::looks::Material) -> [f32; 3] {
+    let rgb = figure_colour(mat);
+    if mat == crate::defs::looks::EYE {
+        return rgb;
+    }
+    let [r, g, b] = rgb;
+    let light = 0.3 * r + 0.6 * g + 0.1 * b;
+    let lift = (0.44 - light).max(0.) * 0.78;
+    rgb.map(|c| (c + lift).min(1.))
+}
+
 /// The front and right faces of every box of creature `kind`'s model, seen
 /// from the front and a little to the right; the count is returned.
 fn picture_faces(kind: Kind, faces: &mut [Face; PICTURE_FACES]) -> usize {
@@ -24,7 +37,7 @@ fn picture_faces(kind: Kind, faces: &mut [Face; PICTURE_FACES]) -> usize {
         let sides: &[f32] = if p.pair { &[1., -1.] } else { &[1.] };
         for &side in sides {
             let (c, h) = ([p.center[0] * side, p.center[1], p.center[2]], p.half);
-            let [r, g, b] = figure_colour(p.look);
+            let [r, g, b] = picture_colour(p.look);
             let sx = c[0] * cos - c[2] * sin;
             let depth = c[0] * sin + c[2] * cos;
             let (front, right) = (sx - h[2] * sin, sx + h[0] * cos);
@@ -108,6 +121,18 @@ impl realm::Realm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dark_creatures_stand_out_on_callstones() {
+        for kind in [Kind::Gloomstalker, Kind::Mirehulk, Kind::Cinderstilt, Kind::BloomDyer] {
+            for part in kind.def().model {
+                if part.look != crate::defs::looks::EYE {
+                    let [r, g, b] = picture_colour(part.look);
+                    assert!(0.3 * r + 0.6 * g + 0.1 * b > 0.34);
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_callstone_picture_differs_and_shows_its_creature() {
