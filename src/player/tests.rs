@@ -503,3 +503,28 @@ fn sprint_extends_jumps_and_speeds_up_ground_and_flight() {
     assert!((run / walk - 1.3).abs() < 0.01 && long > short * 1.2);
     assert!(trial(true, true).0 > trial(false, true).0);
 }
+
+#[test]
+fn a_sailwing_glide_sinks_slowly_carries_forward_and_dives_faster() {
+    let world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+    // drop from layer 90 for two seconds, holding Space and forward
+    let fall = |can_glide, pitch| {
+        let mut p = Player::new(&world, world.grid.center(500), 90.);
+        p.can_glide = can_glide;
+        p.pitch = pitch;
+        let start = p.body.dir;
+        run(&mut p, &world, &walk(true, false), 120);
+        (90. - p.body.y, world.spec().blocks_between(start, p.body.dir), p.gliding)
+    };
+    let (drop, _, gliding) = fall(false, 0.);
+    assert!(!gliding && drop > 15., "without a sailwing the player falls: {drop}");
+    let (sink, reach, gliding) = fall(true, 0.);
+    assert!(gliding && sink < 7. && reach > 10., "a level glide: sank {sink}, went {reach}");
+    let (dive_sink, dive_reach, _) = fall(true, -0.6);
+    assert!(dive_sink > sink && dive_reach > reach, "a dive: sank {dive_sink}, went {dive_reach}");
+    // landing ends the glide
+    let mut p = Player::new(&world, world.grid.center(500), 53.);
+    p.can_glide = true;
+    run_until(&mut p, &world, &walk(true, false), 600, |p| p.body.on_ground);
+    assert!(p.body.on_ground && !p.gliding);
+}
