@@ -409,7 +409,7 @@ fn emit_structure_marks(
     verts: &mut Vec<CoarseVertex>,
 ) -> usize {
     let step = bounds.edge_blocks / PATCH_STEPS as f32;
-    if step > 28.0 {
+    if step > 11.0 {
         return 0;
     }
     let div = 1usize << key.depth;
@@ -427,17 +427,9 @@ fn emit_structure_marks(
         key.face,
         (i0 as u32, i1 as u32),
         (j0 as u32, j1 as u32),
+        Some((i0 as u32, j0 as u32, scale as u32, key.down)),
         |pt, floor, kind| {
             if emitted >= MAX_CROWNS {
-                return;
-            }
-            let (pi, pj) = (pt.i as usize, pt.j as usize);
-            if pi >= i0 + scale || pj >= j0 + scale {
-                return;
-            }
-            let (di, dj) = (pi - i0, pj - j0);
-            let inside = if !key.down { di + dj <= scale } else { di + dj > scale };
-            if !inside {
                 return;
             }
             let up = q.lat.position(pt).as_vec3();
@@ -446,29 +438,29 @@ fn emit_structure_marks(
                 crate::world::structures::LandmarkKind::Court => (
                     [0.92, 0.56, 0.18],
                     [1.00, 0.90, 0.48],
-                    (22.0 + step * 0.45).min(38.0),
-                    (2.4 + step * 0.24).min(8.5),
+                    (17.0 + step * 0.35).min(21.0),
+                    (1.6 + step * 0.10).min(2.6),
                     true,
                 ),
                 crate::world::structures::LandmarkKind::Tower => (
                     [0.52, 0.54, 0.58],
                     [1.00, 0.82, 0.36],
-                    (18.0 + step * 0.35).min(30.0),
-                    (2.1 + step * 0.20).min(7.0),
+                    (15.0 + step * 0.30).min(18.5),
+                    (1.4 + step * 0.08).min(2.2),
                     true,
                 ),
                 crate::world::structures::LandmarkKind::SunSpire => (
                     [0.88, 0.72, 0.38],
                     [0.44, 0.94, 0.98],
-                    (17.0 + step * 0.35).min(28.0),
-                    (2.1 + step * 0.20).min(7.0),
+                    (15.0 + step * 0.30).min(18.5),
+                    (1.4 + step * 0.08).min(2.2),
                     true,
                 ),
                 crate::world::structures::LandmarkKind::Wreck => (
                     [0.64, 0.44, 0.24],
                     [0.95, 0.88, 0.66],
-                    (10.0 + step * 0.18).min(16.0),
-                    (1.8 + step * 0.15).min(5.0),
+                    (9.0 + step * 0.15).min(11.0),
+                    (1.1 + step * 0.06).min(1.7),
                     false,
                 ),
             };

@@ -64,7 +64,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Drift Mine",
         reach: 5,
-        odds: 3,
+        odds: 5,
         biomes: &[],
         loot: LootTable::Mine,
         landmark: None,
@@ -72,7 +72,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Hollow Vault",
         reach: 4,
-        odds: 4,
+        odds: 6,
         biomes: &[],
         loot: LootTable::Vault,
         landmark: None,
@@ -80,7 +80,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Saltwreck",
         reach: 3,
-        odds: 4,
+        odds: 8,
         biomes: &[],
         loot: LootTable::Wreck,
         landmark: Some(LandmarkKind::Wreck),
@@ -88,7 +88,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Watchcairn",
         reach: 2,
-        odds: 3,
+        odds: 8,
         biomes: &[biomes::HIGHLANDS, biomes::BOREAL, biomes::MEADOW, biomes::OCHRE_SCRUB],
         loot: LootTable::Tower,
         landmark: Some(LandmarkKind::Tower),
@@ -96,7 +96,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Sun Spire",
         reach: 3,
-        odds: 2,
+        odds: 7,
         biomes: &[biomes::SUN_DUNES],
         loot: LootTable::Shrine,
         landmark: Some(LandmarkKind::SunSpire),
@@ -192,20 +192,24 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
     if !in_face_bounds(lat, origin, 3) {
         return None;
     }
-    let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
-    let c = sample(origin);
     let tid = lat.tile_id(origin);
     let h = splitmix(seed ^ 0x57A2_C0DE ^ (tid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let sun = PlaceKind::SunSpire.spec();
+    let wreck = PlaceKind::Wreck.spec();
+    let tower = PlaceKind::Tower.spec();
+    if !h.is_multiple_of(sun.odds) && !h.is_multiple_of(wreck.odds) && !h.is_multiple_of(tower.odds) {
+        return None;
+    }
+    let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
+    let c = sample(origin);
     let turn = ((h >> 12) % 6) as u8;
     let sea = spec.sea_level;
 
     // 1. Sun Spire in Sun Dunes (desert biome with no courts or trees).
-    let sun = PlaceKind::SunSpire.spec();
     if sun.biomes.contains(&c.biome)
         && c.height > sea
         && c.height + 14 < spec.layers
         && h.is_multiple_of(sun.odds)
-        && clear_of_courts_and_wells(lat, clim, spec, seed, origin, sun.reach)
     {
         let site = Site { origin, turn, floor: c.height, biome: c.biome };
         let ok = disk(sun.reach).all(|off| {
@@ -215,16 +219,15 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
                     s.height >= sea && (s.height - c.height).abs() <= 4
                 })
         });
-        if ok {
+        if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, sun.reach) {
             return Some(PlaceSite { kind: PlaceKind::SunSpire, site });
         }
     }
 
     // 2. Saltwreck on sea floor or low sandy beach beside water.
-    let wreck = PlaceKind::Wreck.spec();
     let in_sea = c.height >= sea - 11 && c.height <= sea - 2;
     let on_shore = c.height >= sea && c.height <= sea + 2 && c.biome != biomes::POLAR_CAP;
-    if (in_sea || on_shore) && h.is_multiple_of(wreck.odds) && clear_of_courts_and_wells(lat, clim, spec, seed, origin, wreck.reach) {
+    if (in_sea || on_shore) && h.is_multiple_of(wreck.odds) {
         let site = Site { origin, turn, floor: c.height, biome: c.biome };
         let mut touches_water = in_sea;
         let ok = disk(wreck.reach).all(|off| {
@@ -237,18 +240,16 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
                     (sh - c.height).abs() <= 3
                 })
         });
-        if ok && touches_water {
+        if ok && touches_water && clear_of_courts_and_wells(lat, clim, spec, seed, origin, wreck.reach) {
             return Some(PlaceSite { kind: PlaceKind::Wreck, site });
         }
     }
 
     // 3. Watchcairn tower on high dry ground.
-    let tower = PlaceKind::Tower.spec();
     if tower.biomes.contains(&c.biome)
         && c.height >= sea + 5
         && c.height + 15 < spec.layers
         && h.is_multiple_of(tower.odds)
-        && clear_of_courts_and_wells(lat, clim, spec, seed, origin, tower.reach)
     {
         let site = Site { origin, turn, floor: c.height, biome: c.biome };
         let ok = disk(tower.reach).all(|off| {
@@ -258,7 +259,7 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
                     s.height >= sea + 2 && (s.height - c.height).abs() <= 4
                 })
         });
-        if ok {
+        if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, tower.reach) {
             return Some(PlaceSite { kind: PlaceKind::Tower, site });
         }
     }
@@ -268,7 +269,13 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
 /// Survey one underground sub-grid point for a Drift Mine or Hollow Vault.
 fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed: u64, origin: Pt) -> Option<PlaceSite> {
     let mine = PlaceKind::Mine.spec();
+    let vault = PlaceKind::Vault.spec();
     if !in_face_bounds(lat, origin, mine.reach) {
+        return None;
+    }
+    let tid = lat.tile_id(origin);
+    let h = splitmix(seed ^ 0xD3E9_71A3 ^ (tid as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    if !h.is_multiple_of(mine.odds) && !(h >> 4).is_multiple_of(vault.odds) {
         return None;
     }
     let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
@@ -277,12 +284,10 @@ fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed:
     if c.height < sea + 1 {
         return None;
     }
-    let tid = lat.tile_id(origin);
-    let h = splitmix(seed ^ 0xD3E9_71A3 ^ (tid as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
     let turn = ((h >> 16) % 6) as u8;
 
     // 1. Drift Mine (timber-propped branching tunnels in cave layers).
-    if c.height >= 24 && h.is_multiple_of(mine.odds) && clear_of_courts_and_wells(lat, clim, spec, seed, origin, mine.reach) {
+    if c.height >= 24 && h.is_multiple_of(mine.odds) {
         let mut min_surf = c.height;
         let mut valid = true;
         for off in disk(mine.reach) {
@@ -293,7 +298,7 @@ fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed:
             min_surf = min_surf.min(sample(p).height);
         }
         let max_floor = (min_surf - 10).min(sea - 8);
-        if valid && max_floor >= 10 {
+        if valid && max_floor >= 10 && clear_of_courts_and_wells(lat, clim, spec, seed, origin, mine.reach) {
             let span = (max_floor - 10) as u64 + 1;
             let floor = 10 + ((h >> 24) % span) as i32;
             return Some(PlaceSite { kind: PlaceKind::Mine, site: Site { origin, turn, floor, biome: c.biome } });
@@ -301,8 +306,7 @@ fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed:
     }
 
     // 2. Hollow Vault (buried stone room with creature nest and two loot crates).
-    let vault = PlaceKind::Vault.spec();
-    if c.height >= 22 && (h >> 4).is_multiple_of(vault.odds) && clear_of_courts_and_wells(lat, clim, spec, seed, origin, vault.reach) {
+    if c.height >= 22 && (h >> 4).is_multiple_of(vault.odds) {
         let mut min_surf = c.height;
         let mut valid = true;
         for off in disk(vault.reach) {
@@ -313,7 +317,7 @@ fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed:
             min_surf = min_surf.min(sample(p).height);
         }
         let max_floor = (min_surf - 10).min(sea - 8);
-        if valid && max_floor >= 10 {
+        if valid && max_floor >= 10 && clear_of_courts_and_wells(lat, clim, spec, seed, origin, vault.reach) {
             let span = (max_floor - 10) as u64 + 1;
             let floor = 10 + ((h >> 28) % span) as i32;
             return Some(PlaceSite { kind: PlaceKind::Vault, site: Site { origin, turn, floor, biome: c.biome } });
@@ -358,6 +362,7 @@ pub fn landmarks_in_box(
     face: u8,
     i_range: (u32, u32),
     j_range: (u32, u32),
+    tri: Option<(u32, u32, u32, bool)>,
     mut visit: impl FnMut(Pt, i32, LandmarkKind),
 ) {
     let (lat, clim, spec, seed) = (q.lat, q.clim, q.spec, q.seed);
@@ -375,6 +380,17 @@ pub fn landmarks_in_box(
                 let j = oj + b * STEP;
                 if j < min_m || i + j + min_m > lat.n as i32 {
                     continue;
+                }
+                if let Some((i0, j0, scale, down)) = tri {
+                    let (pi, pj) = (i as u32, j as u32);
+                    if pi < i0 || pj < j0 || pi >= i0 + scale || pj >= j0 + scale {
+                        continue;
+                    }
+                    let (di, dj) = (pi - i0, pj - j0);
+                    let inside = if !down { di + dj <= scale } else { di + dj > scale };
+                    if !inside {
+                        continue;
+                    }
                 }
                 cb(Pt { f: face, i: i as u32, j: j as u32 });
             }

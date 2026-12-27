@@ -428,17 +428,19 @@ mod tests {
         let mut saw_court_mark = false;
         let mut saw_v7_only_mark = false;
         for f in 0..20u8 {
-            let key = PatchKey { face: f, depth: 3, ui: 0, uj: 0, down: false };
-            let v6 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 6, &edits);
-            let v7 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 7, &edits);
-            if v6.verts.len() > build::BASE_VERTS {
-                saw_court_mark = true;
-            }
-            if v7.verts.len() > v6.verts.len() {
-                saw_v7_only_mark = true;
+            for (ui, uj) in [(1, 1), (2, 1), (1, 2)] {
+                let key = PatchKey { face: f, depth: 5, ui, uj, down: false };
+                let v6 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 6, &edits);
+                let v7 = build_patch(key, &grid.lat, &spec, &clim, 20261225, 7, &edits);
+                if v6.verts.len() > build::BASE_VERTS {
+                    saw_court_mark = true;
+                }
+                if v7.verts.len() > v6.verts.len() {
+                    saw_v7_only_mark = true;
+                }
             }
         }
-        assert!(saw_court_mark, "expected court far-terrain marks on Huge depth-3 patches");
+        assert!(saw_court_mark, "expected court far-terrain marks on Huge depth-5 patches");
         assert!(saw_v7_only_mark, "expected additional v7 structure far-terrain marks");
     }
 }
