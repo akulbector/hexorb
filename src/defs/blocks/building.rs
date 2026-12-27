@@ -332,3 +332,16 @@ pub(super) const ROW_STEEPER: BlockDef = BlockDef {
         .with(Pattern::Capped, [0.88, 0.48, 0.22], [0.42, 0.23, 0.12]),
     icon_fire: Some([0.2, 1., 0.85]), ..SOLID
 };
+
+pub(super) const ROW_SHELF: BlockDef = BlockDef {
+    name: "Bookshelf", drop: Some(items::SHELF), hardness: 1.3, tool: ToolClass::Axe,
+    storage: 9, books_only: true, opaque: false, dim: 1, sound: Sound::Wood,
+    colour: [0.64, 0.35, 0.15], look: Look::speckle([0.64, 0.35, 0.15], 0.8, 0.24)
+        .with(Pattern::Boards, [0.; 3], [0.; 3]), ..SOLID
+};
+
+pub(super) const ROW_STAND: BlockDef = BlockDef {
+    name: "Reading stand", drop: Some(items::READING_STAND), storage: 1,
+    colour: [0.42, 0.23, 0.13], look: Look::speckle([0.42, 0.23, 0.13], 0.8, 0.22)
+        .with(Pattern::Rings, [0.87, 0.71, 0.31], [0.24, 0.11, 0.06]), ..ROW_SHELF
+};

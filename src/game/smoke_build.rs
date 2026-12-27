@@ -54,6 +54,31 @@ impl Game {
         self.render_shot(r, "smoke_bed_dusk.png", true, false);
     }
 
+    pub(super) fn library_shot(&mut self, r: &mut Renderer) {
+        let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
+        let t = self.realm.world.grid.locate(dir);
+        let (along, front) = planet::tangent_frame(dir);
+        let k = y as i32;
+        let stand = self.tiles_toward(t, along, 1);
+        let camera = self.tiles_toward(t, front, 3);
+        for tile in self.realm.world.grid.ring(t, 5) {
+            self.realm.world.set_edit(tile, k - 1, world::PLANKS);
+            for h in k..k + 5 { self.realm.world.set_edit(tile, h, AIR); }
+        }
+        let shelf = self.tiles_toward(t, -along, 1);
+        self.realm.world.set_edit(shelf, k, world::SHELF);
+        self.realm.world.set_edit(shelf, k + 1, world::SHELF);
+        self.realm.world.set_edit(stand, k, world::READING_STAND);
+        self.realm.storage.ensure((stand, k), 1).slots[0] = self.inv.slot(0);
+        self.stand_looking(camera, y, self.cell_point(t, y + 0.8));
+        self.sync_viewpoint_chunks(r, dir, y, true);
+        self.time = noon_at(dir);
+        self.outline_buf.clear();
+        self.render_shot(r, "build_library.png", false, false);
+        self.open_storage((stand, k));
+        assert!(self.inv_ui.reader.is_some());
+    }
+
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
         let coffer_t = self.tiles_toward(t, north, 2);
         self.realm.world.set_edit(t, k, world::CRATE);

@@ -379,7 +379,10 @@ impl Inventory {
             return self.pack().flatten().any(|s| s.book.signed())
                 && self.pack().flatten().any(|s| s.item == BOOK && s.book == book::Book::BLANK);
         }
-        r.inputs().all(|(i, n)| self.count(i) >= n)
+        r.inputs().all(|(i, n)| {
+            if i == BOOK { self.pack().flatten().filter(|s| s.item == BOOK && s.book == book::Book::BLANK).count() >= n as usize }
+            else { self.count(i) >= n }
+        })
     }
 
     /// Craft recipe `r` atomically: if a required station is absent, materials
@@ -391,7 +394,7 @@ impl Inventory {
         {
             return Err(CraftError::MissingStation(st));
         }
-        if !r.inputs().all(|(i, n)| self.count(i) >= n) {
+        if !self.can_craft_with(r, |_| true) {
             return Err(CraftError::MissingMaterials);
         }
         if r.output == (BOOK, 2) { return self.copy_book(); }
@@ -407,7 +410,14 @@ impl Inventory {
         };
         let mut next = self.clone();
         for (i, n) in r.inputs() {
-            if !next.remove(i, n) {
+            if i == BOOK {
+                for _ in 0..n {
+                    let blank = next.slots[..INV_SLOTS].iter_mut().rev()
+                        .find(|s| s.is_some_and(|s| s.item == BOOK && s.book == book::Book::BLANK))
+                        .ok_or(CraftError::MissingMaterials)?;
+                    *blank = None;
+                }
+            } else if !next.remove(i, n) {
                 return Err(CraftError::MissingMaterials);
             }
         }

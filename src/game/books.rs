@@ -40,7 +40,7 @@ impl Reader {
     }
 }
 
-fn scale(w: f32, h: f32) -> f32 { (w / 650.).min(h / 480.).min(1.6) }
+pub(super) fn scale(w: f32, h: f32) -> f32 { (w / 650.).min(h / 480.).min(1.6) }
 
 impl Game {
     pub(super) fn open_book(&mut self) {

@@ -509,3 +509,48 @@ fn the_host_times_a_drink_and_sends_the_dose_and_empty_flask() {
     assert_eq!(g.inv.count(craft::FLASK_EMPTY), 1);
     assert!(g.needs.vitals.effects.dose(Spring).left > 38.);
 }
+
+#[test]
+fn guests_can_publish_and_share_a_book_but_cannot_rewrite_it() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Reader", flat_world());
+    let book = crate::defs::loot::notes::note(1);
+    let send = |g: &mut Game, book| g.send_inv_action(net::InvAction::WriteBook { slot: 0, book });
+    h.give_guest_item(1, craft::BOOK, 1);
+    settle(&mut [&mut h, &mut g]);
+    send(&mut g, book);
+    settle(&mut [&mut h, &mut g]);
+    assert!(!g.inv.slot(0).unwrap().book.signed());
+    h.give_guest_item(1, craft::QUILL, 1);
+    settle(&mut [&mut h, &mut g]);
+    send(&mut g, book);
+    settle(&mut [&mut h, &mut g]);
+    send(&mut g, crate::defs::loot::notes::note(2));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.slot(0).unwrap().book, book);
+    let cell = (g.realm.world.grid.locate(g.ahead(2., 0.)), 101);
+    for block in [world::SHELF, world::READING_STAND] {
+        h.realm.world.set_edit(cell.0, cell.1, block);
+        settle(&mut [&mut h, &mut g]);
+        h.open_storage(cell);
+        g.open_storage(cell);
+        settle(&mut [&mut h, &mut g]);
+        assert!(!g.store_op(net::StoreOp::QuickMove { slot: 1 }));
+        assert!(g.store_op(net::StoreOp::QuickMove { slot: 0 }));
+        settle(&mut [&mut h, &mut g]);
+        for game in [&h, &g] {
+            let open = game.inv_ui.store.as_ref().unwrap();
+            assert_eq!(open.slots.len(), block.def().storage as usize);
+            assert_eq!(open.slot(0).unwrap().book, book);
+            assert_eq!(game.inv_ui.reader.is_some(), block == world::READING_STAND);
+        }
+        assert!(g.store_op(net::StoreOp::QuickMove { slot: craft::SLOTS as u8 }));
+        settle(&mut [&mut h, &mut g]);
+        assert_eq!(g.inv.slot(0).unwrap().book, book);
+        assert!(h.inv_ui.reader.is_none());
+        h.close_craft();
+        g.close_craft();
+        settle(&mut [&mut h, &mut g]);
+    }
+}

@@ -93,6 +93,33 @@ impl Game {
         self.ui_pair(r, "burst");
     }
 
+    pub(super) fn book_gallery(&mut self, r: &mut Renderer) {
+        self.close_craft();
+        self.needs.vitals.effects = Default::default();
+        self.inv = Inventory::new();
+        self.inv.add(craft::BOOK, 1);
+        self.inv.add(craft::QUILL, 1);
+        self.hotbar = 0;
+        self.open_book();
+        self.book_key(KeyCode::KeyA, "We found the gate");
+        self.book_key(KeyCode::Enter, "");
+        self.book_key(KeyCode::KeyA, "under the ridge.");
+        self.ui_pair(r, "writing");
+        let (w, h) = self.screen;
+        let s = super::super::books::scale(w, h);
+        self.book_click(w*0.5-51.*s, h*0.5+113.*s);
+        self.book_key(KeyCode::KeyA, "Our crossing");
+        self.ui_pair(r, "signing");
+        self.book_click(w*0.5-51.*s, h*0.5+113.*s);
+        assert!(self.inv.slot(0).unwrap().book.signed());
+        self.open_book();
+        self.ui_pair(r, "reading");
+        self.close_craft();
+        self.library_shot(r);
+        self.ui_pair(r, "stand");
+        self.close_craft();
+    }
+
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;

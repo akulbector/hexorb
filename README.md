@@ -97,6 +97,8 @@ Add ash to Renewal, Stride or Force to make Venom (lose half a point per second)
 
 Three reed paper and one leather make a book. Pitchcoal and ash make two black dye. Combine a feather and black dye for an ink quill. Right-click a held book with a quill in the pack to write. Each of the three pages holds three lines of 18 characters. Enter starts a line. Turn pages with Next and Prev. Done or Escape keeps a draft. Choose Sign, type a title and choose Sign again to seal the book. A signed book can only be read. Combine it with a blank book to keep the original and make a copy.
 
+Three planks and two blank books make a bookshelf with nine book slots. Two planks, two sticks and one copper bar make a reading stand. Open the stand like a crate and put one book in its slot. Everyone looking at the stand can read it. Take returns it to the pack. Six short accounts can turn up in Watchcairns and Hollow Vaults.
+
 ### First harvest
 
 1. Gather wild seeds from tall grass or frost tufts. Make a hoe with sticks in the centre and south cells and matching material in the north and northeast cells. Use planks, stone, copper bars, iron bars, glimmer or corestone.
@@ -192,7 +194,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 481 tests
+cargo test                        # 483 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; then open a heart gate, visit Hollowheart's biomes and creatures, beat the Heartkeeper, watch the ending, glide, go home, save and reload (core_*.png); no window

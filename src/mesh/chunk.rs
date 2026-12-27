@@ -124,6 +124,50 @@ fn emit_side_faces(c: &CellMeshCtx<'_>, a: &Around, v_top_packed: u32, target: &
     }
 }
 
+fn emit_library(c: &CellMeshCtx<'_>, stand: bool, out: &mut Vec<Vertex>) {
+    use crate::world::{BRICK, CHALKSTONE, PLANKS, SUN_TILE, TIDE_TILE};
+    let start = out.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let size = c.rt - c.rb;
+    let base = up * c.rb;
+    let mut piece = |offset: Vec3, half: [Vec3; 3], block: Block| {
+        push_cube(out, base + offset * size, half.map(|v| v * size), block.material());
+    };
+    if stand {
+        piece(up*0.08, [x*0.29, up*0.08, z*0.24], PLANKS);
+        piece(up*0.45, [x*0.105, up*0.36, z*0.105], crate::world::LOG);
+        piece(up*0.74, [x*0.4, up*0.055, z*0.28], PLANKS);
+        for sign in [-1., 1.] {
+            let along = (x*sign + up*0.22).normalize();
+            let normal = (up - x*(sign*0.22)).normalize();
+            let centre = up*0.81 + along*0.17;
+            piece(centre, [along*0.18, normal*0.025, z*0.235], BRICK);
+            piece(centre+normal*0.04, [along*0.16, normal*0.03, z*0.21], CHALKSTONE);
+            for j in -1..=1 {
+                piece(centre+normal*0.074+z*(j as f32*0.08), [along*0.11, normal*0.006, z*0.009], crate::world::BASALT);
+            }
+        }
+    } else {
+        for y in [0.045, 0.5, 0.955] {
+            piece(up*y, [x*0.39, up*0.045, z*0.26], PLANKS);
+        }
+        for side in [-1., 1.] {
+            piece(x*(0.36*side)+up*0.5, [x*0.03, up*0.42, z*0.255], PLANKS);
+        }
+        let covers = [TIDE_TILE, BRICK, SUN_TILE, crate::world::RED_SAND, CHALKSTONE];
+        for row in 0..2 {
+            for i in 0..6 {
+                let h = 0.135 + 0.017 * ((i+row*2)%3) as f32;
+                let p = x*(i as f32-2.5)*0.108 + up*(0.09+0.455*row as f32+h);
+                piece(p, [x*0.05, up*h, z*0.22], covers[(i+row*3)%covers.len()]);
+                piece(p+up*0.07, [x*0.051, up*0.012, z*0.224], PLANKS);
+            }
+        }
+    }
+    for vertex in &mut out[start..] { vertex.light = c.own_light(); }
+}
+
 fn emit_bench(c:&CellMeshCtx<'_>, display:Block,out:&mut Vec<Vertex>) {
     let start=out.len();
     let up=c.world.grid.center(c.t);
@@ -545,6 +589,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 emit_marker(&ctx, cell.state(), target);
             } else if let Some(kind) = b.def().climb {
                 emit_climb(&ctx, kind, cell.state(), target);
+            } else if b.def().books_only {
+                emit_library(&ctx, b.def().storage == 1, target);
             } else if let Some(display)=b.def().tray {
                 emit_bench(&ctx,display,target);
             } else if b == crate::world::FENCE && cell.state() == 1 {

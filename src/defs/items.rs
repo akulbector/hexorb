@@ -629,6 +629,8 @@ items! {
     362 BOOK ItemDef { name: "Book", max_stack: 1, sprite: Some(sp::tinted(&sp::BOOK, [0.59, 0.22, 0.12])), model: Model::Ingot([0.59, 0.22, 0.12]), ..PLAIN };
     363 QUILL ItemDef { name: "Ink quill", sprite: Some(sp::tinted(&sp::QUILL, [0.32, 0.28, 0.47])), model: Model::Stick, ..PLAIN };
     364 INK ItemDef { name: "Black dye", sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, [0.15, 0.12, 0.19])), model: Model::Chunk([0.16, 0.13, 0.22]), ..PLAIN };
+    365 SHELF block_item("Bookshelf", blocks::SHELF);
+    366 READING_STAND block_item("Reading stand", blocks::READING_STAND);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

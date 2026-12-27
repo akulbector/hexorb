@@ -193,7 +193,12 @@ impl Game {
         if let Some(item) = selected.filter(|&i| i != NOTHING) {
             let (x, y) = lay.xy(530., 351.);
             let mark = free.slot(ui.slot_cursor).filter(|_| ui.focus == Slots).and_then(|s| s.mark);
-            let label = mark.map_or_else(|| item.name().into(), |m| format!("{}   {}", item.name(),m.label()));
+            let title = free.slot(ui.slot_cursor).filter(|st| ui.focus == Slots && st.book.signed());
+            let label = if let Some(st) = title {
+                st.book.title().to_owned()
+            } else {
+                mark.map_or_else(|| item.name().into(), |m| format!("{}   {}", item.name(),m.label()))
+            };
             let px = Hud::fit_px(&label, 2.1 * lay.s, 490. * lay.s);
             hud.text(x - Hud::text_width(&label, px) / 2., y, &label, px, WHITE);
         }

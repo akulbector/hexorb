@@ -9,6 +9,8 @@ use crate::craft::{boon, Item, Stack};
 use crate::defs::items;
 use crate::noise::splitmix;
 
+pub mod notes;
+
 /// Which loot table stocks a generated crate.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(u8)]
@@ -87,6 +89,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
         name: "Hollow Vault",
         rolls: (3, 5),
         entries: &[
+            row(items::BOOK, 1, 1, 16),
             row(items::IRON_BAR, 2, 5, 16),
             row(items::STAR_GRIT, 2, 4, 14),
             row(items::GLIMMER, 1, 3, 10),
@@ -127,6 +130,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::LANTERN, 1, 2, 14),
             row(items::ROAST, 2, 4, 14),
             row(items::SLING_STONE, 8, 16, 14),
+            row(items::BOOK, 1, 1, 16),
             row(items::MARKER, 2, 4, 12),
             row(items::SEEDS, 3, 6, 10),
             row(items::SENSOR, 1, 2, 8),
@@ -192,6 +196,7 @@ pub fn roll_loot(seed: u64, tile: u32, layer: i32, table: LootTable, cap: usize)
         }
         let qty = chosen.min + (next() % ((chosen.max - chosen.min) as u64 + 1)) as u16;
         let Some(mut stack) = Stack::new(chosen.item, qty) else { continue };
+        if chosen.item == items::BOOK { stack.book = notes::note(next()); }
         if chosen.boon_chance > 0 && (next() % 100) < chosen.boon_chance as u64 {
             let mut offers = boon::offers(next(), chosen.item);
             if let Some(mut mark) = offers.next() {

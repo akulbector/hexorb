@@ -138,6 +138,7 @@ pub struct BlockDef {
     pub icon_fire: Option<[f32; 3]>,
     /// storage slots when opened as a container (0 for non-containers)
     pub storage: u8,
+    pub books_only: bool,
     /// climbable ladder or hanging rope
     pub climb: Option<Climb>,
     /// full block, half-height slab, or stepped prism
@@ -214,6 +215,7 @@ const SOLID: BlockDef = BlockDef {
     kindle: None,
     icon_fire: None,
     storage: 0,
+    books_only: false,
     climb: None,
     shape: Shape::Full,
     marker: false,
@@ -420,6 +422,8 @@ blocks! {
     137 KEEPER_TROPHY realms::ROW_KEEPER_TROPHY;
     138 QUILL_LAMP realms::ROW_QUILL_LAMP;
     139 STEEPER building::ROW_STEEPER;
+    140 SHELF building::ROW_SHELF;
+    141 READING_STAND building::ROW_STAND;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -508,7 +512,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");
         ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
-        ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && d.storage.is_multiple_of(9)), "{n}: storage must be a solid block with 9..=36 slots");
+        ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot");
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
         ensure!(d.shape == Shape::Full || (d.solid && !d.opaque && d.dim < BLOCKS_LIGHT), "{n}: half-height slabs and steps are solid non-opaque blocks");
         ensure!(!d.marker || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: marker posts are walk-through and let light pass");

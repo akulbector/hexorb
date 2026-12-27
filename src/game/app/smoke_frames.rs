@@ -68,6 +68,7 @@ impl App {
             game.places_gallery(renderer);
             game.archery_gallery(renderer);
             game.tonic_gallery(renderer);
+            game.book_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

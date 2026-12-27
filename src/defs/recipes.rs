@@ -217,6 +217,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([PITCHCOAL, ASH, E, E, E, E, E], (INK, 2)),
     mix([FEATHER, INK, E, E, E, E, E], (QUILL, 1)),
     mix([BOOK, BOOK, E, E, E, E, E], (BOOK, 2)),
+    mix([PLANKS, PLANKS, PLANKS, BOOK, BOOK, E, E], (SHELF, 1)),
+    mix([PLANKS, PLANKS, STICK, STICK, COPPER_BAR, E, E], (READING_STAND, 1)),
     mix([COPPER_BAR, COPPER_BAR, BRICK, BRICK, CINDER, E, E], (STEEPER, 1)),
 ];
 

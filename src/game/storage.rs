@@ -295,6 +295,20 @@ fn quick_move_to_box(box_slots: &mut [Option<Stack>], mut st: Stack) -> Option<S
     Some(st)
 }
 
+fn allowed(w: &World, cell: StoreKey, inv: &Inventory, op: StoreOp) -> bool {
+    let StoreKey::Block((t, k)) = cell else { return true };
+    if !w.grid.is_tile(t) || !(0..w.spec().layers).contains(&k) { return false; }
+    if !w.get(t, k).def().books_only { return true; }
+    let pack_slot = match op {
+        StoreOp::QuickMove { slot } => slot,
+        StoreOp::MoveOrSwap { from, to } | StoreOp::Split { from, to } => {
+            if (from as usize >= SLOTS) == (to as usize >= SLOTS) { return true; }
+            from.min(to)
+        }
+    };
+    inv.slot(pack_slot as usize).is_none_or(|s| s.item == craft::BOOK)
+}
+
 /// Apply one container operation across player `inv` and `box_slots`.
 pub(super) fn apply_store_op(inv: &mut Inventory, box_slots: &mut [Option<Stack>], op: StoreOp) -> bool {
     let total = SLOTS + box_slots.len();
@@ -407,6 +421,7 @@ impl Game {
         let Some(open) = &mut self.inv_ui.store else { return false };
         let cell = open.cell;
         let cap = open.slots.len();
+        if !allowed(&self.realm.world, cell, &self.inv, op) { return false; }
         if self.role.is_guest() {
             // The guest only asks: the host's answer moves the stack, so a
             // stack two players race for never shows in both packs.
@@ -475,9 +490,7 @@ impl Game {
     }
 
     fn broadcast_store(&mut self, cell: StoreKey, slots: &[Option<Stack>]) {
-        if self.here() {
-            self.inv_ui.refresh_store(cell, slots);
-        }
+        if self.here() && self.inv_ui.refresh_store(cell, slots) { self.refresh_stand(); }
         let realm = self.realm.id;
         if let Role::Host(h) = &mut self.role {
             for c in h.clients.iter_mut().filter(|c| c.realm == realm && c.open_store == Some(cell)) {
@@ -527,7 +540,8 @@ impl Game {
                 c.sync_inventory();
                 return;
             }
-            let changed = apply_store_op(&mut c.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
+            let changed = allowed(&self.realm.world, cell, &c.inv, op)
+                && apply_store_op(&mut c.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
             self.realm.storage.prune(cell);
             c.sync_inventory();
             if changed {
