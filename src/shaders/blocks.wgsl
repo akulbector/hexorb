@@ -183,8 +183,9 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     let m = i.data & 255u;
     let emissive = looks[m].info.y == 1u;
     let wpos = i.wpos_ao.xyz;
-    let dist = length(wpos - u.cam.xyz);
-    let to_cam = (u.cam.xyz - wpos) / max(dist, 1e-6);
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let to_cam = -diff / max(dist, 1e-6);
     var sn = n;
     if dot(sn, to_cam) < 0.0 { sn = -sn; }
     // Skip shadow PCF on dark-cave, emissive, or light-facing-away surfaces where direct light is zero.
@@ -192,7 +193,8 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     if !emissive && i.light.x > 0.001 && dot(sn, shadow_u.light_dir.xyz) > 0.0 {
         sh = sample_shadow(wpos, sn, dist, i.clip.xy);
     }
-    let col = shade_shadowed(wpos, n, base, i.wpos_ao.w, emissive, i.light, sh);
+    let lit = shade_surface_view(wpos, diff, dist, to_cam, sn, base, i.wpos_ao.w, emissive, i.light, sh);
+    let col = apply_atmosphere(lit, diff, dist, i.light.x);
     var rgb = tone_map(col);
     if (i.data & 0x10000000u) != 0u {
         let wave = sin(dot(i.clip.xy, vec2<f32>(0.035,0.045)) - u.cam.w * 3.0);

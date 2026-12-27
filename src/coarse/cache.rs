@@ -73,6 +73,7 @@ impl CoarseSystem {
         let w_lat = lat.clone();
         let w_spec = spec.clone();
         let worker = std::thread::spawn(move || {
+            crate::game::set_thread_qos(false);
             let clim = ClimateGen::new(seed, &w_spec);
             while let Ok(job) = jobs_rx.recv() {
                 let built = build_patch(job.key, &w_lat, &w_spec, &clim, seed, gen_version, &job.edits);

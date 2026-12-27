@@ -58,7 +58,7 @@ mod stream;
 mod worlds;
 pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
-pub(crate) use app::run;
+pub(crate) use app::{run, set_thread_qos};
 use crate::{coarse, combat, craft, mesh, mobs, planet, player, render, sound, text, world};
 
 use craft::{Model, Inventory, Item, NOTHING, RECIPES};

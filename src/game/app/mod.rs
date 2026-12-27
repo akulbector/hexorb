@@ -478,6 +478,8 @@ impl App {
         let t = noon_at(up) - DAY_LENGTH * 0.1;
         let sun = rest::sun_at(t);
         let (moon, moon_phase) = rest::moon_at(t);
+        let sea_r = spec.layer_radius(spec.sea_level);
+        let (drift_s0, drift_c0) = (t * 0.0042 * (145.0 / sea_r.max(36.0))).sin_cos();
         Frame {
             uniforms: Uniforms {
                 view_proj: vp.to_cols_array_2d(),
@@ -487,10 +489,10 @@ impl App {
                 moon: [moon.x, moon.y, moon.z, moon_phase],
                 params: [0.0, 0.0, spec.r_sea, 0.0035],
                 fog_tint: [1.0, 1.0, 1.0, 0.0],
-                coarse: [0.2, spec.freq as f32, 0.0, spec.layer_radius(spec.sea_level)],
+                coarse: [0.2, spec.freq as f32, 0.0, sea_r],
                 fx: [0.0, 0.0, 0.0, 0.0],
                 sky_fx: [1.0, 0.0, 0.0, t / DAY_LENGTH * std::f32::consts::TAU],
-                realm: [0.0; 4],
+                realm: [0.0, 0.0, drift_c0, drift_s0],
             lights: [[0.; 4]; 8],
             },
             view_proj: vp,
@@ -592,7 +594,26 @@ impl App {
     }
 }
 
+/// Hint the OS scheduler so the main frame thread keeps performance cores
+/// while background generation workers run at utility priority.
+#[cfg(target_os = "macos")]
+pub fn set_thread_qos(interactive: bool) {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+    }
+    const QOS_USER_INTERACTIVE: u32 = 0x21;
+    const QOS_UTILITY: u32 = 0x11;
+    let qos = if interactive { QOS_USER_INTERACTIVE } else { QOS_UTILITY };
+    unsafe {
+        let _ = pthread_set_qos_class_self_np(qos, 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_thread_qos(_interactive: bool) {}
+
 pub(crate) fn run() {
+    set_thread_qos(true);
     let startup = Instant::now();
     let cli = match Cli::parse() {
         Ok(c) => c,

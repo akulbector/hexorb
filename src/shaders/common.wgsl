@@ -5,11 +5,11 @@ struct U {
     sun: vec4<f32>,      // xyz sun direction, w light of the item the player holds (0..15)
     moon: vec4<f32>,     // xyz moon direction, w lunar phase (0..1)
     params: vec4<f32>,   // x altitude (0 surface .. 1 space), y camera under water (1) or lava (2), z r_sea, w fog_density
-    fog_tint: vec4<f32>, // rgb biome sky/fog tint, w view_fade_dist (0 = disabled)
+    fog_tint: vec4<f32>, // rgb linear biome sky/fog tint, w view_fade_dist (0 = disabled)
     coarse: vec4<f32>,   // x split_threshold, y base_face_blocks (freq), z orbit_rim_strength, w sea_radius
     fx: vec4<f32>,       // x vignette, y damage_flash, z sprint_blend, w water_full
     sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
-    realm: vec4<f32>,    // x 1 under a vault (no sun, moon or stars), y seam glow
+    realm: vec4<f32>,    // x 1 under a vault, y seam glow, z cos(cloud0_drift), w sin(cloud0_drift)
     lights: array<vec4<f32>, 8>,
 };
 
@@ -91,9 +91,13 @@ fn cloud_radii() -> vec2<f32> {
 fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
     let r_sea = max(u.coarse.w, 32.0);
     let freq = clamp(r_sea * 0.052, 3.4, 46.0) * select(1.0, 1.38, layer > 0.5);
-    let drift_a = u.cam.w * select(0.0042, 0.0026, layer > 0.5) * (145.0 / max(r_sea, 36.0));
-    let ca = cos(drift_a);
-    let sa = sin(drift_a);
+    var ca = u.realm.z;
+    var sa = u.realm.w;
+    if layer > 0.5 {
+        let drift_a = u.cam.w * 0.0026 * (145.0 / max(r_sea, 36.0));
+        ca = cos(drift_a);
+        sa = sin(drift_a);
+    }
     let rot_dir = vec3<f32>(sdir.x * ca - sdir.z * sa, sdir.y, sdir.x * sa + sdir.z * ca);
     let p = rot_dir * freq + vec3<f32>(layer * 17.3, layer * 5.7, layer * 11.1);
     let n1 = textureSampleLevel(noise_tex, noise_sampler, p * 0.015625, 0.0).r;
@@ -224,7 +228,7 @@ const SNOW_DUST: vec3<f32> = vec3<f32>(0.79311, 0.872733, 0.956527);
 
 // Haze under a vault: dark rock warmed by the seams, tinted by the biome.
 fn vault_haze(elev: f32) -> vec3<f32> {
-    return mix(VAULT_LOW, VAULT_HIGH, clamp(elev, 0.0, 1.0)) * lin(u.fog_tint.rgb) * (0.7 + 0.4 * u.realm.y);
+    return mix(VAULT_LOW, VAULT_HIGH, clamp(elev, 0.0, 1.0)) * u.fog_tint.rgb * (0.7 + 0.4 * u.realm.y);
 }
 
 // The vault overhead: rock crossed by glowing seams that slowly pulse.
@@ -250,7 +254,7 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let day = smoothstep(-0.18, 0.24, sun_up);
     let atm = 1.0 - u.params.x;
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(SKY_HORIZON, SKY_ZENITH, pow(t, 0.55)) * lin(u.fog_tint.rgb);
+    var day_col = mix(SKY_HORIZON, SKY_ZENITH, pow(t, 0.55)) * u.fog_tint.rgb;
 
     // Rich dawn/dusk twilight: golden-amber horizon near sun, coral band, twilight violet zenith.
     let twi_x = (sun_up - 0.01) * 5.0;
@@ -379,8 +383,11 @@ fn open_sky_light(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> vec3<f32> {
 }
 
 // Shade a surface without distance fog and return linear HDR colour.
-fn shade_surface(
+fn shade_surface_view(
     wpos: vec3<f32>,
+    diff: vec3<f32>,
+    dist: f32,
+    to_cam: vec3<f32>,
     n_in: vec3<f32>,
     base_srgb: vec3<f32>,
     ao: f32,
@@ -389,9 +396,6 @@ fn shade_surface(
     shadow: f32,
 ) -> vec3<f32> {
     var n = n_in;
-    let diff = wpos - u.cam.xyz;
-    let dist = length(diff);
-    let to_cam = -diff / max(dist, 1e-6);
     if dot(n, to_cam) < 0.0 { n = -n; }
     let up = normalize(wpos);
     let ao_mul = 0.42 + 0.58 * (ao / 3.0);
@@ -450,6 +454,21 @@ fn shade_surface(
     return base_lin * light;
 }
 
+fn shade_surface(
+    wpos: vec3<f32>,
+    n_in: vec3<f32>,
+    base_srgb: vec3<f32>,
+    ao: f32,
+    emissive: bool,
+    lv: vec2<f32>,
+    shadow: f32,
+) -> vec3<f32> {
+    let diff = wpos - u.cam.xyz;
+    let dist = length(diff);
+    let to_cam = -diff / max(dist, 1e-6);
+    return shade_surface_view(wpos, diff, dist, to_cam, n_in, base_srgb, ao, emissive, lv, shadow);
+}
+
 // Shade a surface and apply distance fog, returning linear HDR colour.
 fn shade_shadowed(
     wpos: vec3<f32>,
@@ -462,7 +481,8 @@ fn shade_shadowed(
 ) -> vec3<f32> {
     let diff = wpos - u.cam.xyz;
     let dist = length(diff);
-    let col = shade_surface(wpos, n_in, base_srgb, ao, emissive, lv, shadow);
+    let to_cam = -diff / max(dist, 1e-6);
+    let col = shade_surface_view(wpos, diff, dist, to_cam, n_in, base_srgb, ao, emissive, lv, shadow);
     return apply_atmosphere(col, diff, dist, lv.x);
 }
 

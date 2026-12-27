@@ -397,22 +397,47 @@ impl Grid {
     /// Tile containing direction `p`, walking from tile `start`.
     pub fn locate_from(&self, p: Vec3, start: u32) -> u32 {
         let mut t = start;
-        for _ in 0..4096 {
-            let g = self.tile(t);
-            let n = g.sides as usize;
-            let mut best = 0.0;
-            let mut bi = usize::MAX;
-            for k in 0..n {
-                let s = p.dot(g.corners[k].cross(g.corners[(k + 1) % n]));
-                if s < best {
-                    best = s;
-                    bi = k;
+        let mut prev = [NONE; 3];
+        for step in 0..4096 {
+            let next = if let Some((rg, pt)) = self.cached(t) {
+                let n = pt.sides as usize;
+                let mut best = 0.0;
+                let mut bi = usize::MAX;
+                for k in 0..n {
+                    let c0 = rg.corners[pt.corners[k] as usize];
+                    let c1 = rg.corners[pt.corners[(k + 1) % n] as usize];
+                    let s = p.dot(c0.cross(c1));
+                    if s < best {
+                        best = s;
+                        bi = k;
+                    }
                 }
+                if bi == usize::MAX {
+                    return t;
+                }
+                pt.nbr[bi]
+            } else {
+                let g = self.tile(t);
+                let n = g.sides as usize;
+                let mut best = 0.0;
+                let mut bi = usize::MAX;
+                for k in 0..n {
+                    let s = p.dot(g.corners[k].cross(g.corners[(k + 1) % n]));
+                    if s < best {
+                        best = s;
+                        bi = k;
+                    }
+                }
+                if bi == usize::MAX {
+                    return t;
+                }
+                g.nbr[bi]
+            };
+            if prev.contains(&next) {
+                return if p.dot(self.center(next)) > p.dot(self.center(t)) { next } else { t };
             }
-            if bi == usize::MAX {
-                return t;
-            }
-            t = g.nbr[bi];
+            prev[step % 3] = t;
+            t = next;
         }
         t
     }
@@ -482,5 +507,28 @@ mod tests {
                 assert!(a.corners[i].distance(b.corners[i]) < 1e-6);
             }
         }
+    }
+
+    #[test]
+    fn locate_from_handles_shared_edges_and_corners_on_huge_planets_quickly() {
+        let mut grid = Grid::new(PlanetSpec::new(2560));
+        let rg = Arc::new(RegionGeo::build(&grid.lat, 0));
+        let sample: Vec<u32> = rg.tiles.iter().copied().take(64).collect();
+        grid.set_geometry(0, rg);
+        let t0 = std::time::Instant::now();
+        for &t in &sample {
+            let g = grid.tile(t);
+            let n = g.sides as usize;
+            for k in 0..n {
+                let c0 = g.corners[k];
+                let c1 = g.corners[(k + 1) % n];
+                let mid = (c0 + c1).normalize();
+                let hit_edge = grid.locate_from(mid, t);
+                assert!(hit_edge == t || g.nbr[..n].contains(&hit_edge));
+                let hit_corner = grid.locate_from(c0.normalize(), t);
+                assert!(hit_corner == t || g.nbr[..n].contains(&hit_corner));
+            }
+        }
+        assert!(t0.elapsed().as_millis() < 200, "boundary locate_from took {:?}", t0.elapsed());
     }
 }

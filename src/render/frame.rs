@@ -319,14 +319,17 @@ impl Renderer {
                 if !c.water_cpu.is_empty() && d2 <= limit * limit {
                     self.near_water_chunks.push(idx);
                 } else {
-                    self.far_water_chunks.push((!d2.max(0.0).to_bits(), a.slab, a.first_quad, a.quads));
+                    // Quantize distance into ~6% bands so far ocean chunks sharing a slab
+                    // coalesce and batch instead of issuing one draw call per chunk.
+                    let band = (!d2.max(0.0).to_bits()) >> 20;
+                    self.far_water_chunks.push((band, a.slab, a.first_quad, a.quads));
                 }
                 drawn_quads += a.quads as u64;
             }
         }
         coalesce_runs(&mut self.opaque_runs);
         coalesce_runs(&mut self.cutout_runs);
-        self.far_water_chunks.sort_unstable_by_key(|k| k.0);
+        self.far_water_chunks.sort_unstable_by_key(|&(b, s, q, _)| ((b as u64) << 48) | ((s as u64) << 32) | q as u64);
         for &(_, s, q, n) in &self.far_water_chunks {
             if let Some(last) = self.water_runs.last_mut()
                 && last.0 == s

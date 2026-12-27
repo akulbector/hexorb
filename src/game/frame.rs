@@ -223,6 +223,9 @@ impl Game {
         );
         let weather_wet = if self.orbit { self.realm.weather.wet * 0.5 } else { self.realm.weather.wet };
         let weather_snow = if precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
+        let tint_lin = Vec3::new(tint.x.max(0.0).powf(2.2), tint.y.max(0.0).powf(2.2), tint.z.max(0.0).powf(2.2));
+        let drift_a0 = self.time * 0.0042 * (145.0 / sea_r.max(36.0));
+        let (drift_s0, drift_c0) = drift_a0.sin_cos();
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
@@ -230,11 +233,11 @@ impl Game {
             sun: [sun.x, sun.y, sun.z, if self.orbit { 0.0 } else { self.held_light() }],
             moon: [moon.x, moon.y, moon.z, moon_phase],
             params: [alt, under, spec.r_sea, fog_density],
-            fog_tint: [tint.x, tint.y, tint.z, view_fade_dist],
+            fog_tint: [tint_lin.x, tint_lin.y, tint_lin.z, view_fade_dist],
             coarse: [coarse::effective_split_threshold(self.settings.view_distance, self.orbit), spec.freq as f32, orbit_rim, sea_r],
             fx: [vig, dmg, self.fov_boost, water_full],
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
-            realm: [if vault { 1.0 } else { 0.0 }, seams, 0.0, 0.0],
+            realm: [if vault { 1.0 } else { 0.0 }, seams, drift_c0, drift_s0],
             lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {

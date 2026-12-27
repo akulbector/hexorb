@@ -136,6 +136,7 @@ impl Streamer {
                 let (ctx, inbox, outbox, stop, active) =
                     (ctx.clone(), inbox.clone(), outbox.clone(), stop.clone(), active.clone());
                 std::thread::spawn(move || {
+                    crate::game::set_thread_qos(false);
                     while !stop.load(Ordering::Acquire) {
                         let job = inbox.lock().ok().and_then(|rx| rx.recv().ok());
                         let Some((r, edits)) = job else { break };

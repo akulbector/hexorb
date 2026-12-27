@@ -65,7 +65,7 @@ impl Game {
             coarse: [0.2, self.realm.world.spec().freq as f32, 0.0, self.realm.world.spec().layer_radius(self.realm.world.spec().sea_level)],
             fx: [0.0; 4],
             sky_fx: [0.0; 4],
-            realm: [0.0; 4],
+            realm: [0.0, 0.0, 1.0, 0.0],
             lights: [[0.; 4]; 8],
         };
         Stage { up, side, y, base, s, eye, forward, uniforms, vp, spec: self.realm.world.spec().clone() }
@@ -316,7 +316,7 @@ impl Game {
             coarse: [0.2, self.realm.world.spec().freq as f32, 0.0, self.realm.world.spec().layer_radius(self.realm.world.spec().sea_level)],
             fx: [0.0; 4],
             sky_fx: [0.0; 4],
-            realm: [0.0; 4],
+            realm: [0.0, 0.0, 1.0, 0.0],
             lights: [[0.; 4]; 8],
         };
         for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().filter(|k|!crate::defs::creatures::JOBS.contains(k)).map(Some)) {
