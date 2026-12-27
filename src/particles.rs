@@ -23,6 +23,8 @@ pub enum ParticleShape {
     Spark = 2,
     /// Velocity-aligned rain streak.
     Streak = 3,
+    Heart = 4,
+    Note = 5,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -593,6 +595,17 @@ impl Particles {
             }
             i += 1;
         }
+    }
+
+    /// Feedback survives even when ambient particles are off or the buffer is full.
+    pub fn sign(&mut self, pos: Vec3, size: f32, rgb: [f32; 3], shape: ParticleShape) {
+        if self.gpu.len() == MAX_PARTICLES { self.gpu.pop(); }
+        let flags = 0xffff | ((shape as u32) << 16) | (1 << 20);
+        self.gpu.push(ParticleInstance {
+            pos_size: [pos.x, pos.y, pos.z, size],
+            vel_flags: [0., 0., 0., f32::from_bits(flags)],
+            color_alpha: [rgb[0], rgb[1], rgb[2], 1.],
+        });
     }
 
     /// Pack live particles into `self.gpu` for one instanced draw call (zero alloc).

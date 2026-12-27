@@ -72,6 +72,15 @@ fn fs_particle(i: ParticleOut) -> @location(0) vec4<f32> {
         let sy = 1.0 - smoothstep(0.55, 1.0, abs(i.local.y));
         mask = sx * sy * 0.82;
     }
+    if shape == 4u {
+        let p = vec2<f32>(abs(i.local.x), i.local.y);
+        if length(p - vec2<f32>(0.43, 0.33)) > 0.48 && (p.y > 0.34 || p.x > 0.74 * (p.y + 0.9)) { discard; }
+    } else if shape == 5u {
+        let p = i.local;
+        let stem = abs(p.x - 0.12) < 0.12 && p.y > -0.58 && p.y < 0.9;
+        let flag = p.x > 0.1 && p.x < 0.75 && abs(p.y + p.x * 0.44 - 0.82) < 0.15;
+        if !stem && !flag && length(p - vec2<f32>(-0.19, -0.54)) > 0.4 { discard; }
+    }
     let alpha = mask * i.color_alpha.a;
     if alpha < 0.02 {
         discard;

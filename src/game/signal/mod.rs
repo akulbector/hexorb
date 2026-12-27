@@ -61,6 +61,7 @@ pub struct Signals {
     parked: HashMap<usize, Vec<(Cell, Job, u64)>>,
     /// chimes struck in the last tick
     pub rang: Vec<Ring>,
+    flashes: Vec<(Vec3, u64, u8)>,
     /// droppers that threw out an item in the last tick
     pub emptied: Vec<Cell>,
     /// jobs run in the last tick

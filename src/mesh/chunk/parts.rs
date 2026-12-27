@@ -58,8 +58,11 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             push_cube(out, foot + dir * s * 0.2, [dir.cross(z).normalize() * s * 0.035, dir * s * 0.2, z * s * 0.035], w::PLANKS.material());
             push_cube(out, foot + dir * s * 0.42, [x * s * 0.06, up * s * 0.06, z * s * 0.06], lamp(state & 1 == 1));
         }
-        Signal::Button => flat(out, 0.12, if state & 1 == 1 { 0.025 } else { 0.06 }, c.m),
-        Signal::Plate => flat(out, 0.38, if state & 1 == 1 { 0.015 } else { 0.035 }, c.m),
+        Signal::Button | Signal::Plate => {
+            let down = state & 1 != 0;
+            let (width, height) = if sig == Signal::Button { (0.17, 0.115) } else { (0.38, 0.07) };
+            flat(out, width, if down { 0.021 } else { height }, if down { lamp(true) } else { c.m });
+        }
         Signal::Torch { .. } => {
             let foot = base + half(c, up, state) * 0.55;
             push_cube(out, foot + up * s * 0.025, [x * s * 0.1, up * s * 0.025, z * s * 0.1], w::STONE.material());
@@ -71,6 +74,13 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             let f = half(c, up, state & 7);
             let [side, _] = across(up, f, s * 0.24);
             push_cube(out, base + up * s * 0.05, [f * 0.72, up * s * 0.05, side], c.m);
+            // The two wings meet at the output edge.
+            for sign in [-1., 1.] {
+                let wing = side * sign * 0.72 - f * 0.39;
+                let mid = base + up * s * 0.116 + f * 0.68 + wing * 0.5;
+                let edge = wing.cross(up).normalize_or_zero() * s * 0.035;
+                push_cube(out, mid, [wing * 0.5, up * s * 0.016, edge], w::SUN_TILE.material());
+            }
             let back = 0.1 + 0.12 * (state >> 3 & 3) as f32;
             for (at, tall) in [(0.45, 0.16), (-back, 0.1)] {
                 push_cube(out, base + f * at + up * s * (0.1 + tall), [x * s * 0.05, up * s * tall, z * s * 0.05], lamp(on));

@@ -178,7 +178,7 @@ impl Game {
                 self.particles.emit_ash_motes(&self.realm.world, eye, tile, self.settings.particles);
             }
         }
-        self.show_companion_signs();
+
         self.particles.update(&self.realm.world, dt, self.settings.particles);
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {

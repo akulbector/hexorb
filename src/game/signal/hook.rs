@@ -39,6 +39,22 @@ impl Game {
         }
     }
 
+    pub(in crate::game) fn show_chimes(&mut self) {
+        use crate::particles::ParticleShape;
+        let flashes = &mut self.realm.signals.flashes;
+        flashes.retain(|&(_, start, _)| self.sim_steps.saturating_sub(start) < 42);
+        for &(pos, start, note) in flashes.iter() {
+            let t = self.sim_steps.saturating_sub(start) as f32 / 42.;
+            let scale = pos.length() * (self.realm.world.spec().q - 1.);
+            let up = pos.normalize();
+            let tint = [1., 0.8, 0.12 + 0.1 * f32::from(note)];
+            if t < 0.25 {
+                self.particles.sign(pos + up * scale * 0.54, scale * 0.65, tint, ParticleShape::Soft);
+            }
+            self.particles.sign(pos + up * scale * (0.78 + t), scale * 0.19, tint, ParticleShape::Note);
+        }
+    }
+
     /// The chime in cell `c` rang `note`; play it if it is near enough.
     pub(in crate::game) fn hear_chime(&mut self, c: world::Cell, note: u8) {
         if !self.here() {
@@ -51,6 +67,9 @@ impl Game {
         let gain = 1.0 - far / CHIME_REACH;
         if gain > 0.0 {
             self.audio.play(Sfx::Chime(gain, note));
+            let flashes = &mut self.realm.signals.flashes;
+            if flashes.len() >= 32 { flashes.remove(0); }
+            flashes.push((pos, self.sim_steps, note));
         }
     }
 }

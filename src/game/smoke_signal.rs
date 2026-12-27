@@ -60,6 +60,12 @@ impl Game {
         self.settle_signals(r);
         self.sync_viewpoint_chunks(r, self.player.up(), y, true);
         self.render_shot(r, "smoke_sign.png", false, false);
+        for (i, block) in [world::BUTTON, world::BUTTON, world::PLATE, world::PLATE, world::REPEATER].into_iter().enumerate() {
+            self.realm.world.set_edit(a[i + 1], k, Voxel::new(block, (i % 2) as u8));
+        }
+        self.stand_looking(self.tiles_toward(a[3], -north, 3), y + 2., self.cell_point(a[3], y));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.render_shot(r, "smoke_signal_inputs.png", false, false);
         let s = &self.realm.signals;
         println!("signal scene: {} jobs last tick, {} queued", s.work, s.queued());
     }

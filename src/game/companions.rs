@@ -1,7 +1,7 @@
 //! The game's side of companions: the signs shown after a feeding,
 //! naming with a name tag, and going along through delving wells.
 use super::*;
-use crate::particles::ParticleKind;
+use crate::particles::ParticleShape;
 
 /// Sparks the colour of a collar for a feeding that tamed or healed.
 const GLAD: [f32; 3] = [1.0, 0.45, 0.62];
@@ -13,14 +13,21 @@ impl Game {
     /// puff over one that took the food and stayed wild. A LAN guest sees
     /// the same, from the bond in each snapshot.
     pub(super) fn show_companion_signs(&mut self) {
-        if !self.sim_steps.is_multiple_of(8) {
-            return;
-        }
         let spec = self.realm.world.spec();
         for m in self.realm.mobs.list.iter().filter(|m| m.state.bond.cheer != 0.) {
-            let (kind, colour) = if m.state.bond.cheer > 0. { (ParticleKind::WellGlow, GLAD) } else { (ParticleKind::VentSteam, REFUSED) };
-            let at = m.body.world_at(spec, m.body.height + 0.2);
-            self.particles.emit(kind, at, Some(colour), self.settings.particles, m.body.tile);
+            let left = m.state.bond.cheer;
+            let rise = (1.6 - left.abs()).max(0.) * 0.42;
+            let at = m.body.world_at(spec, m.body.height + 0.25 + rise);
+            let scale = at.length() * (spec.q - 1.);
+            if left < 0. {
+                self.particles.sign(at, scale * 0.095, REFUSED, ParticleShape::Soft);
+            } else {
+                let side = self.player.heading.cross(m.body.dir).normalize_or_zero();
+                for i in [-1f32, 0., 1.] {
+                    let offset = side * (i * 0.21) - m.body.dir * (i.abs() * 0.11);
+                    self.particles.sign(at + offset * scale, scale * 0.09, GLAD, ParticleShape::Heart);
+                }
+            }
         }
     }
 }
@@ -71,5 +78,29 @@ impl Game {
         if let Some(going) = going.filter(|g| !g.is_empty()) {
             self.in_realm(to, |g| g.realm.mobs.bring(&g.realm.world, going, at, y));
         }
+    }
+}
+
+#[test]
+fn feedback_survives_all_particle_settings() {
+    let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+    g.player = Player::new(&g.realm.world, g.player.up(), 51.);
+    let i = g.realm.mobs.spawn(&g.realm.world, Kind::Dog, g.player.up(), 51.);
+    for amount in crate::settings::ParticleAmount::ALL {
+        g.settings.particles = amount;
+        for (cheer, count) in [(-1., 1), (1., 3), (0., 0)] {
+            g.realm.mobs.list[i].state.bond.cheer = cheer;
+            g.particles.gpu.clear();
+            g.show_companion_signs();
+            assert_eq!(g.particles.gpu.len(), count);
+        }
+        let cell = g.realm.world.cell_index(g.player.body.tile, g.player.body.y as i32);
+        g.hear_chime(cell, 2);
+        g.show_chimes();
+        assert_eq!(g.particles.gpu.len(), 2);
+        g.sim_steps += 43;
+        g.particles.gpu.clear();
+        g.show_chimes();
+        assert!(g.particles.gpu.is_empty());
     }
 }

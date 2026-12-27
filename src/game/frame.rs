@@ -96,6 +96,8 @@ impl Game {
         }
         light_figures(&self.realm.world, self.player.body.tile, &mut self.mob_buf);
         self.particles.build_instances(&self.realm.world);
+        self.show_companion_signs();
+        self.show_chimes();
         if self.orbit || self.sleeping {
             self.hand_buf.clear();
         } else {
