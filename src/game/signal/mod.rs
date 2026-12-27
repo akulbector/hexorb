@@ -69,6 +69,11 @@ pub struct Signals {
     /// cells where a player, creature or dropped item stands, filled
     /// before each step
     pub standing: Vec<(u32, i32)>,
+    /// reusable scratch buffers for single-pass wire power fall-off
+    wire_cells: Vec<(u32, i32)>,
+    wire_index: HashMap<(u32, i32), usize>,
+    wire_strengths: Vec<u8>,
+    wire_buckets: [Vec<usize>; RANGE as usize + 1],
 }
 
 /// What a tick needs from the rest of the realm.

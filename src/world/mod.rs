@@ -452,16 +452,22 @@ impl World {
     /// fluids around it are woken up.
     pub fn set_edit(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
         let v = v.into();
+        let prev = self.voxel(t, k).block();
         if !self.set_raw(t, k, v) {
             return false;
         }
-        self.record_change(self.cell_index(t, k), v);
-        self.wake(t, k);
+        let next = v.block();
+        let coarse_visible = |b: Block| b == AIR || b.is_solid() || is_fluid(b);
+        let bumps_coarse = coarse_visible(prev) || coarse_visible(next);
+        self.record_change_inner(self.cell_index(t, k), v, bumps_coarse);
+        if prev.is_solid() != next.is_solid() || is_fluid(prev) || is_fluid(next) {
+            self.wake(t, k);
+        }
         // Never leave a plant floating when its supporting block is removed.
-        if v.block() == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
+        if next == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
             self.record_change(self.cell_index(t, k + 1), AIR.into());
         }
-        if !v.block().is_solid() {
+        if prev.is_solid() && !next.is_solid() {
             self.drop_held_fixtures(t, k);
         }
         true
@@ -470,9 +476,15 @@ impl World {
     /// Note a change already written to cell `i`: keep it for saving and
     /// for the LAN guests, and remesh around it.
     fn record_change(&mut self, i: Cell, v: Voxel) {
+        self.record_change_inner(i, v, true);
+    }
+
+    fn record_change_inner(&mut self, i: Cell, v: Voxel, bumps_coarse: bool) {
         self.schedule(i, v);
         self.edits.insert(i, v);
-        self.edit_rev = self.edit_rev.wrapping_add(1);
+        if bumps_coarse {
+            self.edit_rev = self.edit_rev.wrapping_add(1);
+        }
         self.dirty_groups.insert(self.group_of_cell(i));
         if let Some(d) = &mut self.net_dirty {
             d.push(i);

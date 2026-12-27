@@ -72,26 +72,45 @@ pub(super) fn power_in(w: &World, c: (u32, i32)) -> u8 {
     sides.max(gives(w, (t, k + 1), c)).max(gives(w, (t, k - 1), c))
 }
 
+/// The strength wire at `c` gets from non-wire sources beside, above or below.
+fn wire_ext_power(w: &World, c: (u32, i32)) -> u8 {
+    let (t, k) = c;
+    let mut best = gives(w, (t, k - 1), c).max(gives(w, (t, k + 1), c));
+    for &n in w.grid.neighbors(t).iter() {
+        if w.voxel(n, k).block().def().signal != Some(Signal::Wire) {
+            best = best.max(gives(w, (n, k), c));
+        }
+    }
+    best.min(RANGE)
+}
+
+/// Visit every connected wire cell adjacent to `c` (same layer, or one layer up/down where unobstructed).
+fn for_wire_neighbors(w: &World, c: (u32, i32), mut f: impl FnMut((u32, i32))) {
+    let (t, k) = c;
+    let is_wire = |u: u32, j: i32| w.voxel(u, j).block().def().signal == Some(Signal::Wire);
+    let open_above = !w.get(t, k + 1).is_solid();
+    for &n in w.grid.neighbors(t).iter() {
+        if is_wire(n, k) {
+            f((n, k));
+        }
+        if open_above && is_wire(n, k + 1) {
+            f((n, k + 1));
+        }
+        if !w.get(n, k).is_solid() && is_wire(n, k - 1) {
+            f((n, k - 1));
+        }
+    }
+}
+
 /// The strength wire at `c` should have: one less than the wire beside it,
 /// or full beside a source, up or down one layer where nothing solid is in
 /// the way.
 pub(super) fn wire_strength(w: &World, c: (u32, i32)) -> u8 {
-    let (t, k) = c;
-    let wire = |u: u32, j: i32| {
-        let v = w.voxel(u, j);
-        (v.block().def().signal == Some(Signal::Wire)).then(|| v.state().min(RANGE))
-    };
-    let open_above = !w.get(t, k + 1).is_solid();
-    let mut best = gives(w, (t, k - 1), c).max(gives(w, (t, k + 1), c));
-    for &n in w.grid.neighbors(t).iter() {
-        let level = match wire(n, k) {
-            Some(s) => s.saturating_sub(1),
-            None => gives(w, (n, k), c),
-        };
-        let up = wire(n, k + 1).filter(|_| open_above).map_or(0, |s| s.saturating_sub(1));
-        let down = wire(n, k - 1).filter(|_| !w.get(n, k).is_solid()).map_or(0, |s| s.saturating_sub(1));
-        best = best.max(level).max(up).max(down);
-    }
+    let mut best = wire_ext_power(w, c);
+    for_wire_neighbors(w, c, |(u, j)| {
+        let s = w.voxel(u, j).state().min(RANGE).saturating_sub(1);
+        best = best.max(s);
+    });
     best.min(RANGE)
 }
 
@@ -118,9 +137,10 @@ impl Signals {
         match sig {
             Signal::Wire => {
                 let want = wire_strength(w, at);
-                if want != s {
-                    let b = if want > 0 { world::WIRE_LIT } else { world::WIRE };
-                    w.set_edit(at.0, at.1, Voxel::new(b, want));
+                if want < s {
+                    self.settle_wire_drop(w, at);
+                } else if want > s {
+                    w.set_edit(at.0, at.1, Voxel::new(world::WIRE_LIT, want));
                 }
             }
             Signal::Lever => {}
@@ -178,6 +198,85 @@ impl Signals {
                     w.set_edit(at.0, at.1, Voxel::new(v.block(), s ^ STRUCK));
                     self.rang.push((c, s & 7));
                 }
+            }
+        }
+    }
+
+    /// Single-pass connected wire power fall-off: avoids O(RANGE^2) step-by-step
+    /// bounce-back edits and redundant chunk remeshes when a wire source turns off.
+    fn settle_wire_drop(&mut self, w: &mut World, start: (u32, i32)) {
+        const MAX_NET: usize = 256;
+        self.wire_cells.clear();
+        self.wire_index.clear();
+        self.wire_strengths.clear();
+        self.wire_index.insert(start, 0);
+        self.wire_cells.push(start);
+        let mut head = 0usize;
+        while head < self.wire_cells.len() && self.wire_cells.len() < MAX_NET {
+            let cur = self.wire_cells[head];
+            head += 1;
+            let cur_s = w.voxel(cur.0, cur.1).state().min(RANGE);
+            for_wire_neighbors(w, cur, |nb| {
+                if self.wire_cells.len() >= MAX_NET || self.wire_index.contains_key(&nb) {
+                    return;
+                }
+                let ns = w.voxel(nb.0, nb.1).state().min(RANGE);
+                if ns > 0 && ns < cur_s {
+                    let idx = self.wire_cells.len();
+                    self.wire_index.insert(nb, idx);
+                    self.wire_cells.push(nb);
+                }
+            });
+        }
+        let n = self.wire_cells.len();
+        self.wire_strengths.resize(n, 0);
+        for b in &mut self.wire_buckets {
+            b.clear();
+        }
+        for i in 0..n {
+            let c = self.wire_cells[i];
+            let mut best = wire_ext_power(w, c);
+            for_wire_neighbors(w, c, |nb| {
+                if !self.wire_index.contains_key(&nb) {
+                    let ns = w.voxel(nb.0, nb.1).state().min(RANGE).saturating_sub(1);
+                    best = best.max(ns);
+                }
+            });
+            self.wire_strengths[i] = best;
+            if best > 1 {
+                self.wire_buckets[best as usize].push(i);
+            }
+        }
+        for lv in (2..=RANGE as usize).rev() {
+            let mut j = 0;
+            while j < self.wire_buckets[lv].len() {
+                let idx = self.wire_buckets[lv][j];
+                j += 1;
+                if self.wire_strengths[idx] as usize != lv {
+                    continue;
+                }
+                let next_lv = (lv - 1) as u8;
+                let c = self.wire_cells[idx];
+                for_wire_neighbors(w, c, |nb| {
+                    if let Some(&ni) = self.wire_index.get(&nb)
+                        && next_lv > self.wire_strengths[ni]
+                    {
+                        self.wire_strengths[ni] = next_lv;
+                        if next_lv > 1 {
+                            self.wire_buckets[next_lv as usize].push(ni);
+                        }
+                    }
+                });
+            }
+        }
+        for i in 0..n {
+            let c = self.wire_cells[i];
+            let want = self.wire_strengths[i];
+            let cur = w.voxel(c.0, c.1);
+            let want_block = if want > 0 { world::WIRE_LIT } else { world::WIRE };
+            let want_vox = Voxel::new(want_block, want);
+            if cur != want_vox {
+                w.set_edit(c.0, c.1, want_vox);
             }
         }
     }

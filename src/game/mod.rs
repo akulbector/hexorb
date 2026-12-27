@@ -56,6 +56,8 @@ mod update;
 mod survival;
 mod stream;
 mod worlds;
+#[cfg(test)]
+mod perf_tests;
 pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
 pub(crate) use app::{run, set_thread_qos};
