@@ -282,6 +282,43 @@ fn a_remote_player_moving_in_water_swims_and_one_on_land_stands() {
 }
 
 #[test]
+fn a_crate_stack_two_players_pick_at_once_goes_to_one_and_the_other_lets_go() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Racer", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let near = g.realm.world.grid.locate(g.ahead(2.0, 0.0));
+    h.realm.world.set_edit(near, 101, world::CRATE);
+    h.realm.storage.ensure((near, 101), 18).slots[0] = craft::Stack::new(craft::IRON_BAR, 5);
+    settle(&mut [&mut h, &mut g]);
+    h.open_storage((near, 101));
+    g.open_storage((near, 101));
+    settle(&mut [&mut h, &mut g]);
+    assert!(h.inv_ui.store.is_some() && g.inv_ui.store.is_some());
+    let first = craft::SLOTS;
+    let hx = (0..craft::INV_SLOTS).find(|&i| h.inv.slot(i).is_none()).unwrap();
+    let gx = (0..craft::INV_SLOTS).find(|&i| g.inv.slot(i).is_none()).unwrap();
+    // Both pick the stack, then both put it in their pack in the same frame.
+    h.inv_ui.held = Some((first, false));
+    g.inv_ui.held = Some((first, false));
+    h.store_op(net::StoreOp::MoveOrSwap { from: first as u8, to: hx as u8 });
+    g.store_op(net::StoreOp::MoveOrSwap { from: first as u8, to: gx as u8 });
+    assert_eq!(g.inv.count(craft::IRON_BAR), 0, "the guest shows nothing before the host answers");
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(h.inv.count(craft::IRON_BAR), 5);
+    assert_eq!(g.inv.count(craft::IRON_BAR), 0);
+    assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[0], None);
+    // A guest still holding the stack when it went lets go of it.
+    h.realm.storage.ensure((near, 101), 18).slots[1] = craft::Stack::new(craft::COPPER_BAR, 2);
+    h.store_op(net::StoreOp::QuickMove { slot: hx as u8 });
+    settle(&mut [&mut h, &mut g]);
+    g.inv_ui.held = Some((first, false));
+    h.store_op(net::StoreOp::QuickMove { slot: first as u8 });
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv_ui.held, None);
+}
+
+#[test]
 fn pause_menu_keeps_lan_running_closes_on_hit_and_host_shutdown_disconnects_guest() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();

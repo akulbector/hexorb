@@ -60,6 +60,26 @@ impl InvUi {
     pub fn new() -> Self {
         Self { palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
+    /// Show new contents for the open container at `cell`, if that is the
+    /// one open. A picked container slot whose stack changed (another
+    /// player took it) is let go. False when another container is open.
+    pub fn refresh_store(&mut self, cell: Cell, slots: &[Option<craft::Stack>]) -> bool {
+        let Some(open) = &mut self.store else { return false };
+        if open.cell != cell {
+            return false;
+        }
+        if let Some((held, _)) = self.held
+            && let Some(box_slot) = held.checked_sub(SLOTS)
+            && open.slots.get(box_slot) != slots.get(box_slot)
+        {
+            self.held = None;
+        }
+        open.slots = slots.to_vec();
+        if open.cursor >= SLOTS + open.slots.len() {
+            open.cursor = 0;
+        }
+        true
+    }
     pub fn clear(&mut self) {
         self.palette.open = false;
         self.deal=None;

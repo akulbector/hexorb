@@ -329,7 +329,9 @@ impl Game {
         let cell = open.cell;
         let cap = open.slots.len();
         if self.role.is_guest() {
-            let ok = apply_store_op(&mut self.inv, &mut open.slots, op);
+            // The guest only asks: the host's answer moves the stack, so a
+            // stack two players race for never shows in both packs.
+            let ok = apply_store_op(&mut self.inv.clone(), &mut open.slots.clone(), op);
             if ok && let Role::Guest(g) = &mut self.role {
                 let idx = self.realm.world.cell_index(cell.0, cell.1);
                 g.conn.send(&Msg::StoreAction { cell: idx, op });
@@ -380,8 +382,8 @@ impl Game {
     }
 
     fn broadcast_store(&mut self, cell: Cell, slots: &[Option<Stack>]) {
-        if self.here() && let Some(open) = &mut self.inv_ui.store && open.cell == cell {
-            open.slots = slots.to_vec();
+        if self.here() {
+            self.inv_ui.refresh_store(cell, slots);
         }
         let idx = self.realm.world.cell_index(cell.0, cell.1);
         let realm = self.realm.id;
@@ -463,11 +465,7 @@ impl Game {
             }
             return;
         }
-        if let Some(open) = &mut self.inv_ui.store && open.cell == cell {
-            open.slots = slots;
-            if open.cursor >= open.slots.len() {
-                open.cursor = 0;
-            }
+        if self.inv_ui.refresh_store(cell, &slots) {
             return;
         }
         self.craft_open = true;
