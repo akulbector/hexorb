@@ -48,6 +48,7 @@ impl Game {
         match self.inv.craft_with(&RECIPES[r], |b| craft::has_station_near(world, tile, y, b)) {
             Ok(()) => {
                 self.send_inv_action(crate::net::InvAction::Craft { recipe: r as u16 });
+                if !self.role.is_guest() { self.realm.motes.craft(&self.realm.world,&self.player.body,&RECIPES[r]); }
                 self.audio.play(Sfx::Craft);
                 true
             }
@@ -199,6 +200,7 @@ impl Game {
                         self.wear_held_tool(1);
                         if let Some(item) = drop {
                             if !self.role.is_guest() {
+                                self.realm.motes.mine(&self.realm.world,cell,b);
                                 self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
                                 // A merged double slab drops both slabs.
                                 if b.def().shape == world::Shape::Half && old_voxel.state() == 2 {

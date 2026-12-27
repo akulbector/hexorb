@@ -29,8 +29,7 @@ impl Game {
                     slot: self.hotbar as u8,
                     id,
                 });
-            } else if self.realm.mobs.tend(
-                &self.realm.world,
+            } else if self.realm.tend(
                 &mut self.inv,
                 self.hotbar,
                 &self.player.body,

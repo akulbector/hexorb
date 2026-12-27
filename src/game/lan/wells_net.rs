@@ -135,6 +135,9 @@ impl Game {
         let spawn = self.guest_spawn(bed);
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        if let Some(body) = &c.body {
+            self.realm.motes.death(&self.realm.world,body,&mut c.needs.vitals);
+        }
         c.sleeping_at = None;
         c.journey = None;
         c.open_store = None;

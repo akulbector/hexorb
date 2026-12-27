@@ -71,6 +71,9 @@ impl Game {
     pub(super) fn respawn(&mut self) {
         self.leave_raft();
         self.deaths += 1;
+        if !self.role.is_guest() {
+            self.realm.motes.death(&self.realm.world, &self.player.body, &mut self.needs.vitals);
+        }
         self.needs = Default::default();
         let home = crate::defs::realms::RealmId::SURFACE;
         let moved = self.realm.id != home;
@@ -384,6 +387,7 @@ impl Game {
                     self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
                 }
                 MobEvent::Died { kind, pos } => {
+                    if kind.hostile() { self.realm.motes.give(pos, experience::Source::Hunt); }
                     for stack in self.realm.mobs.loot(kind) {
                         self.realm.drops.spawn(&self.realm.world, pos, stack);
                     }

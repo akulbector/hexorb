@@ -130,7 +130,7 @@ impl super::realm::Realm {
         let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
         let shots = self.shots.list.iter().map(shots::shot_entity);
         let rafts = self.rafts.list.iter().map(|r| raft::raft_entity(spec, r));
-        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).collect()
+        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).chain(self.motes.snapshots(saving)).collect()
     }
 
     /// Put saved or parked entities back; malformed and repeated ones are skipped.

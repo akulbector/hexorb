@@ -193,6 +193,7 @@ impl realm::Realm {
         if !c.exchange(inv, d, name) {
             return false;
         }
+        self.motes.give(p.world_at(self.world.spec(),0.7),experience::Source::Trade);
         if lenses < 3 && c.lenses == 3 {
             raise_lens(&mut self.world, t);
         }

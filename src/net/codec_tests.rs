@@ -30,8 +30,8 @@ fn invalid_player_input_and_vitals_are_rejected(){
         NetPlayer{slot:9,..valid.clone()},
         NetPlayer{health:f32::NAN,..valid.clone()},
         NetPlayer{held:9999,..valid.clone()},
-        NetPlayer{vitals:crate::world::Vitals{air:17.,food:5.},..valid.clone()},
-        NetPlayer{vitals:crate::world::Vitals{air:5.,food:f32::INFINITY},..valid.clone()}
+        NetPlayer{vitals:crate::world::Vitals{xp:0,air:17.,food:5.},..valid.clone()},
+        NetPlayer{vitals:crate::world::Vitals{xp:0,air:5.,food:f32::INFINITY},..valid.clone()}
     ]{
         w.0.clear();
         put_player(&mut w,&bad);

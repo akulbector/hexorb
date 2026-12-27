@@ -336,7 +336,7 @@ impl Game {
                 }
             }
             net::InvAction::Tend{slot,id}=>{
-                if let Some(body)=&c.body {self.realm.mobs.tend(world,&mut c.inv,slot as usize,body,id);}
+                if let Some(body)=&c.body {self.realm.tend(&mut c.inv,slot as usize,body,id);}
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {
@@ -369,10 +369,10 @@ impl Game {
                 if let Some(r) = craft::RECIPES.get(recipe as usize) {
                     let pos = c.body.as_ref().map(|b| (b.tile, b.y));
                     let check = |st| pos.is_some_and(|(t, y)| craft::has_station_near(world, t, y, st));
-                    if let Err(err) = c.inv.craft_with(r, check)
-                        && !matches!(err, craft::CraftError::MissingMaterials)
-                    {
-                        notice = Some(err.notice());
+                    match c.inv.craft_with(r, check) {
+                        Ok(()) => if let Some(body) = &c.body { self.realm.motes.craft(world,body,r); },
+                        Err(craft::CraftError::MissingMaterials) => {}
+                        Err(err) => notice = Some(err.notice()),
                     }
                 }
             }
@@ -572,6 +572,7 @@ impl Game {
                         self.realm.courts.broken(&self.realm.world,(t,k),cb,&c.name.to_lowercase());
                         let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
                         if !self.creative && let Some(item) = craft::block_drop_rolled(cb, held, roll) {
+                            self.realm.motes.mine(&self.realm.world,(t,k),cb);
                             let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
                             self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
                             if cb.def().shape == world::Shape::Half && cur.state() == 2 {

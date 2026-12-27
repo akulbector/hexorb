@@ -207,6 +207,7 @@ impl Game {
     }
 
     pub(super) fn update_drops(&mut self, dt: f32) {
+        self.collect_motes(dt);
         let r_sea = self.realm.world.spec().r_sea;
         if self.role.is_guest() || self.realm.drops.list.is_empty() {
             return;

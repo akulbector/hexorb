@@ -1,0 +1,158 @@
+use super::*;
+use crate::net::NetEntity;
+use player::Body;
+
+pub const LEVEL: u32 = 24;
+const MOTE: u16 = 254;
+const LIMIT: usize = 512;
+
+pub enum Source { Ore, Kiln, Hunt, Birth, Fish, Trade }
+
+impl Source {
+    fn points(self) -> u32 {
+        match self {
+            Self::Ore => 3, Self::Kiln => 2, Self::Hunt => 7,
+            Self::Birth => 5, Self::Fish => 4, Self::Trade => 6,
+        }
+    }
+}
+
+struct Mote { pos: Vec3, points: u32, age: f32 }
+
+#[derive(Default)]
+pub struct Motes(Vec<Mote>);
+
+impl Motes {
+    fn spawn(&mut self, pos: Vec3, points: u32) {
+        if points == 0 { return; }
+        if self.0.len() == LIMIT { self.0.swap_remove(0); }
+        self.0.push(Mote { pos, points, age: 0. });
+    }
+
+    pub fn give(&mut self, pos: Vec3, source: Source) { self.spawn(pos, source.points()); }
+
+    pub fn death(&mut self, w: &World, b: &Body, v: &mut world::Vitals) {
+        self.spawn(b.world_at(w.spec(),0.5), std::mem::take(&mut v.xp)/2);
+    }
+
+    pub fn mine(&mut self, w: &World, (t,k): (u32,i32), b: world::Block) {
+        if crate::defs::ores::ORES.iter().any(|o| o.block == b) {
+            self.give(w.grid.center(t)*w.spec().radius(k as f32+0.5), Source::Ore);
+        }
+    }
+
+    pub fn craft(&mut self, w: &World, b: &Body, recipe: &craft::Recipe) {
+        if recipe.station == Some(world::FURNACE) {
+            self.give(b.world_at(w.spec(),0.6), Source::Kiln);
+        }
+    }
+
+    // Only the host needs the value and age of an uncollected mote.
+    pub fn snapshots(&self, saving: bool) -> impl Iterator<Item=NetEntity> + '_ {
+        self.0.iter().take(if saving {0} else {LIMIT}).enumerate().map(|(i,m)| NetEntity {
+            id: 0x70000000 + i as u32, kind: MOTE, pos: m.pos.into(), heading: [0.;3], body: Vec::new(),
+        })
+    }
+
+    pub fn receive(&mut self, entities: &[NetEntity]) {
+        self.0.clear();
+        for e in entities.iter().filter(|e| e.kind == MOTE).take(LIMIT) {
+            let pos = Vec3::from(e.pos);
+            if pos.is_finite() && pos.length_squared() > 1. && pos.length_squared().is_finite() { self.spawn(pos,1); }
+        }
+    }
+
+    pub fn mesh(&self, spec: &PlanetSpec, time: f32, out: &mut Vec<mesh::Vertex>) {
+        for m in &self.0 {
+            let up = m.pos.normalize();
+            let (x,z) = planet::tangent_frame(up);
+            let y = spec.layer_of_radius(m.pos.length());
+            let s = spec.radius(y+1.) - spec.radius(y);
+            let mid = m.pos + up*s*(0.14+0.09*(time*5.+m.pos.x).sin());
+            mesh::push_cube(out,mid,[x,up,z].map(|a| a*s*0.075),world::SIGNAL_LAMP_LIT.material());
+        }
+    }
+}
+
+impl realm::Realm {
+    pub(super) fn tend(&mut self, inv: &mut Inventory, slot: usize, body: &Body, id: u32) -> bool {
+        let before = self.mobs.list.len();
+        let done = self.mobs.tend(&self.world,inv,slot,body,id);
+        if let Some(kid) = self.mobs.list.get(before) {
+            self.motes.give(kid.body.world_at(self.world.spec(),0.5), Source::Birth);
+        }
+        done
+    }
+}
+
+impl Game {
+    pub(super) fn collect_motes(&mut self, dt: f32) {
+        if self.role.is_guest() || self.realm.motes.0.is_empty() { return; }
+        let here = self.realm.id;
+        let spec = self.realm.world.spec();
+        let me = (!self.visiting).then(|| self.player.body.world_at(spec,0.8));
+        let role = &mut self.role;
+        self.realm.motes.0.retain_mut(|m| {
+            m.age += dt;
+            if m.age > 180. { return false; }
+            if m.age < 0.45 { return true; }
+            let mut nearest = me.map(|pos| (pos.distance_squared(m.pos),pos,None));
+            if let Role::Host(h) = &*role {
+                for (i,c) in h.clients.iter().enumerate() {
+                    if c.realm != here { continue; }
+                    let Some(b) = &c.body else { continue };
+                    let p = b.world_at(spec,0.8);
+                    let d = p.distance_squared(m.pos);
+                    if nearest.is_none_or(|n| d < n.0) { nearest = Some((d,p,Some(i))); }
+                }
+            }
+            let Some((d,p,guest)) = nearest else { return true };
+            let y = spec.layer_of_radius(p.length());
+            let s = spec.radius(y+1.) - spec.radius(y);
+            if d > (8.*s).powi(2) { return true; }
+            if d > (0.5*s).powi(2) {
+                m.pos += (p-m.pos).normalize()*dt*6.*s;
+                return true;
+            }
+            let v = if let (Some(i),Role::Host(h)) = (guest,&mut *role) {
+                &mut h.clients[i].needs.vitals
+            } else { &mut self.needs.vitals };
+            v.xp = v.xp.saturating_add(m.points);
+            false
+        });
+    }
+
+    pub(super) fn draw_xp(&self, hud: &mut Hud, top: f32) {
+        let xp = self.needs.vitals.xp;
+        let (x,s) = (hud.w/2.,hud.scale);
+        let y = top-12.*s;
+        let green = [0.55,1.,0.58,1.];
+        hud.rect(x-222.*s,y,x+222.*s,y+4.*s,[0.02,0.06,0.04,0.8]);
+        hud.rect(x-222.*s,y,x+(-222.+444.*(xp%LEVEL) as f32/LEVEL as f32)*s,y+4.*s,green);
+        let n = (xp/LEVEL).to_string();
+        hud.text(x-226.*s-Hud::text_width(&n,1.4*s),y-3.*s,&n,1.4*s,green);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rewards_drift_and_death_halves_the_total() {
+        let mut g = Game::new(World::flat(Grid::new(PlanetSpec::default_size()),50),GameOpts{smoke:true});
+        let p = g.player.body.world_at(g.realm.world.spec(),0.8);
+        let mut motes = Motes::default();
+        for source in [Source::Ore,Source::Kiln,Source::Hunt,Source::Birth,Source::Fish,Source::Trade] {
+            motes.give(p + g.player.up()*2.,source);
+        }
+        g.realm.motes = motes;
+        for _ in 0..120 { g.collect_motes(STEP); }
+        assert_eq!(g.needs.vitals.xp,27);
+        g.respawn();
+        assert_eq!(g.needs.vitals.xp,0);
+        assert_eq!(g.realm.motes.0[0].points,13);
+        let mut guest = Motes::default();
+        guest.receive(&g.realm.motes.snapshots(false).collect::<Vec<_>>());
+        assert_eq!(guest.0.len(),1);
+    }
+}

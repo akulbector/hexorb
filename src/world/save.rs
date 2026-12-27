@@ -8,6 +8,7 @@
 //! any bytes after them, so later versions may add fields at the end.
 //!
 //! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 6 adds experience points after each pair of food and air values.
 //! Format 5 adds `vitals` with food and air (two floats), then a count of
 //! named guests followed by each name and the same two floats.
 //! Sections shared with format 3:
@@ -34,6 +35,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V6:&[u8;8]=b"HEXW0006";
 const MAGIC_V5:&[u8;8]=b"HEXW0005";
 const MAGIC_V4:&[u8;8]=b"HEXW0004";
 const MAGIC_V3: &[u8; 8] = b"HEXW0003";
@@ -234,7 +236,7 @@ impl World {
     /// A save in format 5; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V5);
+        out.0.extend_from_slice(MAGIC_V6);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
         put_section(&mut out, section::PLAYER, |w| {
@@ -316,7 +318,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 => parse_v3(body),
+            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 => parse_v3(body, m == MAGIC_V6),
             _ => None,
         }
     }
@@ -347,7 +349,7 @@ impl World {
     }
 }
 
-fn parse_v3(data: &[u8]) -> Option<SaveFile> {
+fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
     let mut r = R::new(data);
     let (mut seed, mut state) = (None, None);
     let mut gen_version: u32 = 1;
@@ -394,10 +396,11 @@ fn parse_v3(data: &[u8]) -> Option<SaveFile> {
                 }
             }
             "vitals" => {
-                vitals.insert(String::new(),Vitals::read(&mut b).ok()?);
+                let read = if has_xp { Vitals::read } else { Vitals::legacy };
+                vitals.insert(String::new(),read(&mut b).ok()?);
                 for _ in 0..b.count(10).ok()? {
                     let name=b.str().ok()?;
-                    if name.is_empty() || vitals.insert(name,Vitals::read(&mut b).ok()?).is_some(){return None;}
+                    if name.is_empty() || vitals.insert(name,read(&mut b).ok()?).is_some(){return None;}
                 }
                 if !b.done(){return None;}
             }

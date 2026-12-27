@@ -64,6 +64,7 @@ impl Game {
     /// Mob and player-figure geometry for this frame.
     pub(super) fn mesh_figures(&mut self) {
         self.realm.mobs.mesh_into(&self.realm.world, self.time, &mut self.mob_buf);
+        self.realm.motes.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
         self.realm.drops.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
         self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);

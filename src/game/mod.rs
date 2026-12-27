@@ -1,3 +1,4 @@
+mod experience;
 mod signs;
 mod chat;
 mod palette;

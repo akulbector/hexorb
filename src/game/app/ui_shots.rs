@@ -82,6 +82,10 @@ impl Game {
         self.message.1 = 0.;
         self.chat = Default::default();
         self.ui_pair(r, "play");
+        let xp = self.needs.vitals.xp;
+        self.needs.vitals.xp = 87;
+        self.ui_pair(r, "experience");
+        self.needs.vitals.xp = xp;
         self.chat.push("Mira: Near the bridge".into());
         self.chat.push("Kai: On my way".into());
         self.open_chat();

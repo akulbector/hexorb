@@ -263,6 +263,7 @@ impl Game {
                 };
                 if let Some(pos)=here && pos.distance(at)<block_size(self.realm.world.spec(), at)*22. && let Some(stack)=craft::Stack::new(item,1){
                     self.realm.drops.spawn(&self.realm.world,pos,stack);
+                    self.realm.motes.give(pos,experience::Source::Fish);
                     self.audio.play(Sfx::Splash);
                 }
             }
