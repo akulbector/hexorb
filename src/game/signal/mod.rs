@@ -226,9 +226,9 @@ impl Signals {
         let Some(slots) = around.storage.boxes.get_mut(&w.cell_of(c)) else { return };
         let Some(slot) = slots.slots.iter_mut().find(|s| s.is_some()) else { return };
         let Some(stack) = *slot else { return };
-        *slot = Stack::with_durability(stack.item, stack.count - 1, stack.durability);
+        *slot = (stack.count > 1).then(|| Stack { count: stack.count - 1, ..stack });
         around.storage.prune(w.cell_of(c));
-        let Some(one) = Stack::with_durability(stack.item, 1, stack.durability) else { return };
+        let one = Stack { count: 1, ..stack };
         let pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.3);
         around.drops.spawn(w, pos, one);
         self.emptied.push(c);

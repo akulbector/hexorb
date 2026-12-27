@@ -40,13 +40,14 @@ fn save_and_load_round_trip() {
     let mut gslots = [None; SLOTS];
     gslots[0] = Stack::new(craft::SAND, 2);
     gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
+    gslots[4].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:2});
     gslots[20] = Stack::new(craft::IRON_BAR, 16);
     let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
     w.save(&path, &state, &others, &[]).unwrap();
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V6);
+    assert_eq!(&data[..8], MAGIC_V7);
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);
     assert_eq!(f.state, state);
@@ -316,4 +317,21 @@ fn format_five_food_and_air_start_without_points() {
     });
     put_section(&mut w,"vitals",|b| { b.f32(45.); b.f32(8.); b.u32(0); });
     assert_eq!(World::parse_save(&w.0).unwrap().state.vitals,Vitals{food:45.,air:8.,xp:0});
+}
+
+#[test]
+fn format_six_gear_keeps_wear_without_a_mark() {
+    let mut w = W(MAGIC_V6.to_vec());
+    put_section(&mut w,section::WORLD,|b| b.u64(72));
+    put_section(&mut w,section::PLAYER,|b| {
+        for _ in 0..8 { b.f32(0.); }
+        put_legacy_hotbar(b,&[NOTHING; HOTBAR_SLOTS]);
+        put_legacy_inventory(b,&[]);
+    });
+    put_section(&mut w,section::SLOTS,|b| {
+        for n in [1,craft::IRON_PICK.0,1,42] { b.u16(n); }
+        b.u32(0);
+    });
+    let state = World::parse_save(&w.0).unwrap().state;
+    assert_eq!(state.slots[0], Stack::with_durability(craft::IRON_PICK,1,42));
 }

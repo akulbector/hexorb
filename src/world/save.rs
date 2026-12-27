@@ -1,6 +1,6 @@
 //! Save files.
 //!
-//! Formats 3–5 use an eight-byte header such as `HEXW0005`, then sections until the
+//! Formats 3–7 use an eight-byte header such as `HEXW0005`, then sections until the
 //! end of the file. A section is its name (u16 length and UTF-8), then a
 //! u32 byte length, then its body. A reader skips sections it does not
 //! know and keeps them, so that saving again writes them back unchanged.
@@ -8,6 +8,7 @@
 //! any bytes after them, so later versions may add fields at the end.
 //!
 //! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 7 permits a tagged boon byte on durable gear.
 //! Format 6 adds experience points after each pair of food and air values.
 //! Format 5 adds `vitals` with food and air (two floats), then a count of
 //! named guests followed by each name and the same two floats.
@@ -35,6 +36,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V7:&[u8;8]=b"HEXW0007";
 const MAGIC_V6:&[u8;8]=b"HEXW0006";
 const MAGIC_V5:&[u8;8]=b"HEXW0005";
 const MAGIC_V4:&[u8;8]=b"HEXW0004";
@@ -99,11 +101,7 @@ pub fn put_slots(w: &mut W, slots: &[Option<Stack>; SLOTS]) {
     w.u16(SLOTS as u16);
     for s in slots {
         match s {
-            Some(st) => {
-                w.u16(st.item.0);
-                w.u16(st.count);
-                w.u16(st.durability);
-            }
+            Some(st) => st.write(w),
             None => {
                 w.u16(0);
                 w.u16(0);
@@ -120,13 +118,10 @@ pub fn get_slots(r: &mut R) -> Result<[Option<Stack>; SLOTS], String> {
     }
     let mut slots = [None; SLOTS];
     for slot in slots.iter_mut().take(n) {
-        let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        if let Some(item) = Item::known(id) {
-            *slot = Stack::with_durability(item, count, dur);
-        }
+        *slot = Stack::read(r)?;
     }
     for _ in SLOTS..n {
-        let _ = (r.u16()?, r.u16()?, r.u16()?);
+        let _ = Stack::read(r)?;
     }
     Ok(slots)
 }
@@ -236,7 +231,7 @@ impl World {
     /// A save in format 5; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V6);
+        out.0.extend_from_slice(MAGIC_V7);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
         put_section(&mut out, section::PLAYER, |w| {
@@ -318,7 +313,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 => parse_v3(body, m == MAGIC_V6),
+            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 => parse_v3(body, m == MAGIC_V6 || m == MAGIC_V7),
             _ => None,
         }
     }

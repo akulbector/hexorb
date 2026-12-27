@@ -371,11 +371,7 @@ fn put_store_contents(w: &mut W, cell: u64, slots: &[Option<Stack>]) {
     w.u8(slots.len() as u8);
     for s in slots {
         match s {
-            Some(st) => {
-                w.u16(st.item.0);
-                w.u16(st.count);
-                w.u16(st.durability);
-            }
+            Some(st) => st.write(w),
             None => {
                 w.u16(0);
                 w.u16(0);
@@ -393,8 +389,7 @@ fn get_store_contents(r: &mut R) -> Result<Msg, String> {
     }
     let mut slots = Vec::with_capacity(n);
     for _ in 0..n {
-        let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        slots.push(crate::craft::Item::known(id).and_then(|item| Stack::with_durability(item, count, dur)));
+        slots.push(Stack::read(r)?);
     }
     Ok(Msg::StoreContents { cell, slots })
 }

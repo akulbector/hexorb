@@ -9,6 +9,7 @@ pub struct Stack {
     pub item: Item,
     pub count: u16,
     pub durability: u16,
+    pub mark: Option<boon::Mark>,
 }
 
 impl Stack {
@@ -36,7 +37,7 @@ impl Stack {
         } else {
             0
         };
-        Some(Stack { item, count: count.min(d.max_stack), durability: dur })
+        Some(Stack { mark: None, item, count: count.min(d.max_stack), durability: dur })
     }
 
     pub fn max_durability(self) -> u16 {
@@ -207,7 +208,7 @@ impl Inventory {
         for slot in &mut self.slots[..INV_SLOTS] {
             if slot.is_none() {
                 let put = max.min(stack.count);
-                *slot = Stack::with_durability(stack.item, put, stack.durability);
+                *slot = Some(Stack { count: put, ..stack });
                 stack.count -= put;
                 if stack.count == 0 {
                     return None;
@@ -306,7 +307,7 @@ impl Inventory {
             None => {
                 src.count -= half;
                 self.slots[from] = Some(src);
-                self.slots[to] = Some(Stack { item: src.item, count: half, durability: 0 });
+                self.slots[to] = Some(Stack { count: half, ..src });
                 true
             }
             Some(mut dst) if dst.item == src.item && dst.durability == 0 && dst.count < max => {

@@ -76,9 +76,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
 pub(super) fn drop_entity(spec: &PlanetSpec, d: &Drop) -> NetEntity {
     let mut w = W::default();
     let stack = d.state.stack;
-    w.u16(stack.item.0);
-    w.u16(stack.count);
-    w.u16(stack.durability);
+    stack.write(&mut w);
     w.f32(d.state.age);
     w.f32(d.state.delay);
     w.f32(d.body.vy);
@@ -97,8 +95,7 @@ pub(super) fn read_drop(world: &World, e: &NetEntity) -> Option<Drop> {
         return None;
     }
     let mut r = R::new(&e.body);
-    let item = Item::known(r.u16().ok()?)?;
-    let stack = craft::Stack::with_durability(item, r.u16().ok()?, r.u16().ok()?)?;
+    let stack = craft::Stack::read(&mut r).ok()??;
     let (age, delay, vy, hint) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?, r.u32().ok()?);
     let pos = Vec3::from(e.pos);
     let vel = Vec3::from(e.heading);
@@ -189,7 +186,8 @@ mod tests {
         g.realm.mobs.list[i].state.herd.young=77.;
         let snapshot=mob_entity(g.realm.world.spec(),&g.realm.mobs.list[i],false);
         assert_eq!(mob_pose(&snapshot).unwrap().1.herd.young,77.);
-        let stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
+        let mut stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
+        stack.mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:3});
         let d = g.realm.drops.spawn(&g.realm.world, up * g.realm.world.spec().radius(103.), stack);
         d.body.vy = -2.;
         d.state.age = 175.;

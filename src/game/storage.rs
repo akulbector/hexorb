@@ -7,11 +7,11 @@
 //! at `INV_SLOTS..SLOTS`), and `SLOTS..SLOTS + cap` are the container's.
 
 use super::*;
-use crate::craft::{Item, Stack, INV_SLOTS, SLOTS};
+use crate::craft::{Stack, INV_SLOTS, SLOTS};
 use crate::net::{Msg, StoreOp, MAX_STORE_SLOTS, R, W};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"HEXS0001";
+const MAGIC: &[u8; 8] = b"HEXS0002";
 const OPEN_REACH: f32 = 7.5;
 const KEEP_REACH: f32 = 9.0;
 
@@ -75,9 +75,7 @@ impl Storage {
             w.u8(filled.len() as u8);
             for (idx, st) in filled {
                 w.u8(idx);
-                w.u16(st.item.0);
-                w.u16(st.count);
-                w.u16(st.durability);
+                st.write(&mut w);
             }
         }
         w.0
@@ -85,7 +83,7 @@ impl Storage {
 
     pub fn decode(data: &[u8], grid: &Grid) -> Result<Storage, String> {
         let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
-        if magic != MAGIC {
+        if magic != MAGIC && magic != b"HEXS0001" {
             return Err("Unknown storage format".into());
         }
         let mut r = R::new(body);
@@ -102,13 +100,11 @@ impl Storage {
             let mut c = Container::empty(cap);
             for _ in 0..filled {
                 let idx = r.u8()? as usize;
-                let (id, cnt, dur) = (r.u16()?, r.u16()?, r.u16()?);
+                let stack = Stack::read(&mut r)?;
                 if idx >= cap {
                     return Err("Container slot out of range".into());
                 }
-                if let Some(item) = Item::known(id) {
-                    c.slots[idx] = Stack::with_durability(item, cnt, dur);
-                }
+                c.slots[idx] = stack;
             }
             if valid_cell && !c.is_empty() {
                 out.boxes.insert((tile, layer), c);
@@ -209,7 +205,7 @@ fn quick_move_to_box(box_slots: &mut [Option<Stack>], mut st: Stack) -> Option<S
     for slot in box_slots.iter_mut() {
         if slot.is_none() {
             let put = max.min(st.count);
-            *slot = Stack::with_durability(st.item, put, st.durability);
+            *slot = Some(Stack { count: put, ..st });
             st.count -= put;
             if st.count == 0 {
                 return None;
@@ -266,7 +262,7 @@ pub(super) fn apply_store_op(inv: &mut Inventory, box_slots: &mut [Option<Stack>
                 None => {
                     src.count -= half;
                     set_unified(inv, box_slots, from, Some(src));
-                    set_unified(inv, box_slots, to, Some(Stack { item: src.item, count: half, durability: 0 }));
+                    set_unified(inv, box_slots, to, Some(Stack { count: half, ..src }));
                     true
                 }
                 Some(mut dst) if can_merge(src, dst) => {
@@ -556,6 +552,7 @@ mod tests {
         let c = s.ensure((5, 51), 18);
         c.slots[0] = Stack::new(craft::BRICK, 12);
         c.slots[17] = Stack::with_durability(craft::IRON_PICK, 1, 77);
+        c.slots[17].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Mend,rank:1});
         let bytes = s.encode();
         let back = Storage::decode(&bytes, &grid).unwrap();
         assert_eq!(back, s);

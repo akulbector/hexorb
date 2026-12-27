@@ -6,6 +6,7 @@ pub use crate::defs::recipes::*;
 pub use inventory::{Inventory, Stack};
 use crate::world::{Block, World};
 
+pub mod boon;
 mod inventory;
 
 /// Hotbar slots (indices 0..HOTBAR_SLOTS).
