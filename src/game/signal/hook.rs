@@ -10,17 +10,22 @@ impl Game {
     pub(in crate::game) fn step_signals(&mut self) {
         let here = self.here();
         let realm = &mut self.realm;
+        if realm.world.signal_plates.is_empty() && realm.world.signal_dirty.is_empty() && realm.signals.is_idle() {
+            return;
+        }
         let standing = &mut realm.signals.standing;
         standing.clear();
-        let feet = |b: &crate::player::Body| (b.tile, b.y.floor() as i32);
-        if here {
-            standing.push(feet(&self.player.body));
+        if !realm.world.signal_plates.is_empty() {
+            let feet = |b: &crate::player::Body| (b.tile, b.y.floor() as i32);
+            if here {
+                standing.push(feet(&self.player.body));
+            }
+            if let Role::Host(h) = &self.role {
+                standing.extend(h.clients.iter().filter(|c| c.realm == realm.id).filter_map(|c| c.body.as_ref()).map(feet));
+            }
+            standing.extend(realm.mobs.list.iter().map(|m| feet(&m.body)));
+            standing.extend(realm.drops.list.iter().map(|d| feet(&d.body)));
         }
-        if let Role::Host(h) = &self.role {
-            standing.extend(h.clients.iter().filter(|c| c.realm == realm.id).filter_map(|c| c.body.as_ref()).map(feet));
-        }
-        standing.extend(realm.mobs.list.iter().map(|m| feet(&m.body)));
-        standing.extend(realm.drops.list.iter().map(|d| feet(&d.body)));
         let sun = (realm.id.def().sky != crate::defs::realms::Sky::Vault).then(|| rest::sun_at(self.time));
         let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, sun };
         realm.signals.step(&mut realm.world, &mut around);

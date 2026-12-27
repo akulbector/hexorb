@@ -158,6 +158,8 @@ pub struct World {
     /// cells where a signal part or a gate came or went, for
     /// `game::signal` to look at around them; guests clear it unread
     pub signal_dirty: Vec<Cell>,
+    /// placed pressure plates in this realm so signal ticks skip entity scans when none exist
+    pub signal_plates: HashSet<Cell>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -196,6 +198,7 @@ impl World {
             signs: BTreeMap::new(),
             markers: HashMap::new(),
             signal_dirty: Vec::new(),
+            signal_plates: HashSet::new(),
         }
     }
 
@@ -408,6 +411,11 @@ impl World {
         if old != v && (wired(old.block()) || wired(v.block()) || roof) {
             let i = self.cell_index(t, k);
             self.signal_dirty.push(i);
+        }
+        if v.block() == PLATE {
+            self.signal_plates.insert(self.cell_index(t, k));
+        } else if old.block() == PLATE {
+            self.signal_plates.remove(&self.cell_index(t, k));
         }
         if old.block() == SIGN && v.block() != SIGN { self.signs.remove(&self.cell_index(t,k)); }
         if v.block().def().marker {

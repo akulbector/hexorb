@@ -270,6 +270,11 @@ impl World {
         self.edit_rev = self.edit_rev.wrapping_add(1);
         self.dirty_groups.insert(self.group_of_cell(i));
         let (t, k) = self.cell_of(i);
+        if v.block() == PLATE {
+            self.signal_plates.insert(i);
+        } else {
+            self.signal_plates.remove(&i);
+        }
         if v.block().def().marker {
             self.markers.insert((t, k), v.state());
         } else {

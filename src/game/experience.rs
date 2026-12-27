@@ -133,9 +133,21 @@ impl Game {
         let green = [0.55,1.,0.58,1.];
         hud.rect(x-222.*s,y,x+222.*s,y+4.*s,[0.02,0.06,0.04,0.8]);
         hud.rect(x-222.*s,y,x+(-222.+444.*(xp%LEVEL) as f32/LEVEL as f32)*s,y+4.*s,green);
-        let n = (xp/LEVEL).to_string();
-        hud.text(x-226.*s-Hud::text_width(&n,1.4*s),y-3.*s,&n,1.4*s,green);
+        let mut buf = [0u8; 12];
+        let n = fmt_u32(xp / LEVEL, &mut buf);
+        hud.text(x-226.*s-Hud::text_width(n,1.4*s),y-3.*s,n,1.4*s,green);
     }
+}
+
+fn fmt_u32(mut v: u32, buf: &mut [u8; 12]) -> &str {
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 { break; }
+    }
+    std::str::from_utf8(&buf[i..]).unwrap_or("0")
 }
 
 #[cfg(test)]
