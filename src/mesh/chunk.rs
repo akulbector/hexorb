@@ -201,6 +201,25 @@ fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
     }
 }
 
+/// A beacon lamp takes its colour from the post beneath it.
+fn lamp_on(post: Block) -> Material {
+    use crate::{defs::looks, world};
+    match post {
+        world::FENCE => looks::SHARD_GLOW,
+        world::PRISM_CRYSTAL => looks::HEART_WORN,
+        _ => world::LAMP.material(),
+    }
+}
+
+#[test]
+fn beacon_posts_give_three_distinct_lights() {
+    use crate::world::*;
+    let gold = lamp_on(STONE);
+    let blue = lamp_on(FENCE);
+    let rose = lamp_on(PRISM_CRYSTAL);
+    assert!(gold != blue && gold != rose && blue != rose);
+}
+
 /// A fixture's stem and head, standing in the middle of the cell or, when
 /// it hangs on a side, near that side and a little higher.
 fn emit_fixture(c: &CellMeshCtx<'_>, f: &crate::defs::blocks::Fixture, state: u8, out: &mut Vec<Vertex>) {
@@ -213,7 +232,15 @@ fn emit_fixture(c: &CellMeshCtx<'_>, f: &crate::defs::blocks::Fixture, state: u8
     let foot = up * (c.rb + s * lift) + shift;
     let ((sw, sh), (hw, hh)) = (f.stem, f.head);
     push_cube(out, foot + up * s * sh, [x * s * sw, up * s * sh, z * s * sw], f.stem_look.material());
-    push_cube(out, foot + up * s * (2. * sh + hh), [x * s * hw, up * s * hh, z * s * hw], c.m);
+    let head = if c.b == crate::world::LANTERN && c.k >= 2 && c.get_fast(c.t, c.k - 1) == crate::world::LAMP {
+        match lamp_on(c.get_fast(c.t, c.k - 2)) {
+            crate::defs::looks::SHARD_GLOW => (0.48, 0.13, crate::defs::looks::SHARD_GLOW),
+            crate::defs::looks::HEART_WORN => (0.18, 0.35, crate::defs::looks::HEART_WORN),
+            _ => (hw, hh, c.m),
+        }
+    } else { (hw, hh, c.m) };
+    let (hw, hh, colour) = head;
+    push_cube(out, foot + up * s * (2. * sh + hh), [x * s * hw, up * s * hh, z * s * hw], colour);
     let light = c.own_light();
     for v in &mut out[first..] {
         v.light = light;
@@ -502,7 +529,12 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             } else {
                 &mut out.opaque
             };
-            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m: b.material(), rb, rt, ao_ok: fluid_top.is_none() };
+            let m = if b == crate::world::LAMP && k > 0 {
+                lamp_on(reg.cells.get(tslot, k as usize - 1).block())
+            } else {
+                b.material()
+            };
+            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m, rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(sig) = b.def().signal {
                 parts::emit_part(&ctx, sig, cell.state(), fluid_top, target);
             } else if b == crate::world::SIGN {
