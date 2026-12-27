@@ -550,7 +550,7 @@ mod deep;
 mod lob;
 mod plod;
 mod spawn;
-pub use figure::{mesh_player_into, ray_hits_figure, stance, Outfit, Posture};
+pub use figure::{mesh_player_into, mesh_rider_into, ray_hits_figure, stance, Outfit, Posture};
 #[cfg(test)]
 mod tests {
     use super::spawn::{MAX_HOSTILE, MAX_MOBS};

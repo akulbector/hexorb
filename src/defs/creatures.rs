@@ -562,23 +562,23 @@ creatures! {
         ]
     };
     23 Horse CreatureDef {
-        mount:Some(Mount{gallop:8.0,leap:1.55,swim:0.35,seat:0.8,settle:(0.15,0.25),saddle:([0.,1.24,0.05],[0.26,0.04,0.26])}),
+        mount:Some(Mount{gallop:8.0,leap:1.55,swim:0.35,seat:0.55,settle:(0.15,0.25),saddle:([0.,1.27,0.0],[0.30,0.045,0.26])}),
         tame:None, swims:true, farm:None, trade:None,
         name:"Horse",half_width:0.45,height:1.6,health:24.,speed:1.6,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB,HIGHLANDS],call:None,warn:None,release:None,attack:HARMLESS,group:(1,3),sun_damage:0.,shot:None,
         drops:&[(LEATHER,2,1.)],
         // a long deep body on four long legs, a raised neck with a dark mane and a long head
         model:&[
-            part([0.,1.0,-0.05],[0.24,0.22,0.62],DUNE_SHELL),
-            part([0.,1.34,0.56],[0.12,0.26,0.13],DUNE_SHELL),
+            part([0.,1.0,-0.05],[0.29,0.26,0.69],DUNE_SHELL),
+            part([0.,1.34,0.56],[0.155,0.30,0.17],DUNE_SHELL),
             part([0.,1.46,0.44],[0.035,0.26,0.05],SLATE),
             part([0.,1.56,0.82],[0.11,0.11,0.24],DUNE_SHELL),
             part([0.,1.53,1.05],[0.08,0.07,0.02],CREAM),
             pair([0.11,1.6,0.86],[0.015,0.025,0.03],EYE),
             pair([0.06,1.72,0.66],[0.03,0.06,0.025],DUNE_SHELL),
-            part([0.,0.95,-0.72],[0.05,0.26,0.05],SLATE).raised(0.4),
-            limb([0.15,0.4,0.45],[0.07,0.4,0.07],DUNE_SHELL,1.),
-            limb([0.15,0.4,-0.5],[0.07,0.4,0.07],DUNE_SHELL,-1.),
+            part([0.,0.9,-0.77],[0.075,0.34,0.075],SLATE).raised(0.4),
+            limb([0.18,0.4,0.49],[0.098,0.4,0.105],DUNE_SHELL,1.),
+            limb([0.18,0.4,-0.55],[0.098,0.4,0.105],DUNE_SHELL,-1.),
         ]
     };
 }

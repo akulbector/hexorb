@@ -78,7 +78,13 @@ impl Game {
             }
             let feet = mobs::stance(&self.realm.world, r.feet, r.tile, r.y);
             let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
-            if r.sleeping {
+            if let Some(i) = self.realm.mobs.mount_of(r.id) {
+                let m = &self.realm.mobs.list[i];
+                let spec = self.realm.world.spec();
+                let feet = m.body.world_at(spec, m.state.kind.def().mount.as_ref().map_or(0., |d| d.seat));
+                let pose = mobs::Posture { feet, up: m.body.dir, heading: m.state.heading, pitch: r.pitch, walk: 0., swim: 0. };
+                mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
+            } else if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
                 let s = self.realm.world.spec().radius(r.y + 1.0) - self.realm.world.spec().radius(r.y);

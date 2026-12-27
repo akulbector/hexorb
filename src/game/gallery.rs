@@ -131,7 +131,7 @@ impl Game {
             let i = models.spawn(&self.realm.world, Kind::Horse, dir, st.y);
             let m = &mut models.list[i];
             m.state.heading = heading;
-            if n != 1 {
+            if n != 2 {
                 m.state.bond = mobs::Bond { owner: Some(1), saddle: true, ..m.state.bond };
                 riders.push(mobs::Posture { feet: feet + dir * seat * st.s, up: dir, heading, pitch: 0., walk: 0., swim: 0. });
             }
@@ -142,7 +142,7 @@ impl Game {
         let mut vertices = vec![];
         models.mesh_into(&self.realm.world, 0.17, &mut vertices);
         for pose in riders {
-            mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
+            mobs::mesh_rider_into(&st.spec, &mut vertices, pose, PLAIN);
         }
         st.shoot(renderer, vertices, "smoke_ride.png");
 

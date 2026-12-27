@@ -36,7 +36,21 @@ impl Game {
             self.mount_lock = GUEST_LEAVE_LOCK;
         }
         let b = &mut self.player.body;
-        *b = player::Body::new(&self.realm.world, dir, y + 0.2, b.half_w, b.height);
+        let w = &self.realm.world;
+        let side = self.player.heading.cross(dir).normalize_or_zero();
+        let tile = w.grid.locate(dir);
+        let landing = w.grid.neighbors(tile).iter().copied().filter_map(|t| {
+            let at = w.grid.center(t);
+            let delta = at - dir;
+            if w.spec().blocks_between(dir, at) < 0.85 { return None; }
+            let level = [y, y + 1., y - 1.].into_iter().find(|&h| {
+                !b.overlaps(w, at, t, h) && b.overlaps(w, at, t, h - 0.1)
+            })?;
+            Some((at, level, delta.dot(side).abs()))
+        }).max_by(|a, b| a.2.total_cmp(&b.2));
+        let (at, level, _) = landing.unwrap_or((dir, y + 1.65, 0.));
+        *b = player::Body::new(w, at, level, b.half_w, b.height);
+        self.player.fix_heading();
     }
 
     /// Each step while riding: steer the mount and sit on it. False when
@@ -181,7 +195,7 @@ mod tests {
         let ahead = (g.player.body.dir - start).normalize().dot(g.player.heading);
         assert!(ahead > 0.9, "it went the way the rider looks");
         let horse = &g.realm.mobs.list[0];
-        assert!((g.player.body.y - horse.body.y - 0.8).abs() < 0.01, "the rider sits on its back");
+        assert!((g.player.body.y - horse.body.y - 0.55).abs() < 0.01, "the rider sits on its back");
         ride(&mut g, &Input::none(), 30);
         ride(&mut g, &Input { jump: true, ..Input::none() }, 60);
         assert!(g.realm.mobs.list[0].body.y < 51.1, "it waits for Space to be let go");
@@ -193,6 +207,7 @@ mod tests {
         assert!(top > 2.2, "a full charge jumps {top} blocks");
         assert!(g.step_riding_mount(&Input { down: true, ..Input::none() }, STEP));
         assert!(g.realm.mobs.mount_of(0).is_none() && g.mount_health().is_none());
+        assert!(g.realm.world.spec().blocks_between(g.player.body.dir, g.realm.mobs.list[0].body.dir) >= 0.85);
         assert!(!g.step_riding_mount(&Input::none(), STEP));
     }
 }

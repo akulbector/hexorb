@@ -150,6 +150,20 @@ impl Rig {
         ankle.draw(out, [0., -0.07, 0.018], [0.112, 0.07, 0.143], shoe, 0., 0.);
     }
 
+    fn riding_leg(&self, out: &mut Vec<Vertex>, sign: f32, armour: &[Item; 4]) {
+        let pants = armour[2].def().wear.map_or(TROUSERS, |w| w.look);
+        let hip = self.joint(sign * 0.19, 0.82, 0.);
+        // Turn the thigh out as well as forward to clear the saddle.
+        let turn = Quat::from_axis_angle(self.up, -sign * 0.65);
+        let thigh = Rig { right: turn * self.right, fwd: turn * self.fwd, ..hip }.joint(0., 0., 1.08);
+        thigh.draw(out, [0., -0.18, 0.], [0.115, 0.22, 0.12], pants, 0., 0.);
+        let knee = thigh.base - thigh.up * 0.37 * self.s;
+        let shin = Rig { base: knee, ..*self }.joint(0., 0., -0.31);
+        shin.draw(out, [0., -0.16, 0.], [0.105, 0.19, 0.11], pants, 0., 0.);
+        let shoe = armour[3].def().wear.map_or(BOOT_HIDE, |w| w.look);
+        shin.joint(0., -0.32, 0.31).draw(out, [0., -0.06, 0.04], [0.11, 0.07, 0.15], shoe, 0., 0.);
+    }
+
     fn arm(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, outfit: Outfit) {
         let shoulder = self.joint(sign * 0.324, 1.37, angle);
         let elbow = shoulder.joint(0., -0.23, angle.abs().min(0.22) * 0.55);
@@ -236,6 +250,14 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
+    player_pose(spec, out, at, outfit, false);
+}
+
+pub fn mesh_rider_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
+    player_pose(spec, out, at, outfit, true);
+}
+
+fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit, riding: bool) {
     let Posture { feet, up, heading, pitch, walk, swim } = at;
     let Outfit { shirt, hurt, armour, guard, .. } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
@@ -261,8 +283,13 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         flash: hurt,
     };
     for sign in [-1., 1.] {
-        rig.leg(out, sign, kick(sign), &armour);
-        rig.arm(out, sign, arm(sign), outfit);
+        if riding {
+            rig.riding_leg(out, sign, &armour);
+            rig.arm(out, sign, 0.92, outfit);
+        } else {
+            rig.leg(out, sign, kick(sign), &armour);
+            rig.arm(out, sign, arm(sign), outfit);
+        }
     }
     rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
     rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.162], BOOT_HIDE, 0., 0.);
