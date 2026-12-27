@@ -1,12 +1,15 @@
-//! How the Heartkeeper looks: a faceted glowing core held in a ring of hex
-//! plates, with a beam of light running from it up to the Heartlight. The
-//! plates close round the core while it is guarded and spread wide while
-//! it is open; the core swells as a volley gathers; a ring marks where a
-//! slam will land, and the wave is a ring of light running out over the
-//! floor. Its health shows as a bar at the top of the screen in a fight.
+//! How the Heartkeeper looks: a glowing hex gem with one dark eye, held
+//! in a ring of lilac hex plates, with a beam of light running from it up
+//! to the Heartlight and a glowing chain down to each tether stone that
+//! still holds. The plates close round the gem while it is guarded and
+//! spread wide while it is open, and the eye opens wide with them; the gem
+//! swells as a volley gathers; a ring marks where a slam will land, and
+//! the wave is a ring of light running out over the floor. Its health
+//! shows as a bar at the top of the screen in a fight.
 
 use super::*;
-use crate::defs::looks::{KEEPER_CORE, KEEPER_PLATE, LUMEN_GLOW};
+use crate::defs::blocks::TETHER_STONE;
+use crate::defs::looks::{EYE, KEEPER_CORE, LUMEN_GLOW, MIRE_EYE, VEIL};
 use glam::Quat;
 use mesh::push_box;
 use std::f32::consts::{FRAC_PI_3, TAU};
@@ -34,14 +37,77 @@ fn ring(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, centre: Vec3, radius: f3
     }
 }
 
+/// A chain of glowing links from `a` to `b`, `width` across, each link
+/// turned a quarter turn from the last.
+fn chain(out: &mut Vec<mesh::Vertex>, a: Vec3, b: Vec3, width: f32) {
+    let n = (((b - a).length() / (width * 8.0)) as usize).clamp(4, 40);
+    let step = (b - a) / n as f32;
+    let (t1, t2) = planet::tangent_frame(step.normalize_or(Vec3::Y));
+    for i in 0..n {
+        let (w1, w2) = if i % 2 == 0 { (width * 1.6, width * 0.5) } else { (width * 0.5, width * 1.6) };
+        push_box(out, a + step * (i as f32 + 0.5), [t1 * w1, step * 0.36, t2 * w2], LUMEN_GLOW, false);
+    }
+}
+
+/// A hex prism `r` across its corners and `tall` high, standing along
+/// `up`: three boxes turned 60 degrees apart make its six sides.
+fn hex_prism(out: &mut Vec<mesh::Vertex>, c: Vec3, up: Vec3, turn: Quat, r: f32, tall: f32) {
+    let (e1, e2) = planet::tangent_frame(up);
+    for i in 0..3 {
+        let q = Quat::from_axis_angle(up, i as f32 * FRAC_PI_3) * turn;
+        push_box(out, c, [q * e1 * r * 0.866, up * tall, q * e2 * r * 0.5], KEEPER_CORE, false);
+    }
+}
+
 /// One hex plate centred at `c`, facing along `normal`, `size` blocks
-/// across, made of three crossed bars.
+/// across: three crossed lilac bars inside a glowing gold rim, with a gold
+/// stud in the middle.
 fn plate(out: &mut Vec<mesh::Vertex>, c: Vec3, normal: Vec3, up: Vec3, size: f32) {
     let side = normal.cross(up).normalize_or(planet::tangent_frame(normal).0);
     let up = side.cross(normal);
     for i in 0..3 {
         let r = Quat::from_axis_angle(normal, i as f32 * FRAC_PI_3);
-        push_box(out, c, [r * side * size * 0.5, r * up * size * 0.29, normal * size * 0.06], KEEPER_PLATE, false);
+        push_box(out, c, [r * side * size * 0.5, r * up * size * 0.29, normal * size * 0.06], VEIL, false);
+    }
+    for i in 0..6 {
+        let a = i as f32 * FRAC_PI_3;
+        let (out_dir, run) = (side * a.cos() + up * a.sin(), up * a.cos() - side * a.sin());
+        push_box(out, c + out_dir * size * 0.48, [out_dir * size * 0.04, run * size * 0.3, normal * size * 0.08], KEEPER_CORE, false);
+    }
+    push_box(out, c + normal * size * 0.07, [side * size * 0.12, up * size * 0.12, normal * size * 0.03], KEEPER_CORE, false);
+}
+
+/// The eye on the gem's face at `front`, looking along `facing`, open by
+/// `lid` from 0 to 1; open past halfway, its pupil glows hot orange.
+fn eye(out: &mut Vec<mesh::Vertex>, front: Vec3, facing: Vec3, up: Vec3, r: f32, s: f32, lid: f32) {
+    let across = facing.cross(up);
+    push_box(out, front, [across * r * 0.34 * lid, up * r * 0.42, facing * s * 0.05], EYE, false);
+    if lid > 0.4 {
+        push_box(out, front + facing * s * 0.04, [across * r * 0.1, up * r * 0.12, facing * s * 0.03], MIRE_EYE, false);
+    }
+}
+
+/// The plates round the gem at `core`: close when it is guarded, spread
+/// when it is open, and while it sheds, the two it lost fall away.
+fn plates(out: &mut Vec<mesh::Vertex>, k: &Keeper, core: Vec3, up: Vec3, spin: f32, time: f32, s: f32) {
+    let (e1, e2) = planet::tangent_frame(up);
+    let open = k.open() || k.phase == Phase::Dying;
+    let reach = if open { 2.9 } else if k.phase == Phase::Tell(Attack::Slam) { 1.2 } else { 1.55 };
+    let n = k.plates() as usize;
+    for i in 0..n {
+        let a = spin * 0.6 + i as f32 / n as f32 * TAU;
+        let out_dir = e1 * a.cos() + e2 * a.sin();
+        let drop = if k.phase == Phase::Dying { -k.t * 0.8 } else { 0.0 };
+        let c = core + (out_dir * reach + up * (drop + 0.25 * (a * 2.0 + time).sin())) * s;
+        plate(out, c, out_dir, up, 1.4 * s);
+    }
+    if k.phase == Phase::Shed {
+        for i in 0..2 {
+            let a = spin * 0.6 + (i as f32 + 0.25) * TAU * 0.5;
+            let out_dir = e1 * a.cos() + e2 * a.sin();
+            let c = core + (out_dir * (1.6 + k.t * 1.5) - up * (k.t * k.t * 1.6)) * s;
+            plate(out, c, out_dir, up, 1.4 * s);
+        }
     }
 }
 
@@ -57,29 +123,42 @@ impl Game {
         let s = core.length() * (spec.q - 1.0);
         let (e1, e2) = planet::tangent_frame(up);
         let spin = self.time * if k.awake() { 0.9 } else { 0.25 };
-        let out = &mut self.mob_buf;
-        // the core: three boxes turned against each other read as a cut gem
         let swell = match k.phase {
             Phase::Tell(Attack::Volley) => 1.0 + 0.45 * (k.t / 1.3).min(1.0),
             Phase::Dying => 1.0 - 0.6 * (k.t / 3.5).min(1.0),
             _ => 1.0,
         };
-        let r = 0.72 * s * swell;
-        let turn = Quat::from_axis_angle(up, spin);
-        let tilt = Quat::from_axis_angle(turn * e1, 0.62);
-        for q in [turn, turn * Quat::from_axis_angle(up, FRAC_PI_3 * 0.75), tilt * turn] {
-            push_box(out, core, [q * e1 * r, q * up * r, q * e2 * r], KEEPER_CORE, false);
+        let r = 0.8 * s * swell;
+        let w = &self.realm.world;
+        let eye_at = self.player.body.world_at(&spec, player::EYE);
+        let tethers = heart::keep_tethers(&w.grid.lat, w.seed).map(|t| (w.get(t, altar.1) == TETHER_STONE).then(|| w.grid.center(t) * spec.radius(altar.1 as f32 + 1.0)));
+        let out = &mut self.mob_buf;
+        // the gem: a hex prism with a narrower one above and below
+        let turn = Quat::from_axis_angle(up, spin * 0.5);
+        hex_prism(out, core, up, turn, r, r * 0.55);
+        for side in [1.0, -1.0] {
+            hex_prism(out, core + up * side * r * 0.75, up, turn, r * 0.62, r * 0.25);
         }
-        // plates: close round the core when guarded, spread when open
-        let open = k.open() || k.phase == Phase::Dying;
-        let reach = if open { 2.7 } else if k.phase == Phase::Tell(Attack::Slam) { 1.15 } else { 1.45 };
-        let n = k.plates() as usize;
-        for i in 0..n {
-            let a = spin * 0.6 + i as f32 / n as f32 * TAU;
-            let out_dir = e1 * a.cos() + e2 * a.sin();
-            let drop = if k.phase == Phase::Dying { -k.t * 0.8 } else { 0.0 };
-            let c = core + (out_dir * reach + up * (drop + 0.25 * (a * 2.0 + self.time).sin())) * s;
-            plate(out, c, out_dir, up, 1.5 * s);
+        // the eye watches the player: a slit while guarded, wide open
+        // while the gem can be hurt, half shut while stunned
+        let look = eye_at - core;
+        let facing = (look - up * look.dot(up)).normalize_or(e1);
+        let lid = match k.phase {
+            Phase::Dormant => 0.0,
+            Phase::Stunned => 0.45,
+            Phase::Dying => 0.8 * (1.0 - k.t / 3.5).max(0.0),
+            _ if k.open() => 1.0,
+            _ => 0.18,
+        };
+        if lid > 0.0 {
+            eye(out, core + facing * r * 0.9, facing, up, r, s, lid);
+        }
+        plates(out, k, core, up, spin, self.time, s);
+        // a chain of light to each tether stone that still holds it
+        if k.awake() && k.phase != Phase::Dying {
+            for to in tethers.into_iter().flatten() {
+                chain(out, core - up * r * 0.6, to, 0.07 * s);
+            }
         }
         // the beam to the Heartlight; it flickers as the keeper dies
         let flicker = k.phase == Phase::Dying && (self.time * 14.0).sin() > 0.0;
