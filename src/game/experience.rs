@@ -3,8 +3,12 @@ use crate::net::NetEntity;
 use player::Body;
 
 pub const LEVEL: u32 = 24;
-const MOTE: u16 = 254;
+/// Entity kind of a mote; creature kinds count up from 0 and the other
+/// entity kinds count down from 255.
+pub(super) const MOTE: u16 = 252;
 const LIMIT: usize = 512;
+/// Seconds an uncollected mote lasts.
+const MOTE_LIFE: f32 = 180.;
 
 pub enum Source { Ore, Kiln, Hunt, Birth, Fish, Trade }
 
@@ -47,11 +51,33 @@ impl Motes {
         }
     }
 
-    // Only the host needs the value and age of an uncollected mote.
+    // Guests draw motes but never collect them, so only a save carries
+    // each mote's value and age.
     pub fn snapshots(&self, saving: bool) -> impl Iterator<Item=NetEntity> + '_ {
-        self.0.iter().take(if saving {0} else {LIMIT}).enumerate().map(|(i,m)| NetEntity {
-            id: 0x70000000 + i as u32, kind: MOTE, pos: m.pos.into(), heading: [0.;3], body: Vec::new(),
+        self.0.iter().enumerate().map(move |(i,m)| {
+            let mut w = crate::net::W::default();
+            if saving {
+                w.u32(m.points);
+                w.f32(m.age);
+            }
+            NetEntity { id: 0x70000000 + i as u32, kind: MOTE, pos: m.pos.into(), heading: [0.;3], body: w.0 }
         })
+    }
+
+    /// Put back a saved mote. Returns whether `e` was one, even a damaged
+    /// one, which is skipped.
+    pub fn restore(&mut self, e: &NetEntity) -> bool {
+        if e.kind != MOTE {
+            return false;
+        }
+        let mut r = crate::net::R::new(&e.body);
+        let (Ok(points), Ok(age)) = (r.u32(), r.f32()) else { return true };
+        let pos = Vec3::from(e.pos);
+        if r.done() && pos.is_finite() && pos.length_squared() > 1. && (0. ..MOTE_LIFE).contains(&age) && points > 0 {
+            self.spawn(pos, points);
+            if let Some(m) = self.0.last_mut() { m.age = age; }
+        }
+        true
     }
 
     pub fn receive(&mut self, entities: &[NetEntity]) {
@@ -94,7 +120,7 @@ impl Game {
         let role = &mut self.role;
         self.realm.motes.0.retain_mut(|m| {
             m.age += dt;
-            if m.age > 180. { return false; }
+            if m.age > MOTE_LIFE { return false; }
             if m.age < 0.45 { return true; }
             let mut nearest = me.map(|pos| (pos.distance_squared(m.pos),pos,None));
             if let Role::Host(h) = &*role {
@@ -202,5 +228,26 @@ mod tests {
         let mut guest = Motes::default();
         guest.receive(&g.realm.motes.snapshots(false).collect::<Vec<_>>());
         assert_eq!(guest.0.len(),1);
+    }
+
+    #[test]
+    fn motes_on_the_ground_come_back_after_a_reload() {
+        let mut g = Game::new(World::flat(Grid::new(PlanetSpec::default_size()),50),GameOpts{smoke:true});
+        let p = g.player.body.world_at(g.realm.world.spec(),0.8) + g.player.up()*30.;
+        g.realm.motes.give(p,Source::Hunt);
+        g.realm.motes.0[0].age = 40.;
+        let saved = g.realm.saved_entities();
+        g.realm.motes = Motes::default();
+        g.realm.restore_entities(&saved);
+        let m = &g.realm.motes.0[0];
+        assert_eq!((m.points,m.age,m.pos),(7,40.,p));
+        let good = saved.iter().find(|e| e.kind==MOTE).unwrap().clone();
+        let mut motes = Motes::default();
+        for body in [vec![], vec![1,0,0,0], [0u32.to_le_bytes(),1f32.to_le_bytes()].concat(), [3u32.to_le_bytes(),f32::NAN.to_le_bytes()].concat(), [3u32.to_le_bytes(),999f32.to_le_bytes()].concat()] {
+            assert!(motes.restore(&NetEntity{body,..good.clone()}));
+        }
+        assert!(motes.restore(&NetEntity{pos:[f32::INFINITY;3],..good.clone()}));
+        assert!(motes.0.is_empty(), "damaged motes are skipped");
+        assert!(!motes.restore(&NetEntity{kind:MOTE+1,..good}));
     }
 }

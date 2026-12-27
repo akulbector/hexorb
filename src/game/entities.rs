@@ -137,6 +137,9 @@ impl super::realm::Realm {
             if !ids.insert(e.id) {
                 continue;
             }
+            if self.motes.restore(e) {
+                continue;
+            }
             if let Some(d) = read_drop(&self.world, e) {
                 self.drops.restore(d);
             } else if let Some(s) = shots::read_shot(self.world.spec(), e) {
@@ -211,6 +214,13 @@ mod tests {
         assert_ne!(g.realm.drops.spawn(&g.realm.world, g.player.feet_world(g.realm.world.spec()), stack).id, saved[1].id);
         let j = g.realm.mobs.spawn(&g.realm.world, Kind::Pig, up, 101.);
         assert_ne!(g.realm.mobs.list[j].id, saved[0].id);
+    }
+
+    #[test]
+    fn every_kind_of_entity_has_its_own_kind_number() {
+        let others = [ITEM_KIND, shots::SHOT_KIND, raft::RAFT_KIND, experience::MOTE];
+        assert_eq!(others.iter().collect::<HashSet<_>>().len(), others.len());
+        assert!(others.iter().all(|&k| Kind::from_net_kind(k).is_none()));
     }
 
     #[test]
