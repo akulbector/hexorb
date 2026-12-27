@@ -1,5 +1,5 @@
-//! The game's side of companions: the signs shown after a feeding and
-//! naming with a name tag.
+//! The game's side of companions: the signs shown after a feeding,
+//! naming with a name tag, and going along through delving wells.
 use super::*;
 use crate::particles::ParticleKind;
 
@@ -57,5 +57,19 @@ impl Game {
         }
         self.chat.naming = None;
         self.chat.entry = None;
+    }
+}
+
+impl Game {
+    /// The companions and led creatures of the player with `key` near the
+    /// well at `from` go with them to the arrival, `at` and `y`, in `to`.
+    pub(super) fn bring_followers(&mut self, from: wells::Spot, key: mobs::OwnerKey, to: crate::defs::realms::RealmId, at: Vec3, y: f32) {
+        let going = self.in_realm(from.0, |g| {
+            let well = g.realm.world.grid.center(from.1);
+            g.realm.mobs.take_followers(&g.realm.world, key, well)
+        });
+        if let Some(going) = going.filter(|g| !g.is_empty()) {
+            self.in_realm(to, |g| g.realm.mobs.bring(&g.realm.world, going, at, y));
+        }
     }
 }

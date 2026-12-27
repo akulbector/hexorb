@@ -170,6 +170,7 @@ impl Game {
         let Some(tr) = &self.travel else { return };
         let (to, dir, partner, from) = (tr.to, tr.dir, tr.partner, tr.from);
         let Some((at, y)) = self.land(from, to, dir, partner) else { return };
+        self.bring_followers(from, mobs::owner_key(""), to, at, y);
         self.arrived(to, at, y);
     }
 
@@ -338,6 +339,40 @@ mod tests {
         travel(&mut g, 900);
         assert_eq!(g.realm.id, RealmId::SURFACE);
         assert_eq!((g.player.body.tile, g.player.body.y.floor() as i32), (t, 51), "back in the first well");
+    }
+
+    #[test]
+    fn companions_go_through_a_well_with_their_owner_and_back() {
+        let mut g = game();
+        let t = g.player.body.tile;
+        for n in g.realm.world.grid.neighbors(t).into_iter().collect::<Vec<_>>() {
+            g.realm.world.set_edit(n, 51, WELLSTONE);
+        }
+        g.realm.world.set_edit(t, 51, WELL_LIGHT);
+        g.wells.record((RealmId::SURFACE, t, 51));
+        g.player.body.y = 51.0;
+        let me = mobs::owner_key("");
+        let near = g.realm.world.grid.center(g.realm.world.grid.neighbors(t)[0]);
+        let add = |g: &mut Game, kind, bond| {
+            let i = g.realm.mobs.spawn(&g.realm.world, kind, near, 52.01);
+            g.realm.mobs.list[i].state.bond = bond;
+        };
+        add(&mut g, mobs::Kind::Dog, mobs::Bond { owner: Some(me), ..Default::default() });
+        add(&mut g, mobs::Kind::Cat, mobs::Bond { owner: Some(me), sitting: true, ..Default::default() });
+        add(&mut g, mobs::Kind::Dog, mobs::Bond { owner: Some(mobs::owner_key("Ana")), ..Default::default() });
+        add(&mut g, mobs::Kind::Cow, mobs::Bond { lead: mobs::Lead::Held(me), ..Default::default() });
+        let kinds = |g: &Game| g.realm.mobs.list.iter().filter(|m| m.state.bond.keeps()).map(|m| m.state.kind).collect::<Vec<_>>();
+        travel(&mut g, 900);
+        assert_eq!(g.realm.id, RealmId::CORE);
+        assert_eq!(kinds(&g), [mobs::Kind::Dog, mobs::Kind::Cow], "the standing dog and the led cow came along");
+        assert!(g.realm.mobs.list.iter().all(|m| g.realm.world.spec().blocks_between(m.body.dir, g.player.body.dir) < 2.));
+        let k = g.player.body.y.floor() as i32;
+        g.player.body.y = 60.0;
+        g.check_well();
+        g.player.body.y = k as f32;
+        travel(&mut g, 900);
+        assert_eq!(g.realm.id, RealmId::SURFACE);
+        assert_eq!(kinds(&g), [mobs::Kind::Cat, mobs::Kind::Dog, mobs::Kind::Dog, mobs::Kind::Cow], "all are home again");
     }
 
     #[test]

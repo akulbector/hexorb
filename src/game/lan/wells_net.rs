@@ -70,6 +70,9 @@ impl Game {
         let pending: Vec<(u16, Journey)> = h.clients.iter().filter_map(|c| c.journey.map(|j| (c.id, j))).collect();
         for (id, j) in pending {
             let Some((at, y)) = self.land(j.from, j.to, j.dir, j.partner) else { continue };
+            let Role::Host(h) = &self.role else { return };
+            let Some(key) = h.clients.iter().find(|x| x.id == id).map(|c| mobs::owner_key(&c.name)) else { continue };
+            self.bring_followers(j.from, key, j.to, at, y);
             let Role::Host(h) = &mut self.role else { return };
             let Some(cl) = h.clients.iter_mut().find(|x| x.id == id) else { continue };
             cl.journey = None;

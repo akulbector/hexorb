@@ -49,6 +49,32 @@ impl Mobs {
         }
     }
 
+    /// Takes out the creatures that go with the player with `key` through
+    /// the well at `well`: their companions that are near and not sitting,
+    /// and the creatures they lead.
+    pub fn take_followers(&mut self, w: &World, key: OwnerKey, well: Vec3) -> Vec<Mob> {
+        let goes = |m: &Mob| {
+            let b = &m.state.bond;
+            ((b.owner == Some(key) && !b.sitting) || b.lead == super::Lead::Held(key))
+                && w.spec().blocks_between(m.body.dir, well) < FAR_BEHIND + 4.
+        };
+        let (going, staying) = std::mem::take(&mut self.list).into_iter().partition(goes);
+        self.list = staying;
+        going
+    }
+
+    /// Puts creatures brought through a well at the arrival, `at` and `y`,
+    /// each with a new id in this realm.
+    pub fn bring(&mut self, w: &World, going: Vec<Mob>, at: Vec3, y: f32) {
+        for mut m in going {
+            m.id = self.next_id;
+            self.next_id += 1;
+            m.body = Body::new(w, at, y, m.body.half_w, m.body.height);
+            m.state.waypoint = None;
+            self.list.push(m);
+        }
+    }
+
     pub(super) fn gather(&mut self, out: &mut Gathered) {
         out.foes.clear();
         out.wards.clear();

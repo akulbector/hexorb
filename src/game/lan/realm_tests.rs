@@ -125,12 +125,20 @@ fn a_guest_lights_a_well_goes_through_it_and_the_host_follows() {
     assert!(g.ring_bell());
     until(&mut h, &mut g, "the host never lit the guest's well", |h, g| h.realm.world.get(t, 41) == WELL_LIGHT && g.realm.world.get(t, 41) == WELL_LIGHT);
     assert_eq!(g.inv.count(craft::DELVING_BELL), 0, "the host took the bell");
+    // a dog for each of them waits by the well
+    let dogs = |r: &crate::game::realm::Realm, key| r.mobs.list.iter().filter(|m| m.state.bond.owner == Some(key)).count();
+    let (theirs, mine) = (mobs::owner_key("Deep"), mobs::owner_key(""));
+    for key in [theirs, mine] {
+        let i = h.realm.mobs.spawn(&h.realm.world, Kind::Dog, h.realm.world.grid.center(n), 42.01);
+        h.realm.mobs.list[i].state.bond.owner = Some(key);
+    }
     // the guest steps out and back in, and arrives in the core
     g.player.body.y = 42.5;
     step_all(&mut [&mut h, &mut g], 1);
     g.player.body.y = 41.0;
     until(&mut h, &mut g, "the guest never arrived in the core", |_, g| g.realm.id == RealmId::CORE && stands_in_light(g));
     assert_eq!(h.realm.id, RealmId::SURFACE, "the host stays on the surface");
+    assert_eq!((dogs(core(&h), theirs), dogs(&h.realm, theirs), dogs(&h.realm, mine)), (1, 0, 1), "only the guest's dog went with the guest");
     assert_eq!(h.guest_realms(), vec![RealmId::CORE]);
     let arrival = (g.player.body.tile, g.player.body.y.floor() as i32);
     assert_eq!(core(&h).world.get(arrival.0, arrival.1), WELL_LIGHT, "the host built the partner well");
@@ -145,6 +153,7 @@ fn a_guest_lights_a_well_goes_through_it_and_the_host_follows() {
     h.player.body = crate::player::Body::new(&h.realm.world, h.realm.world.grid.center(t), 41.0, h.player.body.half_w, h.player.body.height);
     until(&mut h, &mut g, "the host never followed", |h, _| h.realm.id == RealmId::CORE && h.travel.is_none());
     assert!(h.realm.world.grid.neighbors(arrival.0).contains(&h.player.body.tile), "the host stands on the ring of the partner well");
+    assert_eq!(dogs(&h.realm, mine), 1, "the host's dog came with the host");
     let apart = h.realm.world.spec().blocks_between(h.player.body.dir, g.player.body.dir);
     assert!(apart >= 0.9, "the host is not inside the guest: {apart} blocks apart");
     assert!(h.away.iter().any(|r| r.id == RealmId::SURFACE), "the surface waits aside");
