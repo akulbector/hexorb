@@ -133,6 +133,9 @@ fn texel(def: &BlockDef, normal: Vec3, point: Vec3, seed: u32) -> Option<[f32; 3
     } else if def.sapling.is_some() && hole < 0.22 {
         // leaves have dark gaps between them
         c.map(|v| v * 0.35)
+    } else if look.pattern == Pattern::Bricks && c == look.b {
+        // mortar a little darker than in the world, so the courses read at 16 pixels
+        c.map(|v| v * 0.72)
     } else if def.translucent && c == look.a {
         // glass lets the cell behind show through
         [0, 1, 2].map(|i| c[i] + (CELL[i] - c[i]) * 0.55)
@@ -237,7 +240,7 @@ fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
 }
 
 /// What a side shows in place of its texture at `point`: the fire opening
-/// of a furnace across the front corner, or the lid seam and latch that
+/// on the lit left front side of a furnace, or the lid seam and latch that
 /// mark a container. The opening and latch are drawn bright; the seam is
 /// a darker copy of `under`.
 fn fitting_pixel(def: &BlockDef, normal: Vec3, point: Vec3, under: Option<[f32; 3]>) -> Option<([f32; 3], bool)> {
@@ -245,9 +248,10 @@ fn fitting_pixel(def: &BlockDef, normal: Vec3, point: Vec3, under: Option<[f32; 
         return None;
     }
     let (front, down) = (normal.z > 0.3, 1.0 - point.y / HEIGHT);
-    if let Some(fire) = def.icon_fire.filter(|_| front) {
-        let flame = point.x.abs() < 0.3 && (0.62..0.9).contains(&down) || point.x.abs() < 0.12 && (0.5..0.62).contains(&down);
-        let opening = point.x.abs() < 0.55 && (0.38..0.9).contains(&down);
+    if let Some(fire) = def.icon_fire.filter(|_| front && normal.x < 0.0) {
+        let across = side_uv(normal, point).0;
+        let flame = (0.22..0.78).contains(&across) && (0.55..0.9).contains(&down) || (0.4..0.6).contains(&across) && (0.42..0.55).contains(&down);
+        let opening = (0.04..0.96).contains(&across) && (0.3..0.9).contains(&down);
         return if flame { Some((fire, true)) } else if opening { Some(([0.08, 0.06, 0.06], true)) } else { None };
     }
     if def.storage == 0 {
