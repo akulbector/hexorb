@@ -344,13 +344,13 @@ pub const PARTICLE_TABLE: &[ParticleSpec] = &[
     },
     // Bubble
     ParticleSpec {
-        look: ParticleLook::Fixed([0.78, 0.95, 1.00]),
+        look: ParticleLook::Fixed([0.78, 0.96, 1.00]),
         count: 1,
         speed: (0.25, 1.8),
         gravity: -1.6,
         lifetime: (0.8, 1.9),
         size: (0.055, 0.032),
-        light: ParticleLight::WorldLit,
+        light: ParticleLight::Emissive,
         shape: ParticleShape::Soft,
         roof_stop: false,
         ambient: true,

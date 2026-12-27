@@ -643,7 +643,11 @@ impl Game {
                         biomes::KELP_FOREST => above == world::KELP,
                         biomes::WARM_REEF => matches!(above, world::CORAL_ROSE | world::CORAL_AMBER | world::CORAL_TEAL),
                         biomes::COLD_DEEPS => self.realm.world.get(t, h) == world::BRINE_VENT || above == world::BRINE_BULB,
-                        biomes::ICE_FLOES => self.realm.world.get(t, sea) == world::FROST_ICE && h <= sea - 4,
+                        biomes::ICE_FLOES => {
+                            self.realm.world.grid.center(t).y > 0.2
+                                && self.realm.world.get(t, sea) == world::FROST_ICE
+                                && h <= sea - 4
+                        }
                         _ => true,
                     }
                 })

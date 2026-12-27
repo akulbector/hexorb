@@ -95,17 +95,24 @@ impl Renderer {
             }
             let ctr = c.center;
             let rad = c.radius;
+            let d2 = ctr.distance_squared(frame.cam);
             if let Some(a) = c.opaque {
                 self.opaque_runs.push((a.slab, a.first_quad, a.quads));
                 drawn_chunks += 1;
                 drawn_quads += a.quads as u64;
             }
             if let Some(a) = c.cutout {
-                self.cutout_runs.push((a.slab, a.first_quad, a.quads));
-                drawn_quads += a.quads as u64;
+                // Skip far plant/kelp cutout chunks where small crossed blades are invisible
+                // (tighter underwater where ocean fog hides distant sea plants completely).
+                let sea_r = frame.uniforms.coarse[3];
+                let under_sea = ctr.length_squared() < sea_r * sea_r;
+                let max_d = if under_sea { 64.0 + rad } else { 112.0 + rad };
+                if hollow > 0.0 || d2 <= max_d * max_d {
+                    self.cutout_runs.push((a.slab, a.first_quad, a.quads));
+                    drawn_quads += a.quads as u64;
+                }
             }
             if let Some(a) = c.water {
-                let d2 = ctr.distance_squared(frame.cam);
                 let limit = if c.has_pane { trans::PANE_SORT_RADIUS + rad } else { sort_r + rad };
                 if !c.water_cpu.is_empty() && d2 <= limit * limit {
                     self.near_water_chunks.push(idx);
