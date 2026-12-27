@@ -113,6 +113,7 @@ struct Game {
     inv: Inventory,
     audio: Audio,
     keys: HashSet<KeyCode>,
+    sprint: input::Sprint,
     grabbed: bool,
     hotbar: usize,
     time: f32,
@@ -323,6 +324,7 @@ impl Game {
             // the audio device opens after startup (see start_audio)
             audio: Audio::silent(),
             keys: HashSet::new(),
+            sprint: input::Sprint::default(),
             grabbed: false,
             hotbar: 0,
             time,

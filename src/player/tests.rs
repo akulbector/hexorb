@@ -354,7 +354,7 @@ fn pitch_and_sprint_control_swimming_and_drag_slows_idle_motion(){
     };
     let mut level=swim(0.,false);
     assert!(level.body.vel.length()<4.3);
-    assert!(swim(0.,true).body.vel.length()>4.3);
+    assert!(swim(0.,true).body.vel.length() > level.body.vel.length() * 1.2);
     assert!(swim(1.,false).body.y>47.);
     assert!(swim(-1.,false).body.y<45.);
     run(&mut level,&world,&Input::none(),60);
@@ -452,4 +452,23 @@ fn player_walks_smoothly_up_slabs_and_steps_without_jumping() {
     assert!(saw_half, "player should walk across a half-height tread");
     assert!(p.body.y > 52.95, "player should climb 2 full layers via slab + step without jumping, y={}", p.body.y);
     assert!(max_eye_jump < 0.15, "eye height jumped too abruptly on half-step: {max_eye_jump}");
+}
+
+#[test]
+fn sprint_extends_jumps_and_speeds_up_ground_and_flight() {
+    let world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+    let trial = |sprint, flying| {
+        let mut p = Player::new(&world, world.grid.center(500), if flying { 55. } else { 51. });
+        p.flying = flying;
+        run(&mut p, &world, &walk(false, sprint), 60);
+        let speed = p.body.vel.length();
+        let start = p.body.dir;
+        p.update(&world, &walk(true, sprint), DT);
+        run(&mut p, &world, &walk(false, sprint), 26);
+        (speed, (p.body.dir - start).length())
+    };
+    let (walk, short) = trial(false, false);
+    let (run, long) = trial(true, false);
+    assert!((run / walk - 1.3).abs() < 0.01 && long > short * 1.2);
+    assert!(trial(true, true).0 > trial(false, true).0);
 }

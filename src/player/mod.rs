@@ -551,7 +551,7 @@ impl Player {
         self.launched = self.launched && !self.flying && b.vy > 0.0 && !b.on_ground;
         let climbing = !self.flying && b.on_climb(world);
         let swim = !self.flying && !climbing && !self.launched && b.swimming();
-        let swim_speed=if b.in_lava {1.45} else if input.sprint {5.1} else {2.7};
+        let swim_speed=if b.in_lava {1.45} else if input.sprint {3.6} else {2.7};
         let mut dive=-0.56;
         if swim && b.in_water && input.forward!=0. && !input.jump {
             let pitch=self.pitch;
@@ -602,9 +602,9 @@ impl Player {
         } else if swim {
             swim_speed
         } else if input.sprint {
-            6.0
+            SPRINT_SPEED
         } else {
-            4.3
+            WALK_SPEED
         };
         let accel = if climbing { 12.0 } else if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
@@ -673,6 +673,8 @@ impl Player {
 }
 
 pub const GRAVITY: f32 = 28.0;
+pub const WALK_SPEED: f32 = 4.3;
+pub const SPRINT_SPEED: f32 = WALK_SPEED * 1.3;
 /// Jump speed on land: the feet rise about 1.3 blocks.
 pub const JUMP_VY: f32 = 8.6;
 /// Depth at which a body holding Space floats: the eye is about half a

@@ -33,7 +33,7 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN** and **Sett
 | W A S D | Move |
 | Space | Jump (one-block ledges need a jump), swim up, climb ladders and ropes, climb out of water onto a bank (hold forward too), or rise when flying |
 | Shift | Descend when flying or climbing |
-| Ctrl or R | Sprint on land or in water |
+| Double-tap W or hold Left Ctrl or R with W | Sprint on land, in water or in flight. Survival needs more than 70 food. |
 | Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
 | Right mouse | Place the selected block, put on the selected armour, open a Furnace or storage container, or use a Bed. Also till, sow, fertilize, feed, collect milk or wool, use a gate or transfer a liquid source |
@@ -138,7 +138,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 309 tests
+cargo test                        # 311 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; no window

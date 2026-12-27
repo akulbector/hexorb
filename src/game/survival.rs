@@ -106,8 +106,8 @@ impl Game {
         if self.mouse_right && !self.help && !self.craft_open && self.target_mob.is_none() {
             a |= EAT;
         }
-        let input = self.input();
-        if input.sprint && (input.forward != 0. || input.strafe != 0.) {
+
+        if self.sprint.active {
             a |= RUN;
         }
         if self.dig.is_some() {

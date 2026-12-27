@@ -117,6 +117,7 @@ impl Game {
         let guest = self.role.is_guest();
         let input = if self.travel.is_some() { Input::none() } else { self.input() };
         let input = self.update_sleep(input, dt);
+        let input = self.sprint_input(input, dt);
         self.move_player(&input, dt, guest);
         self.check_well();
         self.step_travel(dt);

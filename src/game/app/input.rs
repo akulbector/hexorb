@@ -14,6 +14,7 @@ impl App {
             let _ = window.set_cursor_grab(CursorGrabMode::None);
             window.set_cursor_visible(true);
             game.grabbed = false;
+            game.sprint = Default::default();
             game.mouse_left = false;
             // letting go of the window puts a drawn launcher down unthrown
             game.mouse_right = false;
@@ -96,10 +97,14 @@ impl App {
                 self.key(code);
             }
             if let Some(g) = &mut self.game {
+                if code == KeyCode::KeyW && !event.repeat && g.grabbed && !g.craft_open && !g.help && !g.settings_open {
+                    g.sprint.tap();
+                }
                 g.keys.insert(code);
             }
         } else if let Some(g) = &mut self.game {
             g.keys.remove(&code);
+            if code == KeyCode::KeyW { g.sprint.latched = false; }
         }
     }
 

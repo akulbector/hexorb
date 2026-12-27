@@ -31,6 +31,10 @@ impl Game {
         self.build_raft_shots(r, t, stand, north, k);
         self.build_hatch_shots(r, t, stand, north, k);
         self.build_marker_shots(r, t, stand, north, k);
+        let input = Input { forward: 1., sprint: true, ..Input::none() };
+        for _ in 0..30 { self.update_camera_motion(&input, STEP); }
+        assert!(self.fov_boost > 0.95);
+        self.render_shot(r, "smoke_sprint.png", true, true);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {

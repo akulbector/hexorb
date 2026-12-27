@@ -5,6 +5,7 @@
 
 use crate::craft::{Inventory, Item, ARMOUR_SLOTS, INV_SLOTS};
 pub use crate::defs::combat::RULES;
+pub const REGEN_FOOD: f32 = 70.;
 use crate::player::Body;
 use glam::Vec3;
 
@@ -98,7 +99,7 @@ impl Recovery {
     /// Calm players recover while well fed.
     pub fn step(&mut self, dt: f32, health: f32, max: f32, food:f32) -> f32 {
         self.calm += dt;
-        if food<70. || self.calm < RULES.calm_after || health >= max {
+        if food < REGEN_FOOD || self.calm < RULES.calm_after || health >= max {
             self.saved = 0.0;
             return 0.0;
         }

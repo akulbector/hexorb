@@ -10,7 +10,7 @@ const WORLD: &[(&str, &str)] = &[
     ("Click", "Capture mouse"),
     ("Mouse", "Look"),
     ("WASD", "Move"),
-    ("Ctrl / R", "Sprint"),
+    ("WW / Ctrl / R", "Sprint"),
     ("Space", "Jump / swim / rise"),
     ("Shift", "Descend"),
     ("Left click", "Hit / dig (hold)"),
