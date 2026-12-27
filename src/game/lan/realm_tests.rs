@@ -39,6 +39,9 @@ fn the_host_simulates_a_realm_only_a_guest_is_in() {
         step_all(&mut [&mut h, &mut g], 1);
         h.stream_step();
     }
+    h.player.health = 13.;
+    for _ in 0..3 { super::tests::settle(&mut [&mut h,&mut g]); }
+    assert_eq!(g.chat.roster.unwrap()[0],(0,13));
     let surface_edits = h.realm.world.edits.len();
     let cow = h.in_realm(RealmId::CORE, |h| {
         let i = h.realm.mobs.spawn(&h.realm.world, Kind::Cow, dir, 115.0);

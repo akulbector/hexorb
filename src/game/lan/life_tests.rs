@@ -397,3 +397,31 @@ fn bench_spending_uses_the_hosts_points_and_gear() {
     let bad = Msg::InvAction{action:net::InvAction::Imprint{cell,slot:255,offer:3}};
     assert!(Msg::decode(&bad.encode()[4..]).is_err());
 }
+
+#[test]
+fn host_relays_clean_chat_once_and_denies_guest_commands() {
+    use winit::keyboard::KeyCode;
+    use crate::text::Hud;
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h,addr) = host();
+    let mut g = join(&mut h,&addr,"Jo",flat_world());
+    settle(&mut [&mut h,&mut g]);
+    let Role::Guest(client) = &mut g.role else { unreachable!() };
+    client.conn.send(&Msg::Chat("Hello\nworld".into()));
+    client.conn.send(&Msg::Chat("spam".into()));
+    settle(&mut [&mut h,&mut g]);
+    for player in [&mut h,&mut g] {
+        player.open_chat();
+        let mut hud = Hud::from_buf(Vec::new(),800.,600.);
+        hud.labels = Some(Vec::new());
+        player.paint_hud(&mut hud);
+        let labels = hud.labels.unwrap();
+        assert!(labels.iter().any(|(_,s)| s=="Jo: Helloworld"));
+        assert!(!labels.iter().any(|(_,s)| s.contains("spam")));
+    }
+    g.creative = true;
+    let before = g.time;
+    g.type_line(KeyCode::Slash,"/time night");
+    g.type_line(KeyCode::Enter,"");
+    assert_eq!(g.time,before);
+}

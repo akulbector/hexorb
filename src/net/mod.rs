@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 21;
+pub const PROTOCOL: u32 = 22;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -182,6 +182,7 @@ pub enum Msg {
     Hurt { damage: f32, from: Option<[f32; 3]>, knockback: f32 },
     /// sound `cry` (see `mobs::Cry`) of an entity kind, heard at `pos`
     EntitySound { kind: u16, pos: [f32; 3], cry: u8 },
+    Roster([(u16,u8); MAX_PLAYERS]),
     Sign(u64, String),
     Chat(String),
     Notice { text: String },

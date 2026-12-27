@@ -257,6 +257,7 @@ impl Game {
                     self.hear_mob(kind, Vec3::from(pos), cry);
                 }
             }
+            Msg::Roster(rows) => self.chat.roster = Some(rows),
             Msg::Sign(cell, line) => self.realm.world.set_sign(cell, line),
             Msg::Chat(line) => self.chat.push(line),
             Msg::Notice { text } => self.say(text),

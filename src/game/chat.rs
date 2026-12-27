@@ -5,6 +5,7 @@ use std::time::Instant;
 
 #[derive(Default)]
 pub(super) struct Chat {
+    pub roster: Option<[(u16,u8); crate::net::MAX_PLAYERS]>,
     pub sign: Option<world::Cell>,
     pub entry: Option<String>,
     lines: VecDeque<(Instant, String)>,
@@ -104,13 +105,24 @@ impl Game {
         let s = hud.scale;
         if self.keys.contains(&KeyCode::Tab) {
             let x = hud.w * 0.5;
-            let rows = std::iter::once((&self.name, self.player.health))
-                .chain(self.remotes.iter().map(|p| (&p.name, p.health)));
-            for (i, (name, hp)) in rows.enumerate() {
-                let y = (28. + i as f32 * 25.) * s;
+            let mut i = 0;
+            let mut row = |name: &str, hp: f32| {
+                let y = (36. + i as f32 * 25.) * s;
                 hud.rect(x-134.*s, y, x+134.*s, y+25.*s, [0.03,0.05,0.09,0.88]);
                 hud.text(x-122.*s, y+6.*s, name, 1.7*s, [1.;4]);
-                hud.text(x+84.*s, y+6.*s, &format!("{:.0}", hp.ceil()), 1.7*s, [1.,0.53,0.48,1.]);
+                hud.text(x+84.*s, y+6.*s, &format!("{:.0}", hp.clamp(0.,MAX_HEALTH).ceil()), 1.7*s, [1.,0.53,0.48,1.]);
+                i += 1;
+            };
+            row(&self.name,self.player.health);
+            match &self.role {
+                Role::Host(h) => for c in &h.clients {
+                    row(&c.name,c.last.as_ref().map_or(MAX_HEALTH,|p| p.health));
+                }
+                Role::Guest(g) => for (&id,p) in &g.players {
+                    let hp = self.chat.roster.as_ref().and_then(|r| r.iter().find(|r| r.0 == id));
+                    row(&p.name,hp.map_or(p.view.health, |r| f32::from(r.1)));
+                }
+                Role::Single => {}
             }
             return true;
         }
@@ -156,6 +168,7 @@ mod tests {
         g.open_chat();
         g.type_line(KeyCode::Escape, "");
         assert!(g.chat.entry.is_none());
+        assert!(Msg::decode(&[41,0,1]).is_err());
         assert!(Msg::decode(&Msg::Chat("a".repeat(119)).encode()[4..]).is_err());
         assert!(matches!(Msg::decode(&Msg::Chat("hi".into()).encode()[4..]), Ok(Msg::Chat(s)) if s == "hi"));
     }

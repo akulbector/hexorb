@@ -491,6 +491,16 @@ impl Game {
         }
         let name = self.name.clone();
         let Role::Host(h) = &mut self.role else { return };
+        if self.sim_steps.is_multiple_of(15) {
+            // Pose snapshots cover only one realm. Tab also needs health
+            // across the well, without sending positions or inventory.
+            let mut rows = [(0,0); net::MAX_PLAYERS];
+            rows[0] = (0,self.player.health.ceil() as u8);
+            for (row,c) in rows.iter_mut().skip(1).zip(&h.clients) {
+                *row = (c.id,c.last.as_ref().map_or(MAX_HEALTH,|p| p.health).ceil() as u8);
+            }
+            for c in &mut h.clients { c.conn.send(&Msg::Roster(rows)); }
+        }
         if let Some(a) = &mut h.announcer {
             a.tick(&net::Beacon { protocol: net::PROTOCOL, port: h.port, players: (h.clients.len() + 1) as u8, name, version: net::GAME_VERSION.into() });
         }
