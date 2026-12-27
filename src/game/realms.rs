@@ -47,7 +47,12 @@ impl Game {
     /// Open realm `id` if this game has not been there yet.
     pub(super) fn ensure_realm(&mut self, id: RealmId) {
         if id != self.realm.id && !self.away.iter().any(|r| r.id == id) {
-            let mut r = Realm::open(id, self.world_seed, self.surface_freq);
+            // Original Hollowheart worlds keep their unbuilt outskirts.
+            let surface = std::iter::once(&self.realm).chain(&self.away).find(|r| r.id == RealmId::SURFACE);
+            let version = if id == RealmId::HOLLOW && surface.is_some_and(|r| r.world.gen_version <= 10) {
+                10
+            } else { world::GENERATOR_VERSION };
+            let mut r = Realm::open(id, self.world_seed, self.surface_freq, version);
             if matches!(self.role, Role::Host(_)) {
                 r.world.net_dirty = Some(Vec::new());
             }
@@ -205,6 +210,28 @@ mod tests {
     fn game() -> Game {
         let spec = crate::planet::PlanetSpec::new(40);
         Game::new(World::flat(Grid::new(spec), 50), GameOpts { smoke: true })
+    }
+
+    #[test]
+    fn a_generator_ten_world_keeps_its_unbuilt_outskirts() {
+        let mut g = game();
+        g.realm.world.gen_version = 10;
+        let path = std::env::temp_dir().join(format!("old-hollow-{}.bin", std::process::id()));
+        g.realm.world.save(path.to_str().unwrap(), &g.save_state(), &[], &[]).unwrap();
+        let f = World::read_save(path.to_str().unwrap()).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let mut restored = game();
+        restored.realm.world.gen_version = f.gen_version;
+        restored.ensure_realm(RealmId::CORE);
+        restored.ensure_realm(RealmId::HOLLOW);
+        restored.in_realm(RealmId::HOLLOW, |game| {
+            assert_eq!(game.realm.world.gen_version, 10);
+            let w = &game.realm.world;
+            let t = world::hollow::places::PLACES[0].tile(&w.grid.lat, w.seed, 0, 2);
+            game.realm.load_round(w.grid.center(t), 2);
+            assert!(game.realm.world.is_loaded(t));
+            assert_ne!(game.realm.world.get(t, 104), world::COFFER);
+        }).unwrap();
     }
 
     #[test]

@@ -38,8 +38,8 @@ impl Realm {
     /// Realm `id` of the world with `world_seed` whose surface has
     /// `surface_freq`, with no region loaded yet. It streams regions, so
     /// it holds only those near the players in it.
-    pub fn open(id: RealmId, world_seed: u64, surface_freq: usize) -> Realm {
-        let world = World::unloaded_in(id, Grid::new(id.spec(surface_freq)), id.seed(world_seed));
+    pub fn open(id: RealmId, world_seed: u64, surface_freq: usize, generator: u32) -> Realm {
+        let world = World::unloaded_in_version(id, Grid::new(id.spec(surface_freq)), id.seed(world_seed), generator);
         let mut r = Realm::new(id, world);
         r.stream = Some(world::stream::Streamer::new(&r.world));
         r

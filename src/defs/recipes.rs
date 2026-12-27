@@ -219,6 +219,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([BOOK, BOOK, E, E, E, E, E], (BOOK, 2)),
     mix([PLANKS, PLANKS, PLANKS, BOOK, BOOK, E, E], (SHELF, 1)),
     mix([PLANKS, PLANKS, STICK, STICK, COPPER_BAR, E, E], (READING_STAND, 1)),
+    steep(WATER_FLASK, DEW_SALT, tonics::Tonic { kind: crate::effects::Effect::Mend, rank: 2, thrown: false }.item()),
+    steep(WATER_FLASK, LENS_DUST, tonics::Tonic { kind: crate::effects::Effect::Sight, rank: 1, thrown: false }.item()),
     mix([COPPER_BAR, COPPER_BAR, BRICK, BRICK, CINDER, E, E], (STEEPER, 1)),
 ];
 

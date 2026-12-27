@@ -38,7 +38,7 @@ pub struct KeepPlan {
 
 /// The tile at hex `at` from the point a third of the way into face `f`
 /// from two of its edges, where a plan of radius up to 12 stays on the face.
-fn on_face(lat: &Lattice, f: u8, (q, r): Hex) -> u32 {
+pub(super) fn on_face(lat: &Lattice, f: u8, (q, r): Hex) -> u32 {
     let n = lat.n as i32;
     lat.tile_id(Pt { f, i: (n / 3 + q).max(0) as u32, j: (n / 3 + r).max(0) as u32 })
 }
@@ -77,7 +77,7 @@ pub fn gate_sockets(lat: &Lattice, seed: u64, g: usize) -> [u32; 3] {
     [0, 2, 4].map(|arm| on_face(lat, gate_face(seed, g), rotate((GATE_REACH, 0), arm)))
 }
 
-fn keep_face(seed: u64) -> u8 {
+pub(super) fn keep_face(seed: u64) -> u8 {
     (crate::noise::splitmix(seed ^ 0x4EE9) % 20) as u8
 }
 

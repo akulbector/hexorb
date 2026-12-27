@@ -16,6 +16,8 @@ use crate::noise::{Perlin, hash01};
 use crate::planet::{RegionGeo, tile_geometry};
 use glam::Vec3;
 
+pub mod places;
+
 /// Ground of the flats; the lawns roll above it.
 const BASE: f32 = 100.0;
 /// Highest a spire may reach, under the top of the world.
@@ -181,6 +183,9 @@ pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
         let cells = &mut flat[s * lay as usize..(s + 1) * lay as usize];
         f.fill(t, tg.center, c, lay, cells);
         let top = keep_column(&plan, floor, t, c.height, cells, &mut region.heart);
+        let top = if ctx.gen_version >= 11 {
+            places::build(ctx, t, cells, &mut region).unwrap_or(top)
+        } else { top };
         heights.insert(t, top);
         region.heights[s] = top as u8;
         region.biomes[s] = c.biome.0;

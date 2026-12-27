@@ -291,6 +291,9 @@ mod tests {
             let gate = have.contains(&crate::defs::items::HEARTKEY);
             // beating the Heartkeeper, which needs a gate opened
             if gate {
+                for table in [crate::defs::loot::LootTable::Lens, crate::defs::loot::LootTable::Stacks] {
+                    for entry in table.def().entries { progress |= have.insert(entry.item); }
+                }
                 for prize in [crate::defs::items::SAILWING, crate::defs::items::KEEPER_TROPHY] {
                     progress |= have.insert(prize);
                 }

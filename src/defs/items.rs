@@ -631,6 +631,8 @@ items! {
     364 INK ItemDef { name: "Black dye", sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, [0.15, 0.12, 0.19])), model: Model::Chunk([0.16, 0.13, 0.22]), ..PLAIN };
     365 SHELF block_item("Bookshelf", blocks::SHELF);
     366 READING_STAND block_item("Reading stand", blocks::READING_STAND);
+    367 DEW_SALT grouped(Group::Realm, ItemDef { name: "Dew salt", sprite: Some(sp::tinted(&sp::CRYSTALS,[0.42,0.97,0.69])), model: Model::Gem([0.42,0.97,0.69]), ..PLAIN });
+    368 LENS_DUST grouped(Group::Realm, ItemDef { name: "Lens dust", sprite: Some(sp::tinted(&sp::CRYSTALS,[1.,0.47,0.61])), model: Model::Gem([1.,0.47,0.61]), ..PLAIN });
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

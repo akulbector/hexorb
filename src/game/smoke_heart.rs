@@ -49,6 +49,7 @@ enum Step {
     Walk { since: u32 },
     /// a creature of `CREATURES` in front of the camera
     Creature { n: usize, since: u32, landed: bool },
+    Place { index: usize, since: u32 },
     Keep { since: u32 },
     Fight { since: u32 },
     Ending { since: u32 },
@@ -66,6 +67,7 @@ const CREATURES: [Kind; 2] = [Kind::Veilback, Kind::Hushhound];
 enum Act {
     Biome(usize),
     ToLawns,
+    ToPlace(usize),
     ToKeep,
     ToFight,
     ToGlide,
@@ -128,6 +130,7 @@ impl Game {
             match a {
                 Act::Biome(i) => self.go_to_hollow_biome(i),
                 Act::ToLawns => self.go_to_lawns(),
+                Act::ToPlace(i) => self.go_to_place(i),
                 Act::ToKeep => self.go_to_keep(),
                 Act::ToFight => self.stand_to_fight(),
                 Act::ToGlide => self.start_glide(),
@@ -149,6 +152,7 @@ impl Game {
             Step::Biome { n: i, since, landed } => self.hollow_biome_step(i, since, landed),
             Step::Walk { since } => self.hollow_walk_step(since),
             Step::Creature { n: i, since, landed } => self.creature_step(i, since, landed),
+            Step::Place { index, since } => self.place_step(index, since),
             Step::Keep { since } => self.keep_step(since),
             Step::Fight { since } => self.fight_step(since),
             Step::Ending { since } => self.ending_step(since),
@@ -379,8 +383,41 @@ impl Game {
             self.heart_shoot_then(&name, Act::ToLawns);
             return Some(Step::Creature { n: i + 1, since: n + 1, landed: false });
         }
-        self.heart_shoot_then(&name, Act::ToKeep);
-        Some(Step::Keep { since: n + 1 })
+        self.heart_shoot_then(&name, Act::ToPlace(0));
+        Some(Step::Place { index: 0, since: n + 1 })
+    }
+
+    fn go_to_place(&mut self, i: usize) {
+        use world::hollow::places::{FLOOR, PLACES};
+        self.realm.mobs.list.clear();
+        let w = &self.realm.world;
+        let point = |q, r| w.grid.center(PLACES[i].tile(&w.grid.lat, w.seed, q, r));
+        let up = point(-6, 12);
+        let y = FLOOR as f32 + if i == 0 { 5. } else { 8. };
+        let target = point(0, 0) * w.spec().radius(FLOOR as f32 + if i == 0 { 4. } else { 0. });
+        self.enter_realm(RealmId::HOLLOW, up, y);
+        self.player.flying = true;
+        // Aim in the inverted sky seen by the camera.
+        let eye = self.player.eye_world(self.realm.world.spec());
+        let to = target / target.length_squared() - eye / eye.length_squared();
+        let flat = to - up * to.dot(up);
+        self.player.heading = flat.normalize_or(self.player.heading);
+        self.player.fix_heading();
+        self.player.pitch = (-to.dot(up)).atan2(flat.length());
+    }
+
+    fn place_step(&mut self, i: usize, since: u32) -> Option<Step> {
+        use world::hollow::places::PLACES;
+        if !self.settled(since, 25) { return None; }
+        let name = format!("core_place_{}.png", PLACES[i].slug);
+        let since = self.frame_no + 1;
+        if i + 1 < PLACES.len() {
+            self.heart_shoot_then(&name, Act::ToPlace(i + 1));
+            Some(Step::Place { index: i + 1, since })
+        } else {
+            self.heart_shoot_then(&name, Act::ToKeep);
+            Some(Step::Keep { since })
+        }
     }
 
     fn go_to_keep(&mut self) {

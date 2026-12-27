@@ -53,7 +53,8 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// adds the ember hearth in Cinderdeep, and version 7 adds mines, vaults,
 /// wrecks, watchcairns, sun spires and court banner spires. Version 10
 /// adds the three heart gates in Cinderdeep and the Hollowheart realm.
-pub const GENERATOR_VERSION: u32 = 10;
+/// Version 11 adds the outer observatory and archive in Hollowheart.
+pub const GENERATOR_VERSION: u32 = 11;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// versions 6 and 10 change only the core and add a realm, so edits from

@@ -20,6 +20,8 @@ pub enum LootTable {
     Wreck = 3,
     Tower = 4,
     Shrine = 5,
+    Lens = 6,
+    Stacks = 7,
 }
 
 impl LootTable {
@@ -29,6 +31,8 @@ impl LootTable {
         LootTable::Wreck,
         LootTable::Tower,
         LootTable::Shrine,
+        LootTable::Lens,
+        LootTable::Stacks,
     ];
 
     pub fn def(self) -> &'static LootTableDef {
@@ -160,6 +164,22 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::IRON_CUIRASS, 3, 20),
         ],
     },
+    LootTableDef {
+        id: LootTable::Lens, name: "Broken Orrery", rolls: (5, 7),
+        entries: &[
+            row(items::LENS_DUST, 1, 3, 24), row(items::SKYQUILL, 1, 2, 12),
+            row(items::BOOK, 1, 1, 16), row(items::VEILGLASS, 4, 8, 18),
+            gear(items::HEARTSTONE_PICK, 5, 100), row(items::STAR_GRIT, 2, 4, 10),
+        ],
+    },
+    LootTableDef {
+        id: LootTable::Stacks, name: "Low Archive", rolls: (5, 7),
+        entries: &[
+            row(items::DEW_SALT, 1, 3, 22), row(items::SKYQUILL, 1, 2, 12),
+            row(items::BOOK, 1, 1, 28), row(items::REED_PAPER, 4, 8, 12),
+            gear(items::HEARTSTONE_MANTLE, 5, 100), row(items::VEIL_SILK, 1, 2, 10),
+        ],
+    },
 ];
 
 /// Roll deterministic loot for a crate at `(tile, layer)` in a world with `seed`.
@@ -200,7 +220,7 @@ pub fn roll_loot(seed: u64, tile: u32, layer: i32, table: LootTable, cap: usize)
         if chosen.boon_chance > 0 && (next() % 100) < chosen.boon_chance as u64 {
             let mut offers = boon::offers(next(), chosen.item);
             if let Some(mut mark) = offers.next() {
-                mark.rank = mark.rank.min(2);
+                mark.rank = if chosen.boon_chance == 100 { 3 } else { mark.rank.min(2) };
                 stack.mark = Some(mark);
             }
         }

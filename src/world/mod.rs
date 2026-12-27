@@ -195,10 +195,6 @@ impl World {
     }
 
     /// Realm `realm` with no regions loaded, its terrain made from `seed`.
-    pub fn unloaded_in(realm: RealmId, grid: Grid, seed: u64) -> World {
-        World::unloaded_in_version(realm, grid, seed, GENERATOR_VERSION)
-    }
-
     pub fn unloaded_in_version(realm: RealmId, grid: Grid, seed: u64, gen_version: u32) -> World {
         let regions = (0..grid.region_count()).map(|_| None).collect();
         World {
