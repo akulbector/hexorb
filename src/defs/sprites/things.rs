@@ -2,7 +2,6 @@
 use super::{Grid, Palette};
 pub const RAW_PAL: &Palette = &[('a', 0x4a4a50), ('b', 0x75757c), ('c', 0xa0a0a8)];
 pub const COAL_PAL: &Palette = &[('a', 0x1c1c22), ('b', 0x34343c), ('c', 0x55555f), ('d', 0x9a9aa8)];
-pub const SEAM_PAL: &Palette = &[('r', 0x4a2a22)];
 pub const CINDER_PAL: &Palette = &[('a', 0x2a1410), ('b', 0x6a2a12), ('c', 0xe0601c), ('d', 0xffc040)];
 pub const STONE_PAL: &Palette = &[('a', 0x55555c), ('b', 0x85858c), ('c', 0xb0b0b6)];
 pub const PEARL_PAL: &Palette = &[('a', 0x9a8a90), ('b', 0xd0c0c0), ('c', 0xf0e8e0)];
@@ -128,21 +127,21 @@ pub const HEART: Grid = [
 ];
 
 pub const CRYSTALS: Grid = [
-    "................",
-    "......k.........",
-    ".....k4k....k...",
-    "....k443k..k4k..",
-    ".k..k443k.k443k.",
-    "k4k.k443k.k443k.",
-    "443kk443kk443k..",
-    "k443k443k443k...",
-    ".k443443443k....",
-    "..k44344332k....",
-    ".krrrrrrrrrrk...",
-    "krrrrrrrrrrrrk..",
-    ".krrrrrrrrrrk...",
-    "..kkkkkkkkkk....",
-    "................",
+    ".......kk.......",
+    "......k44k......",
+    ".....k4w43k.....",
+    "....k4w4432k....",
+    "....k4w4432k....",
+    ".k..k4w4432k.k..",
+    "k4k.k4w4432kk4k.",
+    "k43kk4w4432k43k.",
+    "k432k444432k432k",
+    ".k32k444332k32k.",
+    ".k22k333322k22k.",
+    "..k2k333222k2k..",
+    "...kk222222kk...",
+    "....k221122k....",
+    ".....kkkkkk.....",
     "................",
 ];
 

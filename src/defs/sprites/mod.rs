@@ -13,11 +13,13 @@
 mod blocks;
 mod food;
 mod gear;
+mod terrain;
 mod things;
 
 pub use blocks::*;
 pub use food::*;
 pub use gear::*;
+pub use terrain::*;
 pub use things::*;
 
 pub const SIZE: usize = 16;

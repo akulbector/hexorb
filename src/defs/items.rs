@@ -372,16 +372,16 @@ items! {
     120 CINDER_ROCK grouped(Group::Realm, block_item("Cinder rock", blocks::CINDER_ROCK));
     121 ASH grouped(Group::Realm, block_item("Ash", blocks::ASH));
     122 HEARTSTONE grouped(Group::Realm, ItemDef { sprite: Some(sp::tinted(&sp::HEART, HEART_COLOUR)), name: "Heartstone", model: Model::Gem(HEART_COLOUR), ..PLAIN });
-    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { sprite: Some(sp::sprite(&sp::CRYSTALS, sp::SEAM_PAL, [1.0, 0.76, 0.34])), name: "Seam crystal", model: Model::Gem([1.0, 0.76, 0.34]), ..PLAIN });
+    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { sprite: Some(sp::tinted(&sp::CRYSTALS, [1.0, 0.76, 0.34])), name: "Seam crystal", model: Model::Gem([1.0, 0.76, 0.34]), ..PLAIN });
     124 SHARD_STALK grouped(Group::Realm, block_item("Shard stalk", blocks::SHARD_STALK));
     125 CINDER_PEARL grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::PEARL, sp::PEARL_PAL)), name: "Cinder pearl", model: Model::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
     126 CINDER_BRICK grouped(Group::Realm, block_item("Cinder brick", blocks::CINDER_BRICK));
-    127 SEAM_LAMP grouped(Group::Realm, block_item("Seam lamp", blocks::SEAM_LAMP));
+    127 SEAM_LAMP pictured(grouped(Group::Realm, block_item("Seam lamp", blocks::SEAM_LAMP)), sp::drawn(&sp::SEAM_LAMP, sp::SEAM_LAMP_PAL));
     128 HEARTSTONE_PICK grouped(Group::Realm, tool("Heartstone pick", Model::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100));
     129 HEARTSTONE_SWORD grouped(Group::Realm, sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0));
     130 HEARTSTONE_MANTLE grouped(Group::Realm, armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700));
     131 WAYGLASS grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::WAYGLASS, sp::WAYGLASS_PAL)), name: "Wayglass", model: Model::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
-    132 WELLSTONE grouped(Group::Realm, block_item("Wellstone", blocks::WELLSTONE));
+    132 WELLSTONE pictured(grouped(Group::Realm, block_item("Wellstone", blocks::WELLSTONE)), sp::drawn(&sp::WELLSTONE, sp::WELLSTONE_PAL));
     // rung at a ring of wellstone, a bell lights the well and is used up; only
     // the Hexfolk make them, once their lens is built
     133 DELVING_BELL grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::BELL, sp::BELL_PAL)), name: "Delving bell", model: Model::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
@@ -395,7 +395,7 @@ items! {
     141 PLACE_FROST_ICE builder(Group::Blocks, block_item("Glacier ice", blocks::FROST_ICE));
     142 PLACE_PRISM_TURF builder(Group::Blocks, block_item("Prism turf", blocks::PRISM_TURF));
     143 PLACE_PINE_LOG builder(Group::Blocks, block_item("Frostpine log", blocks::PINE_LOG));
-    144 PLACE_PINE_NEEDLES builder(Group::Blocks, block_item("Frostpine needles", blocks::PINE_NEEDLES));
+    144 PLACE_PINE_NEEDLES pictured(builder(Group::Blocks, block_item("Frostpine needles", blocks::PINE_NEEDLES)), sp::drawn(&sp::PINE_SPRIG, sp::PINE_SPRIG_PAL));
     145 PLACE_SCRUB_LOG builder(Group::Blocks, block_item("Scrub log", blocks::SCRUB_LOG));
     146 PLACE_SCRUB_LEAVES builder(Group::Blocks, block_item("Scrub leaves", blocks::SCRUB_LEAVES));
     147 PLACE_FEN_LEAVES builder(Group::Blocks, block_item("Fen leaves", blocks::FEN_LEAVES));
@@ -407,8 +407,8 @@ items! {
     153 PLACE_COAL_ORE builder(Group::Blocks, block_item("Pitchcoal ore", blocks::COAL_ORE));
     154 PLACE_COPPER_ORE builder(Group::Blocks, block_item("Copper ore", blocks::COPPER_ORE));
     155 PLACE_ASTRAL_ORE builder(Group::Blocks, block_item("Corestone ore", blocks::ASTRAL_ORE));
-    156 PLACE_TILLED builder(Group::Farm, block_item("Dry furrow", blocks::TILLED));
-    157 PLACE_WET builder(Group::Farm, block_item("Wet furrow", blocks::WET));
+    156 PLACE_TILLED pictured(builder(Group::Farm, block_item("Dry furrow", blocks::TILLED)), sp::drawn(&sp::FURROW, sp::DRY_FURROW_PAL));
+    157 PLACE_WET pictured(builder(Group::Farm, block_item("Wet furrow", blocks::WET)), sp::drawn(&sp::FURROW, sp::WET_FURROW_PAL));
     158 PLACE_GRAIN pictured(builder(Group::Farm, block_item("Amber sheaf plant", blocks::GRAIN)), sp::drawn(&sp::CROP_WHEAT, sp::WHEAT_PAL));
     159 PLACE_ROOT pictured(builder(Group::Farm, block_item("Rose bulb plant", blocks::ROOT)), sp::sprite(&sp::CROP_BULB, sp::LEAF_PAL, BULB_COLOUR));
     160 PLACE_POD pictured(builder(Group::Farm, block_item("Pool pod plant", blocks::POD)), sp::sprite(&sp::CROP_POD, sp::POD_PLANT_PAL, POD_COLOUR));
@@ -432,8 +432,8 @@ items! {
     178 PLACE_SEAM_ORE builder(Group::Realm, block_item("Seam ore", blocks::SEAM_ORE));
     179 PLACE_SHARD_BLOOM pictured(builder(Group::Realm, block_item("Shard bloom", blocks::SHARD_BLOOM)), sp::sprite(&sp::BLOOM, sp::BLOOM_PAL, [0.86, 0.52, 0.98]));
     180 PLACE_EMBER_MOSS pictured(builder(Group::Realm, block_item("Ember moss", blocks::EMBER_MOSS)), sp::drawn(&sp::MOSS, sp::MOSS_PAL));
-    181 PLACE_ASH_REED pictured(builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED)), sp::drawn(&sp::REEDS, sp::ASH_REEDS_PAL));
-    182 PLACE_SCALD_VENT builder(Group::Realm, block_item("Scald vent", blocks::SCALD_VENT));
+    181 PLACE_ASH_REED pictured(builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED)), sp::drawn(&sp::ASH_REED, sp::ASH_REED_PAL));
+    182 PLACE_SCALD_VENT pictured(builder(Group::Realm, block_item("Scald vent", blocks::SCALD_VENT)), sp::drawn(&sp::SCALD_VENT, sp::SCALD_VENT_PAL));
     183 PLACE_WELL_LIGHT pictured(builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT)), sp::tinted(&sp::GLOW, blocks::WELL_GLOW));
     184 PLACE_BRAZIER pictured(builder(Group::Realm, block_item("Brazier", blocks::BRAZIER)), sp::drawn(&sp::BRAZIER_COLD, sp::BRAZIER_PAL));
     185 PLACE_BRAZIER_LIT pictured(builder(Group::Realm, block_item("Lit brazier", blocks::BRAZIER_LIT)), sp::sprite(&sp::BRAZIER_FIRE, sp::BRAZIER_PAL, [1.0, 0.55, 0.15]));
