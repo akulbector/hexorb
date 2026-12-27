@@ -18,16 +18,20 @@ pub enum Mood {
     Underground = 3,
     Cinderdeep = 4,
     Court = 5,
+    Hollowheart = 6,
+    KeeperFight = 7,
 }
 
 impl Mood {
-    pub const ALL: [Mood; 6] = [
+    pub const ALL: [Mood; 8] = [
         Mood::Menu,
         Mood::SurfaceDay,
         Mood::SurfaceNight,
         Mood::Underground,
         Mood::Cinderdeep,
         Mood::Court,
+        Mood::Hollowheart,
+        Mood::KeeperFight,
     ];
 
     pub fn from_u8(v: u8) -> Mood {
@@ -276,6 +280,85 @@ static COURT_PHRASES: &[Phrase] = &[
     Phrase { pad: [50, 57, 62], pad_vel: 0.13, steps: COURT_P3 },
 ];
 
+// --- Piece 6: Heartlight (Hollowheart, ~80 s, D lydian, slow bells over open fifths) ---
+static HEART_P0: &[NoteStep] = &[
+    ns(0, 74, 3.0, Bell, 0.15),
+    ns(4, 73, 2.0, Bell, 0.12),
+    ns(6, 68, 2.5, Pluck, 0.14),
+    ns(10, 69, 3.0, Bell, 0.14),
+    ns(14, 66, 2.0, Pluck, 0.12),
+];
+static HEART_P1: &[NoteStep] = &[
+    ns(0, 71, 2.5, Bell, 0.14),
+    ns(3, 68, 2.0, Pluck, 0.13),
+    ns(8, 76, 3.5, Bell, 0.13),
+    ns(13, 73, 2.5, Pluck, 0.12),
+];
+static HEART_P2: &[NoteStep] = &[
+    ns(0, 66, 3.0, Pluck, 0.14),
+    ns(5, 69, 2.5, Bell, 0.13),
+    ns(9, 74, 3.0, Bell, 0.12),
+    ns(14, 78, 2.0, Bell, 0.10),
+];
+static HEART_P3: &[NoteStep] = &[
+    ns(2, 68, 3.5, Bell, 0.13),
+    ns(8, 73, 3.0, Pluck, 0.12),
+    ns(12, 74, 4.0, Bell, 0.13),
+];
+static HEART_PHRASES: &[Phrase] = &[
+    Phrase { pad: [50, 57, 62], pad_vel: 0.13, steps: HEART_P0 },
+    Phrase { pad: [52, 59, 64], pad_vel: 0.12, steps: HEART_P1 },
+    Phrase { pad: [47, 54, 59], pad_vel: 0.12, steps: HEART_P2 },
+    Phrase { pad: [50, 56, 62], pad_vel: 0.13, steps: HEART_P3 },
+];
+
+// --- Piece 7: Keeper's Round (the fight, ~40 s, E minor, driving plucks) ---
+static FIGHT_P0: &[NoteStep] = &[
+    ns(0, 64, 0.5, Pluck, 0.22),
+    ns(2, 64, 0.5, Pluck, 0.18),
+    ns(4, 67, 0.5, Pluck, 0.20),
+    ns(6, 66, 0.5, Pluck, 0.18),
+    ns(8, 64, 0.5, Pluck, 0.22),
+    ns(10, 71, 1.0, Bell, 0.16),
+    ns(12, 67, 0.5, Pluck, 0.19),
+    ns(14, 62, 0.5, Pluck, 0.18),
+];
+static FIGHT_P1: &[NoteStep] = &[
+    ns(0, 60, 0.5, Pluck, 0.22),
+    ns(2, 64, 0.5, Pluck, 0.18),
+    ns(4, 67, 0.5, Pluck, 0.20),
+    ns(6, 72, 1.0, Bell, 0.16),
+    ns(8, 71, 0.5, Pluck, 0.20),
+    ns(10, 67, 0.5, Pluck, 0.18),
+    ns(12, 64, 0.5, Pluck, 0.19),
+    ns(14, 67, 0.5, Pluck, 0.18),
+];
+static FIGHT_P2: &[NoteStep] = &[
+    ns(0, 62, 0.5, Pluck, 0.22),
+    ns(2, 66, 0.5, Pluck, 0.18),
+    ns(4, 69, 0.5, Pluck, 0.20),
+    ns(6, 74, 1.0, Bell, 0.16),
+    ns(8, 72, 0.5, Pluck, 0.20),
+    ns(10, 69, 0.5, Pluck, 0.18),
+    ns(12, 66, 0.5, Pluck, 0.19),
+    ns(14, 69, 0.5, Pluck, 0.18),
+];
+static FIGHT_P3: &[NoteStep] = &[
+    ns(0, 59, 0.5, Pluck, 0.22),
+    ns(2, 63, 0.5, Pluck, 0.18),
+    ns(4, 66, 0.5, Pluck, 0.20),
+    ns(6, 71, 1.0, Bell, 0.16),
+    ns(8, 75, 1.5, Bell, 0.15),
+    ns(12, 71, 0.5, Pluck, 0.19),
+    ns(14, 66, 0.5, Pluck, 0.18),
+];
+static FIGHT_PHRASES: &[Phrase] = &[
+    Phrase { pad: [40, 47, 52], pad_vel: 0.15, steps: FIGHT_P0 },
+    Phrase { pad: [36, 43, 48], pad_vel: 0.15, steps: FIGHT_P1 },
+    Phrase { pad: [38, 45, 50], pad_vel: 0.15, steps: FIGHT_P2 },
+    Phrase { pad: [35, 42, 47], pad_vel: 0.15, steps: FIGHT_P3 },
+];
+
 // Phrase orders (255 = calm breathing bar with sustained tail only).
 static MENU_ORDER: &[u8] = &[0, 1, 2, 3, 0, 2, 3];
 static DAY_ORDER: &[u8] = &[0, 1, 2, 3, 0, 4, 1, 2, 255, 0, 3, 1, 4, 0];
@@ -283,6 +366,8 @@ static NIGHT_ORDER: &[u8] = &[0, 1, 2, 3, 4, 255, 0, 2, 1, 3, 0, 4, 3, 0];
 static CAVE_ORDER: &[u8] = &[0, 1, 255, 2, 3, 0, 255, 1, 3, 2, 0];
 static DEEP_ORDER: &[u8] = &[0, 1, 2, 0, 3, 255, 1, 2, 3, 0, 1, 0];
 static COURT_ORDER: &[u8] = &[0, 1, 2, 3, 0, 2, 1, 3, 255, 0, 1, 2, 3];
+static HEART_ORDER: &[u8] = &[0, 1, 2, 3, 255, 0, 2, 1, 3, 0];
+static FIGHT_ORDER: &[u8] = &[0, 1, 0, 2, 0, 1, 3, 3, 2, 1, 0, 2, 1, 0, 3, 3];
 
 static DEFS: &[PieceDef] = &[
     PieceDef {
@@ -327,9 +412,23 @@ static DEFS: &[PieceDef] = &[
         order: COURT_ORDER,
         phrases: COURT_PHRASES,
     },
+    PieceDef {
+        info: PieceInfo { id: "heartlight", title: "Heartlight", mood: Mood::Hollowheart },
+        bpm: 56.0,
+        beats_per_phrase: 8.0,
+        order: HEART_ORDER,
+        phrases: HEART_PHRASES,
+    },
+    PieceDef {
+        info: PieceInfo { id: "keepers_round", title: "Keeper's Round", mood: Mood::KeeperFight },
+        bpm: 100.0,
+        beats_per_phrase: 8.0,
+        order: FIGHT_ORDER,
+        phrases: FIGHT_PHRASES,
+    },
 ];
 
-pub const PIECE_COUNT: usize = 6;
+pub const PIECE_COUNT: usize = 8;
 /// The 5 world pieces playable from a Tune box (indices 1..=5).
 pub const BOX_PIECE_COUNT: u8 = 5;
 
