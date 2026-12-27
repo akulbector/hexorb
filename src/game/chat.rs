@@ -32,6 +32,8 @@ impl Game {
     pub(super) fn open_chat(&mut self) {
         self.chat.sign = None;
         self.keys.clear();
+        self.pending_attack = false;
+        self.pending_place = false;
         self.mouse_left = false;
         self.mouse_right = false;
         self.drawn = 0.;

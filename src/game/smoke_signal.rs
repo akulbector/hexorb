@@ -50,6 +50,9 @@ impl Game {
         let stand = self.tiles_toward(post, -north, 2);
         self.time = noon_at(dir);
         let w = &mut self.realm.world;
+        for tile in w.grid.ring(post,3) {
+            for layer in k..k+4 { w.set_edit(tile,layer,AIR); }
+        }
         let facing = w.facing_edge(post, w.grid.center(stand));
         w.set_edit(post,k,Voxel::new(world::SIGN,7+facing));
         w.set_sign(w.cell_index(post,k), "West\nPier".into());

@@ -20,6 +20,7 @@ const WORLD: &[(&str, &str)] = &[
     ("Q / Shift Q", "Drop one / stack"),
     ("E / C", "Inventory / craft"),
     ("T / Tab", "Chat / players"),
+    ("Sign Tab", "Next line"),
     ("Esc", "Pause menu"),
     ("G", "Mode (solo / host)"),
 ];
@@ -313,7 +314,7 @@ impl Game {
             let x = left + (22. + col as f32 * 376.) * s;
             hud.text(x, top + 21. * s, title, 2.5 * s, GOLD);
             for (i, &(key, action)) in rows.iter().enumerate() {
-                let spacing = if self.creative { 22. } else { 23.5 };
+                let spacing = if self.creative { 21. } else { 22.5 };
                 let action = match (self.creative, key) {
                     (true, "E / C") => "Palette / craft",
                     (true, "Wheel") => "Pages / recipes",

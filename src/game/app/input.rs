@@ -208,7 +208,7 @@ impl App {
             return;
         }
         let Some(g) = &mut self.game else { return };
-        if !g.help && !g.settings_open && !g.pause_open && d.abs() >= 0.5 {
+        if g.chat.entry.is_none() && !g.help && !g.settings_open && !g.pause_open && d.abs() >= 0.5 {
             if g.craft_open {
                 g.inv_scroll(d);
             } else {
@@ -284,6 +284,7 @@ impl ApplicationHandler for App {
         if let DeviceEvent::MouseMotion { delta } = event
             && let Some(g) = &mut self.game
             && g.grabbed
+            && g.chat.entry.is_none()
             && !g.smoke
             && !g.craft_open
             && !g.help

@@ -106,6 +106,7 @@ impl Game {
         if moved {
             self.guest_check_held_regions();
         }
+        self.message.1 = 0.;
         self.chat.entry = None;
         if !self.role.is_guest() { self.announce(format!("{} died", self.name)); }
     }
