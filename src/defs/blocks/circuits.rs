@@ -1,0 +1,36 @@
+use super::*;
+
+// Signal parts (game/signal). Lit forms drop the item of the unlit one.
+pub(super) const ROW_WIRE: BlockDef = BlockDef { flip: Some(WIRE_LIT), ..part("Signal wire", items::WIRE, Signal::Wire, Look::speckle(COPPER, 0.85, 0.2)) };
+
+pub(super) const ROW_WIRE_LIT: BlockDef = BlockDef { flip: Some(WIRE), ..part("Lit signal wire", items::WIRE, Signal::Wire, Look::flat(SIGNAL_GLOW).glowing()) };
+
+pub(super) const ROW_LEVER: BlockDef = part("Lever", items::LEVER, Signal::Lever, Look::speckle(DARK_STONE, 0.85, 0.2));
+
+pub(super) const ROW_BUTTON: BlockDef = part("Push button", items::BUTTON, Signal::Button, Look::speckle([0.62, 0.60, 0.58], 0.85, 0.2));
+
+pub(super) const ROW_PLATE: BlockDef = part("Pressure plate", items::PLATE, Signal::Plate, Look::speckle([0.64, 0.50, 0.32], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]));
+
+pub(super) const ROW_SENSOR: BlockDef = BlockDef { flip: Some(NIGHT_SENSOR), ..machine("Light sensor", items::SENSOR, Signal::Sensor { night: false }, Look::speckle([0.92, 0.80, 0.42], 0.9, 0.1).with(Pattern::Capped, [0.98, 0.86, 0.40], DARK_STONE)) };
+
+pub(super) const ROW_NIGHT_SENSOR: BlockDef = BlockDef { flip: Some(SENSOR), ..machine("Night sensor", items::SENSOR, Signal::Sensor { night: true }, Look::speckle([0.24, 0.30, 0.56], 0.9, 0.1).with(Pattern::Capped, [0.26, 0.32, 0.62], DARK_STONE)) };
+
+pub(super) const ROW_SIGNAL_TORCH: BlockDef = BlockDef { flip: Some(SIGNAL_TORCH_OFF), light: 7, ..part("Signal torch", items::SIGNAL_TORCH, Signal::Torch { lit: true }, Look::flat(SIGNAL_GLOW).glowing()) };
+
+pub(super) const ROW_SIGNAL_TORCH_OFF: BlockDef = BlockDef { flip: Some(SIGNAL_TORCH), ..part("Unlit signal torch", items::SIGNAL_TORCH, Signal::Torch { lit: false }, Look::speckle([0.36, 0.16, 0.12], 0.85, 0.2)) };
+
+pub(super) const ROW_REPEATER: BlockDef = part("Repeater", items::REPEATER, Signal::Repeater, Look::speckle([0.70, 0.70, 0.72], 0.88, 0.16));
+
+pub(super) const ROW_SIGNAL_LAMP: BlockDef = BlockDef { flip: Some(SIGNAL_LAMP_LIT), ..machine("Signal lamp", items::SIGNAL_LAMP, Signal::Lamp { lit: false }, Look::speckle([0.46, 0.34, 0.22], 0.85, 0.2).with(Pattern::Pane, [0.30, 0.20, 0.12], [0.16, 0.0, 0.0])) };
+
+pub(super) const ROW_SIGNAL_LAMP_LIT: BlockDef = BlockDef { flip: Some(SIGNAL_LAMP), light: 15, ..machine("Lit signal lamp", items::SIGNAL_LAMP, Signal::Lamp { lit: true }, Look::speckle([1.0, 0.78, 0.40], 0.92, 0.1).with(Pattern::Bricks, [0.60, 0.36, 0.16], [0.0; 3]).glowing()) };
+
+pub(super) const ROW_PUSHER: BlockDef = machine("Pusher", items::PUSHER, Signal::Pusher { pull: false }, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Capped, [0.74, 0.58, 0.36], DARK_STONE));
+
+pub(super) const ROW_PULLER: BlockDef = machine("Puller", items::PULLER, Signal::Pusher { pull: true }, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Capped, [0.40, 0.70, 0.36], DARK_STONE));
+
+pub(super) const ROW_PUSH_ARM: BlockDef = BlockDef { name: "Pusher arm", hardness: UNBREAKABLE, opaque: false, dim: 0, spawn_on: false, signal: Some(Signal::Arm), look: Look::speckle([0.74, 0.58, 0.36], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]), colour: [0.74, 0.58, 0.36], sound: Sound::Wood, ..SOLID };
+
+pub(super) const ROW_DROPPER: BlockDef = BlockDef { storage: 9, ..machine("Dropper", items::DROPPER, Signal::Dropper, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Bricks, [0.20, 0.20, 0.22], [0.0; 3])) };
+
+pub(super) const ROW_CHIME: BlockDef = machine("Chime", items::CHIME, Signal::Chime, Look::speckle([0.78, 0.80, 0.84], 0.9, 0.12).with(Pattern::Rings, [0.86, 0.66, 0.30], [0.60, 0.62, 0.66]));
