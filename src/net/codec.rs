@@ -157,6 +157,7 @@ fn get_snapshot(r: &mut R) -> Result<Msg, String> {
 
 fn put_inv_action(w: &mut W, action: InvAction) {
     match action {
+        InvAction::WriteBook { slot, book } => { w.u8(12); w.u8(slot); book.write(w); }
         InvAction::Stock { slot, item } => { w.u8(9); w.u8(slot); w.u16(item); }
         InvAction::Imprint{cell,slot,offer} => { w.u8(10); w.u64(cell); w.u8(slot); w.u8(offer); }
         InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
@@ -192,6 +193,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        12 => Ok(InvAction::WriteBook { slot: hotbar(r)?, book: crate::craft::book::Book::read(r)? }),
         11 => {
             let (slot, id) = (hotbar(r)?, r.u32()?);
             let name = crate::mobs::Name::new(&r.str()?).ok_or("Invalid name")?;

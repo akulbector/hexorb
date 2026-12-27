@@ -7,6 +7,7 @@ pub use inventory::{Inventory, Stack};
 use crate::world::{Block, World};
 
 pub mod boon;
+pub mod book;
 mod inventory;
 
 /// Hotbar slots (indices 0..HOTBAR_SLOTS).
@@ -112,6 +113,15 @@ mod tests {
             assert!(inv.remove(i0, 1));
             assert!(!inv.can_craft_with(r, |_| true));
             assert_eq!(inv.add(i0, 1), 0);
+            if r.output == (BOOK, 2) {
+                assert!(!inv.can_craft_with(r, |_| true));
+                let mut b = book::Book::BLANK;
+                assert!(b.write_page(0, "Copy this"));
+                assert!(b.sign("Original"));
+                inv.add(QUILL, 1);
+                assert!(inv.write_book(0, b));
+                inv.remove(QUILL, 1);
+            }
             assert_eq!(inv.craft_with(r, |_| true), Ok(()), "could not craft {}", recipe_text(r));
             assert_eq!(inv.count(r.output.0), r.output.1);
             for (i, _) in r.inputs() {

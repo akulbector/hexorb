@@ -266,7 +266,8 @@ macro_rules! items {
             let ids = [$($name.0),*];
             let mut i = 0;
             while i < ids.len() {
-                assert!(ids[i] as usize == i, "item ids must be 0, 1, 2, ... in table order");
+                let offset = if i < tonics::FIRST as usize { 0 } else { tonics::BREWS.len() * 6 };
+                assert!(ids[i] as usize == i + offset, "item ids must follow table order");
                 i += 1;
             }
         };
@@ -624,6 +625,10 @@ items! {
     287 FLASK_EMPTY tonics::flask("Glass flask", [0.82, 0.90, 0.95], 0, None);
     288 WATER_FLASK tonics::flask("Water flask", [0.18, 0.32, 0.86], 0, None);
     289 STEEPER block_item("Steeper", blocks::STEEPER);
+    // 290..362 are the six forms of each brew in tonics.rs.
+    362 BOOK ItemDef { name: "Book", max_stack: 1, sprite: Some(sp::tinted(&sp::BOOK, [0.59, 0.22, 0.12])), model: Model::Ingot([0.59, 0.22, 0.12]), ..PLAIN };
+    363 QUILL ItemDef { name: "Ink quill", sprite: Some(sp::tinted(&sp::QUILL, [0.32, 0.28, 0.47])), model: Model::Stick, ..PLAIN };
+    364 INK ItemDef { name: "Black dye", sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, [0.15, 0.12, 0.19])), model: Model::Chunk([0.16, 0.13, 0.22]), ..PLAIN };
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

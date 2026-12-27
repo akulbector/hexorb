@@ -364,3 +364,17 @@ fn truncated_and_garbage_packets_are_refused() {
         let _ = Msg::decode(&buf);
     }
 }
+
+#[test]
+fn book_edits_require_a_hotbar_slot_and_bounded_printable_pages() {
+    let mut book = crate::craft::book::Book::BLANK;
+    assert!(book.write_page(0, "Hello"));
+    let mut w = W::default();
+    put_inv_action(&mut w, InvAction::WriteBook { slot: 0, book });
+    assert_eq!(get_inv_action(&mut R::new(&w.0)), Ok(InvAction::WriteBook { slot: 0, book }));
+    for (byte, value) in [(1, 9), (2, 255), (4, 0), (4, 128)] {
+        let mut bad = w.0.clone();
+        bad[byte] = value;
+        assert!(get_inv_action(&mut R::new(&bad)).is_err());
+    }
+}

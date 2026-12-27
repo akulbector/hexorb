@@ -49,7 +49,7 @@ fn save_and_load_round_trip() {
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V9);
+    assert_eq!(&data[..8], MAGIC_V10);
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);
     assert_eq!(f.state, state);
@@ -371,3 +371,12 @@ fn format_eight_vitals_load_without_tonics() {
     assert_eq!(World::parse_save(&w.0).unwrap().state.vitals,Vitals{food:45.,air:8.,xp:45,..Default::default()});
 }
 
+
+#[test]
+fn format_nine_inventories_load_without_book_text() {
+    let (w, state) = sample_world();
+    let mut bytes = w.encode_save(&state, &[], &[], true).0;
+    bytes[..8].copy_from_slice(MAGIC_V9);
+    let loaded = World::parse_save(&bytes).unwrap();
+    assert_eq!(loaded.state.slots, state.slots);
+}

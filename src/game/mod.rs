@@ -1,4 +1,5 @@
 mod bench;
+mod books;
 mod companions;
 mod experience;
 mod signs;

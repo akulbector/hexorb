@@ -355,6 +355,7 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         match action {
+            net::InvAction::WriteBook { slot, book } => { c.inv.write_book(slot as usize, book); }
             net::InvAction::Imprint{cell,slot,offer} => {
                 if let Some(body) = &c.body {
                     crate::game::bench::imprint(world, body, &mut c.inv, &mut c.needs.vitals, cell, slot as usize, offer as usize);

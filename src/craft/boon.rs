@@ -29,7 +29,8 @@ impl Boon {
 impl Stack {
     pub fn write(self, w: &mut W) {
         w.u16(self.item.0);
-        let flags = if self.mark.is_some() { 0x8000 } else { 0 }
+        let flags = if self.book != book::Book::BLANK { 0x2000 } else { 0 }
+            | if self.mark.is_some() { 0x8000 } else { 0 }
             | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 };
         w.u16(self.count | flags);
         w.u16(self.durability);
@@ -39,12 +40,13 @@ impl Stack {
         if flags & 0x4000 != 0 {
             w.u16(self.map_id);
         }
+        if flags & 0x2000 != 0 { self.book.write(w); }
     }
 
     pub fn read(r: &mut R) -> Result<Option<Self>, String> {
         use Boon::*;
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        let raw_count = count & 0x3fff;
+        let raw_count = count & 0x1fff;
         let mut stack = Item::known(id).and_then(|i| Self::with_durability(i, raw_count, dur));
         if count & 0x8000 != 0 {
             let code = r.u8()?;
@@ -65,6 +67,11 @@ impl Stack {
                 return Err("Invalid chart".into());
             }
             st.map_id = map_id;
+        }
+        if count & 0x2000 != 0 {
+            let st = stack.as_mut().ok_or("Missing book")?;
+            if raw_count != 1 || st.item != BOOK { return Err("Invalid book stack".into()); }
+            st.book = book::Book::read(r)?;
         }
         Ok(stack)
     }

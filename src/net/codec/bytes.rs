@@ -80,6 +80,14 @@ impl<'a> R<'a> {
     pub fn v3(&mut self) -> Result<[f32; 3], String> {
         Ok([self.f32()?, self.f32()?, self.f32()?])
     }
+    pub fn ascii(&mut self, limit: usize) -> Result<&'a str, String> {
+        let n = self.u16()? as usize;
+        if n > limit { return Err("Text too long".into()); }
+        let bytes = self.take(n)?;
+        if !bytes.is_ascii() { return Err("Invalid text".into()); }
+        std::str::from_utf8(bytes).map_err(|_| "Invalid text".into())
+    }
+
     pub fn str(&mut self) -> Result<String, String> {
         let n = self.u16()? as usize;
         Ok(String::from_utf8_lossy(self.take(n)?).into_owned())

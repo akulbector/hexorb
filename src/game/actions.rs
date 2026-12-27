@@ -311,6 +311,7 @@ impl Game {
             }
         }
         let item = self.held();
+        if item == craft::BOOK { self.open_book(); return true; }
         // food is eaten, a launcher drawn and a sword raised by holding the button
         if item.def().nutrition > 0 || item.def().draw > 0.0 || item.is_sword() {
             return false;

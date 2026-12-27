@@ -399,6 +399,7 @@ impl Game {
         self.craft_open = true;
         self.inv_ui.clear();
         self.inv_ui.store = Some(inv_ui::OpenStore::new(cell, slots));
+        self.refresh_stand();
         self.ungrab = true;
     }
 
@@ -426,6 +427,7 @@ impl Game {
             if let Some(open) = &mut self.inv_ui.store {
                 open.slots = latest.clone();
             }
+            self.refresh_stand();
             self.broadcast_store(cell, &latest);
         }
         ok
@@ -547,11 +549,13 @@ impl Game {
             return;
         }
         if self.inv_ui.refresh_store(cell, &slots) {
+            self.refresh_stand();
             return;
         }
         self.craft_open = true;
         self.inv_ui.clear();
         self.inv_ui.store = Some(inv_ui::OpenStore::new(cell, slots));
+        self.refresh_stand();
         self.ungrab = true;
     }
 

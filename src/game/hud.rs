@@ -70,6 +70,7 @@ impl Game {
             return;
         }
         if self.craft_open {
+            if let Some(reader) = &self.inv_ui.reader { return self.draw_book(hud, reader); }
             if self.inv_ui.palette.open { self.draw_palette(hud); } else { self.draw_inv_screen(hud); }
             return;
         }

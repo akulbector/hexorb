@@ -93,19 +93,24 @@ pub const fn flask(name: &'static str, tint: [f32; 3], form: usize, tonic: Optio
 }
 
 pub const fn extend<const N: usize>(base: &[ItemDef]) -> [ItemDef; N] {
-    assert!(base.len() == FIRST as usize);
+    let first = FIRST as usize;
     let mut out = [PLAIN; N];
     let mut i = 0;
-    while i < base.len() {
+    while i < first {
         out[i] = base[i];
         i += 1;
     }
-    while i < N {
-        let brew = &BREWS[(i - base.len()) / 6];
-        let form = (i - base.len()) % 6;
+    let count = BREWS.len() * 6;
+    while i < first + count {
+        let brew = &BREWS[(i - first) / 6];
+        let form = (i - first) % 6;
         let tonic = Tonic { kind: brew.kind, rank: (form % 3) as u8, thrown: form >= 3 };
         assert!(tonic.item().0 as usize == i);
         out[i] = flask(brew.names[form], brew.tint, form, Some(tonic));
+        i += 1;
+    }
+    while i < N {
+        out[i] = base[i - count];
         i += 1;
     }
     out

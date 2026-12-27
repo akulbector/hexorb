@@ -213,6 +213,10 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([WIDE_CHART,REED_PAPER,E,E,E,E,E],(WIDE_CHART,2)),
     mix([FAR_CHART,REED_PAPER,E,E,E,E,E],(FAR_CHART,2)),
     mix([GLASS, GLASS, GLASS, E, E, E, E], (FLASK_EMPTY, 3)),
+    mix([REED_PAPER, REED_PAPER, REED_PAPER, LEATHER, E, E, E], (BOOK, 1)),
+    mix([PITCHCOAL, ASH, E, E, E, E, E], (INK, 2)),
+    mix([FEATHER, INK, E, E, E, E, E], (QUILL, 1)),
+    mix([BOOK, BOOK, E, E, E, E, E], (BOOK, 2)),
     mix([COPPER_BAR, COPPER_BAR, BRICK, BRICK, CINDER, E, E], (STEEPER, 1)),
 ];
 

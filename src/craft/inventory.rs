@@ -6,6 +6,7 @@ use super::*;
 /// `item.def().max_stack`, and remaining durability for tools (0 otherwise).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stack {
+    pub book: book::Book,
     pub item: Item,
     pub count: u16,
     pub durability: u16,
@@ -39,7 +40,7 @@ impl Stack {
         } else {
             0
         };
-        Some(Stack { mark: None, map_id: 0, item, count: count.min(d.max_stack), durability: dur })
+        Some(Stack { book: book::Book::BLANK, mark: None, map_id: 0, item, count: count.min(d.max_stack), durability: dur })
     }
 
     pub fn with_map(item: Item, map_id: u16) -> Option<Stack> {
@@ -374,6 +375,10 @@ impl Inventory {
         {
             return false;
         }
+        if r.output == (BOOK, 2) {
+            return self.pack().flatten().any(|s| s.book.signed())
+                && self.pack().flatten().any(|s| s.item == BOOK && s.book == book::Book::BLANK);
+        }
         r.inputs().all(|(i, n)| self.count(i) >= n)
     }
 
@@ -389,6 +394,7 @@ impl Inventory {
         if !r.inputs().all(|(i, n)| self.count(i) >= n) {
             return Err(CraftError::MissingMaterials);
         }
+        if r.output == (BOOK, 2) { return self.copy_book(); }
         let copy_map_id = if r.output.0.def().map_scale.is_some() && r.inputs().any(|(i, _)| i == r.output.0) {
             self.slots[..INV_SLOTS]
                 .iter()
