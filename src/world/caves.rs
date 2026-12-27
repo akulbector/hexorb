@@ -185,7 +185,11 @@ mod tests {
             // Check no ocean water cell touches any underground cave air.
             if h < sea_level {
                 for k in (h + 1)..=sea_level {
-                    assert_eq!(w.get(t, k), WATER);
+                    let b = w.get(t, k);
+                    assert_ne!(b, AIR, "ocean column breached by air at ({t}, {k})");
+                    if b != WATER {
+                        continue;
+                    }
                     if k > 0 {
                         assert_ne!(w.get(t, k - 1), AIR, "ocean water over cave air at ({t}, {k})");
                     }

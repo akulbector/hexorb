@@ -47,6 +47,7 @@ mod smoke_creative;
 mod smoke_biomes;
 mod smoke_coarse;
 mod smoke_combat;
+mod smoke_places;
 mod smoke_signal;
 mod smoke_size;
 mod update;

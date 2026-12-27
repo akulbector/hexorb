@@ -27,7 +27,6 @@ pub enum PlaceKind {
 }
 
 impl PlaceKind {
-    #[cfg(test)]
     pub const ALL: &[PlaceKind] = &[
         PlaceKind::Mine,
         PlaceKind::Vault,
@@ -53,7 +52,6 @@ pub enum LandmarkKind {
 /// One row of the structure definition table.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaceSpec {
-    #[cfg(test)]
     pub name: &'static str,
     pub reach: i32,
     pub odds: u64,
@@ -64,7 +62,6 @@ pub struct PlaceSpec {
 
 pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
-        #[cfg(test)]
         name: "Drift Mine",
         reach: 5,
         odds: 3,
@@ -73,16 +70,14 @@ pub static PLACES: &[PlaceSpec] = &[
         landmark: None,
     },
     PlaceSpec {
-        #[cfg(test)]
         name: "Hollow Vault",
-        reach: 3,
+        reach: 4,
         odds: 4,
         biomes: &[],
         loot: LootTable::Vault,
         landmark: None,
     },
     PlaceSpec {
-        #[cfg(test)]
         name: "Saltwreck",
         reach: 3,
         odds: 4,
@@ -91,7 +86,6 @@ pub static PLACES: &[PlaceSpec] = &[
         landmark: Some(LandmarkKind::Wreck),
     },
     PlaceSpec {
-        #[cfg(test)]
         name: "Watchcairn",
         reach: 2,
         odds: 3,
@@ -100,7 +94,6 @@ pub static PLACES: &[PlaceSpec] = &[
         landmark: Some(LandmarkKind::Tower),
     },
     PlaceSpec {
-        #[cfg(test)]
         name: "Sun Spire",
         reach: 3,
         odds: 2,
@@ -118,7 +111,6 @@ pub struct PlaceSite {
 }
 
 impl PlaceSite {
-    #[cfg(test)]
     pub fn centre(self, lat: &Lattice) -> u32 {
         self.site.tile(lat, (0, 0))
     }
@@ -228,16 +220,24 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
         }
     }
 
-    // 2. Saltwreck on sea floor or low sandy shore.
+    // 2. Saltwreck on sea floor or low sandy beach beside water.
     let wreck = PlaceKind::Wreck.spec();
-    let in_sea_or_shore = (c.height >= sea - 11 && c.height <= sea - 2) || (c.height >= sea && c.height <= sea + 2 && c.biome != biomes::POLAR_CAP);
-    if in_sea_or_shore && h.is_multiple_of(wreck.odds) && clear_of_courts_and_wells(lat, clim, spec, seed, origin, wreck.reach) {
+    let in_sea = c.height >= sea - 11 && c.height <= sea - 2;
+    let on_shore = c.height >= sea && c.height <= sea + 2 && c.biome != biomes::POLAR_CAP;
+    if (in_sea || on_shore) && h.is_multiple_of(wreck.odds) && clear_of_courts_and_wells(lat, clim, spec, seed, origin, wreck.reach) {
         let site = Site { origin, turn, floor: c.height, biome: c.biome };
+        let mut touches_water = in_sea;
         let ok = disk(wreck.reach).all(|off| {
             lat.point_of_tile(site.tile(lat, off))
-                .is_some_and(|p| (sample(p).height - c.height).abs() <= 3)
+                .is_some_and(|p| {
+                    let sh = sample(p).height;
+                    if sh < sea {
+                        touches_water = true;
+                    }
+                    (sh - c.height).abs() <= 3
+                })
         });
-        if ok {
+        if ok && touches_water {
             return Some(PlaceSite { kind: PlaceKind::Wreck, site });
         }
     }
@@ -312,7 +312,7 @@ fn survey_underground(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed:
             };
             min_surf = min_surf.min(sample(p).height);
         }
-        let max_floor = (min_surf - 9).min(sea - 7);
+        let max_floor = (min_surf - 10).min(sea - 8);
         if valid && max_floor >= 10 {
             let span = (max_floor - 10) as u64 + 1;
             let floor = 10 + ((h >> 28) % span) as i32;
@@ -398,6 +398,18 @@ pub fn landmarks_in_box(
             }
         });
     }
+}
+
+fn ore_for_layer(layer: i32, h: u64) -> Block {
+    let mut valid = [STONE; 8];
+    let mut n = 0;
+    for ore in crate::defs::ores::ORES {
+        if layer >= ore.min_k && layer <= ore.max_k && n < valid.len() {
+            valid[n] = ore.block;
+            n += 1;
+        }
+    }
+    if n == 0 { STONE } else { valid[(h as usize) % n] }
 }
 
 struct PlaceBuilder<'a> {
@@ -495,19 +507,20 @@ impl PlaceBuilder<'_> {
             }
             self.put(p, k + 4, STONE);
         }
-        for arm in [1u8, 3, 5] {
+        for arm in [3u8, 5] {
             let p = rotate((1, 0), arm);
             self.put(p, k + 1, LOG);
             self.put(p, k + 2, LOG);
             self.put(p, k + 3, PLANKS);
         }
-        // Dim lantern on a central floor plinth leaves the side branches dark for creatures.
+        // Dim torch on a central floor post leaves the side branches dark for creatures.
         self.put((0, 0), k + 1, FENCE);
         self.put((0, 0), k + 2, PITCH_TORCH);
-        self.put_crate(rotate((1, 0), 1), k + 1);
+        let nook = rotate((1, 0), 1);
+        self.put_crate(nook, k + 1);
+        self.put(nook, k + 3, PLANKS);
 
         // Three branching timber-propped drifts along arms 0, 2, 4.
-        let ores = [IRON_ORE, COPPER_ORE, COAL_ORE, ORE];
         let seed_mix = splitmix(self.ctx.seed ^ centre as u64);
         for (bi, &arm) in [0u8, 2, 4].iter().enumerate() {
             for d in 1..=4 {
@@ -526,10 +539,10 @@ impl PlaceBuilder<'_> {
                         self.put(wall, k + 2, LOG);
                         self.put(wall, k + 3, PLANKS);
                     } else {
-                        // Exposed stone wall with ore veins and occasional rail fence guide.
+                        // Exposed stone wall with depth-appropriate ore veins.
                         let oh = splitmix(seed_mix ^ ((bi as u64) << 8) ^ (d as u64 * 17) ^ (side as u64));
-                        let b1 = if oh.is_multiple_of(3) { ores[(oh as usize >> 4) % ores.len()] } else { STONE };
-                        let b2 = if (oh >> 6).is_multiple_of(4) { ores[((oh >> 10) as usize) % ores.len()] } else { STONE };
+                        let b1 = if oh.is_multiple_of(3) { ore_for_layer(k + 1, oh >> 4) } else { STONE };
+                        let b2 = if (oh >> 6).is_multiple_of(4) { ore_for_layer(k + 2, oh >> 10) } else { STONE };
                         self.put(wall, k + 1, b1);
                         self.put(wall, k + 2, b2);
                         self.put(wall, k + 3, STONE);
@@ -538,43 +551,45 @@ impl PlaceBuilder<'_> {
             }
             // Dead-end ore face at d = 5 and crate in the end alcove of arms 2 & 4.
             let face = rotate((5, 0), arm);
-            let ore_end = ores[(seed_mix as usize + bi) % ores.len()];
+            let ore_1 = ore_for_layer(k + 1, seed_mix.wrapping_add(bi as u64));
+            let ore_2 = ore_for_layer(k + 2, seed_mix.wrapping_add(bi as u64 + 3));
             self.put(face, k, STONE);
-            self.put(face, k + 1, ore_end);
-            self.put(face, k + 2, if bi == 0 { ORE } else { ore_end });
+            self.put(face, k + 1, ore_1);
+            self.put(face, k + 2, ore_2);
             self.put(face, k + 3, STONE);
             if bi > 0 {
                 self.put_crate(rotate((4, 0), arm), k + 1);
             } else {
-                // Rail-like fence guide down arm 0 entrance.
+                // Plank walkway slab leading down arm 0 entrance.
                 self.put(rotate((3, 0), arm), k, PLANK_SLAB);
             }
         }
     }
 
-    /// Small dark buried stone room with a creature nest in the centre and two loot crates.
+    /// Buried stone-and-brick vaulted chamber with a creature nest in the centre and two loot crates.
     fn build_vault(&mut self) {
         let k = self.ps.site.floor;
-        // Solid outer shell (`disk(3)`) so caves cannot break in or leak sky light.
-        for p in disk(3) {
+        // Solid outer shell (`d == 4`) so caves cannot break in or leak sky light.
+        for p in disk(4) {
             let d = hex_dist(p);
-            if d == 3 {
-                for dy in 0..=4 {
+            if d == 4 {
+                for dy in 0..=5 {
                     self.put(p, k + dy, STONE);
                 }
-            } else if d == 2 {
+            } else if d == 3 {
+                let corner = p.0 == 0 || p.1 == 0 || p.0 + p.1 == 0;
                 self.put(p, k, BASALT);
-                self.put(p, k + 1, BRICK);
-                self.put(p, k + 2, if (p.0 + p.1).rem_euclid(2) == 0 { STONE } else { BRICK });
-                self.put(p, k + 3, STONE);
+                self.put(p, k + 1, if corner { BASALT } else { BRICK });
+                self.put(p, k + 2, if corner { BASALT } else if (p.0 + p.1).rem_euclid(2) == 0 { STONE } else { BRICK });
+                self.put(p, k + 3, BRICK);
                 self.put(p, k + 4, STONE);
                 self.put(p, k + 5, STONE);
             } else {
-                self.put(p, k, if d == 0 { BASALT } else { BRICK });
+                self.put(p, k, if d == 1 { BRICK } else { BASALT });
                 for dy in 1..=3 {
                     self.put(p, k + dy, AIR);
                 }
-                self.put(p, k + 4, STONE);
+                self.put(p, k + 4, if d == 2 { STONE } else { AIR });
                 self.put(p, k + 5, STONE);
             }
         }
@@ -584,59 +599,74 @@ impl PlaceBuilder<'_> {
         if Grid::region_of(centre) == self.region {
             self.out.nests.push((centre, k + 1));
         }
-        // Two loot crates against opposite sides of the vault.
-        self.put_crate(rotate((1, 0), 0), k + 1);
-        self.put_crate(rotate((1, 0), 3), k + 1);
+        // Two loot crates flanking the far walls of the chamber.
+        self.put_crate(rotate((2, 0), 1), k + 1);
+        self.put_crate(rotate((2, 0), 5), k + 1);
     }
 
-    /// Broken plank hull on the sea floor or a sandy beach, with snapped mast and 1-2 crates.
+    /// Broken plank ship hull on the sea floor or a sandy beach, with snapped mast and 1-2 crates.
     fn build_wreck(&mut self) {
         let k = self.ps.site.floor;
         let sea = self.ctx.spec.sea_level;
         let under = k < sea;
-        // Support beneath the hull so it sits firmly on slopes.
+        let bed = if under { SAND } else { SANDSTONE };
         let hull: &[Hex] = &[
-            (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0),
-            (-1, 1), (0, 1), (1, 1), (-2, 1),
-            (-1, -1), (0, -1), (1, -1),
+            (-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0),
+            (-2, 1), (-1, 1), (0, 1), (1, 1), (2, 1),
+            (-2, -1), (-1, -1), (0, -1), (1, -1), (2, -1),
         ];
         for &p in hull {
-            self.put(p, k - 1, if under { SAND } else { STONE });
+            self.put(p, k - 2, bed);
+            self.put(p, k - 1, bed);
             self.put(p, k, PLANKS);
-            for dy in 1..=5 {
+            for dy in 1..=7 {
                 self.clear_fill(p, k + dy);
             }
         }
-        // Keel spine and prow / bowsprit.
-        for q in -2..=2 {
-            self.put((q, 0), k - 1, LOG);
+        // Heavy keel spine and curved bow prow (plank hull with fence spars, no tree logs).
+        for q in -3..=3 {
+            self.put((q, 0), k - 1, PLANKS);
         }
-        self.put((2, 0), k + 1, LOG);
-        self.put((3, 0), k + 2, FENCE);
-        // Port gunwale (intact stern-to-midship) and broken starboard ribs.
-        for &p in &[(-2, 1), (-1, 1), (0, 1), (1, 1)] {
+        self.put((3, 0), k + 1, PLANKS);
+        self.put((3, 0), k + 2, PLANK_SLAB);
+        self.put((3, 0), k + 3, FENCE);
+        // Intact port gunwale with timber posts and plank railing.
+        for &p in &[(-2, 1), (-1, 1), (0, 1), (1, 1), (2, 1)] {
             self.put(p, k + 1, PLANKS);
         }
-        self.put((-2, 1), k + 2, LOG);
-        self.put((-1, 1), k + 2, FENCE);
+        self.put((-2, 1), k + 2, PLANKS);
+        self.put((-1, 1), k + 2, PLANK_SLAB);
+        self.put((0, 1), k + 2, FENCE);
         self.put((1, 1), k + 2, PLANK_SLAB);
-        // Starboard side has a jagged breach at (0, -1).
-        self.put((-1, -1), k + 1, LOG);
-        self.put((-1, -1), k + 2, PLANKS);
-        self.put((1, -1), k + 1, PLANKS);
-        // Partial stern deck / cabin roof.
-        self.put((-2, 0), k + 1, LOG);
-        self.put((-2, 0), k + 2, LOG);
+        self.put((2, 1), k + 2, PLANKS);
+        // Starboard side has a jagged breach midships at (0, -1) exposing the deck.
+        self.put((-2, -1), k + 1, PLANKS);
+        self.put((-2, -1), k + 2, PLANKS);
+        self.put((-1, -1), k + 1, PLANKS);
+        self.put((-1, -1), k + 2, PLANK_SLAB);
+        self.put((1, -1), k + 1, PLANK_SLAB);
+        self.put((2, -1), k + 1, PLANKS);
+        self.put((2, -1), k + 2, PLANK_SLAB);
+        // Broken stern cabin roof arch and sternpost lantern.
+        self.put((-3, 0), k + 1, PLANKS);
+        self.put((-3, 0), k + 2, PLANKS);
+        self.put((-3, 0), k + 3, PLANKS);
+        self.put((-3, 0), k + 4, if under { FENCE } else { LANTERN });
         self.put((-2, 0), k + 3, PLANKS);
         self.put((-2, 1), k + 3, PLANK_SLAB);
-        // Snapped mast rising from midships with a torn sail flag.
-        let mast_h = if under { 4 } else { 5 };
-        for dy in 1..=mast_h {
-            self.put((0, 0), k + dy, LOG);
+        self.put((-2, -1), k + 3, PLANK_SLAB);
+        // Snapped mainmast spar with cross-yard, hanging rope rigging and weathered pennant.
+        let mast_h = if under { 5 } else { 6 };
+        self.put((0, 0), k + 1, PLANKS);
+        for dy in 2..=mast_h {
+            self.put((0, 0), k + dy, FENCE);
         }
         self.put((0, 1), k + mast_h - 1, FENCE);
-        self.put((1, 0), k + mast_h, SUN_TILE);
-        // One crate in the stern hold, and a second near the fore-deck on half of wrecks.
+        self.put((0, -1), k + mast_h - 1, FENCE);
+        self.put((0, 1), k + mast_h - 2, ROPE);
+        self.put((0, 1), k + mast_h - 3, ROPE);
+        self.put((0, 0), k + mast_h + 1, MARKER);
+        // One crate in the stern hold, and a second on the fore-deck on half of wrecks.
         self.put_crate((-1, 0), k + 1);
         let h = splitmix(self.ctx.seed ^ self.tile((0, 0)) as u64);
         if h.is_multiple_of(2) {

@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        assert_eq!(world_hash(&w), 4464727382444678107);
+        assert_eq!(world_hash(&w), 16791623802642942150);
     }
 
     /// Worlds created with generator 6 keep their exact old terrain unchanged.

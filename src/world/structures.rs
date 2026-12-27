@@ -5,9 +5,7 @@ use super::{regiongen::GenCtx, *};
 use crate::planet::{Lattice, Pt, REGION_STEPS};
 
 pub mod places;
-pub use places::{landmarks_in_box, LandmarkKind, LandmarkQuery};
-#[cfg(test)]
-pub use places::{places, PlaceKind};
+pub use places::{landmarks_in_box, places, LandmarkKind, LandmarkQuery, PlaceKind, PlaceSite};
 
 type Hex = (i32, i32);
 const STEP: i32 = 26;
