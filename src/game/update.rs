@@ -441,7 +441,8 @@ impl Game {
             self.ambience_timer = 0.5;
             let (mut w, mut l, mut vents) = (0, 0, 0);
             let y = self.player.body.y as i32;
-            for t in self.realm.world.grid.ring(self.player.body.tile, 4) {
+            let tile = self.player.body.tile;
+            for t in self.realm.world.grid.ring(tile, 4) {
                 for k in y - 4..y + 4 {
                     let b = self.realm.world.get(t, k);
                     w += is_water(b) as u32;
@@ -450,12 +451,92 @@ impl Game {
                 }
             }
             self.well_ambience();
-            let deep = if self.under_vault() { 1.0 } else { 0.0 };
-            self.audio.set_ambience(w as f32 / 40.0, l as f32 / 12.0, deep);
+            let scene = self.scene_audio(w, l, vents);
+            self.audio.set_scene(scene);
             if vents > 0 && crate::noise::hash01(self.sim_steps as i64, 0, 0, 7) < 0.3 {
                 self.audio.play(Sfx::VentHiss((vents as f32 / 3.0).min(1.0)));
             }
         }
+    }
+
+    /// Compute the active musical mood and place-aware ambience weights for the player's location.
+    pub(super) fn scene_audio(&self, near_water: u32, near_lava: u32, near_vents: u32) -> sound::SceneAudio {
+        let tile = self.player.body.tile;
+        let y = self.player.body.y as i32;
+        let spec = self.realm.world.spec();
+        let vault = self.under_vault();
+        let sky = self.realm.world.sky_light(tile, y + 1);
+        let underground = !vault && sky <= 2 && y < spec.sea_level + 24;
+        let sun_dot = self.player.up().dot(self.sun_dir());
+        let is_day = sun_dot > -0.05;
+        let biome = self.realm.world.biome(tile);
+        let wet = if vault { 0.0 } else { self.realm.weather.wet };
+        let precip = self.realm.weather.precipitation(biome, y, spec.sea_level);
+
+        let near_court = !vault && self.near_any_court();
+        let mood = if vault {
+            sound::Mood::Cinderdeep
+        } else if underground {
+            sound::Mood::Underground
+        } else if near_court {
+            sound::Mood::Court
+        } else if is_day {
+            sound::Mood::SurfaceDay
+        } else {
+            sound::Mood::SurfaceNight
+        };
+
+        let outdoor = if vault || underground { 0.0 } else { (sky as f32 / 12.0).clamp(0.0, 1.0) };
+        let polar = biome == crate::defs::biomes::POLAR_CAP || biome.def().temp.1 <= 0.25;
+        let high_wind = ((y - (spec.sea_level + 14)) as f32 / 18.0).clamp(0.0, 1.0);
+        let wind = outdoor * (if polar { high_wind.max(0.7) } else { high_wind });
+        let shore = if !vault && !underground && (y - spec.sea_level).abs() <= 6 && near_water >= 8 {
+            ((near_water as f32 - 6.0) / 28.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let wooded = !biome.def().trees.is_empty();
+        let birds = if outdoor > 0.4 && is_day && wooded && wet < 0.45 {
+            outdoor * (1.0 - wet * 1.4).clamp(0.0, 1.0) * 0.85
+        } else {
+            0.0
+        };
+        let insects = if outdoor > 0.4 && !is_day && !polar && wet < 0.35 {
+            outdoor * (1.0 - wet * 2.0).clamp(0.0, 1.0) * 0.78
+        } else {
+            0.0
+        };
+        let cave = if underground { 0.88 } else { 0.0 };
+        let deep = if vault { 1.0 } else { 0.0 };
+        let cinder = if vault { (0.75 + near_vents as f32 * 0.1 + near_lava as f32 * 0.02).min(1.0) } else { 0.0 };
+        let rain = if outdoor > 0.2 && precip == world::weather::Precip::Rain { wet * outdoor } else { 0.0 };
+        let snow = if outdoor > 0.2 && precip == world::weather::Precip::Snow { wet * outdoor } else { 0.0 };
+
+        let ambience = sound::AmbienceLevels {
+            water: (near_water as f32 / 40.0).min(1.0),
+            lava: (near_lava as f32 / 12.0).min(1.0),
+            deep,
+            wind,
+            waves: shore,
+            birds,
+            insects,
+            cave,
+            cinder,
+            rain,
+            snow,
+        };
+        sound::SceneAudio { mood, ambience, box_piece: None, box_gain: 0.0 }
+    }
+
+    fn near_any_court(&self) -> bool {
+        let w = &self.realm.world;
+        let spec = w.spec();
+        let pdir = self.player.body.dir;
+        let Some(reg) = w.region(Grid::region_of(self.player.body.tile)) else { return false };
+        reg.sites.iter().any(|s| {
+            let c = w.grid.center(s.tile(&w.grid.lat, (0, 0)));
+            spec.blocks_between(pdir, c) <= 36.0
+        })
     }
 }
 

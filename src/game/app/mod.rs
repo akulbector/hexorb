@@ -84,6 +84,7 @@ struct App {
     renderer: Option<Renderer>,
     game: Option<Game>,
     menu: menu::Menu,
+    menu_audio: Option<Audio>,
     world_job: Option<(Plan, WorldJob)>,
     /// the world single player and hosting play and save to
     place: Option<Place>,
@@ -115,6 +116,7 @@ impl App {
             renderer: None,
             game: None,
             menu,
+            menu_audio: None,
             world_job: None,
             place: None,
             spare_world: None,
@@ -210,6 +212,7 @@ impl App {
 
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
+        self.menu_audio = None;
         let Some(renderer) = &mut self.renderer else { return };
         renderer.set_planet(game.realm.world.spec());
         // this meshes the realm the game starts in from scratch
@@ -455,6 +458,14 @@ impl App {
             std::thread::sleep(Duration::from_millis(5));
             return;
         }
+        if !self.cli.any_smoke() {
+            let audio = self.menu_audio.get_or_insert_with(|| {
+                let a = Audio::new();
+                a.set_scene(sound::SceneAudio { mood: sound::Mood::Menu, ..Default::default() });
+                a
+            });
+            audio.set_volumes(self.menu.settings.volumes());
+        }
         let (w, h) = (renderer.config.width as f32, renderer.config.height as f32);
         let mut hud = Hud::from_buf(std::mem::take(&mut self.hud_buf), w, h);
         self.menu.draw(&mut hud);
@@ -628,6 +639,18 @@ pub(crate) fn run() {
             std::process::exit(1);
         }
         return;
+    }
+    if let Some(dir) = &cli.render_audio {
+        match crate::sound::wav::render_audio_dir(dir) {
+            Ok(files) => {
+                println!("rendered {} audio files into {}", files.len(), dir.display());
+                return;
+            }
+            Err(e) => {
+                eprintln!("Could not render audio: {e}");
+                std::process::exit(1);
+            }
+        }
     }
     let headless = cli.headless();
     let mut app = App::new(cli, startup);

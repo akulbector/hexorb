@@ -186,6 +186,7 @@ impl Game {
                 KeyCode::ArrowLeft | KeyCode::KeyA => {
                     if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
                         row.step(&mut self.settings, -1);
+                        self.audio.set_volumes(self.settings.volumes());
                         if !self.smoke {
                             self.settings.save_default();
                         }
@@ -194,6 +195,7 @@ impl Game {
                 KeyCode::ArrowRight | KeyCode::KeyD => {
                     if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
                         row.step(&mut self.settings, 1);
+                        self.audio.set_volumes(self.settings.volumes());
                         if !self.smoke {
                             self.settings.save_default();
                         }
@@ -202,6 +204,7 @@ impl Game {
                 KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
                     if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
                         row.step(&mut self.settings, 1);
+                        self.audio.set_volumes(self.settings.volumes());
                         if !self.smoke {
                             self.settings.save_default();
                         }
@@ -241,13 +244,16 @@ impl Game {
     fn settings_layout(w: f32, h: f32) -> SettingsLayout {
         let s = text::ui_scale(w, h).min(h / 480.0);
         let rows = crate::settings::SettingRow::ALL;
-        let bw = (350.0 * s).min(w - 40.0 * s);
-        let bh = 28.0 * s;
-        let gap = 7.0 * s;
-        let pw = (bw + 32.0 * s).min(w - 20.0 * s);
-        let top_pad = 46.0 * s;
         let total_rows = rows.len() + 1;
-        let ph = top_pad + total_rows as f32 * bh + (total_rows - 1) as f32 * gap + 18.0 * s;
+        let top_pad = 42.0 * s;
+        let bot_pad = 16.0 * s;
+        let avail = (h - 24.0 * s - top_pad - bot_pad).max(160.0);
+        let stride = (avail / total_rows as f32).min(33.0 * s);
+        let gap = (stride * 0.16).clamp(3.0 * s, 6.0 * s);
+        let bh = (stride - gap).max(16.0 * s);
+        let bw = (350.0 * s).min(w - 40.0 * s);
+        let pw = (bw + 32.0 * s).min(w - 20.0 * s);
+        let ph = top_pad + total_rows as f32 * bh + (total_rows - 1) as f32 * gap + bot_pad;
         let left = (w - pw) * 0.5;
         let top = (h - ph) * 0.5;
         let x0 = (w - bw) * 0.5;
@@ -257,7 +263,7 @@ impl Game {
             rects.push(([x0, y, x0 + bw, y + bh], Some(row)));
             y += bh + gap;
         }
-        y += 4.0 * s;
+        y += 2.0 * s;
         rects.push(([x0, y, x0 + bw, y + bh], None));
         SettingsLayout { scale: s, panel: [left, top, left + pw, top + ph], rows: rects }
     }
@@ -278,6 +284,7 @@ impl Game {
                 self.settings_sel = i;
                 if let Some(row) = row {
                     crate::settings::click_row(rect, row, &mut self.settings, x);
+                    self.audio.set_volumes(self.settings.volumes());
                     if !self.smoke {
                         self.settings.save_default();
                     }

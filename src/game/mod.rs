@@ -461,10 +461,7 @@ impl Game {
     fn start_audio(&mut self) {
         if !self.smoke {
             self.audio = Audio::new();
-            // HEXORB_MUTE=1 starts the game muted (M still turns sound on).
-            if std::env::var_os("HEXORB_MUTE").is_some() && !self.audio.muted() {
-                self.audio.toggle_mute();
-            }
+            self.audio.set_volumes(self.settings.volumes());
             println!("{}", self.audio.status);
         }
     }

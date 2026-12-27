@@ -7,6 +7,11 @@ pub const FOV_MIN: u8 = 60;
 pub const FOV_MAX: u8 = 100;
 pub const FOV_STEP: u8 = 5;
 pub const FOV_DEFAULT: u8 = 70;
+pub const VOL_STEP: u8 = 10;
+pub const MASTER_VOL_DEFAULT: u8 = 80;
+pub const MUSIC_VOL_DEFAULT: u8 = 70;
+pub const AMBIENCE_VOL_DEFAULT: u8 = 70;
+pub const SFX_VOL_DEFAULT: u8 = 80;
 
 const SETTINGS_FILE: &str = "hexorb_settings.txt";
 
@@ -185,6 +190,10 @@ pub struct GraphicsSettings {
     pub particles: ParticleAmount,
     pub view_bob: bool,
     pub fov_deg: u8,
+    pub master_vol: u8,
+    pub music_vol: u8,
+    pub ambience_vol: u8,
+    pub sfx_vol: u8,
 }
 
 impl Default for GraphicsSettings {
@@ -197,6 +206,10 @@ impl Default for GraphicsSettings {
             particles: ParticleAmount::Full,
             view_bob: true,
             fov_deg: FOV_DEFAULT,
+            master_vol: MASTER_VOL_DEFAULT,
+            music_vol: MUSIC_VOL_DEFAULT,
+            ambience_vol: AMBIENCE_VOL_DEFAULT,
+            sfx_vol: SFX_VOL_DEFAULT,
         }
     }
 }
@@ -213,6 +226,10 @@ impl GraphicsSettings {
             particles: ParticleAmount::Off,
             view_bob: true,
             fov_deg: FOV_DEFAULT,
+            master_vol: MASTER_VOL_DEFAULT,
+            music_vol: MUSIC_VOL_DEFAULT,
+            ambience_vol: AMBIENCE_VOL_DEFAULT,
+            sfx_vol: SFX_VOL_DEFAULT,
         }
     }
 
@@ -240,6 +257,7 @@ impl GraphicsSettings {
         let keep_view = self.view_distance;
         let keep_bob = self.view_bob;
         let keep_fov = self.fov_deg;
+        let vols = (self.master_vol, self.music_vol, self.ambience_vol, self.sfx_vol);
         *self = match self.preset() {
             Preset::Fast => Self::default(),
             Preset::Default | Preset::Custom => Self::fast(),
@@ -247,6 +265,16 @@ impl GraphicsSettings {
         self.view_distance = keep_view;
         self.view_bob = keep_bob;
         self.fov_deg = keep_fov;
+        (self.master_vol, self.music_vol, self.ambience_vol, self.sfx_vol) = vols;
+    }
+
+    pub fn volumes(&self) -> crate::sound::Volumes {
+        crate::sound::Volumes::from_pct(self.master_vol, self.music_vol, self.ambience_vol, self.sfx_vol)
+    }
+
+    pub fn step_vol(v: &mut u8, dir: i32) {
+        let next = (*v as i32 + dir * VOL_STEP as i32).clamp(0, 100);
+        *v = next as u8;
     }
 
     pub fn clamp_fov(deg: u8) -> u8 {
@@ -264,7 +292,7 @@ impl GraphicsSettings {
 
     pub fn to_text(self) -> String {
         format!(
-            "view_distance={}\nshadows={}\nwater={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\n",
+            "view_distance={}\nshadows={}\nwater={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\nmaster_volume={}\nmusic_volume={}\nambience_volume={}\neffects_volume={}\n",
             self.view_distance.name(),
             self.shadows.name(),
             self.water.name(),
@@ -272,6 +300,10 @@ impl GraphicsSettings {
             self.particles.name(),
             if self.view_bob { "on" } else { "off" },
             self.fov_deg,
+            self.master_vol,
+            self.music_vol,
+            self.ambience_vol,
+            self.sfx_vol,
         )
     }
 
@@ -316,6 +348,26 @@ impl GraphicsSettings {
                         s.fov_deg = Self::clamp_fov(n);
                     }
                 }
+                "master_volume" => {
+                    if let Ok(n) = v.parse::<u8>() {
+                        s.master_vol = n.min(100);
+                    }
+                }
+                "music_volume" => {
+                    if let Ok(n) = v.parse::<u8>() {
+                        s.music_vol = n.min(100);
+                    }
+                }
+                "ambience_volume" => {
+                    if let Ok(n) = v.parse::<u8>() {
+                        s.ambience_vol = n.min(100);
+                    }
+                }
+                "effects_volume" => {
+                    if let Ok(n) = v.parse::<u8>() {
+                        s.sfx_vol = n.min(100);
+                    }
+                }
                 _ => {}
             }
         }
@@ -354,10 +406,14 @@ pub enum SettingRow {
     Particles,
     ViewBob,
     Fov,
+    MasterVol,
+    MusicVol,
+    AmbienceVol,
+    SfxVol,
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 8] = [
+    pub const ALL: [SettingRow; 12] = [
         SettingRow::Preset,
         SettingRow::ViewDistance,
         SettingRow::Shadows,
@@ -366,7 +422,15 @@ impl SettingRow {
         SettingRow::Particles,
         SettingRow::ViewBob,
         SettingRow::Fov,
+        SettingRow::MasterVol,
+        SettingRow::MusicVol,
+        SettingRow::AmbienceVol,
+        SettingRow::SfxVol,
     ];
+
+    pub fn is_slider(self) -> bool {
+        matches!(self, SettingRow::Fov | SettingRow::MasterVol | SettingRow::MusicVol | SettingRow::AmbienceVol | SettingRow::SfxVol)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -378,6 +442,10 @@ impl SettingRow {
             SettingRow::Particles => "Particles",
             SettingRow::ViewBob => "Bob",
             SettingRow::Fov => "FOV",
+            SettingRow::MasterVol => "Master",
+            SettingRow::MusicVol => "Music",
+            SettingRow::AmbienceVol => "Ambience",
+            SettingRow::SfxVol => "Effects",
         }
     }
 
@@ -391,6 +459,10 @@ impl SettingRow {
             SettingRow::Particles => s.particles.name().into(),
             SettingRow::ViewBob => if s.view_bob { "On" } else { "Off" }.into(),
             SettingRow::Fov => format!("{}", s.fov_deg),
+            SettingRow::MasterVol => format!("{}%", s.master_vol),
+            SettingRow::MusicVol => format!("{}%", s.music_vol),
+            SettingRow::AmbienceVol => format!("{}%", s.ambience_vol),
+            SettingRow::SfxVol => format!("{}%", s.sfx_vol),
         }
     }
 
@@ -414,11 +486,16 @@ impl SettingRow {
             SettingRow::Particles => s.particles.index() as f32 / 2.0,
             SettingRow::ViewBob => if s.view_bob { 1.0 } else { 0.0 },
             SettingRow::Fov => s.fov_fraction(),
+            SettingRow::MasterVol => s.master_vol as f32 * 0.01,
+            SettingRow::MusicVol => s.music_vol as f32 * 0.01,
+            SettingRow::AmbienceVol => s.ambience_vol as f32 * 0.01,
+            SettingRow::SfxVol => s.sfx_vol as f32 * 0.01,
         }
     }
 
     pub fn step(self, s: &mut GraphicsSettings, dir: i32) {
         let forward = dir >= 0;
+        let d = if forward { 1 } else { -1 };
         match self {
             SettingRow::Preset => s.toggle_preset(),
             SettingRow::ViewDistance => s.view_distance = if forward { s.view_distance.next() } else { s.view_distance.prev() },
@@ -427,19 +504,28 @@ impl SettingRow {
             SettingRow::Clouds => s.clouds = !s.clouds,
             SettingRow::Particles => s.particles = if forward { s.particles.next() } else { s.particles.prev() },
             SettingRow::ViewBob => s.view_bob = !s.view_bob,
-            SettingRow::Fov => s.step_fov(if forward { 1 } else { -1 }),
+            SettingRow::Fov => s.step_fov(d),
+            SettingRow::MasterVol => GraphicsSettings::step_vol(&mut s.master_vol, d),
+            SettingRow::MusicVol => GraphicsSettings::step_vol(&mut s.music_vol, d),
+            SettingRow::AmbienceVol => GraphicsSettings::step_vol(&mut s.ambience_vol, d),
+            SettingRow::SfxVol => GraphicsSettings::step_vol(&mut s.sfx_vol, d),
         }
     }
 
     /// Set a row directly from a click fraction `0..=1` along its slider bar.
     pub fn set_fraction(self, s: &mut GraphicsSettings, frac: f32) {
         let f = frac.clamp(0.0, 1.0);
+        let snap_vol = || ((f * 100.0 / VOL_STEP as f32).round() as u8 * VOL_STEP).min(100);
         match self {
             SettingRow::Fov => {
                 let raw = FOV_MIN as f32 + f * (FOV_MAX - FOV_MIN) as f32;
                 let snapped = ((raw / FOV_STEP as f32).round() as u8) * FOV_STEP;
                 s.fov_deg = GraphicsSettings::clamp_fov(snapped);
             }
+            SettingRow::MasterVol => s.master_vol = snap_vol(),
+            SettingRow::MusicVol => s.music_vol = snap_vol(),
+            SettingRow::AmbienceVol => s.ambience_vol = snap_vol(),
+            SettingRow::SfxVol => s.sfx_vol = snap_vol(),
             _ => self.step(s, 1),
         }
     }
@@ -448,7 +534,7 @@ impl SettingRow {
 /// Apply a mouse click at `x` inside `rect` to setting `row`.
 pub fn click_row(rect: [f32; 4], row: SettingRow, settings: &mut GraphicsSettings, x: f32) {
     let [l, _, r, _] = rect;
-    if row == SettingRow::Fov {
+    if row.is_slider() {
         let frac = (x - l) / (r - l).max(1.0);
         let bar_frac = ((frac - 0.34) / 0.38).clamp(0.0, 1.0);
         row.set_fraction(settings, bar_frac);
@@ -515,6 +601,10 @@ mod tests {
             particles: ParticleAmount::Low,
             view_bob: false,
             fov_deg: 85,
+            master_vol: 60,
+            music_vol: 40,
+            ambience_vol: 90,
+            sfx_vol: 50,
         };
         assert_eq!(s.preset(), Preset::Custom);
         let text = s.to_text();
@@ -539,7 +629,7 @@ mod tests {
 
     #[test]
     fn settings_from_text_handles_bad_and_unknown_values() {
-        let raw = "unknown=123\nshadows=ultra\nfov=250\nclouds=bogus\nwater=simple\nparticles=off\nview_bob=off\n";
+        let raw = "unknown=123\nshadows=ultra\nfov=250\nclouds=bogus\nwater=simple\nparticles=off\nview_bob=off\nmaster_volume=250\nmusic_volume=30\nambience_volume=bad\neffects_volume=0\n";
         let s = GraphicsSettings::from_text(raw);
         assert_eq!(s.shadows, GraphicsSettings::default().shadows);
         assert_eq!(s.fov_deg, FOV_MAX);
@@ -547,6 +637,7 @@ mod tests {
         assert_eq!(s.water, WaterQuality::Simple);
         assert_eq!(s.particles, ParticleAmount::Off);
         assert!(!s.view_bob);
+        assert_eq!((s.master_vol, s.music_vol, s.ambience_vol, s.sfx_vol), (100, 30, AMBIENCE_VOL_DEFAULT, 0));
     }
 
     #[test]
