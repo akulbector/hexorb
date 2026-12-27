@@ -316,7 +316,7 @@ mod tests {
         use crate::defs::biomes::{GLASS_FLATS, GLOW_LAWNS};
         use crate::defs::blocks::{LUMEN_MOSS, VEILGLASS};
         let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
-        for (biome, ground, wanted, never) in [(GLOW_LAWNS, LUMEN_MOSS, [Kind::Veilback, Kind::Hushhound], None), (GLASS_FLATS, VEILGLASS, [Kind::Hushhound; 2], Some(Kind::Veilback))] {
+        for (biome, ground, wanted, never) in [(GLOW_LAWNS, LUMEN_MOSS, [Kind::Veilback, Kind::Hushhound], None), (GLASS_FLATS, VEILGLASS, [Kind::Hushhound, Kind::Bellcrab], Some(Kind::Veilback))] {
             let mut hollow = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
             hollow.realm = world::RealmId::HOLLOW;
             for t in hollow.tiles().collect::<Vec<_>>() {

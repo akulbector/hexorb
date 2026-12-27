@@ -632,6 +632,28 @@ creatures! {
             part([0.,0.7,-0.6],[0.04,0.04,0.14],CHALK_HIDE).raised(0.5),
         ]
     };
+    26 Bellcrab CreatureDef {
+        mount:None, tame:None, swims:false, farm:None, trade:None,
+        name:"Bellcrab",half_width:0.45,height:0.85,health:12.,speed:1.4,
+        behaviour:Behaviour::Wander,habitat:Habitat::Deep,biomes:&[GLASS_FLATS,CHIME_SPIRES],
+        call:None,warn:None,release:None,attack:HARMLESS,group:(2,3),sun_damage:0.,shot:None,
+        drops:&[(CHIMESTONE,1,1.),(SHARD,1,0.25)],
+        model:&[
+            part([0.,0.34,0.],[0.41,0.14,0.34],KEEPER_PLATE),
+            part([0.,0.51,-0.04],[0.34,0.09,0.26],VEIL),
+            part([0.,0.64,-0.06],[0.23,0.05,0.19],CHALK_HIDE),
+            pair([0.18,0.58,0.26],[0.035,0.15,0.035],CHALK_HIDE),
+            pair([0.18,0.74,0.26],[0.09,0.09,0.09],LUMEN_GLOW),
+            pair([0.18,0.75,0.34],[0.052,0.057,0.03],EYE),
+            pair([0.34,0.31,0.43],[0.07,0.06,0.14],KEEPER_PLATE),
+            pair([0.34,0.34,0.59],[0.13,0.11,0.1],VEIL),
+            pair([0.34,0.42,0.72],[0.09,0.035,0.11],CHALK_HIDE),
+            pair([0.34,0.28,0.72],[0.09,0.035,0.11],CHALK_HIDE),
+            limb([0.43,0.15,0.23],[0.06,0.15,0.05],CHALK_HIDE,1.),
+            limb([0.46,0.15,0.],[0.06,0.15,0.05],VEIL,-1.),
+            limb([0.43,0.15,-0.23],[0.06,0.15,0.05],CHALK_HIDE,1.),
+        ]
+    };
 }
 
 pub const JOBS:[Kind;6]=[Kind::CordSpinner,Kind::SeedPresser,Kind::SkyFocuser,Kind::MistCurer,Kind::BloomDyer,Kind::HearthBinder];
@@ -694,6 +716,15 @@ mod tests {
         assert!(top(0.) > 0.85 && top(1.) > 0.98, "{} at rest, {} winding up", top(0.), top(1.));
         let glows = |m: Material| FIGURE_LOOKS.iter().any(|(id, l)| *id == m && l.glow);
         assert!(d.model.iter().any(|p| p.swell > 0. && glows(p.look)), "the part that flares glows");
+    }
+
+    #[test]
+    fn bellcrabs_walk_in_small_groups_and_shed_chimestone() {
+        let crab = Kind::Bellcrab.def();
+        assert!(!Kind::Bellcrab.hostile());
+        assert_eq!(crab.biomes, &[GLASS_FLATS, CHIME_SPIRES]);
+        assert_eq!(crab.group, (2, 3));
+        assert!(crab.drops.contains(&(CHIMESTONE, 1, 1.)));
     }
 
     #[test]

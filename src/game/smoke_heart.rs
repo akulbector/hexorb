@@ -59,7 +59,7 @@ enum Step {
     Done,
 }
 
-const CREATURES: [Kind; 2] = [Kind::Veilback, Kind::Hushhound];
+const CREATURES: [Kind; 3] = [Kind::Veilback, Kind::Hushhound, Kind::Bellcrab];
 
 /// Something done on the frame after a picture, so the picture shows the
 /// moment before it.

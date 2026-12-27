@@ -633,6 +633,7 @@ items! {
     366 READING_STAND block_item("Reading stand", blocks::READING_STAND);
     367 DEW_SALT grouped(Group::Realm, ItemDef { name: "Dew salt", sprite: Some(sp::tinted(&sp::CRYSTALS,[0.42,0.97,0.69])), model: Model::Gem([0.42,0.97,0.69]), ..PLAIN });
     368 LENS_DUST grouped(Group::Realm, ItemDef { name: "Lens dust", sprite: Some(sp::tinted(&sp::CRYSTALS,[1.,0.47,0.61])), model: Model::Gem([1.,0.47,0.61]), ..PLAIN });
+    369 CALL_BELLCRAB call("Bellcrab callstone", Kind::Bellcrab);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
