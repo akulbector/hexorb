@@ -302,12 +302,18 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let night_col = mix(NIGHT_HOR, NIGHT_ZEN, sqrt(t));
     var col = mix(night_col, day_col, day);
 
-    // Weather overcast darkens and cools the sky.
+    // Weather overcast darkens and cools the sky; thunderstorms darken it further,
+    // and lightning flashes illuminate the clouds briefly.
     let wet = u.sky_fx.y;
+    let wind_storm = u.atm_fx.y;
     if wet > 0.001 {
-        let storm_day = mix(STORM_DAY_A, STORM_DAY_B, sqrt(t));
+        let storm_day = mix(STORM_DAY_A, STORM_DAY_B, sqrt(t)) * mix(1.0, 0.42, wind_storm * wet);
         let storm_col = mix(STORM_NIGHT, storm_day, day);
-        col = mix(col, storm_col, wet * 0.72);
+        col = mix(col, storm_col, clamp(wet * (0.72 + 0.24 * wind_storm), 0.0, 0.96));
+    }
+    let flash = u.atm_fx.z;
+    if flash > 0.001 {
+        col += vec3<f32>(0.55, 0.66, 0.92) * flash * (0.55 + 0.45 * t);
     }
     return col * atm;
 }
@@ -433,9 +439,13 @@ fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
 
     let amb_warm = mix(vec3<f32>(1.0), vec3<f32>(1.18, 0.86, 0.72), low_sun * 0.55);
     let wet = u.sky_fx.y;
+    let storm_dim = mix(1.0, 0.58, u.atm_fx.y * wet);
     var out: SkyParts;
-    out.ambient = mix(night_amb, day_amb, day) * amb_warm * mix(1.0, 0.62, wet);
-    out.direct = mix(night_dir, day_dir, day) * mix(1.0, 0.28, wet);
+    out.ambient = mix(night_amb, day_amb, day) * amb_warm * mix(1.0, 0.62, wet) * storm_dim;
+    out.direct = mix(night_dir, day_dir, day) * mix(1.0, 0.28, wet) * storm_dim;
+    if u.atm_fx.z > 0.001 {
+        out.ambient += vec3<f32>(0.36, 0.44, 0.65) * u.atm_fx.z;
+    }
     return out;
 }
 

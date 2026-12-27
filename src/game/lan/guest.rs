@@ -282,9 +282,19 @@ impl Game {
                     }
                 });
             }
-            Msg::Weather { wet, target, forced } => {
-                self.realm.weather.forced = forced;
-                self.realm.weather.apply_net(wet, target);
+            Msg::Weather { wet, target, storm, storm_target, drift, forced, forced_storm } => {
+                self.realm.weather.apply_net(world::weather::NetWeather {
+                    wet,
+                    target,
+                    storm,
+                    storm_target,
+                    drift,
+                    forced,
+                    forced_storm,
+                });
+            }
+            Msg::Lightning { pos, top, rod } => {
+                self.receive_lightning(Vec3::from(pos), Vec3::from(top), rod);
             }
             Msg::Moved { realm, dir, y } => self.guest_moved(realm, dir, y),
             Msg::StoreContents { cell, slots } => self.guest_store_contents(cell, slots),

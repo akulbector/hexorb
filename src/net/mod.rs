@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 29;
+pub const PROTOCOL: u32 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -237,7 +237,16 @@ pub enum Msg {
     /// host -> guest: authoritative planet weather intensity and target (0..=1)
     Courts(Vec<u8>),
     Mode(bool),
-    Weather { wet: f32, target: f32, forced: Option<crate::world::weather::Precip> },
+    /// host -> guest: authoritative planet weather intensity, storm, drift and override
+    Weather {
+        wet: f32,
+        target: f32,
+        storm: f32,
+        storm_target: f32,
+        drift: f32,
+        forced: Option<crate::world::weather::Precip>,
+        forced_storm: bool,
+    },
     /// guest -> host: the guest stepped into the well light in `cell`
     EnterWell { cell: u64 },
     /// guest -> host: the guest rang the delving bell in hotbar `slot` at
@@ -267,4 +276,6 @@ pub enum Msg {
     MapData { data: Vec<u8> },
     /// host -> guest: newly explored pixels on chart `id`
     MapPatch { id: u16, pixels: Vec<(u16, [u8; 3])> },
+    /// host -> guest: lightning bolt strike from `top` down to `pos`
+    Lightning { pos: [f32; 3], top: [f32; 3], rod: bool },
 }

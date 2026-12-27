@@ -668,6 +668,8 @@ items! {
     390 CALL_SAND_TURTLE call("Sand turtle callstone", Kind::SandTurtle);
     391 CALL_TIDE_RUNNER call("Tide runner callstone", Kind::TideRunner);
     392 CALL_TRENCH_MAW call("Trench maw callstone", Kind::TrenchMaw);
+    393 LIGHTNING_ROD pictured(grouped(Group::Signals, block_item("Lightning rod", blocks::LIGHTNING_ROD)), sp::drawn(&sp::LIGHTNING_ROD, sp::SIGNAL_PAL));
+    394 PLACE_SPARK_FIRE pictured(builder(Group::Blocks, block_item("Storm fire", blocks::SPARK_FIRE)), sp::drawn(&sp::SPARK_FIRE, sp::SIGNAL_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

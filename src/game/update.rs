@@ -140,6 +140,7 @@ impl Game {
         self.check_well();
         self.step_travel(dt);
         self.advance_world(guest, dt);
+        self.step_storm(guest, dt);
 
         self.update_mobs(dt, guest);
         self.update_drops(dt);
@@ -174,18 +175,13 @@ impl Game {
         if !self.orbit {
             let eye = self.player.eye_world(self.realm.world.spec());
             let tile = self.player.body.tile;
-            let precip = self.realm.weather.precipitation(
-                self.realm.world.biome(tile),
-                self.player.body.y.floor() as i32,
-                self.realm.world.spec().sea_level,
-            );
-            if precip != world::weather::Precip::None && self.realm.weather.wet > 0.05 {
-                self.particles.emit_weather(
+            let lw = self.local_weather();
+            if lw.precip != world::weather::Precip::None && lw.wet > 0.05 {
+                self.particles.emit_weather_local(
                     &self.realm.world,
                     eye,
                     tile,
-                    self.realm.weather.wet,
-                    precip == world::weather::Precip::Snow,
+                    &lw,
                     self.settings.particles,
                 );
             }
@@ -510,8 +506,9 @@ impl Game {
         let sun_dot = self.player.up().dot(self.sun_dir());
         let is_day = sun_dot > -0.05;
         let biome = self.realm.world.biome(tile);
-        let wet = if vault { 0.0 } else { self.realm.weather.wet };
-        let precip = self.realm.weather.precipitation(biome, y, spec.sea_level);
+        let lw = self.local_weather();
+        let wet = if vault { 0.0 } else { lw.wet };
+        let precip = lw.precip;
 
         let near_court = !vault && self.near_any_court();
         let hollow = self.realm.id == crate::defs::realms::RealmId::HOLLOW;

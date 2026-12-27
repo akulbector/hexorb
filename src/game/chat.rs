@@ -90,6 +90,15 @@ impl Game {
         let key = match s {
             "/time day" => KeyK, "/time night" => KeyN,
             "/weather clear" => KeyY, "/weather rain" => KeyU, "/weather snow" => KeyI,
+            "/weather storm" => {
+                if self.under_vault() {
+                    self.chat.push("No sky".into());
+                } else {
+                    self.realm.weather.set_forced_storm();
+                    self.broadcast_weather();
+                }
+                return;
+            }
             "/seed" => return self.chat.push(format!("Seed {}", self.world_seed)),
             _ => {
                 if let Some(name) = s.strip_prefix("/tp ") && matches!(self.role, Role::Host(_)) {

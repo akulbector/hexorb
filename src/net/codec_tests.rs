@@ -123,7 +123,16 @@ fn every_message() -> Vec<Msg> {
         Msg::Bed { cell: 9_000_000_000 },
         Msg::BedReply { cell: 55, result: BedResult::Sleep },
         Msg::Wake,
-        Msg::Weather { forced: Some(world::weather::Precip::Snow), wet: 0.75, target: 1.0 },
+        Msg::Weather {
+            forced: Some(world::weather::Precip::Snow),
+            wet: 0.75,
+            target: 1.0,
+            storm: 0.4,
+            storm_target: 1.0,
+            drift: 1.25,
+            forced_storm: true,
+        },
+        Msg::Lightning { pos: [10.0, 20.0, 30.0], top: [10.0, 64.0, 30.0], rod: true },
         Msg::Courts(vec![1]),
         Msg::KnownCourts { courts: vec![42, 1234, 98765] },
         Msg::MapData { data: vec![1, 0, 0, 0, 0, 128, 63] },
@@ -220,9 +229,9 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 42, "a message type is missing from the test");
+    assert_eq!(tags.len(), 43, "a message type is missing from the test");
     for m in &all {
-        if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
+        if matches!(m, Msg::Weather { .. } | Msg::Lightning { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();
             *bytes.last_mut().unwrap() = 255;
             assert!(Msg::decode(&bytes[4..]).is_err());
@@ -305,11 +314,15 @@ fn truncated_and_garbage_packets_are_refused() {
     }
     // invalid weather values must be rejected
     for bad in [
-        Msg::Weather { forced: None, wet: f32::NAN, target: 0.0 },
-        Msg::Weather { forced: None, wet: f32::INFINITY, target: 0.0 },
-        Msg::Weather { forced: None, wet: -0.1, target: 0.0 },
-        Msg::Weather { forced: None, wet: 1.2, target: 0.0 },
-        Msg::Weather { forced: None, wet: 0.5, target: 1.5 },
+        Msg::Weather { forced: None, wet: f32::NAN, target: 0.0, storm: 0.0, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: f32::INFINITY, target: 0.0, storm: 0.0, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: -0.1, target: 0.0, storm: 0.0, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: 1.2, target: 0.0, storm: 0.0, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: 0.5, target: 1.5, storm: 0.0, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: 0.5, target: 0.5, storm: 1.2, storm_target: 0.0, drift: 0.0, forced_storm: false },
+        Msg::Weather { forced: None, wet: 0.5, target: 0.5, storm: 0.0, storm_target: 0.0, drift: f32::NAN, forced_storm: false },
+        Msg::Lightning { pos: [f32::NAN, 0.0, 0.0], top: [0.0, 10.0, 0.0], rod: false },
+        Msg::Lightning { pos: [0.0, 0.0, 0.0], top: [0.0, f32::INFINITY, 0.0], rod: true },
     ] {
         let one = bad.encode();
         assert!(Msg::decode(&one[4..]).is_err(), "accepted bad weather {bad:?}");

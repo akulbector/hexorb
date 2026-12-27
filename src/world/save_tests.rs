@@ -45,11 +45,15 @@ fn save_and_load_round_trip() {
     gslots[4].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:2});
     gslots[20] = Stack::new(craft::IRON_BAR, 16);
     let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.,..Default::default()}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
+    let mut weather = weather::Weather::new(w.seed);
+    weather.set_forced_storm();
+    w.saved_weather = Some(weather);
     w.save(&path, &state, &others, &[]).unwrap();
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V10);
+    assert_eq!(&data[..8], MAGIC_V11);
+    assert_eq!(f.weather, Some(weather));
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);
     assert_eq!(f.state, state);

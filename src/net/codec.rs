@@ -272,7 +272,15 @@ fn get_hurt(r: &mut R) -> Result<Msg, String> {
 fn get_weather(r: &mut R) -> Result<Msg, String> {
     let wet = r.f32()?;
     let target = r.f32()?;
-    if !wet.is_finite() || !target.is_finite() || !(0.0..=1.0).contains(&wet) || !(0.0..=1.0).contains(&target) {
+    let storm = r.f32()?;
+    let storm_target = r.f32()?;
+    let drift = r.f32()?;
+    if ![wet, target, storm, storm_target, drift].iter().all(|v| v.is_finite())
+        || !(0.0..=1.0).contains(&wet)
+        || !(0.0..=1.0).contains(&target)
+        || !(0.0..=1.0).contains(&storm)
+        || !(0.0..=1.0).contains(&storm_target)
+    {
         return Err("invalid weather".into());
     }
     use crate::world::weather::Precip;
@@ -280,7 +288,26 @@ fn get_weather(r: &mut R) -> Result<Msg, String> {
         0 => None, 1 => Some(Precip::Rain), 2 => Some(Precip::Snow), 3 => Some(Precip::None),
         _ => return Err("Invalid precipitation".into()),
     };
-    Ok(Msg::Weather { wet, target, forced })
+    let forced_storm = match r.u8()? {
+        0 => false,
+        1 => true,
+        _ => return Err("Invalid storm flag".into()),
+    };
+    Ok(Msg::Weather { wet, target, storm, storm_target, drift, forced, forced_storm })
+}
+
+fn get_lightning(r: &mut R) -> Result<Msg, String> {
+    let pos = r.v3()?;
+    let top = r.v3()?;
+    let rod = match r.u8()? {
+        0 => false,
+        1 => true,
+        _ => return Err("Invalid lightning flag".into()),
+    };
+    if !pos.iter().all(|v| v.is_finite()) || !top.iter().all(|v| v.is_finite()) {
+        return Err("Invalid lightning coordinates".into());
+    }
+    Ok(Msg::Lightning { pos, top, rod })
 }
 
 fn get_moved(r: &mut R) -> Result<Msg, String> {
@@ -429,6 +456,7 @@ impl Msg {
             Msg::MapData { .. } => 43,
             Msg::MapPatch { .. } => 44,
             Msg::Ending => 45,
+            Msg::Lightning { .. } => 46,
         }
     }
 
@@ -543,13 +571,22 @@ impl Msg {
                 w.v3(*dir);
                 w.f32(*y);
             }
-            Msg::Weather { wet, target, forced } => {
+            Msg::Weather { wet, target, storm, storm_target, drift, forced, forced_storm } => {
                 w.f32(*wet);
                 w.f32(*target);
+                w.f32(*storm);
+                w.f32(*storm_target);
+                w.f32(*drift);
                 use crate::world::weather::Precip;
                 w.u8(match forced {
                     None => 0, Some(Precip::Rain) => 1, Some(Precip::Snow) => 2, Some(Precip::None) => 3,
                 });
+                w.u8(*forced_storm as u8);
+            }
+            Msg::Lightning { pos, top, rod } => {
+                w.v3(*pos);
+                w.v3(*top);
+                w.u8(*rod as u8);
             }
         }
     }
@@ -689,6 +726,7 @@ impl Msg {
                 }
                 Msg::MapPatch { id, pixels }
             }
+            46 => get_lightning(&mut r)?,
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

@@ -169,6 +169,8 @@ pub struct World {
     pub music_boxes: HashMap<(u32, i32), u8>,
     /// bound regional charts saved with this world
     pub maps: maps::MapBook,
+    /// latest weather snapshot written to save files
+    pub saved_weather: Option<weather::Weather>,
     /// cells where a signal part or a gate came or went, for
     /// `game::signal` to look at around them; guests clear it unread
     pub signal_dirty: Vec<Cell>,
@@ -222,6 +224,7 @@ impl World {
             markers: HashMap::new(),
             music_boxes: HashMap::new(),
             maps: maps::MapBook::default(),
+            saved_weather: None,
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
             extra_nests: HashSet::new(),

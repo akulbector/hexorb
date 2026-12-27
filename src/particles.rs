@@ -482,15 +482,38 @@ impl Particles {
         snow: bool,
         amount: ParticleAmount,
     ) {
+        let lw = world::weather::LocalWeather {
+            wet,
+            storm: 0.0,
+            precip: if snow { world::weather::Precip::Snow } else { world::weather::Precip::Rain },
+            wind_dir: Vec3::ZERO,
+            wind_strength: 0.0,
+        };
+        self.emit_weather_local(world, eye, center_tile, &lw, amount);
+    }
+
+    /// Spawn rain or snow using local regional weather (heavier in storms, tilted by wind).
+    pub fn emit_weather_local(
+        &mut self,
+        world: &World,
+        eye: Vec3,
+        center_tile: u32,
+        lw: &world::weather::LocalWeather,
+        amount: ParticleAmount,
+    ) {
         let budget = amount.budget().min(MAX_PARTICLES);
-        if budget == 0 || wet <= 0.05 {
+        if budget == 0 || lw.wet <= 0.05 || lw.precip == world::weather::Precip::None {
             return;
         }
+        let snow = lw.precip == world::weather::Precip::Snow;
         let kind = if snow { ParticleKind::Snow } else { ParticleKind::Rain };
-        let tries = ((if snow { 14.0 } else { 28.0 }) * wet * amount.scale()).round() as usize;
+        let heavy = if snow { 1.0 + 0.35 * lw.storm } else { 1.0 + 0.85 * lw.storm };
+        let tries = ((if snow { 14.0 } else { 28.0 }) * lw.wet * heavy * amount.scale()).round() as usize;
         let up = eye.normalize_or(Vec3::Y);
         let (e1, e2) = planet::tangent_frame(up);
         let spec = world.spec();
+        let wind = lw.wind_dir * lw.wind_strength;
+        let wind_tang = wind - up * wind.dot(up);
         for _ in 0..tries {
             if self.list.len() >= budget {
                 break;
@@ -511,10 +534,11 @@ impl Particles {
             let col = match row.look {
                 ParticleLook::Fixed(c) | ParticleLook::Dynamic(c) => c,
             };
+            let wind_push = wind_tang * if snow { 3.2 } else { 5.8 };
             self.list.push(LiveParticle {
                 kind,
                 pos,
-                vel: side * row.speed.0 + up * row.speed.1,
+                vel: side * row.speed.0 + wind_push + up * row.speed.1,
                 age: 0.0,
                 max_life,
                 color: col,

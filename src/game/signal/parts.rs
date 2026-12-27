@@ -22,6 +22,7 @@ pub const TORCH_DELAY: u64 = 1;
 pub const BUTTON_TICKS: u64 = 15;
 pub const PLATE_TICKS: u64 = 10;
 pub const SENSOR_TICKS: u64 = 30;
+pub const ROD_TICKS: u64 = 30;
 pub const NOTES: u8 = 8;
 
 /// The column beside `t` across side `side`, if it has that side.
@@ -59,6 +60,7 @@ fn gives(w: &World, from: (u32, i32), to: (u32, i32)) -> u8 {
     match v.block().def().signal {
         Some(Signal::Wire) => v.state().min(RANGE),
         Some(Signal::Lever | Signal::Button | Signal::Plate | Signal::Sensor { .. }) => on(v.state() & 1 == 1),
+        Some(Signal::Rod { lit: true }) => RANGE,
         Some(Signal::Torch { lit: true }) => on(to.1 >= from.1 && (to.1 > from.1 || side_tile(w, from.0, v.state()) != Some(to.0))),
         Some(Signal::Repeater) => on(v.state() & REPEATER_ON != 0 && to.1 == from.1 && side_tile(w, from.0, v.state() & 7) == Some(to.0)),
         _ => 0,
@@ -204,6 +206,11 @@ impl Signals {
                     let piece = (s & 7) % crate::sound::music::BOX_PIECE_COUNT;
                     let next = if s & STRUCK == 0 { piece | STRUCK } else { piece };
                     w.set_edit(at.0, at.1, Voxel::new(v.block(), next));
+                }
+            }
+            Signal::Rod { lit } => {
+                if lit && !self.set_pending(c) {
+                    self.set_later(c, Voxel::new(world::LIGHTNING_ROD, 0), ROD_TICKS);
                 }
             }
         }

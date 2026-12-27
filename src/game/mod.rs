@@ -43,6 +43,7 @@ mod overlays;
 mod save;
 mod signal;
 mod storage;
+mod storm;
 mod smoke;
 mod smoke_build;
 mod smoke_field;
@@ -240,6 +241,8 @@ struct Game {
     hand_buf: Vec<mesh::Vertex>,
     /// table-driven particle pool (chips, splashes, embers, rain, snow, bursts)
     particles: crate::particles::Particles,
+    /// active lightning bolts, sky flash, and delayed thunder
+    storm: storm::StormFx,
     // ---- LAN play
     role: Role,
     name: String,
@@ -442,6 +445,7 @@ impl Game {
             crack_buf: Vec::with_capacity(64),
             hand_buf: Vec::with_capacity(256),
             particles: crate::particles::Particles::new(seed),
+            storm: storm::StormFx::default(),
             role: Role::Single,
             name: lan::default_name(),
             sim_steps: 0,

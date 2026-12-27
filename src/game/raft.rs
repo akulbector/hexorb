@@ -62,7 +62,7 @@ impl Raft {
         self.heading = if h.length_squared() < 1e-8 { planet::tangent_frame(up).0 } else { h.normalize() };
     }
 
-    pub fn step(&mut self, world: &World, dt: f32) {
+    pub fn step(&mut self, world: &World, wind: Vec3, dt: f32) {
         let (fwd, turn) = if self.riders[0].is_some() { self.steer } else { (0, 0) };
         if turn != 0 {
             let q = Quat::from_axis_angle(self.body.dir, -(turn as f32) * RAFT_TURN_RATE * dt);
@@ -76,7 +76,12 @@ impl Raft {
         } else {
             RAFT_LAND_SPEED
         };
-        let wish = self.heading * (fwd as f32 * speed);
+        let mut wish = self.heading * (fwd as f32 * speed);
+        if on_water && wind.length_squared() > 1e-6 {
+            // Project wind onto local tangent plane and gently push floating rafts.
+            let tang = wind - self.body.dir * wind.dot(self.body.dir);
+            wish += tang * 1.45;
+        }
         let (gravity, vy_override) = if let Some(surf) = water_here {
             let target_y = surf - 0.14;
             let vy = ((target_y - self.body.y) * 9.0).clamp(-4.0, 5.0);
@@ -403,16 +408,28 @@ impl Game {
     }
 
     pub(super) fn update_rafts(&mut self, dt: f32) {
+        let has_weather = self.realm.id.def().weather;
+        let wind_at = |world: &World, weather: &world::weather::Weather, r: &Raft| -> Vec3 {
+            if !has_weather {
+                return Vec3::ZERO;
+            }
+            let lw = weather.sample(r.body.dir, world.biome(r.body.tile), r.body.y.floor() as i32, world.spec().sea_level);
+            // Only noticeable wind gusts push the raft.
+            let gust = ((lw.wind_strength - 0.35) / 0.65).clamp(0.0, 1.0);
+            lw.wind_dir * gust
+        };
         if self.role.is_guest() {
             // Predict only the raft this guest is driving for smooth motion.
             let pid = self.local_player_id();
             if let Some((ri, 0)) = self.realm.rafts.rider_seat(pid) {
-                self.realm.rafts.list[ri].step(&self.realm.world, dt);
+                let wind = wind_at(&self.realm.world, &self.realm.weather, &self.realm.rafts.list[ri]);
+                self.realm.rafts.list[ri].step(&self.realm.world, wind, dt);
             }
             return;
         }
         for r in &mut self.realm.rafts.list {
-            r.step(&self.realm.world, dt);
+            let wind = wind_at(&self.realm.world, &self.realm.weather, r);
+            r.step(&self.realm.world, wind, dt);
         }
     }
 

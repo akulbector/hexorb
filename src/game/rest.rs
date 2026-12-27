@@ -214,6 +214,10 @@ impl Game {
         if let Some(t) = next_morning(self.time, &ups[..n]) {
             self.time = t;
             self.wake();
+            if self.realm.weather.wet > 0.0 || self.realm.weather.storm > 0.0 || self.realm.weather.target > 0.0 {
+                self.realm.weather.clear_storm();
+                self.broadcast_weather();
+            }
             if let Role::Host(h) = &mut self.role {
                 for c in &mut h.clients { c.sleeping_at = None; }
             }

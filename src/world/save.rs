@@ -38,6 +38,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V11: &[u8; 8] = b"HEXW0011";
 const MAGIC_V10: &[u8; 8] = b"HEXW0010";
 const MAGIC_V9:&[u8;8]=b"HEXW0009";
 const MAGIC_V8:&[u8;8]=b"HEXW0008";
@@ -72,6 +73,7 @@ mod section {
     pub const SPAWNS: &str = "spawns";
     pub const EDITS: &str = "edits";
     pub const MAPS: &str = "maps";
+    pub const WEATHER: &str = "weather";
 }
 
 /// What a save file holds about one player.
@@ -101,6 +103,8 @@ pub struct SaveFile {
     pub players: Vec<(String, SaveState)>,
     /// bound regional charts saved with the world
     pub maps: maps::MapBook,
+    /// saved planet weather state (absent in saves before format 11)
+    pub weather: Option<weather::Weather>,
     /// sections this version does not read, to be written back as they are
     pub kept: Vec<(String, Vec<u8>)>,
 }
@@ -241,10 +245,10 @@ impl World {
         write_atomic(std::path::Path::new(path), &out.0)
     }
 
-    /// A save in format 10; a world folder keeps its edits in other files.
+    /// A save in format 11; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V10);
+        out.0.extend_from_slice(MAGIC_V11);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -292,6 +296,9 @@ impl World {
         if !self.maps.charts.is_empty() {
             put_section(&mut out, section::MAPS, |w| self.maps.write(w));
         }
+        if let Some(ref weather) = self.saved_weather {
+            put_section(&mut out, section::WEATHER, |w| weather.write(w));
+        }
         if with_edits {
             self.put_edits(&mut out);
         }
@@ -329,7 +336,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
+            m if m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
             m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, if m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 { Vitals::with_xp } else { Vitals::legacy }),
             _ => None,
         }
@@ -371,6 +378,7 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
     let mut vitals=HashMap::new();
     let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
     let mut maps = maps::MapBook::default();
+    let mut weather_bytes: Option<Vec<u8>> = None;
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
@@ -438,6 +446,9 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
                     return None;
                 }
             }
+            section::WEATHER => {
+                weather_bytes = Some(body);
+            }
             section::EDITS if b.u16().ok()? == 0 => {
                 let n = b.count(6).ok()?;
                 edits.reserve(n.min(1 << 24));
@@ -467,7 +478,19 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
             p.spawn = Some(s);
         }
     }
-    Some(SaveFile { seed: seed?, gen_version, state, edits, players, maps, kept, entities })
+    let seed = seed?;
+    let weather = match weather_bytes {
+        Some(bytes) => {
+            let mut wb = R::new(&bytes);
+            let w = weather::Weather::read(&mut wb, seed).ok()?;
+            if !wb.done() {
+                return None;
+            }
+            Some(w)
+        }
+        None => None,
+    };
+    Some(SaveFile { seed, gen_version, state, edits, players, maps, weather, kept, entities })
 }
 
 #[cfg(test)]

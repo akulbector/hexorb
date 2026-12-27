@@ -15,13 +15,16 @@ fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) li
     let uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
     if ((data >> 8u) & 3u) == 3u && uv.y > 0.05 {
         let m = unpack_mat(data);
-        let sway = looks[m].c.g;
+        let base_sway = looks[m].c.g;
+        let wind = u.atm_fx.y;
+        let sway = base_sway + wind * 0.14;
         if sway > 0.001 {
             let up = normalize(pos);
             let ref_u = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(up.y) > 0.9);
             let side = normalize(cross(up, ref_u));
             let fwd = cross(up, side);
-            let phase = dot(pos, vec3<f32>(1.7, 1.3, 2.1)) + u.cam.w * 2.1;
+            let speed = 2.1 + wind * 3.2;
+            let phase = dot(pos, vec3<f32>(1.7, 1.3, 2.1)) + u.cam.w * speed;
             p += (side * sin(phase) + fwd * cos(phase * 0.77)) * (sway * uv.y);
         }
     }
@@ -185,6 +188,12 @@ fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
             let stem = (x == 3 || x == 4) && y <= 3;
             keep = orb || stem;
             accent = orb;
+        }
+        case 14u: {
+            // Storm fire: jagged crackling flames with bright yellow core
+            let h = select(select(select(0, 4, x == 1 || x == 6), 7, x == 3 || x == 4), 5, x == 2 || x == 5);
+            keep = y < h && (y < 3 || ((x + y) & 1) == 0 || x == 3 || x == 4);
+            accent = y >= 1 && y <= 4 && x >= 2 && x <= 5;
         }
         default: {
             // Prism sprout: angled crystal shards rising from base

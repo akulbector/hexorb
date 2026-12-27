@@ -75,6 +75,8 @@ pub enum Sfx {
     KeeperCry,
     /// a heart gate opening
     GateOpen,
+    /// thunder clap and rolling rumble after a lightning strike, loudness 0..1
+    Thunder(f32),
 }
 
 #[derive(Clone, Copy)]
@@ -255,7 +257,8 @@ impl SfxPool {
             | Sfx::ShardBurst(_)
             | Sfx::StiltClack(_)
             | Sfx::StiltDraw(_)
-            | Sfx::StiltSpit(_) => Self::night_voice(v, s),
+            | Sfx::StiltSpit(_)
+            | Sfx::Thunder(_) => Self::night_voice(v, s),
             Sfx::WaderHoot(_) | Sfx::RamSnort(_) | Sfx::RamStamp(_) | Sfx::ShellChime(_) | Sfx::MiteHiss(_) => {
                 Self::deep_voice(v, s)
             }
@@ -448,6 +451,23 @@ impl SfxPool {
                 let mut n = Self::voice(Wave::Noise, 0.0, 0.0, 0.1, 0.2 * g);
                 n.lp = 0.3;
                 v.push(n);
+            }
+            Sfx::Thunder(g) => {
+                let g = g.clamp(0.05, 1.0);
+                // Sharp initial crack followed by a long low-passed rolling rumble.
+                let mut crack = Self::voice(Wave::Noise, 0.0, 0.0, 0.32, 0.55 * g);
+                crack.lp = 0.28;
+                crack.attack = 0.008;
+                v.push(crack);
+                let mut rumble = Self::voice(Wave::Noise, 0.0, 0.0, 2.2, 0.52 * g);
+                rumble.lp = 0.045;
+                rumble.attack = 0.09;
+                rumble.delay = 0.05;
+                v.push(rumble);
+                let mut boom = Self::voice(Wave::Sine, 72.0, 32.0, 1.4, 0.38 * g);
+                boom.attack = 0.04;
+                boom.delay = 0.03;
+                v.push(boom);
             }
             _ => {}
         }

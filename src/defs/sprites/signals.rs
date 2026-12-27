@@ -121,6 +121,44 @@ pub const SIGNAL_TORCH: Grid = [
     "....kkkkkkkk....",
 ];
 
+pub const LIGHTNING_ROD: Grid = [
+    ".......kk.......",
+    "......kCCk......",
+    ".....kCGGCk.....",
+    "......kCCk......",
+    ".......kk.......",
+    "......kCck......",
+    "......kCck......",
+    ".....kCCcck.....",
+    "......kCck......",
+    "......kCck......",
+    "......kCck......",
+    ".....kCCcck.....",
+    "....kCCcccck....",
+    "...kCCCCCCCCk...",
+    "...kcccccccck...",
+    "...kkkkkkkkkk...",
+];
+
+pub const SPARK_FIRE: Grid = [
+    "................",
+    ".......kk.......",
+    "......kGGk......",
+    ".....kGggGk.....",
+    "....kggGrrgk....",
+    "...kgrGggRrk....",
+    "..krrgGGgRrrk...",
+    "..krgGggGgRrk...",
+    ".krrgGggGgrrrk..",
+    ".krgGggggGgrrk..",
+    ".krrggggggrrrk..",
+    "..krrrgggrrrk...",
+    "..krrrrrrrrrk...",
+    "...krrrrrrrk....",
+    "....kkkkkkk.....",
+    "................",
+];
+
 pub const REPEATER: Grid = [
     "................",
     "................",

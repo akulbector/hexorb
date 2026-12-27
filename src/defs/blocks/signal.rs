@@ -35,6 +35,8 @@ pub enum Signal {
     Chime,
     /// plays one of the pieces when clicked or given a signal
     MusicBox,
+    /// attracts nearby lightning strikes and emits a signal pulse when struck
+    Rod { lit: bool },
 }
 
 // Signal parts that stand on a block, taken by hand at once.

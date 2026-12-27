@@ -10,6 +10,9 @@ impl Game {
         }
         self.realm.world.kept_sections = f.kept;
         self.realm.world.maps = f.maps;
+        if let Some(w) = f.weather {
+            self.realm.weather = w;
+        }
         if f.gen_version < world::OLDEST_KEPT_GENERATOR {
             println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::OLDEST_KEPT_GENERATOR, f.edits.len());
             for (n, mut st) in f.players {
@@ -178,6 +181,7 @@ mod tests {
             edits: vec![(g.realm.world.cell_index(5, 41) as u32, world::BRICK.into())],
             players: Vec::new(),
             maps: Default::default(),
+            weather: None,
             kept: Vec::new(),
         };
         let safe_spawn = g.spawn;
@@ -205,6 +209,7 @@ mod tests {
             edits: vec![(g.realm.world.legacy_cell(g.realm.world.cell_index(5, 41)).unwrap(), world::BRICK.into())],
             players: Vec::new(),
             maps: Default::default(),
+            weather: None,
             kept: Vec::new(),
         };
         g.load_save_file(save);

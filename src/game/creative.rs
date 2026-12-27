@@ -5,7 +5,15 @@ use world::weather::{Precip, Weather};
 
 impl Weather {
     pub(super) fn message(&self) -> Msg {
-        Msg::Weather { wet: self.wet, target: self.target, forced: self.forced }
+        Msg::Weather {
+            wet: self.wet,
+            target: self.target,
+            storm: self.storm,
+            storm_target: self.storm_target,
+            drift: self.drift,
+            forced: self.forced,
+            forced_storm: self.forced_storm,
+        }
     }
 }
 

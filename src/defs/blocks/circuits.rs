@@ -34,3 +34,28 @@ pub(super) const ROW_PUSH_ARM: BlockDef = BlockDef { name: "Pusher arm", hardnes
 pub(super) const ROW_DROPPER: BlockDef = BlockDef { storage: 9, ..machine("Dropper", items::DROPPER, Signal::Dropper, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Bricks, [0.20, 0.20, 0.22], [0.0; 3])) };
 
 pub(super) const ROW_CHIME: BlockDef = machine("Chime", items::CHIME, Signal::Chime, Look::speckle([0.78, 0.80, 0.84], 0.9, 0.12).with(Pattern::Rings, [0.86, 0.66, 0.30], [0.60, 0.62, 0.66]));
+
+pub(super) const ROW_LIGHTNING_ROD: BlockDef = BlockDef {
+    flip: Some(LIGHTNING_ROD_LIT),
+    hardness: 0.6,
+    tool: ToolClass::Pick,
+    ..part("Lightning rod", items::LIGHTNING_ROD, Signal::Rod { lit: false }, Look::speckle([0.78, 0.44, 0.24], 0.88, 0.18))
+};
+
+pub(super) const ROW_LIGHTNING_ROD_LIT: BlockDef = BlockDef {
+    flip: Some(LIGHTNING_ROD),
+    hardness: 0.6,
+    tool: ToolClass::Pick,
+    light: 12,
+    ..part("Charged lightning rod", items::LIGHTNING_ROD, Signal::Rod { lit: true }, Look::flat([0.72, 0.94, 1.0]).glowing())
+};
+
+pub(super) const ROW_SPARK_FIRE: BlockDef = BlockDef {
+    name: "Storm fire",
+    light: 13,
+    scalds: 3.0,
+    tick: Some((90, 60, Tick::Burnout(AIR))),
+    look: Look::flat([1.0, 0.56, 0.12]).with(Pattern::Plant, [1.0, 0.92, 0.42], [14.0, 0.0, 0.0]).glowing(),
+    colour: [1.0, 0.56, 0.12],
+    ..PLANT
+};

@@ -87,6 +87,7 @@ impl Game {
         self.realm.drops.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
         self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
+        self.storm.mesh_bolts(&mut self.mob_buf);
         self.mesh_keeper();
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);
@@ -231,13 +232,11 @@ impl Game {
             _ => fog_density,
         };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
-        let precip = self.realm.weather.precipitation(
-            self.realm.world.biome(self.player.body.tile),
-            self.player.body.y.floor() as i32,
-            spec.sea_level,
-        );
-        let weather_wet = if self.orbit { self.realm.weather.wet * 0.5 } else { self.realm.weather.wet };
-        let weather_snow = if precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
+        let lw = self.local_weather();
+        let weather_wet = if self.orbit { self.realm.weather.wet * 0.5 } else { lw.wet };
+        let weather_snow = if lw.precip == world::weather::Precip::Snow { 1.0 } else { 0.0 };
+        let wind_storm = if self.orbit { 0.0 } else { lw.wind_strength.max(lw.storm) };
+        let flash = if self.orbit { 0.0 } else { self.storm.flash };
         let tint_lin = Vec3::new(tint.x.max(0.0).powf(2.2), tint.y.max(0.0).powf(2.2), tint.z.max(0.0).powf(2.2));
         let drift_a0 = self.time * 0.0042 * (145.0 / sea_r.max(36.0));
         let (drift_s0, drift_c0) = drift_a0.sin_cos();
@@ -259,7 +258,7 @@ impl Game {
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
             realm: [if vault { 1.0 } else { 0.0 }, seams, drift_c0, drift_s0],
             hollow,
-            atm_fx: [uw_depth, 0.0, 0.0, 0.0],
+            atm_fx: [uw_depth, wind_storm, flash, 0.0],
             lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {

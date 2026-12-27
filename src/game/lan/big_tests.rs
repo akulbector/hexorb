@@ -81,9 +81,18 @@ fn host_and_guest_agree_on_weather_on_join_and_change() {
     step_all(&mut [&mut h, &mut g], 10);
     assert!((g.realm.weather.wet - 0.85).abs() < 0.05 && (g.realm.weather.target - 0.85).abs() < 0.01, "guest should inherit host weather on join: {:?}", g.realm.weather);
 
+    // Host triggers a thunderstorm and a lightning bolt; guest receives both.
+    h.realm.weather.set_forced_storm();
+    h.broadcast_weather();
+    let strike_t = h.player.body.tile;
+    assert!(h.trigger_lightning(strike_t).is_some());
+    step_all(&mut [&mut h, &mut g], 10);
+    assert!(g.realm.weather.storm > 0.9 && g.realm.weather.forced_storm, "guest should inherit thunderstorm");
+    assert!(g.storm.flash > 0.0 || !g.storm.thunder.is_empty(), "guest should receive host lightning strike");
+
     // Host clears the storm and notifies guests.
     h.realm.weather.set_forced(0.0);
     h.broadcast_weather();
     step_all(&mut [&mut h, &mut g], 15);
-    assert!(g.realm.weather.wet < 0.05 && g.realm.weather.target == 0.0, "guest should match cleared weather: {:?}", g.realm.weather);
+    assert!(g.realm.weather.wet < 0.05 && g.realm.weather.target == 0.0 && g.realm.weather.storm < 0.05, "guest should match cleared weather: {:?}", g.realm.weather);
 }
