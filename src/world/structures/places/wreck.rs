@@ -173,8 +173,12 @@ impl PlaceBuilder<'_> {
             self.put_crate((2, 0), k + 2);
         }
         // A single narrow spar leans aft in two connected steps.
-        for (q, dy) in [(1, 2), (1, 3), (0, 3), (0, 4), (0, 5), (-1, 5), (-1, 6)] {
-            self.put((q, 0), k + dy, FENCE);
+        for (q, dy) in [(1, 2), (1, 3), (0, 4), (0, 5), (-1, 6)] {
+            if let Some(col) = self.column((q, 0))
+                && let Some(cell) = col.get_mut((k + dy) as usize)
+            {
+                *cell = Voxel::new(FENCE, 1);
+            }
         }
     }
 }

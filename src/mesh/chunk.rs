@@ -141,6 +141,25 @@ fn emit_bench(c:&CellMeshCtx<'_>, display:Block,out:&mut Vec<Vertex>) {
     for v in &mut out[start..] {v.light=c.own_light();}
 }
 
+/// A broken spar joins the next section at the midpoint between cells.
+/// A removed section leaves two clean ends instead of floating rails.
+fn emit_spar(c: &CellMeshCtx<'_>, out: &mut Vec<Vertex>) {
+    let up = c.world.grid.center(c.t);
+    let s = c.rt - c.rb;
+    let end = |dy| {
+        let other = std::iter::once(c.t).chain(c.nb[..c.n].iter().copied())
+            .find(|&t| c.world.voxel(t, c.k + dy) == crate::world::Voxel::new(c.b, 1))
+            .unwrap_or(c.t);
+        (up + c.world.grid.center(other)).normalize() * if dy > 0 { c.rt } else { c.rb }
+    };
+    let (a, b) = (end(-1), end(1));
+    let axis = (b - a).normalize();
+    let (x, z) = planet::tangent_frame(axis);
+    let start = out.len();
+    push_cube(out, (a + b) * 0.5, [x * s * 0.115, (b - a) * 0.54, z * s * 0.115], c.m);
+    for v in &mut out[start..] { v.light = c.own_light(); }
+}
+
 fn emit_rail(c: &CellMeshCtx<'_>, closed: bool, out: &mut Vec<Vertex>) {
     let first = out.len();
     let up = c.world.grid.center(c.t);
@@ -496,6 +515,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 emit_climb(&ctx, kind, cell.state(), target);
             } else if let Some(display)=b.def().tray {
                 emit_bench(&ctx,display,target);
+            } else if b == crate::world::FENCE && cell.state() == 1 {
+                emit_spar(&ctx, target);
             } else if b.def().rail {
                 emit_rail(&ctx, cell.closed_rail(), target);
             } else if b.is_plant() {

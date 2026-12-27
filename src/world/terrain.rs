@@ -98,8 +98,10 @@ mod tests {
         let mut ids = Vec::with_capacity(order.len() * w.spec().layers as usize);
         for &t in &order {
             let col = w.column(t).unwrap();
-            assert!(col.iter().all(|v| v.state() == 0 && v.block().0 < 256), "generated cells have no state");
-            ids.extend(col.iter().map(|v| v.block().0 as u8));
+            for v in col {
+                assert!(v.block().0 < 128 && (v.state() == 0 || v == Voxel::new(FENCE, 1)));
+                ids.push(v.block().0 as u8 | (v.state() << 7));
+            }
         }
         h.bytes(&ids);
         h.bytes(&order.iter().map(|&t| w.height(t)).collect::<Vec<u8>>());
@@ -115,7 +117,7 @@ mod tests {
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        assert_eq!(world_hash(&w), 12887684499492858069);
+        assert_eq!(world_hash(&w), 11420461945808974234);
     }
 
     /// Worlds created with generator 6 keep their exact old terrain unchanged.

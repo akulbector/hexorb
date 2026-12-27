@@ -24,7 +24,14 @@ impl Game {
                 let better = match (ps.kind, picked[idx]) {
                     (_, None) => true,
                     // Prefer a beached or very shallow wreck for a clear sunlit view.
-                    (PlaceKind::Wreck, Some(cur)) => ps.site.floor > cur.site.floor,
+                    (PlaceKind::Wreck, Some(cur)) => {
+                        let score = |p: PlaceSite| {
+                            let bow = p.tile(&ctx.lat, (5, 0));
+                            let bank = self.realm.world.surface_height(bow);
+                            p.site.floor.min(ctx.spec.sea_level + 1) - (bank - p.site.floor).max(0) * 2
+                        };
+                        score(ps) > score(cur)
+                    },
                     _ => false,
                 };
                 if better {
