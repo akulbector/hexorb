@@ -2,9 +2,9 @@
 use super::{Grid, Palette};
 pub const BED_PAL: &Palette = &[('r', 0xc83030), ('R', 0x8a1e1e), ('w', 0xf0ece0)];
 pub const DOOR_PAL: &Palette = &[('a', 0x6a3010), ('b', 0xb05a20), ('c', 0xe07a30), ('g', 0xf0c040)];
-pub const HATCH_PAL: &Palette = &[('a', 0x5a3818), ('b', 0xa47040), ('m', 0x8a8a90)];
-pub const ROPE_PAL: &Palette = &[('a', 0x6a5a38), ('b', 0xa89870), ('c', 0x6a6a72)];
-pub const FENCE_PAL: &Palette = &[('c', 0x9a5e32), ('b', 0x6a3e1c), ('g', 0xd88a40)];
+pub const HATCH_PAL: &Palette = &[('a', 0x5a3818), ('b', 0xa47040), ('c', 0xc48a50), ('m', 0x8a8a90), ('n', 0x4a4a50)];
+pub const ROPE_PAL: &Palette = &[('a', 0x7a6440), ('b', 0xb8a274), ('c', 0x6a6a72)];
+pub const FENCE_PAL: &Palette = &[('c', 0xa8683a), ('b', 0x6a3e1c), ('g', 0xd89450), ('m', 0x6a6a72)];
 pub const TORCH_PAL: &Palette = &[('o', 0xff9a30), ('y', 0xffe070), ('p', 0x2a1c12), ('P', 0x4a3018)];
 pub const LANTERN_PAL: &Palette = &[('a', 0x4a4850), ('b', 0x2e2c34), ('y', 0xffd070), ('o', 0xff9a30)];
 pub const MARKER_PAL: &Palette = &[('f', 0xf0eee0), ('F', 0xc8c4b0)];
@@ -16,15 +16,16 @@ pub const THORN_PAL: &Palette = &[('b', 0x6a4a28), ('B', 0xb09060)];
 pub const SPROUT_PAL: &Palette = &[('g', 0x3a8a6a)];
 pub const MOSS_PAL: &Palette = &[('o', 0xffa030), ('a', 0xc04a10), ('b', 0x7a2a0c), ('d', 0x2a1810)];
 pub const BLOOM_PAL: &Palette = &[('b', 0x5a3a70)];
-pub const BRAZIER_PAL: &Palette = &[('m', 0x3a3a42), ('n', 0x6a6a74), ('c', 0x2a2228), ('d', 0x8a3010)];
+pub const BRAZIER_PAL: &Palette = &[('m', 0x3a3a42), ('n', 0x6a6a74), ('c', 0x9a9a9a), ('d', 0x6a6466), ('l', 0x9a9aa4)];
 pub const HEARTH_PAL: &Palette = &[('s', 0x7a4038), ('b', 0x3a1a16), ('a', 0x4a2420), ('d', 0x140c0a)];
 pub const WHEEL_PAL: &Palette = &[('a', 0x8a5a30), ('b', 0xc09060), ('c', 0x5a3a18), ('y', 0xe070a0)];
-pub const PRESS_PAL: &Palette = &[('m', 0x9a9aa2), ('o', 0xd0d040), ('b', 0x6a6a40)];
+pub const PRESS_PAL: &Palette = &[('m', 0x9a9aa2), ('n', 0x5a5a62), ('o', 0xe0c838), ('b', 0x5a6a2a), ('B', 0x8a9a40)];
 pub const LENS_PAL: &Palette = &[('g', 0x60b0f0), ('b', 0x3070c0), ('c', 0xd0a040)];
 pub const RACK_PAL: &Palette = &[('p', 0x9a5a2a), ('P', 0xc07a40), ('g', 0x5a9a30), ('G', 0x8ac050), ('l', 0xc8b890)];
-pub const TUB_PAL: &Palette = &[('a', 0x5a3818), ('b', 0x8a5a30), ('c', 0x5a5a60)];
+pub const TUB_PAL: &Palette = &[('a', 0x5a3818), ('b', 0x8a5a30), ('c', 0x5a5a60), ('f', 0xf0ece0)];
 pub const POD_PLANT_PAL: &Palette = &[('g', 0x3a8a30), ('G', 0x6ac050), ('q', 0x3a70c8), ('Q', 0x6a98e0)];
-pub const ASH_REEDS_PAL: &Palette = &[('b', 0xd8d0c8), ('B', 0xf4f0ea), ('g', 0x7a7470)];
+pub const LAVA_PAL: &Palette = &[('a', 0x8a1a08), ('b', 0xe04a10), ('c', 0xff9020), ('d', 0xffe070), ('e', 0x3a1008)];
+pub const ASH_REEDS_PAL: &Palette = &[('b', 0x8a8078), ('B', 0xbcb2a8), ('g', 0x5a5450)];
 pub const FROST_PAL: &Palette = &[('g', 0x6a9aa0), ('G', 0xe0f4ff)];
 
 pub const BED: Grid = [
@@ -67,19 +68,19 @@ pub const DOOR: Grid = [
 
 pub const HATCH: Grid = [
     "................",
-    "................",
-    "..kkkkkkkkkkkk..",
-    ".kaaaaaaaaaaaak.",
-    ".kammbbabbbmmak.",
-    ".kabbbbabbbbbak.",
-    ".kabbbbabbbbbak.",
-    ".kaaaaaaaaaaaak.",
-    ".kabbbbabbbbbak.",
-    ".kabbbmmmbbbbak.",
-    ".kabbbbabbbbbak.",
-    ".kaaaaaaaaaaaak.",
-    "..kkkkkkkkkkkk..",
-    "................",
+    ".kkkkkkkkkkkkkk.",
+    "kcccccccccccccck",
+    "mmmbbcbbbbcbbbak",
+    "kbbnnnnbbnnnnbak",
+    "kbbnnnnbbnnnnbak",
+    "kbbnnnnbbnnnnbak",
+    "mmmbbcbbbbcbbbak",
+    "kbbnnnnbbnnnnbak",
+    "kbbnnnnbbnnnnbak",
+    "kbbnnnnbbnnnnbak",
+    "mmmbbcbbbbcbbbak",
+    "kaaaaaaaaaaaaaak",
+    ".kkkkkkkkkkkkkk.",
     "................",
     "................",
 ];
@@ -104,58 +105,58 @@ pub const LADDER: Grid = [
 ];
 
 pub const ROPE: Grid = [
-    "....kkkkkkkk....",
-    "...kcccccccck...",
-    "....kkabbkkk....",
-    ".....kbabk......",
-    ".....kbbak......",
-    ".....kabbk......",
-    ".....kbabk......",
-    "....kaabbak.....",
-    ".....kabbk......",
-    ".....kbabk......",
-    ".....kbbak......",
-    ".....kabbk......",
-    ".....kbabk......",
-    "....kabkbak.....",
-    "....kak.kbk.....",
-    ".....k...k......",
+    "......kkkk......",
+    "....kkbabakk....",
+    "...kbaaaababk...",
+    "..kbakkkkkkabk..",
+    ".kbakkbabakkabk.",
+    ".kbkkbakkabkkbk.",
+    "kbakbakkkkabkabk",
+    "kbakbkkbakkbkabk",
+    "kbakbkkabkkbkabk",
+    "kbakbakkkkabkabk",
+    ".kbkkbaaaabkkbk.",
+    ".kbakkbabakkabk.",
+    "..kbakkkkkkabkk.",
+    "...kbabaababkabk",
+    "....kkbabakkkbak",
+    "......kkkk...kbk",
 ];
 
 pub const FENCE: Grid = [
-    "................",
-    "..kk........kk..",
-    ".kcbk......kcbk.",
-    ".kcbk......kcbk.",
-    ".kcbkkkkkkkkcbk.",
-    ".kcbcccccccccbk.",
-    ".kcbbbbbbbbbbbk.",
-    ".kcbkkkkkkkkcbk.",
-    ".kcbkkkkkkkkcbk.",
-    ".kcbcccccccccbk.",
-    ".kcbbbbbbbbbbbk.",
-    ".kcbkkkkkkkkcbk.",
-    ".kcbk......kcbk.",
-    ".kcbk......kcbk.",
-    "..kk........kk..",
+    ".kk....kk....kk.",
+    "kggk..kggk..kggk",
+    "kcbk..kcbk..kcbk",
+    "kcbkkkkcbkkkkcbk",
+    "gggggggggggggggg",
+    "cccccccccccccccc",
+    "kcbkkkkcbkkkkcbk",
+    "kcbkkkkcbkkkkcbk",
+    "gggggggggggggggg",
+    "cccccccccccccccc",
+    "kcbkkkkcbkkkkcbk",
+    "kcbk..kcbk..kcbk",
+    "kcbk..kcbk..kcbk",
+    "kbbk..kbbk..kbbk",
+    ".kk....kk....kk.",
     "................",
 ];
 
 pub const GATE: Grid = [
-    "................",
     ".kk..........kk.",
-    "kcbk........kcbk",
+    "kggk........kggk",
     "kcbkkkkkkkkkkcbk",
-    "kcbggggggggggcbk",
-    "kcbgkkkkkkgggcbk",
-    "kcbgk..kkggkgcbk",
-    "kcbgk.kggkkkgcbk",
-    "kcbgkkggk..kgcbk",
-    "kcbgkggk...kgcbk",
-    "kcbgggkkkkkkgcbk",
-    "kcbggggggggggcbk",
+    "kcbkggggggggkcbk",
+    "kcbkccccccgckcbk",
+    "kcbkckkkkgckkcbk",
+    "kcbmcgkkgckkmcbk",
+    "kcbkckggkk.kmcbk",
+    "kcbkckgck...kcbk",
+    "kcbmcgckkkkkmcbk",
+    "kcbkgccccccckcbk",
+    "kcbkcccccccckcbk",
     "kcbkkkkkkkkkkcbk",
-    "kcbk........kcbk",
+    "kbbk........kbbk",
     ".kk..........kk.",
     "................",
 ];
@@ -390,16 +391,16 @@ pub const GLOW: Grid = [
 
 pub const BRAZIER_COLD: Grid = [
     "................",
-    "................",
-    "................",
-    "....kkkkkk......",
-    "..kkccdccckkkk..",
-    ".kcccdcccccdcck.",
+    ".......l........",
+    "........l..l....",
+    "....kk.l..lk....",
+    "...kjHk..kHjk...",
+    "..kkkjHkkHjkkk..",
+    ".kdcdcjHHjcdcdk.",
     ".kmmmmmmmmmmmmk.",
     "..knmmmmmmmmnk..",
     "...knmmmmmmnk...",
     "....kmmmmmmk....",
-    ".....kkmmkk.....",
     ".....kkmmkk.....",
     "....kmkmmkmk....",
     "...kmkkmmkkmk...",
@@ -465,41 +466,41 @@ pub const HEARTH_LIT: Grid = [
 ];
 
 pub const WHEEL: Grid = [
-    ".....kkkkkk.....",
-    "....kaaaaaak....",
-    "...kakkbkkkak...",
-    "..kakbkbkbkkak..",
-    ".kakkkbbbkk.kak.",
-    ".kakbbbcbbbkkak.",
-    ".kakkkbbbkk.kak.",
-    "..kakbkbkbkkak..",
-    "...kakkbkkkak...",
-    "....kaaaaaakk...",
-    ".....kkhkkkyyk..",
-    ".....khhhkyyyk..",
-    "....khkhkhkkk...",
-    "...khkkhkkhk....",
-    "..khhhhhhhhhk...",
-    "...kkkkkkkkk....",
+    ".....kkkkk......",
+    "...kkaaaaakk....",
+    "..kaakkbkkaak...",
+    ".kabk.kbk.kbak..",
+    ".kakbkkbkkbkak.k",
+    "kakkkbkbkbkkkaky",
+    "kabbbbbcbbbbbayy",
+    "kakkkbkbkbkkkaky",
+    ".kakbkkbkkbkak.k",
+    ".kabk.kbk.kbak..",
+    "..kaakkbkkaak...",
+    "...kkaaaaakk....",
+    "..kkkkkhkkkkkkk.",
+    ".khhhhhhhhhhhhhk",
+    ".khkkkkkkkkkkkhk",
+    "khhk........khhk",
 ];
 
 pub const PRESS: Grid = [
-    ".....kkkkkk.....",
-    "....kjjjjjjk....",
-    "..kk.kkmmkk.kk..",
-    ".khhkkkmmkkkhhk.",
-    ".khhhhhhhhhhhhk.",
-    ".khhkkkmmkkkhhk.",
-    ".khhkkkmmkkkhhk.",
-    ".khhkjjjjjjkhhk.",
-    ".khhkboooobkhhk.",
-    ".khhkbbbbbbkhhk.",
-    ".khhhhhhhhhhhhk.",
-    ".khkkkkkkkkkkhk.",
-    "..k..........k..",
-    "................",
-    "................",
-    "................",
+    "...kkkkkkkkkk...",
+    "..kmmmmmmmmmmk..",
+    "..kkkkkmnkkkkk..",
+    ".kjjjjjmnjjjjjk.",
+    ".kjHkkkmnkkkjHk.",
+    ".kjHk.knmk.kjHk.",
+    ".kjHk.kmnk.kjHk.",
+    ".kjHkkmmmmkkjHk.",
+    ".kjHkBbBbBbkjHk.",
+    ".kjHkbBbBbBkjHk.",
+    ".kjHkBbBbBbkjHk.",
+    ".kjHhhhhhhhhjHk.",
+    ".kjHkkkookkkjHk.",
+    "khhhhkhoohkhhhhk",
+    ".kkkkkhhhhkkkkk.",
+    "......kkkk......",
 ];
 
 pub const LENS: Grid = [
@@ -541,17 +542,17 @@ pub const RACK: Grid = [
 ];
 
 pub const TUB: Grid = [
-    "............k...",
-    "...........kjk..",
-    "..........kjk...",
-    "..kkkkkkkkjkkk..",
-    ".kbbbbbbbjbbbbk.",
-    ".kb3344443433bk.",
-    ".kabbbbbbbbbbak.",
-    ".kcccccccccccck.",
-    ".kabbbbbbbbbbak.",
-    "..kabbbbbbbbak..",
+    "..........k.....",
+    ".........kfk....",
+    "..kkkkkkkffkkk..",
+    ".kbbbbbbbf3bbbk.",
+    ".kb334444f333bk.",
+    ".kabbbbbbf3bbak.",
+    ".kccccccc3cccck.",
+    ".kabbbbbb3bbbak.",
+    "..kabbbbb2bbak..",
     "..kcccccccccck..",
+    "..kabbbbbbbbak..",
     "...kaaaaaaaak...",
     "....kkkkkkkk....",
     "................",
@@ -560,21 +561,21 @@ pub const TUB: Grid = [
 ];
 
 pub const CROP_WHEAT: Grid = [
-    "................",
-    "..k...k...k..k..",
-    ".kAk.kAk.kAkkAk.",
-    "kaAkkaAkkaAkkaAk",
-    "kaakkaakkaakkaak",
-    "kaakkaakkaakkaak",
-    ".ksk.ksk.ksk.ksk",
-    ".kskkskskkskksk.",
-    ".ksk.ksk.ksk.ksk",
-    "kskskkskkskskksk",
-    ".ksk.ksk.ksk.ksk",
-    ".kskkkskkkskkksk",
-    "kttttttttttttttk",
-    "kbbbbbbbbbbbbbbk",
-    ".kkkkkkkkkkkkkk.",
+    "..k.....k....k..",
+    ".kAk...kAk..kAk.",
+    "kAaAkkkAaAkkAaAk",
+    "kaAakAkaAakkaAak",
+    "kAaAkaAAaAkkAaAk",
+    "kaAakAaaAakkaAak",
+    ".kgkkaAakgk.kgk.",
+    ".kgk.kgkkgkkggk.",
+    ".kgGkkgkGgkkgk..",
+    ".kgkkGgkkgGkgk..",
+    ".kgk.kgkkgkkgGk.",
+    "kkgkkkgkkgkkgkkk",
+    "hHhHhHhHhHhHhHhH",
+    "HhHhHhHhHhHhHhHh",
+    "kkkkkkkkkkkkkkkk",
     "................",
 ];
 
@@ -669,6 +670,44 @@ pub const PINE_PLANTED: Grid = [
     "khhhhhhhhhhhhhk.",
     ".kkkkkkkkkkkkk..",
     "................",
+    "................",
+    "................",
+];
+
+pub const DROP: Grid = [
+    "........k.......",
+    ".......k4k......",
+    "......k443k.....",
+    ".....k4443k.....",
+    ".....k44433k....",
+    "....k4444433k...",
+    "....k4w444433k..",
+    "...k4w44444433k.",
+    "...k4w44444433k.",
+    "...k44444444332k",
+    "...k34444443332k",
+    "....k3444433322k",
+    ".....k33333222k.",
+    "......k22222kk..",
+    ".......kkkkk....",
+    "................",
+];
+
+pub const LAVA: Grid = [
+    "................",
+    "................",
+    ".......kk.......",
+    "......kcck......",
+    "....kkcdckk.....",
+    "...kbbcccbbk....",
+    "..kbccdddccbk...",
+    ".kbcddcccddcbk..",
+    "kabcdcbbbcdcbak.",
+    "kabcccbaabcccbak",
+    ".kaabbbaaabbbaak",
+    "..keaaaeeaaaaek.",
+    "...kkeeekkeeek..",
+    ".....kkk..kkk...",
     "................",
     "................",
 ];
