@@ -3,7 +3,7 @@
 //! To add a new particle effect: append a variant to `ParticleKind` and a
 //! matching row to `PARTICLE_TABLE`, then call `Particles::emit(...)`.
 
-use crate::defs::items::{Icon, Item};
+use crate::defs::items::{Model, Item};
 use crate::planet;
 use crate::settings::ParticleAmount;
 use crate::world::{self, World};
@@ -629,22 +629,22 @@ impl Particles {
 /// Representative sRGB colour for any item (used by eating crumbs & pickup hints).
 pub fn item_color(item: Item) -> [f32; 3] {
     if let Some(b) = item.def().places {
-        return b.def().icon;
+        return b.def().colour;
     }
-    match item.def().icon {
-        Icon::Block => [0.7, 0.7, 0.7],
-        Icon::Stick => [0.55, 0.38, 0.22],
-        Icon::Pick(c)
-        | Icon::Shovel(c)
-        | Icon::Axe(c)
-        | Icon::Sword(c)
-        | Icon::Gem(c)
-        | Icon::Chunk(c)
-        | Icon::Ingot(c)
-        | Icon::Sling(c)
-        | Icon::Seed(c)
-        | Icon::Armour(_, c)
-        | Icon::Raft(c) => c,
+    match item.def().model {
+        Model::Block => [0.7, 0.7, 0.7],
+        Model::Stick => [0.55, 0.38, 0.22],
+        Model::Pick(c)
+        | Model::Shovel(c)
+        | Model::Axe(c)
+        | Model::Sword(c)
+        | Model::Gem(c)
+        | Model::Chunk(c)
+        | Model::Ingot(c)
+        | Model::Sling(c)
+        | Model::Seed(c)
+        | Model::Armour(_, c)
+        | Model::Raft(c) => c,
     }
 }
 

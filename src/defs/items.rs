@@ -43,10 +43,11 @@ pub struct Wear {
     pub look: Material,
 }
 
-/// How the inventory icon is drawn.
+/// The 3D shape of the item when it is held in the hand or lies on the
+/// ground. The colour is the colour of its main part.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Icon {
-    /// a square in the placed block's icon colour
+pub enum Model {
+    /// a small cube of the placed block
     Block,
     /// a bare handle
     Stick,
@@ -82,7 +83,7 @@ pub enum Group {
 
 const fn call(name: &'static str, kind: Kind) -> ItemDef {
     builder(Group::Creatures, ItemDef {
-        name, summons: Some(kind), max_stack: 1, icon: Icon::Gem(GLIMMER_COLOUR), ..PLAIN
+        name, summons: Some(kind), max_stack: 1, model: Model::Gem(GLIMMER_COLOUR), ..PLAIN
     })
 }
 
@@ -119,7 +120,7 @@ pub struct ItemDef {
     pub max_stack: u16,
     /// uses before it breaks, 0 if it never wears out
     pub durability: u16,
-    pub icon: Icon,
+    pub model: Model,
     /// seconds to draw it fully when it is a launcher, 0 otherwise
     pub draw: f32,
     /// what it flies as when a launcher throws it
@@ -144,7 +145,7 @@ const PLAIN: ItemDef = ItemDef {
     knockback: 6.0,
     max_stack: 64,
     durability: 0,
-    icon: Icon::Block,
+    model: Model::Block,
     draw: 0.0,
     ammo: None,
     wear: None,
@@ -155,8 +156,8 @@ const fn block_item(name: &'static str, b: Block) -> ItemDef {
     ItemDef { name, places: Some(b), ..PLAIN }
 }
 
-const fn tool(name: &'static str, icon: Icon, class: ToolClass, tier: u8, speeds: &'static [(ToolClass, f32)], damage: f32, durability: u16) -> ItemDef {
-    ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, icon, ..PLAIN }
+const fn tool(name: &'static str, model: Model, class: ToolClass, tier: u8, speeds: &'static [(ToolClass, f32)], damage: f32, durability: u16) -> ItemDef {
+    ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, model, ..PLAIN }
 }
 
 const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, durability: u16, knockback: f32) -> ItemDef {
@@ -168,13 +169,13 @@ const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, dura
         knockback,
         max_stack: 1,
         durability,
-        icon: Icon::Sword(colour),
+        model: Model::Sword(colour),
         ..PLAIN
     }
 }
 
 const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Material, defence: f32, durability: u16) -> ItemDef {
-    ItemDef { name, max_stack: 1, durability, icon: Icon::Armour(slot, colour), wear: Some(Wear { slot, defence, look }), ..PLAIN }
+    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), wear: Some(Wear { slot, defence, look }), ..PLAIN }
 }
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
@@ -217,37 +218,37 @@ items! {
     9 BRICK block_item("Brick", blocks::BRICK);
     10 LAMP block_item("Lamp", blocks::LAMP);
     11 LAVA block_item("Lava", blocks::LAVA);
-    12 STICK ItemDef { name: "Stick", icon: Icon::Stick, ..PLAIN };
-    13 WOOD_PICK tool("Wood pick", Icon::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
-    14 STONE_PICK tool("Stone pick", Icon::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
-    15 GLIMMER_PICK tool("Glimmer pick", Icon::Pick(GLIMMER_COLOUR), ToolClass::Pick, 4, &[(ToolClass::Pick, 7.5), (ToolClass::Shovel, 1.5)], 5.0, 400);
-    16 WOOD_SHOVEL tool("Wood shovel", Icon::Shovel(WOOD_COLOUR), ToolClass::Shovel, 1, &[(ToolClass::Shovel, 2.5)], 2.5, 60);
-    17 GLIMMER ItemDef { name: "Glimmer", icon: Icon::Gem(GLIMMER_COLOUR), ..PLAIN };
-    18 RAW_IRON ItemDef { name: "Raw iron", icon: Icon::Chunk([0.78, 0.56, 0.42]), ..PLAIN };
-    19 IRON_BAR ItemDef { name: "Iron bar", icon: Icon::Ingot(IRON_COLOUR), ..PLAIN };
-    20 IRON_PICK tool("Iron pick", Icon::Pick(IRON_COLOUR), ToolClass::Pick, 3, &[(ToolClass::Pick, 5.5)], 4.0, 250);
-    21 STONE_SHOVEL tool("Stone shovel", Icon::Shovel(STONE_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 4.0)], 3.0, 130);
-    22 IRON_SHOVEL tool("Iron shovel", Icon::Shovel(IRON_COLOUR), ToolClass::Shovel, 3, &[(ToolClass::Shovel, 6.0)], 3.5, 250);
-    23 GLIMMER_SHOVEL tool("Glimmer shovel", Icon::Shovel(GLIMMER_COLOUR), ToolClass::Shovel, 4, &[(ToolClass::Shovel, 8.0)], 4.0, 400);
-    24 WOOD_AXE tool("Wood axe", Icon::Axe(WOOD_COLOUR), ToolClass::Axe, 1, &[(ToolClass::Axe, 2.5)], 4.0, 60);
-    25 STONE_AXE tool("Stone axe", Icon::Axe(STONE_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 4.0)], 5.0, 130);
-    26 IRON_AXE tool("Iron axe", Icon::Axe(IRON_COLOUR), ToolClass::Axe, 3, &[(ToolClass::Axe, 6.0)], 6.0, 250);
-    27 GLIMMER_AXE tool("Glimmer axe", Icon::Axe(GLIMMER_COLOUR), ToolClass::Axe, 4, &[(ToolClass::Axe, 8.0)], 7.0, 400);
+    12 STICK ItemDef { name: "Stick", model: Model::Stick, ..PLAIN };
+    13 WOOD_PICK tool("Wood pick", Model::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
+    14 STONE_PICK tool("Stone pick", Model::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
+    15 GLIMMER_PICK tool("Glimmer pick", Model::Pick(GLIMMER_COLOUR), ToolClass::Pick, 4, &[(ToolClass::Pick, 7.5), (ToolClass::Shovel, 1.5)], 5.0, 400);
+    16 WOOD_SHOVEL tool("Wood shovel", Model::Shovel(WOOD_COLOUR), ToolClass::Shovel, 1, &[(ToolClass::Shovel, 2.5)], 2.5, 60);
+    17 GLIMMER ItemDef { name: "Glimmer", model: Model::Gem(GLIMMER_COLOUR), ..PLAIN };
+    18 RAW_IRON ItemDef { name: "Raw iron", model: Model::Chunk([0.78, 0.56, 0.42]), ..PLAIN };
+    19 IRON_BAR ItemDef { name: "Iron bar", model: Model::Ingot(IRON_COLOUR), ..PLAIN };
+    20 IRON_PICK tool("Iron pick", Model::Pick(IRON_COLOUR), ToolClass::Pick, 3, &[(ToolClass::Pick, 5.5)], 4.0, 250);
+    21 STONE_SHOVEL tool("Stone shovel", Model::Shovel(STONE_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 4.0)], 3.0, 130);
+    22 IRON_SHOVEL tool("Iron shovel", Model::Shovel(IRON_COLOUR), ToolClass::Shovel, 3, &[(ToolClass::Shovel, 6.0)], 3.5, 250);
+    23 GLIMMER_SHOVEL tool("Glimmer shovel", Model::Shovel(GLIMMER_COLOUR), ToolClass::Shovel, 4, &[(ToolClass::Shovel, 8.0)], 4.0, 400);
+    24 WOOD_AXE tool("Wood axe", Model::Axe(WOOD_COLOUR), ToolClass::Axe, 1, &[(ToolClass::Axe, 2.5)], 4.0, 60);
+    25 STONE_AXE tool("Stone axe", Model::Axe(STONE_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 4.0)], 5.0, 130);
+    26 IRON_AXE tool("Iron axe", Model::Axe(IRON_COLOUR), ToolClass::Axe, 3, &[(ToolClass::Axe, 6.0)], 6.0, 250);
+    27 GLIMMER_AXE tool("Glimmer axe", Model::Axe(GLIMMER_COLOUR), ToolClass::Axe, 4, &[(ToolClass::Axe, 8.0)], 7.0, 400);
     28 WOOD_SWORD sword("Wood sword", WOOD_COLOUR, 1, 5.0, 60, 8.0);
     29 STONE_SWORD sword("Stone sword", STONE_COLOUR, 2, 6.5, 130, 8.5);
     30 IRON_SWORD sword("Iron sword", IRON_COLOUR, 3, 8.0, 250, 9.0);
     31 GLIMMER_SWORD sword("Glimmer sword", GLIMMER_COLOUR, 4, 10.0, 400, 9.5);
     32 FURNACE block_item("Furnace", blocks::FURNACE);
-    33 RAW_MEAT ItemDef { nutrition:7,  name: "Raw meat", icon: Icon::Chunk([0.92,0.28,0.26]), ..PLAIN };
-    34 LEATHER ItemDef { name: "Leather", icon: Icon::Chunk([0.57,0.3,0.13]), ..PLAIN };
-    35 WOOL ItemDef { name: "Wool", icon: Icon::Chunk([0.94,0.88,0.76]), ..PLAIN };
-    36 FEATHER ItemDef { name: "Feather", icon: Icon::Chunk([0.86,0.94,1.]), ..PLAIN };
-    37 PEAT ItemDef { name: "Peat", icon: Icon::Chunk([0.24,0.17,0.1]), ..PLAIN };
-    38 SHARD ItemDef { name: "Shard", icon: Icon::Gem([0.6,0.95,1.]), ..PLAIN };
-    39 SLING ItemDef { name: "Sling", icon: Icon::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
-    40 SLING_STONE ItemDef { name: "Sling stone", icon: Icon::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
-    41 CINDER ItemDef { name: "Cinder", icon: Icon::Gem([0.95,0.45,0.12]), ..PLAIN };
-    42 CINDER_SHOT ItemDef { name: "Cinder shot", icon: Icon::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::Cinder), ..PLAIN };
+    33 RAW_MEAT ItemDef { nutrition:7,  name: "Raw meat", model: Model::Chunk([0.92,0.28,0.26]), ..PLAIN };
+    34 LEATHER ItemDef { name: "Leather", model: Model::Chunk([0.57,0.3,0.13]), ..PLAIN };
+    35 WOOL ItemDef { name: "Wool", model: Model::Chunk([0.94,0.88,0.76]), ..PLAIN };
+    36 FEATHER ItemDef { name: "Feather", model: Model::Chunk([0.86,0.94,1.]), ..PLAIN };
+    37 PEAT ItemDef { name: "Peat", model: Model::Chunk([0.24,0.17,0.1]), ..PLAIN };
+    38 SHARD ItemDef { name: "Shard", model: Model::Gem([0.6,0.95,1.]), ..PLAIN };
+    39 SLING ItemDef { name: "Sling", model: Model::Sling([0.57,0.3,0.13]), draw: 0.8, max_stack: 1, durability: 150, ..PLAIN };
+    40 SLING_STONE ItemDef { name: "Sling stone", model: Model::Chunk([0.6,0.6,0.63]), ammo: Some(Shot::SlingStone), ..PLAIN };
+    41 CINDER ItemDef { name: "Cinder", model: Model::Gem([0.95,0.45,0.12]), ..PLAIN };
+    42 CINDER_SHOT ItemDef { name: "Cinder shot", model: Model::Chunk([0.8,0.32,0.1]), ammo: Some(Shot::Cinder), ..PLAIN };
     43 LEATHER_HOOD armour("Leather hood", Head, LEATHER_COLOUR, looks::LEATHER_WORN, 1., 80);
     44 LEATHER_JERKIN armour("Leather jerkin", Body, LEATHER_COLOUR, looks::LEATHER_WORN, 3., 80);
     45 LEATHER_LEGGINGS armour("Leather leggings", Legs, LEATHER_COLOUR, looks::LEATHER_WORN, 2., 80);
@@ -265,83 +266,83 @@ items! {
     57 SANDSTONE block_item("Sandstone", blocks::SANDSTONE);
     58 BASALT block_item("Hex basalt", blocks::BASALT);
     59 CLAY_MUD block_item("Silt", blocks::CLAY_MUD);
-    60 SEEDS ItemDef { sows: Some(blocks::GRAIN), name: "Wild seeds", icon: Icon::Seed([0.64, 0.76, 0.30]), ..PLAIN };
+    60 SEEDS ItemDef { sows: Some(blocks::GRAIN), name: "Wild seeds", model: Model::Seed([0.64, 0.76, 0.30]), ..PLAIN };
     61 SUNPETAL block_item("Sunpetal", blocks::SUNPETAL);
     62 SKYBELL block_item("Skybell", blocks::SKYBELL);
     63 REEDS block_item("Reeds", blocks::REEDS);
-    64 PITCHCOAL ItemDef { name: "Pitchcoal", icon: Icon::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
-    65 RAW_COPPER ItemDef { name: "Raw copper", icon: Icon::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
-    66 COPPER_BAR ItemDef { name: "Copper bar", icon: Icon::Ingot(COPPER_COLOUR), ..PLAIN };
-    67 COPPER_PICK tool("Copper pick", Icon::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
-    68 COPPER_SHOVEL tool("Copper shovel", Icon::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
-    69 COPPER_AXE tool("Copper axe", Icon::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
+    64 PITCHCOAL ItemDef { name: "Pitchcoal", model: Model::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
+    65 RAW_COPPER ItemDef { name: "Raw copper", model: Model::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
+    66 COPPER_BAR ItemDef { name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
+    67 COPPER_PICK tool("Copper pick", Model::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
+    68 COPPER_SHOVEL tool("Copper shovel", Model::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
+    69 COPPER_AXE tool("Copper axe", Model::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
     70 COPPER_SWORD sword("Copper sword", COPPER_COLOUR, 2, 7.25, 190, 8.75);
-    71 CORESTONE ItemDef { name: "Corestone", icon: Icon::Gem(CORE_COLOUR), ..PLAIN };
-    72 CORESTONE_PICK tool("Corestone pick", Icon::Pick(CORE_COLOUR), ToolClass::Pick, 5, &[(ToolClass::Pick, 11.0), (ToolClass::Shovel, 3.0), (ToolClass::Axe, 2.0)], 6.0, 750);
+    71 CORESTONE ItemDef { name: "Corestone", model: Model::Gem(CORE_COLOUR), ..PLAIN };
+    72 CORESTONE_PICK tool("Corestone pick", Model::Pick(CORE_COLOUR), ToolClass::Pick, 5, &[(ToolClass::Pick, 11.0), (ToolClass::Shovel, 3.0), (ToolClass::Axe, 2.0)], 6.0, 750);
     73 CORESTONE_SWORD sword("Corestone sword", CORE_COLOUR, 5, 13.0, 750, 10.5);
     74 CORESTONE_CUIRASS armour("Corestone cuirass", Body, CORE_COLOUR, looks::CORE_WORN, 10., 500);
-    75 WOOD_HOE tool("Wood hoe",Icon::Pick(WOOD_COLOUR),ToolClass::Hoe,1,&[(ToolClass::Hoe,2.)],2.,103);
-    76 STONE_HOE tool("Stone hoe",Icon::Pick(STONE_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
-    77 COPPER_HOE tool("Copper hoe",Icon::Pick(COPPER_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
-    78 IRON_HOE tool("Iron hoe",Icon::Pick(IRON_COLOUR),ToolClass::Hoe,3,&[(ToolClass::Hoe,2.)],2.,199);
-    79 GLIMMER_HOE tool("Glimmer hoe",Icon::Pick(GLIMMER_COLOUR),ToolClass::Hoe,4,&[(ToolClass::Hoe,2.)],2.,247);
-    80 CORE_HOE tool("Core hoe",Icon::Pick(CORE_COLOUR),ToolClass::Hoe,5,&[(ToolClass::Hoe,2.)],2.,295);
-    81 GRAIN ItemDef { nutrition:4, name:"Amber sheaf",icon:Icon::Chunk([0.98,0.72,0.13]),..PLAIN};
-    82 ROOT ItemDef { nutrition:12, name:"Rose bulb",icon:Icon::Chunk([0.96,0.26,0.52]),..PLAIN};
-    83 POD ItemDef { nutrition:9, name:"Pool pod",icon:Icon::Chunk([0.26,0.93,0.94]),..PLAIN};
-    84 MELON ItemDef { nutrition:16, name:"Ember pear",icon:Icon::Chunk([1.,0.42,0.12]),..PLAIN};
-    85 ROOT_SEED ItemDef {name:"Rose bulb seeds",icon:Icon::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
-    86 POD_SEED ItemDef {name:"Pool pod seeds",icon:Icon::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
-    87 PEAR_SEED ItemDef {name:"Ember pear seeds",icon:Icon::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
-    88 BROAD_SAPLING ItemDef {name:"Broad sapling",icon:Icon::Seed([0.2,0.7,0.12]),sows:Some(blocks::BROAD_SAPLING),..PLAIN};
-    89 PINE_SAPLING ItemDef {name:"Pine sapling",icon:Icon::Seed([0.2,0.7,0.3]),sows:Some(blocks::PINE_SAPLING),..PLAIN};
-    90 SCRUB_SAPLING ItemDef {name:"Scrub sapling",icon:Icon::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
-    91 FEN_SAPLING ItemDef {name:"Fen sapling",icon:Icon::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
-    92 PRISM_SAPLING ItemDef {name:"Prism sapling",icon:Icon::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
+    75 WOOD_HOE tool("Wood hoe",Model::Pick(WOOD_COLOUR),ToolClass::Hoe,1,&[(ToolClass::Hoe,2.)],2.,103);
+    76 STONE_HOE tool("Stone hoe",Model::Pick(STONE_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
+    77 COPPER_HOE tool("Copper hoe",Model::Pick(COPPER_COLOUR),ToolClass::Hoe,2,&[(ToolClass::Hoe,2.)],2.,151);
+    78 IRON_HOE tool("Iron hoe",Model::Pick(IRON_COLOUR),ToolClass::Hoe,3,&[(ToolClass::Hoe,2.)],2.,199);
+    79 GLIMMER_HOE tool("Glimmer hoe",Model::Pick(GLIMMER_COLOUR),ToolClass::Hoe,4,&[(ToolClass::Hoe,2.)],2.,247);
+    80 CORE_HOE tool("Core hoe",Model::Pick(CORE_COLOUR),ToolClass::Hoe,5,&[(ToolClass::Hoe,2.)],2.,295);
+    81 GRAIN ItemDef { nutrition:4, name:"Amber sheaf",model:Model::Chunk([0.98,0.72,0.13]),..PLAIN};
+    82 ROOT ItemDef { nutrition:12, name:"Rose bulb",model:Model::Chunk([0.96,0.26,0.52]),..PLAIN};
+    83 POD ItemDef { nutrition:9, name:"Pool pod",model:Model::Chunk([0.26,0.93,0.94]),..PLAIN};
+    84 MELON ItemDef { nutrition:16, name:"Ember pear",model:Model::Chunk([1.,0.42,0.12]),..PLAIN};
+    85 ROOT_SEED ItemDef {name:"Rose bulb seeds",model:Model::Seed([0.96,0.26,0.52]),sows:Some(blocks::ROOT),..PLAIN};
+    86 POD_SEED ItemDef {name:"Pool pod seeds",model:Model::Seed([0.26,0.93,0.94]),sows:Some(blocks::POD),..PLAIN};
+    87 PEAR_SEED ItemDef {name:"Ember pear seeds",model:Model::Seed([1.,0.42,0.12]),sows:Some(blocks::MELON),..PLAIN};
+    88 BROAD_SAPLING ItemDef {name:"Broad sapling",model:Model::Seed([0.2,0.7,0.12]),sows:Some(blocks::BROAD_SAPLING),..PLAIN};
+    89 PINE_SAPLING ItemDef {name:"Pine sapling",model:Model::Seed([0.2,0.7,0.3]),sows:Some(blocks::PINE_SAPLING),..PLAIN};
+    90 SCRUB_SAPLING ItemDef {name:"Scrub sapling",model:Model::Seed([0.2,0.7,0.48]),sows:Some(blocks::SCRUB_SAPLING),..PLAIN};
+    91 FEN_SAPLING ItemDef {name:"Fen sapling",model:Model::Seed([0.2,0.7,0.66]),sows:Some(blocks::FEN_SAPLING),..PLAIN};
+    92 PRISM_SAPLING ItemDef {name:"Prism sapling",model:Model::Seed([0.2,0.7,0.84]),sows:Some(blocks::PRISM_SAPLING),..PLAIN};
     93 FENCE block_item("Rail fence",blocks::FENCE);
     94 GATE block_item("Swing gate",blocks::GATE);
-    95 BUCKET ItemDef {bucket:Some(blocks::AIR),name:"Copper bucket",icon:Icon::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
-    96 MILK ItemDef { nutrition:14, returns:Some(BUCKET),name:"Milk",icon:Icon::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
-    97 ROAST ItemDef {name:"Roast meat",nutrition:32,icon:Icon::Chunk([0.65,0.23,0.12]),..PLAIN};
-    98 LOAF ItemDef {name:"Amber loaf",nutrition:21,icon:Icon::Chunk([0.92,0.61,0.18]),..PLAIN};
-    99 BAKED ItemDef {name:"Baked bulb",nutrition:24,icon:Icon::Chunk([0.85,0.34,0.25]),..PLAIN};
-    100 CRISP ItemDef {name:"Pear crisp",nutrition:28,icon:Icon::Chunk([0.92,0.42,0.08]),..PLAIN};
-    101 SALAD ItemDef {name:"Fen salad",nutrition:34,icon:Icon::Chunk([0.42,0.82,0.36]),..PLAIN};
-    102 WRAP ItemDef {name:"Field wrap",nutrition:55,icon:Icon::Chunk([0.83,0.73,0.41]),..PLAIN};
-    103 WATER_PAIL ItemDef {name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,icon:Icon::Ingot([0.24,0.53,0.97]),..PLAIN};
-    104 LAVA_PAIL ItemDef {name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,icon:Icon::Ingot([1.,0.36,0.04]),..PLAIN};
-    105 LINE ItemDef {name:"Fishing line",draw:0.65,cast:Some(Shot::Float),durability:95,max_stack:1,icon:Icon::Sling([0.19,0.83,0.95]),..PLAIN};
-    106 FIN ItemDef {name:"Blue fin",nutrition:19,icon:Icon::Chunk([0.27,0.77,0.92]),..PLAIN};
-    107 DART ItemDef {name:"Reed dart",nutrition:16,icon:Icon::Chunk([0.47,0.76,0.3]),..PLAIN};
-    108 CHAR ItemDef {name:"Snow char",nutrition:23,icon:Icon::Chunk([0.95,0.57,0.53]),..PLAIN};
-    109 COMPOST ItemDef {name:"Leaf compost",compost:true,icon:Icon::Seed([0.47,0.31,0.17]),..PLAIN};
+    95 BUCKET ItemDef {bucket:Some(blocks::AIR),name:"Copper bucket",model:Model::Ingot(COPPER_COLOUR),max_stack:1,..PLAIN};
+    96 MILK ItemDef { nutrition:14, returns:Some(BUCKET),name:"Milk",model:Model::Ingot([0.98,0.95,0.82]),max_stack:1,..PLAIN};
+    97 ROAST ItemDef {name:"Roast meat",nutrition:32,model:Model::Chunk([0.65,0.23,0.12]),..PLAIN};
+    98 LOAF ItemDef {name:"Amber loaf",nutrition:21,model:Model::Chunk([0.92,0.61,0.18]),..PLAIN};
+    99 BAKED ItemDef {name:"Baked bulb",nutrition:24,model:Model::Chunk([0.85,0.34,0.25]),..PLAIN};
+    100 CRISP ItemDef {name:"Pear crisp",nutrition:28,model:Model::Chunk([0.92,0.42,0.08]),..PLAIN};
+    101 SALAD ItemDef {name:"Fen salad",nutrition:34,model:Model::Chunk([0.42,0.82,0.36]),..PLAIN};
+    102 WRAP ItemDef {name:"Field wrap",nutrition:55,model:Model::Chunk([0.83,0.73,0.41]),..PLAIN};
+    103 WATER_PAIL ItemDef {name:"Water bucket",bucket:Some(blocks::WATER),max_stack:1,model:Model::Ingot([0.24,0.53,0.97]),..PLAIN};
+    104 LAVA_PAIL ItemDef {name:"Lava bucket",bucket:Some(blocks::LAVA),max_stack:1,model:Model::Ingot([1.,0.36,0.04]),..PLAIN};
+    105 LINE ItemDef {name:"Fishing line",draw:0.65,cast:Some(Shot::Float),durability:95,max_stack:1,model:Model::Sling([0.19,0.83,0.95]),..PLAIN};
+    106 FIN ItemDef {name:"Blue fin",nutrition:19,model:Model::Chunk([0.27,0.77,0.92]),..PLAIN};
+    107 DART ItemDef {name:"Reed dart",nutrition:16,model:Model::Chunk([0.47,0.76,0.3]),..PLAIN};
+    108 CHAR ItemDef {name:"Snow char",nutrition:23,model:Model::Chunk([0.95,0.57,0.53]),..PLAIN};
+    109 COMPOST ItemDef {name:"Leaf compost",compost:true,model:Model::Seed([0.47,0.31,0.17]),..PLAIN};
     110 PITCH_TORCH block_item("Pitch torch", blocks::PITCH_TORCH);
     111 LANTERN block_item("Lantern", blocks::LANTERN);
     112 GLASS block_item("Glass", blocks::GLASS);
     113 WINDOW block_item("Window", blocks::WINDOW);
-    114 LOOP_LINE grouped(Group::Folk, ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,icon:Icon::Sling([0.98,0.48,0.66]),..PLAIN});
-    115 SUN_CAKE grouped(Group::Folk, ItemDef {name:"Sun cake",nutrition:66,icon:Icon::Chunk([0.98,0.73,0.15]),..PLAIN});
-    116 STAR_PICK grouped(Group::Folk, tool("Star pick",Icon::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370));
-    117 FOG_ROLL grouped(Group::Folk, ItemDef {name:"Mist roll",nutrition:72,icon:Icon::Chunk([0.45,0.88,0.72]),..PLAIN});
+    114 LOOP_LINE grouped(Group::Folk, ItemDef {name:"Loop line",draw:0.34,cast:Some(Shot::Float),durability:180,max_stack:1,model:Model::Sling([0.98,0.48,0.66]),..PLAIN});
+    115 SUN_CAKE grouped(Group::Folk, ItemDef {name:"Sun cake",nutrition:66,model:Model::Chunk([0.98,0.73,0.15]),..PLAIN});
+    116 STAR_PICK grouped(Group::Folk, tool("Star pick",Model::Pick([0.21,0.86,1.]),ToolClass::Pick,4,&[(ToolClass::Pick,6.),(ToolClass::Shovel,5.)],4.,370));
+    117 FOG_ROLL grouped(Group::Folk, ItemDef {name:"Mist roll",nutrition:72,model:Model::Chunk([0.45,0.88,0.72]),..PLAIN});
     118 PETAL_CAP grouped(Group::Folk, armour("Petal cap",Head,[0.87,0.32,0.55],looks::ROSE,3.,210));
-    119 FORK_AXE grouped(Group::Folk, tool("Fork axe",Icon::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300));
+    119 FORK_AXE grouped(Group::Folk, tool("Fork axe",Model::Axe([1.,0.41,0.16]),ToolClass::Axe,3,&[(ToolClass::Axe,7.),(ToolClass::Pick,3.)],6.,300));
     // from the core realm, Cinderdeep
     120 CINDER_ROCK grouped(Group::Realm, block_item("Cinder rock", blocks::CINDER_ROCK));
     121 ASH grouped(Group::Realm, block_item("Ash", blocks::ASH));
-    122 HEARTSTONE grouped(Group::Realm, ItemDef { name: "Heartstone", icon: Icon::Gem(HEART_COLOUR), ..PLAIN });
-    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { name: "Seam crystal", icon: Icon::Gem([1.0, 0.76, 0.34]), ..PLAIN });
+    122 HEARTSTONE grouped(Group::Realm, ItemDef { name: "Heartstone", model: Model::Gem(HEART_COLOUR), ..PLAIN });
+    123 SEAM_CRYSTAL grouped(Group::Realm, ItemDef { name: "Seam crystal", model: Model::Gem([1.0, 0.76, 0.34]), ..PLAIN });
     124 SHARD_STALK grouped(Group::Realm, block_item("Shard stalk", blocks::SHARD_STALK));
-    125 CINDER_PEARL grouped(Group::Realm, ItemDef { name: "Cinder pearl", icon: Icon::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
+    125 CINDER_PEARL grouped(Group::Realm, ItemDef { name: "Cinder pearl", model: Model::Chunk([0.92, 0.86, 0.80]), ..PLAIN });
     126 CINDER_BRICK grouped(Group::Realm, block_item("Cinder brick", blocks::CINDER_BRICK));
     127 SEAM_LAMP grouped(Group::Realm, block_item("Seam lamp", blocks::SEAM_LAMP));
-    128 HEARTSTONE_PICK grouped(Group::Realm, tool("Heartstone pick", Icon::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100));
+    128 HEARTSTONE_PICK grouped(Group::Realm, tool("Heartstone pick", Model::Pick(HEART_COLOUR), ToolClass::Pick, 6, &[(ToolClass::Pick, 14.0), (ToolClass::Shovel, 4.0), (ToolClass::Axe, 3.0)], 7.0, 1100));
     129 HEARTSTONE_SWORD grouped(Group::Realm, sword("Heartstone sword", HEART_COLOUR, 6, 15.0, 1100, 11.0));
     130 HEARTSTONE_MANTLE grouped(Group::Realm, armour("Heartstone mantle", Body, HEART_COLOUR, looks::HEART_WORN, 12., 700));
-    131 WAYGLASS grouped(Group::Realm, ItemDef { name: "Wayglass", icon: Icon::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
+    131 WAYGLASS grouped(Group::Realm, ItemDef { name: "Wayglass", model: Model::Gem([0.62, 0.95, 0.88]), max_stack: 1, ..PLAIN });
     132 WELLSTONE grouped(Group::Realm, block_item("Wellstone", blocks::WELLSTONE));
     // rung at a ring of wellstone, a bell lights the well and is used up; only
     // the Hexfolk make them, once their lens is built
-    133 DELVING_BELL grouped(Group::Realm, ItemDef { name: "Delving bell", icon: Icon::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
+    133 DELVING_BELL grouped(Group::Realm, ItemDef { name: "Delving bell", model: Model::Ingot([0.86, 0.70, 0.32]), max_stack: 4, ..PLAIN });
     134 PLACE_GRASS builder(Group::Blocks, block_item("Grass", blocks::GRASS));
     135 PLACE_BEDROCK builder(Group::Blocks, block_item("Bedrock", blocks::BEDROCK));
     136 PLACE_ORE builder(Group::Blocks, block_item("Glimmer ore", blocks::ORE));
@@ -428,14 +429,14 @@ items! {
     217 PLANK_STEP block_item("Plank step", blocks::PLANK_STEP);
     218 STONE_STEP block_item("Stone step", blocks::STONE_STEP);
     219 BRICK_STEP block_item("Brick step", blocks::BRICK_STEP);
-    220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, icon: Icon::Raft(WOOD_COLOUR), ..PLAIN });
+    220 RAFT grouped(Group::Tools, ItemDef { name: "Hex raft", max_stack: 1, model: Model::Raft(WOOD_COLOUR), ..PLAIN });
     221 HATCH block_item("Hex hatch", blocks::HATCH);
     222 MARKER block_item("Marker post", blocks::MARKER);
-    223 GOLD_DYE ItemDef { name: "Gold dye", dye: Some(1), icon: Icon::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
-    224 SKY_DYE ItemDef { name: "Sky dye", dye: Some(2), icon: Icon::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
-    225 ROSE_DYE ItemDef { name: "Rose dye", dye: Some(3), icon: Icon::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
-    226 MINT_DYE ItemDef { name: "Mint dye", dye: Some(4), icon: Icon::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
-    227 EMBER_DYE ItemDef { name: "Ember dye", dye: Some(5), icon: Icon::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
+    223 GOLD_DYE ItemDef { name: "Gold dye", dye: Some(1), model: Model::Seed(blocks::MARKER_COLORS[1]), ..PLAIN };
+    224 SKY_DYE ItemDef { name: "Sky dye", dye: Some(2), model: Model::Seed(blocks::MARKER_COLORS[2]), ..PLAIN };
+    225 ROSE_DYE ItemDef { name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
+    226 MINT_DYE ItemDef { name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
+    227 EMBER_DYE ItemDef { name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [
@@ -504,7 +505,7 @@ pub fn check() -> Result<(), String> {
         if let Some(b) = d.places {
             ensure!((b.0 as usize) < blocks::BLOCKS.len() && b != blocks::AIR, "{n}: places no block");
             ensure!(Item::placing(b) == Some(Item(i as u16)), "{n}: another item places the same block");
-            ensure!(d.icon == Icon::Block && d.tool.is_none(), "{n}: a placeable item shows its block and is not a tool");
+            ensure!(d.model == Model::Block && d.tool.is_none(), "{n}: a placeable item shows its block and is not a tool");
         }
         match d.tool {
             Some(t) => {

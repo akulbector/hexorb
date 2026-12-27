@@ -1,7 +1,7 @@
 //! First-person arm and held item pose + 3D geometry (blocks, fixtures, and
 //! extruded 3D item icons), also shared by remote player figures.
 
-use crate::craft::{Icon, Item, NOTHING};
+use crate::craft::{Model, Item, NOTHING};
 use crate::defs::items::ArmourSlot;
 use crate::defs::looks::{self, Material};
 use crate::mesh::{self, Vertex};
@@ -120,29 +120,29 @@ impl ItemBoxer<'_> {
     }
 }
 
-fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32) {
+fn push_model(b: &mut ItemBoxer<'_>, model: Model, mat: Material, draw_frac: f32) {
     let wood = looks::HOOF;
     let thick = 0.024;
-    match icon {
-        Icon::Block => b.push([0.0, 0.0, 0.0], [0.12, 0.12, 0.12], mat, false),
-        Icon::Stick => b.handle(0.0, 0.55, 0.0, [0.024, 0.036, thick]),
-        Icon::Pick(_) => {
+    match model {
+        Model::Block => b.push([0.0, 0.0, 0.0], [0.12, 0.12, 0.12], mat, false),
+        Model::Stick => b.handle(0.0, 0.55, 0.0, [0.024, 0.036, thick]),
+        Model::Pick(_) => {
             // Angled handle + curved 3-part pickaxe head with thickness.
             b.handle(-0.03, 0.4, -0.02, [0.022, 0.035, thick]);
             b.push([0.04, 0.12, 0.0], [0.095, 0.026, thick * 1.15], mat, false);
             b.push([-0.07, 0.085, 0.0], [0.032, 0.032, thick * 1.05], mat, false);
             b.push([0.135, 0.065, 0.0], [0.028, 0.052, thick * 1.05], mat, false);
         }
-        Icon::Axe(_) => {
+        Model::Axe(_) => {
             b.handle(-0.02, 0.3, -0.02, [0.022, 0.035, thick]);
             b.push([0.07, 0.09, 0.0], [0.075, 0.058, thick * 1.2], mat, false);
             b.push([0.11, 0.03, 0.0], [0.042, 0.036, thick], mat, false);
         }
-        Icon::Shovel(_) => {
+        Model::Shovel(_) => {
             b.handle(0.0, 0.0, -0.04, [0.022, 0.035, thick]);
             b.push([0.0, 0.12, 0.0], [0.068, 0.075, thick * 0.9], mat, false);
         }
-        Icon::Sword(_) => {
+        Model::Sword(_) => {
             // Pommel, grip, crossguard, and thick tapered blade.
             b.push([0.0, -0.15, 0.0], [0.030, 0.026, thick * 1.1], looks::SLATE, false);
             b.push([0.0, -0.10, 0.0], [0.022, 0.052, thick], wood, false);
@@ -150,7 +150,7 @@ fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32
             b.push([0.0, 0.095, 0.0], [0.034, 0.125, thick * 0.85], mat, false);
             b.push([0.0, 0.235, 0.0], [0.020, 0.032, thick * 0.7], mat, false);
         }
-        Icon::Sling(_) => {
+        Model::Sling(_) => {
             let pull = draw_frac.clamp(0.0, 1.0);
             b.push([-0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
             b.push([0.065, 0.06, -0.02 * pull], [0.016, 0.095, 0.016], looks::CREAM, false);
@@ -159,24 +159,24 @@ fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32
                 b.push([0.0, -0.02 - 0.04 * pull, -0.06 * pull], [0.036, 0.036, 0.036], looks::PEBBLE, false);
             }
         }
-        Icon::Gem(_) => {
+        Model::Gem(_) => {
             b.push([0.0, 0.0, 0.0], [0.055, 0.105, 0.045], mat, false);
             b.push([0.0, 0.0, 0.0], [0.095, 0.055, 0.045], mat, false);
         }
-        Icon::Chunk(_) => {
+        Model::Chunk(_) => {
             b.push([0.0, 0.0, 0.0], [0.095, 0.078, 0.062], mat, false);
             b.push([0.045, 0.035, 0.012], [0.055, 0.048, 0.048], mat, false);
         }
-        Icon::Ingot(_) => {
+        Model::Ingot(_) => {
             b.push([0.0, -0.01, 0.0], [0.11, 0.046, 0.062], mat, false);
             b.push([0.0, 0.035, 0.0], [0.085, 0.018, 0.048], mat, false);
         }
-        Icon::Seed(_) => {
+        Model::Seed(_) => {
             for (dx, dy, dz) in [(-0.045, -0.02, 0.01), (0.015, 0.035, -0.01), (0.055, -0.03, 0.015)] {
                 b.push([dx, dy, dz], [0.032, 0.042, 0.022], mat, false);
             }
         }
-        Icon::Armour(slot, _) => {
+        Model::Armour(slot, _) => {
             let rects: &[[f32; 4]] = match slot {
                 ArmourSlot::Head => &[[-0.08, 0.04, 0.08, 0.09], [-0.08, -0.06, -0.04, 0.04], [0.04, -0.06, 0.08, 0.04]],
                 ArmourSlot::Body => &[[-0.11, 0.03, 0.11, 0.09], [-0.07, -0.09, 0.07, 0.03]],
@@ -187,7 +187,7 @@ fn push_icon_3d(b: &mut ItemBoxer<'_>, icon: Icon, mat: Material, draw_frac: f32
                 b.push([(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0], [(x1 - x0) * 0.5, (y1 - y0) * 0.5, 0.032], mat, false);
             }
         }
-        Icon::Raft(_) => {
+        Model::Raft(_) => {
             b.push([0.0, -0.02, 0.0], [0.13, 0.025, 0.09], mat, false);
             b.push([0.0, 0.01, 0.0], [0.10, 0.015, 0.022], looks::HOOF, false);
         }
@@ -231,7 +231,7 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
         b.push([0.0, 0.04, 0.0], [0.088, 0.035, 0.068], fill_mat, false);
         return;
     }
-    push_icon_3d(&mut b, def.icon, mat, draw_frac);
+    push_model(&mut b, def.model, mat, draw_frac);
 }
 
 /// Build the first-person arm and held item into `out` in world space around

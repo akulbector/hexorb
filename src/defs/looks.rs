@@ -305,11 +305,11 @@ impl GpuLook {
 // Loose items share a palette entry whenever their icon colours match.
 const DROP_BASE: usize = 210;
 static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync::LazyLock::new(|| {
-    use super::items::{Icon::*, ITEMS};
+    use super::items::{Model::*, ITEMS};
     let mut colours = Vec::new();
     let mut ids = Vec::new();
     for item in ITEMS {
-        let rgb = match item.icon {
+        let rgb = match item.model {
             Block | Stick => {
                 ids.push(HOOF);
                 continue;

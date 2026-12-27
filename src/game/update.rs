@@ -396,7 +396,7 @@ impl Game {
                 self.particles.emit(
                     crate::particles::ParticleKind::Footstep,
                     pos,
-                    Some(below.def().icon),
+                    Some(below.def().colour),
                     self.settings.particles,
                     self.player.body.tile,
                 );

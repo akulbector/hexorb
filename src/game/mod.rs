@@ -51,7 +51,7 @@ pub use worlds::{delete_place, list_worlds, rename_place, Place};
 pub(crate) use app::run;
 use crate::{coarse, combat, craft, mesh, mobs, planet, player, render, sound, text, world};
 
-use craft::{Icon, Inventory, Item, NOTHING, RECIPES};
+use craft::{Model, Inventory, Item, NOTHING, RECIPES};
 use glam::{Mat4, Vec3};
 use mesh::{ChunkKey, MeshMode};
 use mobs::{Kind, MobEvent, Mobs};

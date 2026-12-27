@@ -233,7 +233,7 @@ impl Game {
                             self.particles.emit(
                                 crate::particles::ParticleKind::DigChip,
                                 pos + toward * 0.45,
-                                Some(b.def().icon),
+                                Some(b.def().colour),
                                 self.settings.particles,
                                 cell.0,
                             );
@@ -390,7 +390,7 @@ impl Game {
         self.particles.emit(
             crate::particles::ParticleKind::BlockBreak,
             pos,
-            Some(b.def().icon),
+            Some(b.def().colour),
             self.settings.particles,
             c.0,
         );

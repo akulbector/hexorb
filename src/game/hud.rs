@@ -87,7 +87,7 @@ impl Game {
                 hud.rect(fx, fy, fx + u, fy + u, [0.5, 0.36, 0.2, 1.0]);
             }
         };
-        if (item.def().bucket.is_some() || item.def().returns.is_some()) && let Icon::Ingot(colour)=item.def().icon {
+        if (item.def().bucket.is_some() || item.def().returns.is_some()) && let Model::Ingot(colour)=item.def().model {
             hud.rect(x+u,y+2.*u,x+7.*u,y+6.*u,[0.69,0.36,0.15,1.]);
             hud.rect(x+2.*u,y+6.*u,x+6.*u,y+7.*u,[0.47,0.24,0.11,1.]);
             hud.rect(x+u,y+u,x+7.*u,y+2.*u,[1.,0.68,0.4,1.]);
@@ -95,24 +95,24 @@ impl Game {
             hud.rect(x+1.5*u,y+2.*u,x+6.5*u,y+4.*u,rgba(liquid));
             return;
         }
-        match item.def().icon {
-            Icon::Block => draw_block_icon(hud, x, y, size, item),
-            Icon::Stick => handle(hud),
-            Icon::Pick(c) => {
+        match item.def().model {
+            Model::Block => draw_block_icon(hud, x, y, size, item),
+            Model::Stick => handle(hud),
+            Model::Pick(c) => {
                 handle(hud);
                 hud.rect(x + 3.0 * u, y + 0.5 * u, x + 7.5 * u, y + 1.6 * u, rgba(c));
                 hud.rect(x + 6.4 * u, y + 0.5 * u, x + 7.5 * u, y + 4.5 * u, rgba(c));
             }
-            Icon::Shovel(c) => {
+            Model::Shovel(c) => {
                 handle(hud);
                 hud.rect(x + 5.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.0 * u, rgba(c));
             }
-            Icon::Axe(c) => {
+            Model::Axe(c) => {
                 handle(hud);
                 hud.rect(x + 4.0 * u, y + 0.5 * u, x + 7.5 * u, y + 3.5 * u, rgba(c));
                 hud.rect(x + 5.5 * u, y + 3.5 * u, x + 7.5 * u, y + 4.8 * u, rgba(c));
             }
-            Icon::Sword(c) => {
+            Model::Sword(c) => {
                 hud.rect(x + 0.8 * u, y + 5.8 * u, x + 2.4 * u, y + 7.4 * u, [0.5, 0.36, 0.2, 1.0]);
                 hud.rect(x + 1.5 * u, y + 4.4 * u, x + 3.8 * u, y + 5.6 * u, [0.45, 0.34, 0.22, 1.0]);
                 hud.rect(x + 2.4 * u, y + 5.0 * u, x + 3.6 * u, y + 6.4 * u, [0.45, 0.34, 0.22, 1.0]);
@@ -122,25 +122,25 @@ impl Game {
                     hud.rect(fx, fy, fx + 1.4 * u, fy + 1.4 * u, rgba(c));
                 }
             }
-            Icon::Gem(c) => {
+            Model::Gem(c) => {
                 hud.rect(x + size * 0.3, y + size * 0.2, x + size * 0.7, y + size * 0.8, rgba(c));
                 hud.rect(x + size * 0.15, y + size * 0.4, x + size * 0.85, y + size * 0.6, rgba(c));
             }
-            Icon::Chunk(c) => {
+            Model::Chunk(c) => {
                 hud.rect(x + 2.0 * u, y + 2.0 * u, x + 6.5 * u, y + 6.0 * u, rgba(c));
                 hud.rect(x + 1.5 * u, y + 3.2 * u, x + 7.0 * u, y + 5.2 * u, rgba(c));
             }
-            Icon::Ingot(c) => {
+            Model::Ingot(c) => {
                 hud.rect(x + 1.2 * u, y + 3.0 * u, x + 6.8 * u, y + 5.6 * u, rgba(c));
                 let hi = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
                 hud.rect(x + 2.0 * u, y + 2.2 * u, x + 6.0 * u, y + 3.2 * u, hi);
             }
-            Icon::Armour(slot, c) => {
+            Model::Armour(slot, c) => {
                 for &[l, t, r, b] in armour_shape(slot) {
                     hud.rect(x + l * u, y + t * u, x + r * u, y + b * u, rgba(c));
                 }
             }
-            Icon::Sling(c) => {
+            Model::Sling(c) => {
                 let cord = [0.82, 0.78, 0.7, 1.0];
                 for i in 0..4 {
                     let f = i as f32;
@@ -149,14 +149,14 @@ impl Game {
                 }
                 hud.rect(x + 2.6 * u, y + 4.6 * u, x + 5.4 * u, y + 6.8 * u, rgba(c));
             }
-            Icon::Seed(c) => {
+            Model::Seed(c) => {
                 let tip = [(c[0] * 1.15).min(1.0), (c[1] * 1.15).min(1.0), (c[2] * 1.15).min(1.0), 1.0];
                 for (dx, dy) in [(1.5, 4.2), (3.8, 2.0), (4.6, 4.8)] {
                     hud.rect(x + dx * u, y + dy * u, x + (dx + 1.8) * u, y + (dy + 1.8) * u, rgba(c));
                     hud.rect(x + (dx + 0.4) * u, y + (dy - 0.6) * u, x + (dx + 1.4) * u, y + dy * u, tip);
                 }
             }
-            Icon::Raft(c) => {
+            Model::Raft(c) => {
                 let dark = [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65, 1.0];
                 // Three lashed hexagonal logs + cross ties + steering oar.
                 for dy in [2.0, 3.6, 5.2] {

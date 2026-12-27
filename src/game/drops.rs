@@ -163,24 +163,24 @@ impl Drops {
                 draw(c, [0.15; 3], block.material());
             } else {
                 let look = drop_material(d.state.stack.item);
-                match item.icon {
-                    Icon::Stick => draw(c, [0.027, 0.16, 0.027], look),
-                    Icon::Sword(_) | Icon::Pick(_) | Icon::Shovel(_) | Icon::Axe(_) => {
+                match item.model {
+                    Model::Stick => draw(c, [0.027, 0.16, 0.027], look),
+                    Model::Sword(_) | Model::Pick(_) | Model::Shovel(_) | Model::Axe(_) => {
                         draw(c - y * 0.04, [0.025, 0.15, 0.025], HOOF);
-                        let shape = match item.icon {
-                            Icon::Sword(_) => [0.039, 0.145, 0.025],
-                            Icon::Axe(_) => [0.083, 0.077, 0.033],
-                            Icon::Shovel(_) => [0.06, 0.062, 0.023],
+                        let shape = match item.model {
+                            Model::Sword(_) => [0.039, 0.145, 0.025],
+                            Model::Axe(_) => [0.083, 0.077, 0.033],
+                            Model::Shovel(_) => [0.06, 0.062, 0.023],
                             _ => [0.135, 0.044, 0.033],
                         };
                         draw(c + y * 0.105, shape, look);
                     }
-                    Icon::Ingot(_) => draw(c, [0.14, 0.063, 0.075], look),
-                    Icon::Sling(_) => {
+                    Model::Ingot(_) => draw(c, [0.14, 0.063, 0.075], look),
+                    Model::Sling(_) => {
                         draw(c, [0.07, 0.03, 0.06], look);
                         draw(c + y * 0.1, [0.012, 0.1, 0.012], HOOF);
                     }
-                    Icon::Raft(_) => {
+                    Model::Raft(_) => {
                         draw(c, [0.20, 0.04, 0.16], look);
                         draw(c + y * 0.05, [0.16, 0.025, 0.03], HOOF);
                     }
