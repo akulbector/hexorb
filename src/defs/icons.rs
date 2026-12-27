@@ -211,9 +211,9 @@ fn column(b: Block) -> Pixels {
             if let Some((t, n, i)) = hits.min_by(|a, b| a.0.total_cmp(&b.0)) {
                 let plane = solids[n][i];
                 let point = origin + dir * t;
-                let fire = fire_pixel(def.icon_fire, plane.normal, point);
-                let base = fire.or_else(|| texel(def, plane.normal, point, b.0 as u32));
-                *px = base.map(|c| c.map(|v| v * shade(plane.normal, def.look.glow || fire.is_some())));
+                let base = texel(def, plane.normal, point, b.0 as u32);
+                let (base, bright) = fitting_pixel(def, plane.normal, point, base).map_or((base, false), |(c, lit)| (Some(c), lit));
+                *px = base.map(|c| c.map(|v| v * shade(plane.normal, def.look.glow || bright)));
                 faces[y][x] = if plane.normal.y > 0.5 { 1 } else { 2 };
             }
         }
@@ -236,14 +236,30 @@ fn mark_edges(p: &mut Pixels, faces: &[[u8; SIZE]; SIZE]) {
     }
 }
 
-/// The fire opening on the left front side of a furnace, if `point` is in it.
-fn fire_pixel(fire: Option<[f32; 3]>, normal: Vec3, point: Vec3) -> Option<[f32; 3]> {
-    let fire = fire.filter(|_| normal.x < -0.3 && normal.z > 0.3)?;
-    let (u, v) = side_uv(normal, point);
-    let (u, v) = (u * 8.0, v * 8.0);
-    let flame = (2.5..5.5).contains(&u) && (5.0..7.0).contains(&v) || (3.5..4.5).contains(&u) && (4.0..5.0).contains(&v);
-    let opening = (1.0..7.0).contains(&u) && (3.0..7.0).contains(&v);
-    if flame { Some(fire) } else if opening { Some([0.08, 0.06, 0.06]) } else { None }
+/// What a side shows in place of its texture at `point`: the fire opening
+/// of a furnace across the front corner, or the lid seam and latch that
+/// mark a container. The opening and latch are drawn bright; the seam is
+/// a darker copy of `under`.
+fn fitting_pixel(def: &BlockDef, normal: Vec3, point: Vec3, under: Option<[f32; 3]>) -> Option<([f32; 3], bool)> {
+    if normal.y.abs() > 0.5 {
+        return None;
+    }
+    let (front, down) = (normal.z > 0.3, 1.0 - point.y / HEIGHT);
+    if let Some(fire) = def.icon_fire.filter(|_| front) {
+        let flame = point.x.abs() < 0.3 && (0.62..0.9).contains(&down) || point.x.abs() < 0.12 && (0.5..0.62).contains(&down);
+        let opening = point.x.abs() < 0.55 && (0.38..0.9).contains(&down);
+        return if flame { Some((fire, true)) } else if opening { Some(([0.08, 0.06, 0.06], true)) } else { None };
+    }
+    if def.storage == 0 {
+        return None;
+    }
+    if front && point.x.abs() < 0.16 && (0.3..0.55).contains(&down) {
+        Some(([0.86, 0.78, 0.52], true))
+    } else if (0.3..0.38).contains(&down) {
+        under.map(|c| (c.map(|v| v * 0.4), false))
+    } else {
+        None
+    }
 }
 
 /// Fills every empty pixel beside a drawn one with `colour`.
