@@ -68,9 +68,23 @@ impl Menu {
         self.info("");
         self.worlds.list = list_worlds();
         self.worlds.picked = self.worlds.picked.min(self.worlds.list.len().saturating_sub(1));
+        self.worlds.top = self.worlds.top.min(self.worlds.picked).max((self.worlds.picked + 1).saturating_sub(ROWS));
         self.screen = Screen::Worlds;
         self.sel = 0;
         self.focus = Field::None;
+    }
+
+    pub(super) fn scroll_worlds(&mut self, delta: f32) {
+        let max_top = self.worlds.list.len().saturating_sub(ROWS);
+        if max_top == 0 {
+            return;
+        }
+        if delta < 0.0 {
+            self.worlds.top = (self.worlds.top + 1).min(max_top);
+        } else if delta > 0.0 {
+            self.worlds.top = self.worlds.top.saturating_sub(1);
+        }
+        self.worlds.picked = self.worlds.picked.clamp(self.worlds.top, (self.worlds.top + ROWS - 1).min(self.worlds.list.len() - 1));
     }
 
     fn open_create(&mut self) {
@@ -97,6 +111,19 @@ impl Menu {
         match b {
             Btn::World(i) => {
                 self.worlds.picked = i;
+            }
+            Btn::WorldsPrev => {
+                self.worlds.top = self.worlds.top.saturating_sub(ROWS);
+                if !self.worlds.list.is_empty() {
+                    self.worlds.picked = self.worlds.picked.clamp(self.worlds.top, (self.worlds.top + ROWS - 1).min(self.worlds.list.len() - 1));
+                }
+            }
+            Btn::WorldsNext => {
+                let max_top = self.worlds.list.len().saturating_sub(ROWS);
+                self.worlds.top = (self.worlds.top + ROWS).min(max_top);
+                if !self.worlds.list.is_empty() {
+                    self.worlds.picked = self.worlds.picked.clamp(self.worlds.top, (self.worlds.top + ROWS - 1).min(self.worlds.list.len() - 1));
+                }
             }
             Btn::Play => return self.picked().cloned().map_or(MenuAction::None, MenuAction::Play),
             Btn::NewWorld => self.open_create(),
@@ -173,14 +200,22 @@ impl Menu {
             y += 6.0 * s;
         }
         let picked = self.worlds.picked;
-        self.worlds.top = self.worlds.top.min(picked).max((picked + 1).saturating_sub(ROWS));
+        let max_top = n.saturating_sub(ROWS);
+        self.worlds.top = self.worlds.top.min(max_top);
         let now = crate::world::now_secs();
         let row_h = bh * 1.2;
         for i in (self.worlds.top..n).take(ROWS) {
             let r = [x0, y, x0 + bw, y + row_h];
+            let hovered = self.buttons.len() == self.sel;
             self.buttons.push((r, Btn::World(i)));
             let p = &self.worlds.list[i];
-            let fill = if i == picked { [0.2, 0.3, 0.45, 0.95] } else { [0.1, 0.12, 0.18, 0.9] };
+            let fill = if i == picked {
+                [0.24, 0.36, 0.54, 0.96]
+            } else if hovered {
+                [0.16, 0.21, 0.32, 0.94]
+            } else {
+                [0.1, 0.12, 0.18, 0.9]
+            };
             hud.rect(r[0], r[1], r[2], r[3], fill);
             planet_icon(hud, x0 + row_h * 0.5, y + row_h * 0.5, size_index(p), s);
             let x = x0 + row_h + 6.0 * s;
@@ -202,8 +237,16 @@ impl Menu {
             hud.text(text_x, y + (row_h - 7.0 * npx) * 0.5, &p.about.name, npx, [1.0; 4]);
             y += row_h + 4.0 * s;
         }
-        y += 8.0 * s;
         let half = (bw - 8.0 * s) * 0.5;
+        if n > ROWS {
+            y += 2.0 * s;
+            let nav_h = bh * 0.82;
+            self.buttons.push(([x0, y, x0 + half, y + nav_h], Btn::WorldsPrev));
+            self.buttons.push(([x0 + half + 8.0 * s, y, x0 + bw, y + nav_h], Btn::WorldsNext));
+            y += nav_h + 6.0 * s;
+        } else {
+            y += 8.0 * s;
+        }
         let pairs = [[Btn::Play, Btn::NewWorld], [Btn::Rename, Btn::Delete]];
         for pair in pairs {
             for (j, b) in pair.into_iter().enumerate() {
@@ -225,8 +268,10 @@ impl Menu {
         // drawn here rather than with the other buttons so the picture sits on top
         let row_h = bh * 1.3;
         let r = [x0, y, x0 + bw, y + row_h];
+        let hovered = self.buttons.len() == self.sel;
         self.buttons.push((r, Btn::Size));
-        hud.rect(r[0], r[1], r[2], r[3], [0.18, 0.22, 0.34, 0.95]);
+        let fill = if hovered { [0.25, 0.33, 0.49, 0.96] } else { [0.18, 0.22, 0.34, 0.95] };
+        hud.rect(r[0], r[1], r[2], r[3], fill);
         planet_icon(hud, x0 + row_h * 0.5, y + row_h * 0.5, self.worlds.size, s * 0.85);
         let label = format!("Size: {}", SIZES.get(self.worlds.size).map_or("", |z| z.name));
         let lpx = Hud::fit_px(&label, 2.0 * s, bw - 2.0 * row_h);
@@ -261,6 +306,8 @@ impl Menu {
     /// Label of a world screen button, if `b` is one.
     pub(super) fn world_label(&self, b: Btn) -> Option<String> {
         Some(match b {
+            Btn::WorldsPrev => "Prev".into(),
+            Btn::WorldsNext => "Next".into(),
             Btn::Play => "Play".into(),
             Btn::NewWorld => "New world".into(),
             Btn::Rename => "Rename".into(),
@@ -367,5 +414,20 @@ mod tests {
         m.activate(Btn::ConfirmDelete);
         assert!(!base.join("New").exists());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn long_world_list_pages_with_mouse_buttons() {
+        let mut m = Menu::new("Player".into());
+        m.worlds.list = (0..7).map(|i| place(format!("worlds/W{i}").into(), &format!("W{i}"))).collect();
+        m.screen = Screen::Worlds;
+        let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
+        m.draw(&mut hud);
+        let next = m.buttons.iter().find(|(_, b)| *b == Btn::WorldsNext).unwrap().0;
+        m.click((next[0] + next[2]) * 0.5, (next[1] + next[3]) * 0.5);
+        assert_eq!(m.worlds.top, 2);
+        let prev = m.buttons.iter().find(|(_, b)| *b == Btn::WorldsPrev).unwrap().0;
+        m.click((prev[0] + prev[2]) * 0.5, (prev[1] + prev[3]) * 0.5);
+        assert_eq!(m.worlds.top, 0);
     }
 }

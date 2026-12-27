@@ -84,11 +84,15 @@ impl App {
         let PhysicalKey::Code(code) = event.physical_key else { return };
         if self.game.is_none() {
             if event.state == ElementState::Pressed {
+                let prev = self.menu.settings;
                 let a = self.menu.key(code);
                 if let Some(t) = &event.text
                     && !matches!(code, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Backspace | KeyCode::Tab | KeyCode::Escape)
                 {
                     self.menu.text(t);
+                }
+                if !self.cli.any_smoke() && self.menu.settings != prev {
+                    self.menu.settings.save_default();
                 }
                 self.menu_action(a);
             }
@@ -111,7 +115,11 @@ impl App {
     fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) {
         if self.game.is_none() {
             if state == ElementState::Pressed && button == MouseButton::Left {
+                let prev = self.menu.settings;
                 let a = self.menu.click(self.cursor.0, self.cursor.1);
+                if !self.cli.any_smoke() && self.menu.settings != prev {
+                    self.menu.settings.save_default();
+                }
                 self.menu_action(a);
             }
             return;
@@ -171,11 +179,17 @@ impl App {
     }
 
     fn handle_scroll(&mut self, delta: MouseScrollDelta) {
-        let Some(g) = &mut self.game else { return };
         let d = match delta {
             MouseScrollDelta::LineDelta(_, y) => y,
             MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
         };
+        if self.game.is_none() {
+            if d.abs() >= 0.5 {
+                self.menu.scroll(d);
+            }
+            return;
+        }
+        let Some(g) = &mut self.game else { return };
         if !g.help && !g.settings_open && d.abs() >= 0.5 {
             if g.craft_open {
                 g.inv_scroll(d);

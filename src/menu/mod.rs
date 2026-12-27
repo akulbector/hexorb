@@ -42,6 +42,8 @@ enum Btn {
     NameField,
     AddrField,
     World(usize),
+    WorldsPrev,
+    WorldsNext,
     Play,
     NewWorld,
     Rename,
@@ -82,6 +84,41 @@ pub struct Menu {
     sel: usize,
     pub settings: GraphicsSettings,
     pub worlds: worlds::WorldsMenu,
+}
+
+/// True when `(x, y)` lies inside rectangle `[l, t, r, b]`.
+pub fn hit_rect(r: [f32; 4], x: f32, y: f32) -> bool {
+    x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]
+}
+
+/// Gold selection outline around a button or list row.
+pub fn draw_selection_frame(hud: &mut Hud, r: [f32; 4]) {
+    // a frame, not a filled box: a fill would cover the text of list rows and fields
+    let (t, c) = (3.0 * hud.scale, [1.0, 0.9, 0.5, 0.9]);
+    hud.rect(r[0] - t, r[1] - t, r[2] + t, r[1], c);
+    hud.rect(r[0] - t, r[3], r[2] + t, r[3] + t, c);
+    hud.rect(r[0] - t, r[1], r[0], r[3], c);
+    hud.rect(r[2], r[1], r[2] + t, r[3], c);
+}
+
+/// Standard clickable menu button: lights up when selected/hovered, dims when inactive.
+pub fn draw_button(hud: &mut Hud, r: [f32; 4], label: &str, selected: bool, dim: bool) {
+    let s = hud.scale;
+    let fill = if dim {
+        [0.15, 0.15, 0.17, 0.9]
+    } else if selected {
+        [0.25, 0.33, 0.49, 0.96]
+    } else {
+        [0.18, 0.22, 0.34, 0.95]
+    };
+    hud.rect(r[0], r[1], r[2], r[3], fill);
+    if selected {
+        draw_selection_frame(hud, r);
+    }
+    let lpx = Hud::fit_px(label, 2.0 * s, r[2] - r[0] - 12.0 * s);
+    let tw = Hud::text_width(label, lpx);
+    let color = if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] };
+    hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (r[3] - r[1] - 7.0 * lpx) * 0.5, label, lpx, color);
 }
 
 impl Menu {
@@ -221,11 +258,17 @@ impl Menu {
     }
 
     pub fn click(&mut self, x: f32, y: f32) -> MenuAction {
-        let hit = self.buttons.iter().find(|(r, _)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]).map(|b| b.1);
+        let hit = self.buttons.iter().copied().find(|&(r, _)| hit_rect(r, x, y));
         match hit {
-            Some(b) => {
+            Some((r, b)) => {
                 if !matches!(b, Btn::NameField | Btn::AddrField | Btn::WorldNameField | Btn::SeedField) {
                     self.focus = Field::None;
+                }
+                if let Btn::Setting(row) = b {
+                    if !self.busy {
+                        crate::settings::click_row(r, row, &mut self.settings, x);
+                    }
+                    return MenuAction::None;
                 }
                 self.activate(b)
             }
@@ -237,8 +280,14 @@ impl Menu {
     }
 
     pub fn hover(&mut self, x: f32, y: f32) {
-        if let Some(i) = self.buttons.iter().position(|(r, _)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) {
+        if let Some(i) = self.buttons.iter().position(|&(r, _)| hit_rect(r, x, y)) {
             self.sel = i;
+        }
+    }
+
+    pub fn scroll(&mut self, delta: f32) {
+        if self.screen == Screen::Worlds {
+            self.scroll_worlds(delta);
         }
     }
 
@@ -313,7 +362,7 @@ impl Menu {
                 }
             }
             KeyCode::Escape => match self.screen {
-                Screen::Main => return MenuAction::Quit,
+                Screen::Main => {}
                 Screen::Join | Screen::Settings => self.close_join(),
                 _ => self.world_back(),
             },
@@ -362,23 +411,23 @@ impl Menu {
         self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::JoinAddr));
         y += bh + 10.0 * s;
         self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Back));
-        for &(r, b) in &self.buttons {
+        for (idx, &(r, b)) in self.buttons.iter().enumerate() {
             if let Btn::Found(i) = b {
                 let (label, ok) = &found[i];
                 let lpx = Hud::fit_px(label, px * 0.8, bw - 12.0 * s);
                 let c = if *ok { [1.0; 4] } else { [0.7, 0.7, 0.7, 1.0] };
-                hud.rect(r[0], r[1], r[2], r[3], [0.12, 0.2, 0.16, 0.9]);
+                let fill = if idx == self.sel { [0.18, 0.29, 0.24, 0.96] } else { [0.12, 0.2, 0.16, 0.9] };
+                hud.rect(r[0], r[1], r[2], r[3], fill);
                 hud.text(r[0] + 6.0 * s, r[1] + (bh - 7.0 * lpx) * 0.5, label, lpx, c);
             }
         }
     }
 
     fn draw_buttons(&self, hud: &mut Hud) {
-        let s = hud.scale;
-        let px = 2.0 * s;
-        for (i, (r, b)) in self.buttons.iter().enumerate() {
+        for (i, &(r, b)) in self.buttons.iter().enumerate() {
+            let selected = i == self.sel;
             if let Btn::Setting(row) = b {
-                crate::settings::draw_row(hud, *r, *row, &self.settings, i == self.sel);
+                crate::settings::draw_row(hud, r, row, &self.settings, selected);
                 continue;
             }
             let label = match b {
@@ -390,24 +439,16 @@ impl Menu {
                 Btn::Quit => "Quit".into(),
                 Btn::Back => "Back".into(),
                 Btn::JoinAddr => "Join".into(),
-                b => self.world_label(*b).unwrap_or_default(),
+                b => self.world_label(b).unwrap_or_default(),
             };
-            if i == self.sel {
-                // a frame, not a filled box: a fill would cover the text of list rows and fields
-                let (t, c) = (3.0 * s, [1.0, 0.9, 0.5, 0.9]);
-                hud.rect(r[0] - t, r[1] - t, r[2] + t, r[1], c);
-                hud.rect(r[0] - t, r[3], r[2] + t, r[3] + t, c);
-                hud.rect(r[0] - t, r[1], r[0], r[3], c);
-                hud.rect(r[2], r[1], r[2] + t, r[3], c);
-            }
             if label.is_empty() {
+                if selected {
+                    draw_selection_frame(hud, r);
+                }
                 continue;
             }
-            let dim = self.busy && *b != Btn::Quit;
-            hud.rect(r[0], r[1], r[2], r[3], if dim { [0.15, 0.15, 0.17, 0.9] } else { [0.18, 0.22, 0.34, 0.95] });
-            let lpx = Hud::fit_px(&label, px, r[2] - r[0] - 12.0 * s);
-            let tw = Hud::text_width(&label, lpx);
-            hud.text((r[0] + r[2] - tw) * 0.5, r[1] + (r[3] - r[1] - 7.0 * lpx) * 0.5, &label, lpx, if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] });
+            let dim = self.busy && b != Btn::Quit;
+            draw_button(hud, r, &label, selected, dim);
         }
     }
 
@@ -501,5 +542,59 @@ mod tests {
         assert!(m.status.is_empty() && m.error_since.is_none());
         assert_eq!(join_error("The host refused: A player named A is already in this game."), "Name taken");
         assert_eq!(join_error("unrecognized transport error"), "Connection failed");
+    }
+
+    #[test]
+    fn main_menu_escape_never_quits_and_every_screen_has_back_or_quit() {
+        let mut m = Menu::new("Player".into());
+        assert!(matches!(m.key(KeyCode::Escape), MenuAction::None));
+        let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
+        m.draw(&mut hud);
+        assert!(m.buttons.iter().any(|(_, b)| *b == Btn::Quit));
+        let quit_rect = m.buttons.iter().find(|(_, b)| *b == Btn::Quit).unwrap().0;
+        assert!(matches!(m.click((quit_rect[0] + quit_rect[2]) * 0.5, (quit_rect[1] + quit_rect[3]) * 0.5), MenuAction::Quit));
+        for screen in [Screen::Join, Screen::Settings, Screen::Worlds, Screen::Create, Screen::Rename, Screen::Delete] {
+            m.screen = screen;
+            let mut hud = Hud::from_buf(Vec::new(), 800.0, 600.0);
+            m.draw(&mut hud);
+            assert!(m.buttons.iter().any(|(_, b)| *b == Btn::Back), "{screen:?} has no Back button");
+        }
+    }
+
+    #[test]
+    fn mouse_only_reaches_world_creation_and_fov_both_ways() {
+        let mut m = Menu::new("Player".into());
+        let click_btn = |m: &mut Menu, want: Btn| {
+            let mut hud = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+            m.draw(&mut hud);
+            let r = m.buttons.iter().find(|(_, b)| *b == want).expect("button present").0;
+            m.click((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5)
+        };
+        click_btn(&mut m, Btn::Single);
+        assert_eq!(m.screen, Screen::Worlds);
+        click_btn(&mut m, Btn::NewWorld);
+        assert_eq!(m.screen, Screen::Create);
+        click_btn(&mut m, Btn::WorldNameField);
+        assert_eq!(m.focus, Field::WorldName);
+        click_btn(&mut m, Btn::SeedField);
+        assert_eq!(m.focus, Field::Seed);
+        let size0 = m.worlds.size;
+        click_btn(&mut m, Btn::Size);
+        assert_ne!(m.worlds.size, size0);
+        click_btn(&mut m, Btn::Mode);
+        click_btn(&mut m, Btn::Back);
+        assert_eq!(m.screen, Screen::Worlds);
+        click_btn(&mut m, Btn::Back);
+        assert_eq!(m.screen, Screen::Main);
+        click_btn(&mut m, Btn::Settings);
+        assert_eq!(m.screen, Screen::Settings);
+        let mut hud = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+        m.draw(&mut hud);
+        let fov_r = m.buttons.iter().find(|(_, b)| *b == Btn::Setting(SettingRow::Fov)).unwrap().0;
+        let cy = (fov_r[1] + fov_r[3]) * 0.5;
+        m.click(fov_r[0] + (fov_r[2] - fov_r[0]) * 0.72, cy);
+        assert_eq!(m.settings.fov_deg, crate::settings::FOV_MAX);
+        m.click(fov_r[0] + (fov_r[2] - fov_r[0]) * 0.34, cy);
+        assert_eq!(m.settings.fov_deg, crate::settings::FOV_MIN);
     }
 }

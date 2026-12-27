@@ -445,6 +445,18 @@ impl SettingRow {
     }
 }
 
+/// Apply a mouse click at `x` inside `rect` to setting `row`.
+pub fn click_row(rect: [f32; 4], row: SettingRow, settings: &mut GraphicsSettings, x: f32) {
+    let [l, _, r, _] = rect;
+    if row == SettingRow::Fov {
+        let frac = (x - l) / (r - l).max(1.0);
+        let bar_frac = ((frac - 0.34) / 0.38).clamp(0.0, 1.0);
+        row.set_fraction(settings, bar_frac);
+    } else {
+        row.step(settings, 1);
+    }
+}
+
 /// Draw one compact settings row with label on left, bar in middle, short value on right.
 pub fn draw_row(hud: &mut crate::text::Hud, rect: [f32; 4], row: SettingRow, settings: &GraphicsSettings, selected: bool) {
     let [l, t, r, b] = rect;
