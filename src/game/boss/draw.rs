@@ -44,8 +44,15 @@ fn chain(out: &mut Vec<mesh::Vertex>, a: Vec3, b: Vec3, width: f32) {
     let step = (b - a) / n as f32;
     let (t1, t2) = planet::tangent_frame(step.normalize_or(Vec3::Y));
     for i in 0..n {
-        let (w1, w2) = if i % 2 == 0 { (width * 1.6, width * 0.5) } else { (width * 0.5, width * 1.6) };
-        push_box(out, a + step * (i as f32 + 0.5), [t1 * w1, step * 0.36, t2 * w2], LUMEN_GLOW, false);
+        let (wide, thin) = if i % 2 == 0 { (t1, t2) } else { (t2, t1) };
+        let centre = a + step * (i as f32 + 0.5);
+        let bar = wide * width * 0.52;
+        let depth = thin * width * 0.52;
+        let span = wide * width * 1.8;
+        for sign in [-1.0, 1.0] {
+            push_box(out, centre + span * sign, [bar, step * 0.63, depth], LUMEN_GLOW, false);
+            push_box(out, centre + step * (0.56 * sign), [span - bar, step * 0.07, depth], LUMEN_GLOW, false);
+        }
     }
 }
 
@@ -83,30 +90,31 @@ fn eye(out: &mut Vec<mesh::Vertex>, front: Vec3, facing: Vec3, up: Vec3, r: f32,
     let across = facing.cross(up);
     push_box(out, front, [across * r * 0.34 * lid, up * r * 0.42, facing * s * 0.05], EYE, false);
     if lid > 0.4 {
-        push_box(out, front + facing * s * 0.04, [across * r * 0.1, up * r * 0.12, facing * s * 0.03], MIRE_EYE, false);
+        push_box(out, front + facing * s * 0.06, [across * r * 0.1, up * r * 0.12, facing * s * 0.03], MIRE_EYE, false);
     }
 }
 
 /// The plates round the gem at `core`: close when it is guarded, spread
 /// when it is open, and while it sheds, the two it lost fall away.
-fn plates(out: &mut Vec<mesh::Vertex>, k: &Keeper, core: Vec3, up: Vec3, spin: f32, time: f32, s: f32) {
-    let (e1, e2) = planet::tangent_frame(up);
+fn plates(out: &mut Vec<mesh::Vertex>, k: &Keeper, core: Vec3, up: Vec3, spin: f32, gaze: Vec3, s: f32) {
+    let e1 = gaze.cross(up).normalize_or(planet::tangent_frame(up).0);
+    let e2 = e1.cross(gaze);
     let open = k.open() || k.phase == Phase::Dying;
-    let reach = if open { 2.9 } else if k.phase == Phase::Tell(Attack::Slam) { 1.2 } else { 1.55 };
+    let reach = if open { 3.4 } else if k.phase == Phase::Tell(Attack::Slam) { 1.65 } else { 2.05 };
     let n = k.plates() as usize;
     for i in 0..n {
         let a = spin * 0.6 + i as f32 / n as f32 * TAU;
         let out_dir = e1 * a.cos() + e2 * a.sin();
         let drop = if k.phase == Phase::Dying { -k.t * 0.8 } else { 0.0 };
-        let c = core + (out_dir * reach + up * (drop + 0.25 * (a * 2.0 + time).sin())) * s;
-        plate(out, c, out_dir, up, 1.4 * s);
+        let c = core + (out_dir * reach + up * drop) * s;
+        plate(out, c, (gaze + out_dir * 0.72).normalize(), out_dir, 1.96 * s);
     }
     if k.phase == Phase::Shed {
         for i in 0..2 {
             let a = spin * 0.6 + (i as f32 + 0.25) * TAU * 0.5;
             let out_dir = e1 * a.cos() + e2 * a.sin();
             let c = core + (out_dir * (1.6 + k.t * 1.5) - up * (k.t * k.t * 1.6)) * s;
-            plate(out, c, out_dir, up, 1.4 * s);
+            plate(out, c, (gaze + out_dir * 0.72).normalize(), out_dir, 1.96 * s);
         }
     }
 }
@@ -128,7 +136,7 @@ impl Game {
             Phase::Dying => 1.0 - 0.6 * (k.t / 3.5).min(1.0),
             _ => 1.0,
         };
-        let r = 0.8 * s * swell;
+        let r = CORE_RADIUS * s * swell;
         let w = &self.realm.world;
         let eye_at = self.player.body.world_at(&spec, player::EYE);
         let tethers = heart::keep_tethers(&w.grid.lat, w.seed).map(|t| (w.get(t, altar.1) == TETHER_STONE).then(|| w.grid.center(t) * spec.radius(altar.1 as f32 + 1.0)));
@@ -151,9 +159,9 @@ impl Game {
             _ => 0.18,
         };
         if lid > 0.0 {
-            eye(out, core + facing * r * 0.9, facing, up, r, s, lid);
+            eye(out, core + facing * r, facing, up, r, s, lid);
         }
-        plates(out, k, core, up, spin, self.time, s);
+        plates(out, k, core, up, spin, look.normalize_or(facing), s);
         // a chain of light to each tether stone that still holds it
         if k.awake() && k.phase != Phase::Dying {
             for to in tethers.into_iter().flatten() {
