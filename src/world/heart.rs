@@ -48,30 +48,60 @@ fn hearth_face(seed: u64) -> u8 {
     (crate::noise::splitmix(seed ^ 0x4EA27) % 20) as u8
 }
 
+/// The face of gate `g`: faces 5 apart are never neighbours of each other
+/// or of the hearth's.
+fn gate_face(seed: u64, g: usize) -> u8 {
+    (hearth_face(seed) + 5 * (g as u8 + 1)) % 20
+}
+
+/// The centres of the heart gates of a Cinderdeep made from `seed`, worked
+/// out without the paving, for use every frame.
+pub fn gate_centres(lat: &Lattice, seed: u64) -> [u32; GATES] {
+    std::array::from_fn(|g| on_face(lat, gate_face(seed, g), (0, 0)))
+}
+
 /// The heart gates of a Cinderdeep made from `seed`.
 pub fn gate_plans(lat: &Lattice, seed: u64) -> [GatePlan; GATES] {
-    let base = hearth_face(seed);
     std::array::from_fn(|g| {
-        // faces 5 apart are never neighbours of each other or of the hearth's
-        let f = (base + 5 * (g as u8 + 1)) % 20;
+        let f = gate_face(seed, g);
         GatePlan {
             centre: on_face(lat, f, (0, 0)),
             floor: disk(GATE_REACH).map(|h| on_face(lat, f, h)).collect(),
-            sockets: [0, 2, 4].map(|arm| on_face(lat, f, rotate((GATE_REACH, 0), arm))),
+            sockets: gate_sockets(lat, seed, g),
         }
     })
 }
 
+/// The three socket tiles of gate `g`.
+pub fn gate_sockets(lat: &Lattice, seed: u64, g: usize) -> [u32; 3] {
+    [0, 2, 4].map(|arm| on_face(lat, gate_face(seed, g), rotate((GATE_REACH, 0), arm)))
+}
+
+fn keep_face(seed: u64) -> u8 {
+    (crate::noise::splitmix(seed ^ 0x4EE9) % 20) as u8
+}
+
+/// The keep's centre, worked out without its floor and wall, for use every
+/// frame.
+pub fn keep_centre(lat: &Lattice, seed: u64) -> u32 {
+    on_face(lat, keep_face(seed), (0, 0))
+}
+
+/// The keep's tether stones, likewise.
+pub fn keep_tethers(lat: &Lattice, seed: u64) -> [u32; 3] {
+    [1, 3, 5].map(|arm| on_face(lat, keep_face(seed), rotate((TETHER_REACH, 0), arm)))
+}
+
 /// The keep of a Hollowheart made from `seed`.
 pub fn keep_plan(lat: &Lattice, seed: u64) -> KeepPlan {
-    let f = (crate::noise::splitmix(seed ^ 0x4EE9) % 20) as u8;
+    let f = keep_face(seed);
     let at = |h: Hex| on_face(lat, f, h);
     let ring = |r: i32| (0..6u8).flat_map(move |arm| (0..r).map(move |s| rotate((r - s, s), arm)));
     KeepPlan {
         centre: at((0, 0)),
         floor: disk(KEEP_FLOOR).map(at).collect(),
         wall: ring(KEEP_FLOOR + 1).map(at).collect(),
-        tethers: [1, 3, 5].map(|arm| at(rotate((TETHER_REACH, 0), arm))),
+        tethers: keep_tethers(lat, seed),
         home: at((3, 0)),
     }
 }

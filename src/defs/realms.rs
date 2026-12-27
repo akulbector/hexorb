@@ -123,7 +123,7 @@ pub const REALMS: &[RealmDef] = &[
         generator: Generator::Hollow,
         sky: Sky::Hollow,
         weather: false,
-        always_streams: false,
+        always_streams: true,
         wells_to: RealmId(1),
     },
 ];

@@ -195,7 +195,7 @@ impl Game {
             return None;
         }
         let w = &self.realm.world;
-        let centre = heart::keep_plan(&w.grid.lat, w.seed).centre;
+        let centre = heart::keep_centre(&w.grid.lat, w.seed);
         self.heart_cells().find(|c| c.0 == centre)
     }
 
@@ -230,8 +230,8 @@ impl Game {
         self.gather_fighters();
         let fighters = std::mem::take(&mut self.realm.boss.fighters);
         let in_keep = fighters.iter().filter(|f| self.on_floor(altar, f.dir, f.y)).count();
-        let plan = heart::keep_plan(&self.realm.world.grid.lat, self.realm.world.seed);
-        let now = plan.tethers.map(|t| self.realm.world.get(t, altar.1) == TETHER_STONE);
+        let tethers = heart::keep_tethers(&self.realm.world.grid.lat, self.realm.world.seed);
+        let now = tethers.map(|t| self.realm.world.get(t, altar.1) == TETHER_STONE);
         let b = &mut self.realm.boss;
         let tethered = (0..3).any(|i| b.charged[i] && !now[i]);
         b.charged = now;

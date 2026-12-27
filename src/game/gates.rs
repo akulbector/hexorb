@@ -36,12 +36,12 @@ impl Game {
         if self.realm.id != RealmId::CORE || self.role.is_guest() || !self.sim_steps.is_multiple_of(CHECK_EVERY) {
             return;
         }
-        let plans = heart::gate_plans(&self.realm.world.grid.lat, self.realm.world.seed);
+        let w = &self.realm.world;
+        let centres = heart::gate_centres(&w.grid.lat, w.seed);
         let shut: Vec<(u32, i32)> = self
             .heart_cells()
             .filter(|&(t, k)| {
-                let w = &self.realm.world;
-                w.get(t, k) != GATE_LIGHT && plans.iter().find(|p| p.centre == t).is_some_and(|p| p.sockets.iter().all(|&s| w.get(s, k + 2) == GATE_SOCKET_SET))
+                w.get(t, k) != GATE_LIGHT && centres.iter().position(|&c| c == t).is_some_and(|g| heart::gate_sockets(&w.grid.lat, w.seed, g).iter().all(|&s| w.get(s, k + 2) == GATE_SOCKET_SET))
             })
             .collect();
         for c in shut {
@@ -75,8 +75,8 @@ impl Game {
         let me = self.player.body.dir;
         let far = |d: &Vec3| w.spec().blocks_between(*d, me);
         match self.realm.id {
-            RealmId::CORE => heart::gate_plans(&w.grid.lat, w.seed).iter().map(|p| w.grid.center(p.centre)).min_by(|a, b| far(a).total_cmp(&far(b))),
-            RealmId::HOLLOW => Some(w.grid.center(heart::keep_plan(&w.grid.lat, w.seed).centre)),
+            RealmId::CORE => heart::gate_centres(&w.grid.lat, w.seed).into_iter().map(|t| w.grid.center(t)).min_by(|a, b| far(a).total_cmp(&far(b))),
+            RealmId::HOLLOW => Some(w.grid.center(heart::keep_centre(&w.grid.lat, w.seed))),
             _ => self.nearest_well(),
         }
     }
