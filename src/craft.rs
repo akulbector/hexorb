@@ -274,7 +274,7 @@ mod tests {
             crate::defs::blocks::CINDER_ROCK, crate::defs::blocks::ASH, crate::defs::blocks::VENT_ROCK, crate::defs::blocks::HEARTSTONE_ORE,
             crate::defs::blocks::SEAM_ORE, crate::defs::blocks::SHARD_STALK, crate::defs::blocks::ASH_REED,
             crate::defs::blocks::KELP, crate::defs::blocks::CORAL_ROSE, crate::defs::blocks::CORAL_AMBER, crate::defs::blocks::CORAL_TEAL,
-            crate::defs::blocks::ABYSS_STONE, crate::defs::blocks::BRINE_BULB, crate::defs::blocks::SEA_SPONGE,
+            crate::defs::blocks::ABYSS_STONE, crate::defs::blocks::BRINE_BULB, crate::defs::blocks::SEA_SPONGE, crate::defs::blocks::TURTLE_EGG,
         ];
         // Hollowheart's ground, open once a gate can be opened
         let hollow_blocks = {

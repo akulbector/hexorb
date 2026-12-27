@@ -14,6 +14,18 @@ pub const SEA_GRASS_PAL: &Palette = &[
     ('l', 0x52c47e),
 ];
 
+pub const TURTLE_EGG_PAL: &Palette = &[
+    ('s', 0xc8c0a6),
+    ('e', 0xede8d4),
+    ('p', 0x529258),
+];
+
+pub const INK_SAC_PAL: &Palette = &[
+    ('d', 0x181024),
+    ('m', 0x302048),
+    ('l', 0x563c74),
+];
+
 pub const DRIED_KELP_PAL: &Palette = &[
     ('d', 0x1d2b18),
     ('g', 0x334828),
@@ -106,6 +118,44 @@ pub const DIVING_HELM: Grid = [
     "..kCCCCCCCCCCk..",
     "..kccCccccCcck..",
     "...kkkkkkkkkk...",
+    "................",
+    "................",
+];
+
+pub const TURTLE_EGG: Grid = [
+    "................",
+    "................",
+    "........kkkk....",
+    ".......kepeek...",
+    "......keweeeek..",
+    "......keeeepek..",
+    "....kkkkeeesek..",
+    "...kepeekeesk...",
+    "..keweeeeksk....",
+    "..keepeeek......",
+    "..keeseeek......",
+    "..ksseeesk......",
+    "...kssssk.......",
+    "....kkkk........",
+    "................",
+    "................",
+];
+
+pub const INK_SAC: Grid = [
+    "................",
+    "......kkkk......",
+    ".....kdmdmk.....",
+    "......kddk......",
+    ".....kdmmdk.....",
+    "....kdmlmmdk....",
+    "...kdmllmmdmk...",
+    "...kdmllmddmk...",
+    "...kdmmmmddmk...",
+    "...kdmmddddmk...",
+    "...kdddddddmk...",
+    "....kddddddk....",
+    ".....kddddk.....",
+    "......kkkk......",
     "................",
     "................",
 ];

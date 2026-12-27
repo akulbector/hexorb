@@ -390,6 +390,8 @@ impl Game {
             self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&mut self.realm.storage,&bodies[..count],(daylight,self.realm.weather.wet),dt);
         }
         self.realm.mobs.ignore_players = self.creative;
+        self.realm.mobs.rafts.clear();
+        self.realm.mobs.rafts.extend(self.realm.rafts.list.iter().map(|r| r.body.dir));
         if self.creative { safe.fill(0.0); }
         let events = self
             .realm.mobs
@@ -415,6 +417,24 @@ impl Game {
                 } => self.blast(pos, radius, damage, knockback),
                 MobEvent::Shoot { owner, shot, from, aim } => {
                     self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
+                }
+                MobEvent::InkCloud { pos } => {
+                    let tile = self.realm.world.grid.locate(pos.normalize());
+                    self.particles.emit(
+                        crate::particles::ParticleKind::InkCloud,
+                        pos,
+                        None,
+                        self.settings.particles,
+                        tile,
+                    );
+                }
+                MobEvent::LayEgg { tile, layer } => {
+                    if self.realm.world.is_loaded(tile)
+                        && self.realm.world.get(tile, layer) == AIR
+                        && self.realm.world.get(tile, layer - 1) == world::SAND
+                    {
+                        self.realm.world.set_edit(tile, layer, world::TURTLE_EGG);
+                    }
                 }
                 MobEvent::Died { kind, pos, id, saddle, pack } => {
                     if pack || saddle { self.drop_tack(id, pos, saddle, pack); }

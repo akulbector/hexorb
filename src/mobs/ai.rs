@@ -97,16 +97,18 @@ pub(super) fn melee(spec: &PlanetSpec, m: &mut Mob, target: &Body, who: usize, d
     false
 }
 
-pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {
+pub(super) fn advance_with_vy(m: &mut Mob, world: &World, speed: f32, swim_vy: Option<f32>, dt: f32) {
     m.state.heading = (m.state.heading - m.body.dir * m.state.heading.dot(m.body.dir)).normalize_or(tangent_frame(m.body.dir).0);
     let wish = m.state.heading * speed;
-    let jump = if m.body.blocked && m.body.on_ground && speed > 0.0 { Some(8.0) } else { None };
-    let (gravity, over) = if m.body.swimming() && m.state.kind.def().swims {
+    let jump = if m.body.blocked && m.body.on_ground && speed > 0.0 && swim_vy.is_none() { Some(8.0) } else { None };
+    let (gravity, over) = if let Some(vy) = swim_vy {
+        (0.0, Some(vy))
+    } else if m.body.swimming() && m.state.kind.def().swims {
         (0.0, Some((m.body.vy + 12.0 * dt).min(2.0)))
     } else {
         (28.0, None)
     };
-    let accel = if m.body.on_ground { 10.0 } else { 3.0 };
+    let accel = if swim_vy.is_some() { 8.0 } else if m.body.on_ground { 10.0 } else { 3.0 };
     let mut motion = crate::player::Move { wish_vel: wish, accel, gravity, jump_vy: jump, vy_override: over };
     m.state.effects.motion(&mut motion, m.body.vy);
     let q = m.body.step(world, motion, dt);

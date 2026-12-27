@@ -88,7 +88,10 @@ impl Mob {
     /// milk, shear, trade with, tame, seat or dye it.
     pub fn tended_with(&self, held: crate::craft::Item) -> bool {
         let d = self.state.kind.def();
-        self.state.kind.lure() == Some(held)
+        let catchable = d.behaviour == Behaviour::Swim(crate::defs::creatures::SwimRole::School)
+            && matches!(held, NOTHING | crate::craft::LINE | crate::craft::BUCKET);
+        catchable
+            || self.state.kind.lure() == Some(held)
             || d.farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held))
             || d.tame.as_ref().is_some_and(|t| t.food == held)
             || self.state.bond.owner.is_some()
@@ -132,6 +135,18 @@ impl Mobs {
         }
         let m = &mut self.list[i];
         let held = inv.hotbar_item(slot);
+        if kind.def().behaviour == Behaviour::Swim(crate::defs::creatures::SwimRole::School)
+            && matches!(held, NOTHING | crate::craft::LINE | crate::craft::BUCKET)
+        {
+            let fish = w.biome(m.body.tile).def().fish;
+            let catch = if fish == NOTHING { crate::craft::FIN } else { fish };
+            if !inv.can_add(catch, 1) {
+                return false;
+            }
+            inv.add(catch, 1);
+            m.state.alive = false;
+            return true;
+        }
         if let Some(t) = &kind.def().trade {
             if held != t.want || !inv.can_add(t.give, t.count) {
                 return false;
@@ -264,5 +279,27 @@ mod tests {
         }
         w.0[..4].copy_from_slice(&f32::NAN.to_le_bytes());
         assert!(Herd::read(&mut R::new(&w.0)).is_err());
+    }
+
+    #[test]
+    fn catching_a_shoal_fin_gives_fish_and_removes_it() {
+        let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 44);
+        let sea = w.spec().sea_level;
+        for t in w.tiles().collect::<Vec<_>>() {
+            for k in 45..=sea {
+                w.set_raw(t, k, world::WATER);
+            }
+            w.set_biome(t, world::biomes::WARM_REEF);
+        }
+        let dir = w.grid.center(100);
+        let p = Body::new(&w, dir, sea as f32 - 2.0, 0.3, 1.8);
+        let mut mobs = Mobs::new(9);
+        let i = mobs.spawn(&w, Kind::ShoalFin, dir, sea as f32 - 2.0);
+        let id = mobs.list[i].id;
+        assert!(mobs.list[i].tended_with(NOTHING));
+        let mut inv = Inventory::new();
+        assert!(mobs.tend(&w, &mut inv, 0, &p, id, 0));
+        assert!(!mobs.list[i].state.alive);
+        assert_eq!(inv.count(world::biomes::WARM_REEF.def().fish), 1);
     }
 }

@@ -661,6 +661,13 @@ items! {
     };
     384 PLACE_BRINE_VENT builder(Group::Blocks, block_item("Brine vent", blocks::BRINE_VENT));
     385 PLACE_SEA_GRASS pictured(builder(Group::Blocks, block_item("Sea grass", blocks::SEA_GRASS)), sp::drawn(&sp::SEA_GRASS, sp::SEA_GRASS_PAL));
+    386 TURTLE_EGG pictured(block_item("Turtle eggs", blocks::TURTLE_EGG), sp::drawn(&sp::TURTLE_EGG, sp::TURTLE_EGG_PAL));
+    387 INK_SAC ItemDef { name: "Ink sac", model: Model::Chunk([0.18, 0.12, 0.28]), sprite: Some(sp::drawn(&sp::INK_SAC, sp::INK_SAC_PAL)), ..PLAIN };
+    388 CALL_SHOAL_FIN call("Shoal fin callstone", Kind::ShoalFin);
+    389 CALL_INK_SQUID call("Ink squid callstone", Kind::InkSquid);
+    390 CALL_SAND_TURTLE call("Sand turtle callstone", Kind::SandTurtle);
+    391 CALL_TIDE_RUNNER call("Tide runner callstone", Kind::TideRunner);
+    392 CALL_TRENCH_MAW call("Trench maw callstone", Kind::TrenchMaw);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

@@ -158,3 +158,17 @@ pub(super) const ROW_WET_SPONGE: BlockDef = BlockDef {
     sound: Sound::Soft,
     ..SOLID
 };
+
+pub(super) const ROW_TURTLE_EGG: BlockDef = BlockDef {
+    name: "Turtle eggs",
+    solid: false,
+    opaque: false,
+    spawn_on: false,
+    dim: 0,
+    hardness: 0.3,
+    drop: Some(items::TURTLE_EGG),
+    look: Look::speckle([0.92, 0.90, 0.80], 0.88, 0.16).with(Pattern::Flecks, [0.42, 0.66, 0.44], [0.0; 3]),
+    colour: [0.92, 0.90, 0.80],
+    sound: Sound::Soft,
+    ..SOLID
+};

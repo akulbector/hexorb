@@ -53,6 +53,10 @@ pub struct Creature {
     pub charge: f32,
     /// seconds a `Provoked` creature stays angry
     anger: f32,
+    /// seconds until a nesting sea turtle can lay eggs again
+    pub(super) egg_cd: f32,
+    /// whether a fleeing squid has already released its ink cloud
+    pub(super) inked: bool,
 }
 
 /// Which of a creature's sounds an event plays.
@@ -115,6 +119,15 @@ pub enum MobEvent {
         from: Vec3,
         aim: Vec3,
     },
+    /// a startled squid released an ink cloud at `pos`
+    InkCloud {
+        pos: Vec3,
+    },
+    /// a sea turtle laid eggs on sand at `(tile, layer)`
+    LayEgg {
+        tile: u32,
+        layer: i32,
+    },
 }
 
 pub struct Mobs {
@@ -135,6 +148,8 @@ pub struct Mobs {
     next_id: u32,
     spawn_turn: usize,
     places: Vec<(Kind, Vec3)>,
+    /// directions of active rafts on the planet, refreshed before each update
+    pub rafts: Vec<Vec3>,
 }
 
 /// What a creature knows about its surroundings during one step.
@@ -173,6 +188,7 @@ struct StepCtx<'a> {
     safe: &'a [f32],
     sun: Vec3,
     places: &'a [(Kind, Vec3)],
+    rafts: &'a [Vec3],
     dt: f32,
 }
 
@@ -210,6 +226,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
+    let mut swim_vy: Option<f32> = None;
     let speed = if let Some(s) = m.ridden(dt, r[2]).or_else(|| m.leashed(ctx)).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
         s
     } else if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
@@ -229,6 +246,11 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         Behaviour::Lob => lob::step(m, &s, events),
         Behaviour::Provoked => deep::provoked(m, &s, player, events),
         Behaviour::Trade => deep::shy(m, ctx, player, r),
+        Behaviour::Swim(role) => {
+            let (sp, vy) = swim::step(m, ctx, i, role, prey, r, events);
+            swim_vy = vy;
+            sp
+        }
     }};
     if m.state.call_timer <= 0. {
         m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -236,7 +258,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             events.push(m.cry(ctx.world.spec(), Cry::Call));
         }
     }
-    ai::advance(m, ctx.world, speed, dt);
+    ai::advance_with_vy(m, ctx.world, speed, swim_vy, dt);
     if !def.swims && m.state.effects.level(crate::effects::Effect::Gills) == 0. && m.body.in_water && m.body.fluid_depth>=m.body.height {
         m.state.health-=dt*1.5;
     }
@@ -337,6 +359,7 @@ impl Mobs {
             next_id: 1,
             spawn_turn: 0,
             places: Vec::new(),
+            rafts: Vec::new(),
         }
     }
 
@@ -380,6 +403,8 @@ impl Mobs {
                 guard: Guard::default(),
                 charge: 0.0,
                 anger: 0.0,
+                egg_cd: 15.0 + think * 15.0,
+                inked: false,
                 ride: Ride::default(),
             },
         });
@@ -413,6 +438,8 @@ impl Mobs {
                 guard: Guard::default(),
                 charge: 0.0,
                 anger: 0.0,
+                egg_cd: 30.0,
+                inked: false,
                 ride: Ride::default(),
             },
         }
@@ -466,15 +493,21 @@ impl Mobs {
         }
         let mut places = std::mem::take(&mut self.places);
         places.clear();
-        if self.list.iter().any(|m| m.state.kind.def().behaviour == Behaviour::Plod) {
+        if self.list.iter().any(|m| {
+            matches!(
+                m.state.kind.def().behaviour,
+                Behaviour::Plod | Behaviour::Swim(crate::defs::creatures::SwimRole::School)
+            )
+        }) {
             places.extend(self.list.iter().map(|m| (m.state.kind, m.body.dir)));
         }
+        let rafts = std::mem::take(&mut self.rafts);
         let mut gathered = std::mem::take(&mut self.gathered);
         self.gather(&mut gathered);
         let mut bites = std::mem::take(&mut self.bites);
         let (held, keys, ids) = (self.held, self.keys, self.ids);
         self.settle_mounts(&ids[..players.len()], &keys[..players.len()]);
-        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, dt };
+        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             let before = events.len();
@@ -494,6 +527,7 @@ impl Mobs {
         self.gathered = gathered;
         self.bites = bites;
         self.places = places;
+        self.rafts = rafts;
         self.list.retain(|m| m.state.alive);
         events
     }
@@ -561,6 +595,7 @@ mod deep;
 mod lob;
 mod plod;
 mod spawn;
+mod swim;
 pub use figure::{mesh_player_into, mesh_rider_into, ray_hits_figure, stance, Outfit, Posture};
 #[cfg(test)]
 mod tests {

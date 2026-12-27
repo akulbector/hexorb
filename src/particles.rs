@@ -86,10 +86,14 @@ pub enum ParticleKind {
     VentSteam = 14,
     /// sparks rising out of a lit well
     WellGlow = 15,
+    /// dark ink burst released by an ink squid
+    InkCloud = 16,
+    /// rising underwater bubbles from players and brine vents
+    Bubble = 17,
 }
 
 impl ParticleKind {
-    pub const ALL: [ParticleKind; 16] = [
+    pub const ALL: [ParticleKind; 18] = [
         Self::DigChip,
         Self::BlockBreak,
         Self::Footstep,
@@ -106,6 +110,8 @@ impl ParticleKind {
         Self::AshMote,
         Self::VentSteam,
         Self::WellGlow,
+        Self::InkCloud,
+        Self::Bubble,
     ];
 
     #[inline]
@@ -320,6 +326,32 @@ pub const PARTICLE_TABLE: &[ParticleSpec] = &[
         size: (0.045, 0.02),
         light: ParticleLight::Emissive,
         shape: ParticleShape::Spark,
+        roof_stop: false,
+        ambient: true,
+    },
+    // InkCloud
+    ParticleSpec {
+        look: ParticleLook::Fixed([0.08, 0.06, 0.14]),
+        count: 20,
+        speed: (1.8, 0.6),
+        gravity: -0.2,
+        lifetime: (0.9, 1.8),
+        size: (0.14, 0.42),
+        light: ParticleLight::WorldLit,
+        shape: ParticleShape::Soft,
+        roof_stop: false,
+        ambient: false,
+    },
+    // Bubble
+    ParticleSpec {
+        look: ParticleLook::Fixed([0.78, 0.95, 1.00]),
+        count: 1,
+        speed: (0.25, 1.8),
+        gravity: -1.6,
+        lifetime: (0.8, 1.9),
+        size: (0.055, 0.032),
+        light: ParticleLight::WorldLit,
+        shape: ParticleShape::Soft,
         roof_stop: false,
         ambient: true,
     },

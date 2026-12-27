@@ -236,6 +236,17 @@ pub const HEART_WORN: Material = 303;
 pub const RAM_HIDE: Material = 304;
 pub const SEAM_GLOW: Material = 305;
 pub const DIVING_WORN: Material = 306;
+pub const FIN_SILVER: Material = 307;
+pub const FIN_TEAL: Material = 308;
+pub const SQUID_MANTLE: Material = 309;
+pub const SQUID_TENTACLE: Material = 310;
+pub const TURTLE_SHELL: Material = 311;
+pub const TURTLE_SKIN: Material = 312;
+pub const DOLPHIN_BACK: Material = 313;
+pub const DOLPHIN_BELLY: Material = 314;
+pub const MAW_SCALE: Material = 315;
+pub const MAW_LURE: Material = 316;
+pub const MAW_FIN: Material = 317;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -304,6 +315,17 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (KEEPER_CORE, Look::flat([1.0, 0.92, 0.66]).glowing()),     // the Heartkeeper's core and trim
     (SAIL_WORN, Look::speckle([0.92, 0.90, 0.98], 0.9, 0.12)),  // the sailwing worn
     (DIVING_WORN, Look::speckle([0.78, 0.50, 0.24], 0.85, 0.22)), // bronze diving helm worn
+    (FIN_SILVER, Look::speckle([0.62, 0.82, 0.94], 0.88, 0.18)),  // shoal fin body
+    (FIN_TEAL, Look::speckle([0.20, 0.72, 0.78], 0.85, 0.20)),    // shoal fin dorsal and tail
+    (SQUID_MANTLE, Look::speckle([0.42, 0.20, 0.46], 0.82, 0.24)),// ink squid mantle
+    (SQUID_TENTACLE, Look::speckle([0.64, 0.36, 0.60], 0.84, 0.20)), // ink squid tentacles
+    (TURTLE_SHELL, Look::speckle([0.24, 0.48, 0.30], 0.80, 0.26)),// sand turtle carapace
+    (TURTLE_SKIN, Look::speckle([0.46, 0.68, 0.42], 0.85, 0.20)), // sand turtle flippers and head
+    (DOLPHIN_BACK, Look::speckle([0.34, 0.56, 0.76], 0.86, 0.18)),// tide runner upper body
+    (DOLPHIN_BELLY, Look::speckle([0.84, 0.92, 0.96], 0.92, 0.10)), // tide runner belly
+    (MAW_SCALE, Look::speckle([0.12, 0.16, 0.24], 0.76, 0.28)),   // trench maw carapace
+    (MAW_LURE, Look::flat([0.36, 1.00, 0.82]).glowing()),         // trench maw glowing lure and fangs
+    (MAW_FIN, Look::speckle([0.18, 0.44, 0.52], 0.82, 0.22)),     // trench maw fins
 ];
 
 /// One palette entry as the shader reads it.

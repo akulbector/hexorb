@@ -469,6 +469,19 @@ fn emit_marker(c: &CellMeshCtx<'_>, state: u8, out: &mut Vec<Vertex>) {
     }
 }
 
+fn emit_egg(c: &CellMeshCtx<'_>, out: &mut Vec<Vertex>) {
+    let start = out.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let s = c.rt - c.rb;
+    let base = up * c.rb;
+    push_cube(out, base + (x * 0.14 + z * 0.08 + up * 0.16) * s, [x * 0.11 * s, up * 0.16 * s, z * 0.11 * s], c.m);
+    push_cube(out, base + (-x * 0.14 - z * 0.09 + up * 0.14) * s, [x * 0.10 * s, up * 0.14 * s, z * 0.10 * s], c.m);
+    for v in &mut out[start..] {
+        v.light = c.own_light();
+    }
+}
+
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let ctr = c.world.grid.center(c.t);
     let light = c.own_light();
@@ -603,6 +616,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 emit_spar(&ctx, target);
             } else if b.def().rail {
                 emit_rail(&ctx, cell.closed_rail(), target);
+            } else if b == crate::world::TURTLE_EGG {
+                emit_egg(&ctx, target);
             } else if b.is_plant() {
                 emit_plant(&ctx, target);
             } else if b.def().shape == crate::defs::blocks::Shape::Half {

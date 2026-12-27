@@ -444,6 +444,7 @@ blocks! {
     153 SEA_LAMP sea::ROW_SEA_LAMP;
     154 SEA_SPONGE sea::ROW_SEA_SPONGE;
     155 WET_SPONGE sea::ROW_WET_SPONGE;
+    156 TURTLE_EGG sea::ROW_TURTLE_EGG;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

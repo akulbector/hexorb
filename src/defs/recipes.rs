@@ -246,6 +246,7 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([CORAL_TEAL, E, E, E, E, E, E], (MINT_DYE, 2)),
     mix([BRINE_BULB, BRINE_BULB, GLASS, GLASS, E, E, E], (SEA_LAMP, 2)),
     mix([COPPER_BAR, COPPER_BAR, COPPER_BAR, GLASS, KELP, KELP, E], (DIVING_HELM, 1)),
+    mix([INK_SAC, E, E, E, E, E, E], (INK, 2)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

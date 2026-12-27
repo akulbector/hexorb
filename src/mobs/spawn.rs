@@ -12,6 +12,8 @@ use crate::world::light;
 pub const MAX_MOBS: usize = 14;
 /// Hostile creatures a player can have around them, counted in `MAX_MOBS`.
 pub const MAX_HOSTILE: usize = 6;
+/// Aquatic creatures a player can have around them in ocean water.
+pub const MAX_WATER_MOBS: usize = 10;
 /// Creatures farther than this from every player are removed.
 pub const DESPAWN_DIST: f32 = 72.0;
 /// No hostile creature appears within this many blocks of a spawn point.
@@ -54,6 +56,50 @@ impl Mobs {
             .count()
     }
 
+    fn count_water_near(&self, spec: &PlanetSpec, dir: Vec3) -> usize {
+        self.list
+            .iter()
+            .filter(|m| m.state.kind.def().habitat == Habitat::Water && spec.blocks_between(m.body.dir, dir) <= DESPAWN_DIST)
+            .count()
+    }
+
+    fn try_spawn_water(&mut self, world: &World, player: &Body, t: u32, dir: Vec3, rules: &Spawning, safe: bool) {
+        let have = self.count_water_near(world.spec(), player.dir);
+        if have >= MAX_WATER_MOBS {
+            return;
+        }
+        let sea = world.spec().sea_level;
+        let biome = world.biome(t);
+        if !biome.def().sea {
+            return;
+        }
+        let seabed = world.height(t) as i32;
+        if sea - seabed < 2 {
+            return;
+        }
+        let allow_hostile = rules.hostile
+            && !safe
+            && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR);
+        let mut candidates = Kind::ALL.iter().copied().filter(|k| {
+            let d = k.def();
+            d.habitat == Habitat::Water && (!k.hostile() || allow_hostile) && d.biomes.contains(&biome)
+        });
+        let count = candidates.clone().count();
+        if count == 0 {
+            return;
+        }
+        let Some(kind) = candidates.nth((self.rand() * count as f32) as usize) else { return };
+        let (least, most) = kind.def().group;
+        let n = (least + (self.rand() * (most - least + 1) as f32) as usize).min(MAX_WATER_MOBS - have);
+        let min_y = (seabed + 1) as f32 + 0.2;
+        let max_y = (sea as f32 - 0.6).max(min_y);
+        let y = min_y + self.rand() * (max_y - min_y);
+        let spots = std::iter::once(t).chain(world.grid.neighbors(t));
+        for spot in spots.filter(|&s| world::is_water_like(world.get(s, y.floor() as i32))).take(n).collect::<Vec<_>>() {
+            self.spawn(world, kind, world.grid.center(spot), y);
+        }
+    }
+
     /// Try to place creatures somewhere 18-40 blocks from `player` (closer in
     /// abandoned mines). `safe` is true while the player has respawn safety left.
     pub(super) fn try_spawn(&mut self, world: &World, player: &Body, sun: Vec3, rules: &Spawning, safe: bool, in_mine: bool) {
@@ -66,6 +112,10 @@ impl Mobs {
         // Cinderdeep has no day or night: a third of its creatures hunt
         let deep = world.realm != world::RealmId::SURFACE;
         let underground = !deep && (in_mine || player.y < world.surface_height(world.grid.locate(player.dir)) as f32 - 6.0);
+        if !deep && !underground && world::is_water_like(world.get(t, world.spec().sea_level)) {
+            self.try_spawn_water(world, player, t, dir, rules, safe);
+            return;
+        }
         let hostile = if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
             let max_h = if in_mine { MAX_HOSTILE + 2 } else { MAX_HOSTILE };
