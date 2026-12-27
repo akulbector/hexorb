@@ -12,6 +12,7 @@ mod signs;
 pub use signs::valid_sign;
 mod fixture;
 pub mod light;
+pub mod maps;
 pub mod farm;
 mod fluids;
 mod ticks;
@@ -164,6 +165,8 @@ pub struct World {
     pub markers: HashMap<(u32, i32), u8>,
     /// playing Tune boxes in this world: `(tile, layer) -> voxel state` (bits 0..2 piece, bit 3 playing)
     pub music_boxes: HashMap<(u32, i32), u8>,
+    /// bound regional charts saved with this world
+    pub maps: maps::MapBook,
     /// cells where a signal part or a gate came or went, for
     /// `game::signal` to look at around them; guests clear it unread
     pub signal_dirty: Vec<Cell>,
@@ -220,6 +223,7 @@ impl World {
             signs: BTreeMap::new(),
             markers: HashMap::new(),
             music_boxes: HashMap::new(),
+            maps: maps::MapBook::default(),
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
             extra_nests: HashSet::new(),

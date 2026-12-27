@@ -126,6 +126,8 @@ fn every_message() -> Vec<Msg> {
         Msg::Weather { forced: Some(world::weather::Precip::Snow), wet: 0.75, target: 1.0 },
         Msg::Courts(vec![1]),
         Msg::KnownCourts { courts: vec![42, 1234, 98765] },
+        Msg::MapData { data: vec![1, 0, 0, 0, 0, 128, 63] },
+        Msg::MapPatch { id: 3, pixels: vec![(0, [10, 20, 30]), (4095, [200, 180, 120])] },
         Msg::EnterWell { cell: 1 << 35 },
         Msg::RingBell { cell: 12, slot: 8 },
         Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
@@ -193,11 +195,31 @@ fn bad_store_messages_are_rejected() {
 }
 
 #[test]
+fn bad_map_messages_are_rejected() {
+    // MapPatch with id=0
+    assert!(Msg::decode(&[44, 0, 0, 0, 0]).is_err());
+    // MapPatch with pixel index >= MAP_PIXELS (4096)
+    let mut bad_idx = vec![44, 1, 0, 1, 0];
+    bad_idx.extend_from_slice(&(crate::world::maps::MAP_PIXELS as u16).to_le_bytes());
+    bad_idx.extend_from_slice(&[1, 2, 3]);
+    assert!(Msg::decode(&bad_idx).is_err());
+    // MapPatch with count > MAP_PIXELS
+    let mut bad_cnt = vec![44, 1, 0];
+    bad_cnt.extend_from_slice(&((crate::world::maps::MAP_PIXELS + 1) as u16).to_le_bytes());
+    assert!(Msg::decode(&bad_cnt).is_err());
+    // MapData larger than 32768 bytes
+    let mut big = W::default();
+    big.u8(43);
+    big.bytes(&vec![0u8; 32_769]);
+    assert!(Msg::decode(&big.0).is_err());
+}
+
+#[test]
 fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 39, "a message type is missing from the test");
+    assert_eq!(tags.len(), 41, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

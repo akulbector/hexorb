@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 25;
+pub const PROTOCOL: u32 = 26;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -260,4 +260,8 @@ pub enum Msg {
     RaftAction { action: RaftAction },
     /// host -> guest: tile ids of Hexfolk courts discovered so far (shown on the wayglass)
     KnownCourts { courts: Vec<u32> },
+    /// host -> guest: full serialized chart (`Chart::write`)
+    MapData { data: Vec<u8> },
+    /// host -> guest: newly explored pixels on chart `id`
+    MapPatch { id: u16, pixels: Vec<(u16, [u8; 3])> },
 }

@@ -233,6 +233,9 @@ struct Pipelines {
     crack: wgpu::RenderPipeline,
     post: wgpu::RenderPipeline,
     hud: wgpu::RenderPipeline,
+    map: wgpu::RenderPipeline,
+    map_tex: wgpu::Texture,
+    map_bg: wgpu::BindGroup,
 }
 
 pub(super) fn build_scene_bind_group(
@@ -520,6 +523,61 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
     let line_vbl = wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &line_attrs };
     let hud_attrs = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4];
     let hud_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<HudVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &hud_attrs };
+    let map_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32];
+    let map_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<MapVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &map_attrs };
+    let map_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("map_bgl"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let map_dim = crate::world::maps::MAP_SIZE as u32;
+    let map_tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("held_map"),
+        size: wgpu::Extent3d { width: map_dim, height: map_dim, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let map_view = map_tex.create_view(&wgpu::TextureViewDescriptor::default());
+    let map_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("held_map_sampler"),
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
+    });
+    let map_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("map_bg"),
+        layout: &map_bgl,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&map_view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&map_sampler) },
+        ],
+    });
+    let map_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("map_layout"),
+        bind_group_layouts: &[Some(&ures.bgl), Some(&map_bgl)],
+        immediate_size: 0,
+    });
     let part_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
     let part_vbl = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<ParticleInstance>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &part_attrs };
 
@@ -530,6 +588,14 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
     let (block_buf, coarse_buf, line_buf, hud_buf, part_buf) = ([Some(block_vbl)], [Some(coarse_vbl)], [Some(line_vbl)], [Some(hud_vbl)], [Some(part_vbl)]);
     let shadow_c0 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c0", &block_buf);
     let shadow_c1 = build_shadow_pipeline(device, &shadow_layout, &shader, "vs_shadow_c1", &block_buf);
+    let map_buf = [Some(map_vbl)];
+    let map = build_pipeline(
+        device,
+        &map_layout,
+        &shader,
+        format,
+        PipelineSpec { label: "map", vs: "vs_map", fs: "fs_map", buffers: &map_buf, topology: T::TriangleList, cull: None, depth: Some((true, C::GreaterEqual)), blend: None },
+    );
     Pipelines {
         uniform_buf: ures.uniform_buf,
         shadow_uniform_buf: ures.shadow_uniform_buf,
@@ -553,6 +619,9 @@ fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::Te
         line: make(PipelineSpec { label: "lines", vs: "vs_line", fs: "fs_line", buffers: &line_buf, topology: T::LineList, cull: None, depth: Some((false, C::GreaterEqual)), blend: alpha }),
         post: make(PipelineSpec { label: "post", vs: "vs_post", fs: "fs_post", buffers: &[], topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
         hud: make(PipelineSpec { label: "hud", vs: "vs_hud", fs: "fs_hud", buffers: &hud_buf, topology: T::TriangleList, cull: None, depth: Some((false, C::Always)), blend: alpha }),
+        map,
+        map_tex,
+        map_bg,
     }
 }
 
@@ -564,6 +633,7 @@ struct DynamicBuffers {
     mob_buf: wgpu::Buffer,
     crack_buf: wgpu::Buffer,
     hand_buf: wgpu::Buffer,
+    map_vb: wgpu::Buffer,
     particle_buf: wgpu::Buffer,
     sorted_water_buf: wgpu::Buffer,
 }
@@ -596,6 +666,7 @@ fn create_buffers(device: &wgpu::Device) -> DynamicBuffers {
         mob_buf: vb("mobs", 16384 * std::mem::size_of::<Vertex>() as u64),
         crack_buf: vb("crack", (CRACK_QUADS * 4 * std::mem::size_of::<Vertex>()) as u64),
         hand_buf: vb("hand", (256 * 4 * std::mem::size_of::<Vertex>()) as u64),
+        map_vb: vb("map_vb", (4 * std::mem::size_of::<MapVertex>()) as u64),
         particle_buf: vb("particles", (MAX_PARTICLES * std::mem::size_of::<ParticleInstance>()) as u64),
         sorted_water_buf: vb("sorted_water", 16384 * std::mem::size_of::<Vertex>() as u64),
     }
@@ -681,6 +752,11 @@ impl Renderer {
             crack_pipeline: pipes.crack,
             post_pipeline: pipes.post,
             hud_pipeline: pipes.hud,
+            map_pipeline: pipes.map,
+            map_tex: pipes.map_tex,
+            map_bg: pipes.map_bg,
+            map_vb: bufs.map_vb,
+            has_map: false,
             index_buf: bufs.index_buf,
             coarse_template: bufs.coarse_template,
             coarse_slabs: Vec::new(),

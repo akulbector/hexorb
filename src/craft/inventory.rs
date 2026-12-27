@@ -10,6 +10,8 @@ pub struct Stack {
     pub count: u16,
     pub durability: u16,
     pub mark: Option<boon::Mark>,
+    /// Bound chart id (`0` if not a bound chart).
+    pub map_id: u16,
 }
 
 impl Stack {
@@ -37,7 +39,15 @@ impl Stack {
         } else {
             0
         };
-        Some(Stack { mark: None, item, count: count.min(d.max_stack), durability: dur })
+        Some(Stack { mark: None, map_id: 0, item, count: count.min(d.max_stack), durability: dur })
+    }
+
+    pub fn with_map(item: Item, map_id: u16) -> Option<Stack> {
+        let mut s = Self::new(item, 1)?;
+        if item.def().map_scale.is_some() {
+            s.map_id = map_id;
+        }
+        Some(s)
     }
 
     pub fn max_durability(self) -> u16 {
@@ -90,6 +100,15 @@ impl Inventory {
 
     pub fn set_slots(&mut self, slots: [Option<Stack>; SLOTS]) {
         self.slots = slots;
+    }
+
+    /// Bind chart id `map_id` to a chart stack in slot `idx`.
+    pub fn set_map_id(&mut self, idx: usize, map_id: u16) {
+        if let Some(Some(s)) = self.slots.get_mut(idx)
+            && s.item.def().map_scale.is_some()
+        {
+            s.map_id = map_id;
+        }
     }
 
     /// The hotbar and storage slots.
@@ -368,13 +387,32 @@ impl Inventory {
         if !r.inputs().all(|(i, n)| self.count(i) >= n) {
             return Err(CraftError::MissingMaterials);
         }
+        let copy_map_id = if r.output.0.def().map_scale.is_some() && r.inputs().any(|(i, _)| i == r.output.0) {
+            self.slots[..INV_SLOTS]
+                .iter()
+                .rev()
+                .flatten()
+                .find(|s| s.item == r.output.0 && s.map_id != 0)
+                .map_or(0, |s| s.map_id)
+        } else {
+            0
+        };
         let mut next = self.clone();
         for (i, n) in r.inputs() {
             if !next.remove(i, n) {
                 return Err(CraftError::MissingMaterials);
             }
         }
-        if next.add(r.output.0, r.output.1) > 0 {
+        if copy_map_id != 0 {
+            for _ in 0..r.output.1 {
+                let Some(st) = Stack::with_map(r.output.0, copy_map_id) else {
+                    return Err(CraftError::InventoryFull);
+                };
+                if next.add_stack(st).is_some() {
+                    return Err(CraftError::InventoryFull);
+                }
+            }
+        } else if next.add(r.output.0, r.output.1) > 0 {
             return Err(CraftError::InventoryFull);
         }
         *self = next;

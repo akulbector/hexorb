@@ -159,6 +159,8 @@ pub struct ItemDef {
     pub dye: Option<u8>,
     /// what it does when used on a creature
     pub fitting: Option<Fitting>,
+    /// regional map scale (`0` local, `1` wide, `2` far) if this item is a held chart
+    pub map_scale: Option<u8>,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -185,6 +187,7 @@ const PLAIN: ItemDef = ItemDef {
     wear: None,
     dye: None,
     fitting: None,
+    map_scale: None,
 };
 
 const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
@@ -541,6 +544,42 @@ items! {
     254 CINDER_ARROW arrow("Cinder arrow", Shot::FireArrow, [1., 0.32, 0.06]);
     255 GLIMMER_ARROW arrow("Glimmer arrow", Shot::GlowArrow, [0.18, 0.94, 1.]);
     256 TUNE_BOX signal("Tune box", blocks::TUNE_BOX, &sp::TUNE_BOX);
+    257 REED_PAPER ItemDef {
+        name: "Reed paper",
+        model: Model::Chunk([0.88, 0.82, 0.66]),
+        sprite: Some(sp::drawn(&sp::PAPER, sp::PAPER_PAL)),
+        ..PLAIN
+    };
+    258 CHART ItemDef {
+        name: "Waychart",
+        group: Some(Group::Tools),
+        max_stack: 1,
+        off_hand: true,
+        map_scale: Some(0),
+        model: Model::Chunk([0.84, 0.76, 0.56]),
+        sprite: Some(sp::sprite(&sp::CHART, sp::CHART_PAL, [0.80, 0.64, 0.36])),
+        ..PLAIN
+    };
+    259 WIDE_CHART ItemDef {
+        name: "Wide chart",
+        group: Some(Group::Tools),
+        max_stack: 1,
+        off_hand: true,
+        map_scale: Some(1),
+        model: Model::Chunk([0.78, 0.72, 0.56]),
+        sprite: Some(sp::sprite(&sp::CHART, sp::CHART_PAL, [0.42, 0.74, 0.88])),
+        ..PLAIN
+    };
+    260 FAR_CHART ItemDef {
+        name: "Far chart",
+        group: Some(Group::Tools),
+        max_stack: 1,
+        off_hand: true,
+        map_scale: Some(2),
+        model: Model::Chunk([0.76, 0.68, 0.58]),
+        sprite: Some(sp::sprite(&sp::CHART, sp::CHART_PAL, [0.86, 0.52, 0.90])),
+        ..PLAIN
+    };
 }
 
 pub const GOODS: [(Item, Item); 6] = [

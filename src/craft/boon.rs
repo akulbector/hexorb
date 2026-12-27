@@ -29,22 +29,42 @@ impl Boon {
 impl Stack {
     pub fn write(self, w: &mut W) {
         w.u16(self.item.0);
-        w.u16(self.count | if self.mark.is_some() { 0x8000 } else { 0 });
+        let flags = if self.mark.is_some() { 0x8000 } else { 0 }
+            | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 };
+        w.u16(self.count | flags);
         w.u16(self.durability);
-        if let Some(m) = self.mark { w.u8((m.boon as u8)*4 + m.rank); }
+        if let Some(m) = self.mark {
+            w.u8((m.boon as u8) * 4 + m.rank);
+        }
+        if flags & 0x4000 != 0 {
+            w.u16(self.map_id);
+        }
     }
 
-    pub fn read(r: &mut R) -> Result<Option<Self>,String> {
+    pub fn read(r: &mut R) -> Result<Option<Self>, String> {
         use Boon::*;
-        let (id,count,dur) = (r.u16()?,r.u16()?,r.u16()?);
-        let mut stack = Item::known(id).and_then(|i| Self::with_durability(i,count & 0x7fff,dur));
+        let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
+        let raw_count = count & 0x3fff;
+        let mut stack = Item::known(id).and_then(|i| Self::with_durability(i, raw_count, dur));
         if count & 0x8000 != 0 {
             let code = r.u8()?;
             let rank = code % 4;
             let st = stack.as_mut().ok_or("Missing gear")?;
-            let boon = *[Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace,Draw].get((code/4) as usize).ok_or("Unknown boon")?;
-            if count != 0x8001 || rank == 0 || !boon.fits(st.item) { return Err("Invalid boon".into()); }
-            st.mark = Some(Mark { boon,rank });
+            let boon = *[Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw]
+                .get((code / 4) as usize)
+                .ok_or("Unknown boon")?;
+            if raw_count != 1 || rank == 0 || !boon.fits(st.item) {
+                return Err("Invalid boon".into());
+            }
+            st.mark = Some(Mark { boon, rank });
+        }
+        if count & 0x4000 != 0 {
+            let map_id = r.u16()?;
+            let st = stack.as_mut().ok_or("Missing chart")?;
+            if raw_count != 1 || map_id == 0 || st.item.def().map_scale.is_none() {
+                return Err("Invalid chart".into());
+            }
+            st.map_id = map_id;
         }
         Ok(stack)
     }

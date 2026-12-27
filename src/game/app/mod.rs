@@ -471,6 +471,7 @@ impl App {
         self.menu.draw(&mut hud);
         self.hud_buf = hud.v;
         let frame = Self::menu_sky(w, h, &self.hud_buf);
+        renderer.set_held_map(None);
         if !renderer.render(&frame) {
             std::thread::sleep(Duration::from_millis(16));
         }
@@ -563,6 +564,7 @@ impl App {
         game.update_coarse(renderer, vp, eye);
         game.hud(renderer.config.width as f32, renderer.config.height as f32);
         game.mesh_figures();
+        game.upload_held_map(renderer);
         if game.smoke {
             game.smoke_state.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
         }

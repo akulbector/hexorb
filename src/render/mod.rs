@@ -57,6 +57,19 @@ pub struct HudVertex {
     pub color: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct MapVertex {
+    pub pos: [f32; 3],
+    pub uv: [f32; 2],
+    pub shade: f32,
+}
+
+pub struct MapDraw<'a> {
+    pub verts: [MapVertex; 4],
+    pub rgba: &'a [u8],
+}
+
 struct GpuChunk {
     opaque: Option<SlabAlloc>,
     cutout: Option<SlabAlloc>,
@@ -115,6 +128,11 @@ pub struct Renderer {
     crack_pipeline: wgpu::RenderPipeline,
     post_pipeline: wgpu::RenderPipeline,
     hud_pipeline: wgpu::RenderPipeline,
+    map_pipeline: wgpu::RenderPipeline,
+    map_tex: wgpu::Texture,
+    map_bg: wgpu::BindGroup,
+    map_vb: wgpu::Buffer,
+    has_map: bool,
     index_buf: wgpu::Buffer,
     coarse_template: Vec<u16>,
     coarse_slabs: Vec<wgpu::Buffer>,

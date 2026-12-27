@@ -205,6 +205,15 @@ fn sample_surface_visual(s: CoarseSample, spec: &PlanetSpec, d: Vec3, step_block
     (col, side, false, emissive, soil_ok)
 }
 
+/// Sample the far-terrain sRGB colour, surface layer height, and water flag at
+/// sphere direction `d` for held map rendering.
+pub fn sample_map_color(clim: &ClimateGen, spec: &PlanetSpec, d: Vec3, step_blocks: f32) -> ([u8; 3], i32, bool) {
+    let s = clim.sample_coarse4([d, d, d, d])[0];
+    let (col, _, is_water, _, _) = sample_surface_visual(s, spec, d, step_blocks);
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    ([to_u8(col[0]), to_u8(col[1]), to_u8(col[2])], s.height, is_water)
+}
+
 /// Evaluate exact unit sphere direction for grid coordinate `(r, c)` directly from
 /// the icosahedron face corners (matching `Lattice::position`), so every child vertex
 /// `(2r, 2c)` hits the exact same sphere point as parent vertex `(r, c)`.

@@ -166,6 +166,32 @@ impl Renderer {
         out
     }
 
+    /// Upload or clear the first-person held map texture and quad vertices.
+    pub fn set_held_map(&mut self, map: Option<MapDraw<'_>>) {
+        let Some(m) = map else {
+            self.has_map = false;
+            return;
+        };
+        let dim = crate::world::maps::MAP_SIZE as u32;
+        if m.rgba.len() != (dim * dim * 4) as usize {
+            self.has_map = false;
+            return;
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.map_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            m.rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(dim * 4), rows_per_image: Some(dim) },
+            wgpu::Extent3d { width: dim, height: dim, depth_or_array_layers: 1 },
+        );
+        self.queue.write_buffer(&self.map_vb, 0, bytemuck::cast_slice(&m.verts));
+        self.has_map = true;
+    }
+
     fn upload_dynamic(&mut self, frame: &Frame) -> DynamicCounts {
         self.queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&frame.uniforms));
         let crack_quads = (frame.crack.len() / 4).min(CRACK_QUADS) as u32;
@@ -501,13 +527,23 @@ impl Renderer {
     }
 
     fn draw_hand_and_ui(&self, rp: &mut wgpu::RenderPass<'_>, dc: &DynamicCounts, size: (u32, u32)) {
-        if dc.hand_quads > 0 {
+        if dc.hand_quads > 0 || self.has_map {
             // Map hand depth into reverse-Z [0.985, 1.0] so it never clips walls
             // while still self-depth-testing, avoiding a separate render pass.
             let (w, h) = (size.0.max(1) as f32, size.1.max(1) as f32);
             rp.set_viewport(0.0, 0.0, w, h, 0.985, 1.0);
-            rp.set_pipeline(&self.cutout_pipeline);
-            draw_quad_buf(rp, &self.index_buf, &self.hand_buf, dc.hand_quads);
+            if dc.hand_quads > 0 {
+                rp.set_pipeline(&self.cutout_pipeline);
+                draw_quad_buf(rp, &self.index_buf, &self.hand_buf, dc.hand_quads);
+            }
+            if self.has_map {
+                rp.set_pipeline(&self.map_pipeline);
+                rp.set_bind_group(1, &self.map_bg, &[]);
+                rp.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+                rp.set_vertex_buffer(0, self.map_vb.slice(..));
+                rp.draw_indexed(0..6, 0, 0..1);
+                rp.set_bind_group(1, &self.scene_bg, &[]);
+            }
             rp.set_viewport(0.0, 0.0, w, h, 0.0, 1.0);
         }
         if dc.draw_post {

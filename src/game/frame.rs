@@ -102,19 +102,7 @@ impl Game {
             self.hand_buf.clear();
         } else {
             let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
-            let st = hand::HandState {
-                off_hand: self.inv.off_hand(),
-                marked: self.inv.slot(self.hotbar).is_some_and(|s| s.mark.is_some()),
-                item: self.held(),
-                swing: self.hand_swing,
-                guarding: self.guarding(),
-                eat_phase: self.needs.bite,
-                draw_frac: self.draw_fraction(),
-                bob_phase: self.bob_phase,
-                bob_amp: self.bob_amp,
-                view_bob: self.settings.view_bob,
-                time: self.time,
-            };
+            let st = self.hand_state();
             hand::mesh_first_person(&self.realm.world, eye, self.player.look_dir(), self.player.up(), self.player.body.tile, &st, &mut self.hand_buf);
         }
     }

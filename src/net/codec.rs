@@ -524,6 +524,8 @@ impl Msg {
             Msg::StoreAction { .. } => 35,
             Msg::RaftAction { .. } => 36,
             Msg::KnownCourts { .. } => 42,
+            Msg::MapData { .. } => 43,
+            Msg::MapPatch { .. } => 44,
         }
     }
 
@@ -615,6 +617,17 @@ impl Msg {
                 w.u32(courts.len() as u32);
                 for &t in courts {
                     w.u32(t);
+                }
+            }
+            Msg::MapData { data } => w.bytes(data),
+            Msg::MapPatch { id, pixels } => {
+                w.u16(*id);
+                w.u16(pixels.len() as u16);
+                for &(idx, rgb) in pixels {
+                    w.u16(idx);
+                    w.u8(rgb[0]);
+                    w.u8(rgb[1]);
+                    w.u8(rgb[2]);
                 }
             }
             Msg::RingBell { cell, slot } => {
@@ -747,6 +760,30 @@ impl Msg {
                     courts.push(r.u32()?);
                 }
                 Msg::KnownCourts { courts }
+            }
+            43 => {
+                let data = r.bytes()?;
+                if data.len() > 32_768 {
+                    return Err("Chart data too large".into());
+                }
+                Msg::MapData { data }
+            }
+            44 => {
+                let id = r.u16()?;
+                let n = r.u16()? as usize;
+                let max_px = crate::world::maps::MAP_PIXELS;
+                if id == 0 || n > max_px || n.saturating_mul(5) > r.remaining() {
+                    return Err("Invalid chart patch".into());
+                }
+                let mut pixels = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let idx = r.u16()?;
+                    if idx as usize >= max_px {
+                        return Err("Chart pixel out of bounds".into());
+                    }
+                    pixels.push((idx, [r.u8()?, r.u8()?, r.u8()?]));
+                }
+                Msg::MapPatch { id, pixels }
             }
             t => return Err(format!("unknown message type {t}")),
         };

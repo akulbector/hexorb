@@ -446,3 +446,49 @@ fn known_courts_sync_to_guests_on_join_and_discovery() {
     assert!(h.known_courts.contains(&t1));
     assert!(g.known_courts.contains(&t1), "guest receives newly discovered court");
 }
+
+#[test]
+fn charts_sync_to_guests_on_join_explore_and_copy() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    h.inv.add(craft::CHART, 1);
+    h.hotbar = 0;
+    h.step_held_maps();
+    let id = h.inv.slot(0).unwrap().map_id;
+    assert_ne!(id, 0, "holding a chart binds a chart id");
+    let before = h.realm.world.maps.get(id).unwrap().explored_count();
+    assert!(before > 0);
+
+    // Guest joins and receives the existing chart.
+    let mut g = join(&mut h, &addr, "Nora", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.realm.world.maps.get(id).map(|c| c.explored_count()), Some(before));
+
+    // Host moves slightly and explores more; guest receives the live patch.
+    let next_dir = (h.player.up() + h.player.right() * 0.08).normalize();
+    h.player = crate::player::Player::new(&h.realm.world, next_dir, h.player.body.y);
+    for _ in 0..4 {
+        h.step_held_maps();
+    }
+    settle(&mut [&mut h, &mut g]);
+    let after = h.realm.world.maps.get(id).unwrap().explored_count();
+    assert!(after > before, "host explored additional chart pixels");
+    assert_eq!(g.realm.world.maps.get(id).map(|c| c.explored_count()), Some(after), "guest synced chart patches");
+
+    // Copying a chart with Reed paper preserves its chart id for both copies.
+    h.inv.add(craft::REED_PAPER, 1);
+    let copy_idx = craft::RECIPES
+        .iter()
+        .position(|r| r.output.0 == craft::CHART && r.output.1 == 2)
+        .expect("copy recipe for Waychart");
+    assert!(h.inv.craft_with(&craft::RECIPES[copy_idx], |_| true).is_ok());
+    let copies: Vec<u16> = h
+        .inv
+        .slots()
+        .iter()
+        .flatten()
+        .filter(|s| s.item == craft::CHART)
+        .map(|s| s.map_id)
+        .collect();
+    assert_eq!(copies, vec![id, id]);
+}

@@ -63,6 +63,7 @@ mod section {
     pub const ENTITIES: &str = "entities";
     pub const SPAWNS: &str = "spawns";
     pub const EDITS: &str = "edits";
+    pub const MAPS: &str = "maps";
 }
 
 /// What a save file holds about one player.
@@ -90,6 +91,8 @@ pub struct SaveFile {
     pub state: SaveState,
     pub edits: Vec<(u32, Voxel)>,
     pub players: Vec<(String, SaveState)>,
+    /// bound regional charts saved with the world
+    pub maps: maps::MapBook,
     /// sections this version does not read, to be written back as they are
     pub kept: Vec<(String, Vec<u8>)>,
 }
@@ -278,6 +281,9 @@ impl World {
                 put_entity(w, e);
             }
         });
+        if !self.maps.charts.is_empty() {
+            put_section(&mut out, section::MAPS, |w| self.maps.write(w));
+        }
         if with_edits {
             self.put_edits(&mut out);
         }
@@ -355,6 +361,7 @@ fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
     let mut saved_slots: Option<(Slots, Vec<(String, Slots)>)> = None;
     let mut vitals=HashMap::new();
     let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
+    let mut maps = maps::MapBook::default();
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
@@ -417,6 +424,12 @@ fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
                 }
                 saved_slots = Some((mine, others));
             }
+            section::MAPS => {
+                maps = maps::MapBook::read(&mut b).ok()?;
+                if !b.done() {
+                    return None;
+                }
+            }
             section::EDITS if b.u16().ok()? == 0 => {
                 let n = b.count(6).ok()?;
                 edits.reserve(n.min(1 << 24));
@@ -446,7 +459,7 @@ fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
             p.spawn = Some(s);
         }
     }
-    Some(SaveFile { seed: seed?, gen_version, state, edits, players, kept, entities })
+    Some(SaveFile { seed: seed?, gen_version, state, edits, players, maps, kept, entities })
 }
 
 #[cfg(test)]

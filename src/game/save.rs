@@ -9,6 +9,7 @@ impl Game {
             return;
         }
         self.realm.world.kept_sections = f.kept;
+        self.realm.world.maps = f.maps;
         if f.gen_version < world::OLDEST_KEPT_GENERATOR {
             println!("Loaded older save (generator {} < {}): kept player state, dropped {} edits", f.gen_version, world::OLDEST_KEPT_GENERATOR, f.edits.len());
             for (n, mut st) in f.players {
@@ -176,6 +177,7 @@ mod tests {
             state: st,
             edits: vec![(g.realm.world.cell_index(5, 41) as u32, world::BRICK.into())],
             players: Vec::new(),
+            maps: Default::default(),
             kept: Vec::new(),
         };
         let safe_spawn = g.spawn;
@@ -202,9 +204,36 @@ mod tests {
             state: g.save_state(),
             edits: vec![(g.realm.world.legacy_cell(g.realm.world.cell_index(5, 41)).unwrap(), world::BRICK.into())],
             players: Vec::new(),
+            maps: Default::default(),
             kept: Vec::new(),
         };
         g.load_save_file(save);
         assert_eq!(g.realm.world.get(5, 41), world::BRICK);
+    }
+
+    #[test]
+    fn charts_save_reload_and_copy_with_blank_paper() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 40), GameOpts { smoke: true });
+        let id = g.realm.world.maps.create(0, g.player.up(), g.realm.world.spec().r_sea);
+        g.realm.world.maps.get_mut(id).unwrap().set_pixel(123, [90, 160, 70]);
+        let st = craft::Stack::with_map(craft::CHART, id).unwrap();
+        g.inv.add_stack(st);
+        g.inv.add(craft::REED_PAPER, 1);
+        let copy_idx = RECIPES.iter().position(|r| r.output == (craft::CHART, 2)).unwrap();
+        assert!(g.craft(copy_idx));
+        let charts: Vec<_> = g.inv.slots().iter().flatten().filter(|s| s.item == craft::CHART).collect();
+        assert_eq!(charts.len(), 2, "copying with reed paper makes two charts");
+        assert!(charts.iter().all(|s| s.map_id == id), "both copies share map id {id}");
+
+        let path = std::env::temp_dir().join(format!("hexorb_map_save_{}.bin", std::process::id()));
+        let pstr = path.to_string_lossy().to_string();
+        let saved_state = g.save_state();
+        g.realm.world.save(&pstr, &saved_state, &[], &[]).unwrap();
+        let loaded = World::read_save(&pstr).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.maps, g.realm.world.maps);
+        let loaded_charts: Vec<_> = loaded.state.slots.iter().flatten().filter(|s| s.item == craft::CHART).collect();
+        assert_eq!(loaded_charts.len(), 2);
+        assert!(loaded_charts.iter().all(|s| s.map_id == id));
     }
 }

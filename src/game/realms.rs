@@ -89,6 +89,9 @@ impl Game {
         self.update_shots(dt);
         self.update_rafts(dt);
         self.guest_needs(dt);
+        if self.sim_steps.is_multiple_of(4) {
+            self.step_held_maps();
+        }
         if self.sim_steps.is_multiple_of(15) {
             self.check_open_stores();
         }

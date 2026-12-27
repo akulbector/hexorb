@@ -265,6 +265,22 @@ impl Game {
             Msg::KnownCourts { courts } => {
                 self.known_courts = courts.into_iter().filter(|&t| self.realm.world.grid.is_tile(t)).collect();
             }
+            Msg::MapData { data } => {
+                if let Ok(chart) = crate::world::maps::Chart::read(&mut crate::net::R::new(&data)) {
+                    let _ = self.in_realm(crate::defs::realms::RealmId::SURFACE, |g| {
+                        g.realm.world.maps.insert(chart);
+                    });
+                }
+            }
+            Msg::MapPatch { id, pixels } => {
+                let _ = self.in_realm(crate::defs::realms::RealmId::SURFACE, |g| {
+                    if let Some(chart) = g.realm.world.maps.get_mut(id) {
+                        for (idx, col) in pixels {
+                            chart.set_pixel(idx as usize, col);
+                        }
+                    }
+                });
+            }
             Msg::Weather { wet, target, forced } => {
                 self.realm.weather.forced = forced;
                 self.realm.weather.apply_net(wet, target);

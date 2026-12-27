@@ -34,6 +34,7 @@ mod icon_sheet;
 mod input;
 mod inv_ui;
 mod lan;
+mod maps;
 mod overlays;
 mod save;
 mod signal;
@@ -256,6 +257,7 @@ struct Game {
     stream_dirs: Vec<Vec3>,
     pickup_near: Vec<(f32, u16, usize)>,
     pickup_dirty: Vec<usize>,
+    map_scratch: maps::MapScratch,
 }
 
 /// How a game starts.
@@ -443,6 +445,7 @@ impl Game {
             stream_dirs: Vec::with_capacity(8),
             pickup_near: Vec::with_capacity(8),
             pickup_dirty: Vec::with_capacity(8),
+            map_scratch: maps::MapScratch::default(),
         };
         g.start_streaming();
         g.realm.world.changed.clear();

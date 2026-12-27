@@ -136,6 +136,21 @@ impl Game {
         let bed = saved.as_ref().and_then(|s| s.spawn);
         let spawn = self.guest_spawn(bed);
         let surface_gen = self.in_realm(RealmId::SURFACE, |g| g.realm.world.gen_version).unwrap_or(world::GENERATOR_VERSION);
+        let charts: Vec<Vec<u8>> = self
+            .in_realm(RealmId::SURFACE, |g| {
+                g.realm
+                    .world
+                    .maps
+                    .charts
+                    .values()
+                    .map(|ch| {
+                        let mut w = crate::net::W::default();
+                        ch.write(&mut w);
+                        w.0
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let Role::Host(h) = &mut self.role else { return };
         let id = h.next_id;
         h.next_id += 1;
@@ -161,6 +176,9 @@ impl Game {
         c.send(&self.realm.weather.message());
         if !self.known_courts.is_empty() {
             c.send(&Msg::KnownCourts { courts: self.known_courts.iter().copied().collect() });
+        }
+        for data in charts {
+            c.send(&Msg::MapData { data });
         }
         c.send(&Msg::InitDone);
         c.flush();

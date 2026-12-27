@@ -11,6 +11,8 @@ pub const WOOL_PAL: &Palette = &[('c', 0xf6f4ee), ('b', 0x8a909c), ('l', 0xdcdce
 pub const FEATHER_PAL: &Palette = &[('c', 0xd8e4ee), ('b', 0x9fb0c0), ('q', 0xe8e0d0)];
 pub const BOWL_PAL: &Palette = &[('a', 0x5a3a20), ('b', 0x8a5a30)];
 pub const COMPOST_PAL: &Palette = &[('d', 0x4a3220), ('c', 0x6a4a2c), ('b', 0x2e2014), ('g', 0x5a8a30), ('l', 0xa08030)];
+pub const PAPER_PAL: &Palette = &[('p', 0xe4d7b4), ('q', 0xc9b88e), ('s', 0x9b8964)];
+pub const CHART_PAL: &Palette = &[('p', 0xe2d2a8), ('q', 0xc4b080), ('g', 0x4c8a48), ('u', 0x3872b0), ('r', 0xd63c32)];
 
 pub const INGOT: Grid = [
     "................",
@@ -350,6 +352,44 @@ pub const COMPOST: Grid = [
     ".kcdddddgddddck.",
     "..kbbbbbbbbbbk..",
     "...kkkkkkkkkk...",
+    "................",
+    "................",
+];
+
+pub const PAPER: Grid = [
+    "................",
+    "....kkkkkkkk....",
+    "...kpppppppqk...",
+    "..kppppppqppqk..",
+    "..kppqqqqqppqk..",
+    "..kpppppppppqk..",
+    "..kppqqqqpppqk..",
+    "..kpppppppppqk..",
+    "..kppqqqqqppqk..",
+    "..kpppppppppqk..",
+    "..kppqqqppppqk..",
+    "..kpppppppppqk..",
+    "..kqqqqqqqqqsk..",
+    "...kkkkkkkkkk...",
+    "................",
+    "................",
+];
+
+pub const CHART: Grid = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".k333333333333k.",
+    ".k3pppppppppp2k.",
+    ".k3ppggggppuu2k.",
+    ".k3pggggggpuu2k.",
+    ".k3pggppgguuu2k.",
+    ".k3ppprrppuuu2k.",
+    ".k3ppprrpppuu2k.",
+    ".k3pggggpppuu2k.",
+    ".k3pgggpppuuu2k.",
+    ".k3qqqqqqqqqq2k.",
+    ".k222222222222k.",
+    "..kkkkkkkkkkkk..",
     "................",
     "................",
 ];

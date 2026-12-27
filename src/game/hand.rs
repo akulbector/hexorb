@@ -243,6 +243,11 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
         b.push([0., -0.18, 0.], [0.035, 0.04, 0.012], looks::CREAM, false);
         return;
     }
+    if def.map_scale.is_some() {
+        b.push([0.0, 0.0, 0.0], [0.15, 0.17, 0.012], looks::CREAM, false);
+        b.push([0.0, 0.0, 0.008], [0.125, 0.145, 0.006], looks::LEATHER_WORN, false);
+        return;
+    }
     if def.shield {
         b.push([0., 0., 0.], [0.205, 0.24, 0.028], looks::IRON_WORN, false);
         b.push([0., -0.24, 0.], [0.135, 0.05, 0.027], looks::IRON_WORN, false);
@@ -320,6 +325,14 @@ pub fn mesh_first_person(
         let hand_anchor = anchor + right * 0.08 - cam_up * 0.02;
         mesh::push_box(out, hand_anchor - az * 0.15 - ay * 0.04, [ax * 0.064, ay * 0.064, az * 0.14], looks::SHIRT, false);
         mesh::push_box(out, hand_anchor + az * 0.04 + ay * 0.01, [ax * 0.058, ay * 0.058, az * 0.09], looks::SKIN, false);
+    } else if st.item.def().map_scale.is_some() {
+        let (mc, mx, my, mz) = held_map_frame(eye, right, cam_up, fwd, st, true);
+        // Wooden backing frame + hands gripping both sides of the raised chart.
+        mesh::push_box(out, mc + mz * 0.012, [mx * 0.215, my * 0.215, mz * 0.008], looks::LEATHER_WORN, false);
+        for side in [-1.0f32, 1.0] {
+            mesh::push_box(out, mc + mx * (side * 0.23) - my * 0.09 + mz * 0.01, [mx * 0.036, my * 0.08, mz * 0.036], looks::SKIN, false);
+            mesh::push_box(out, mc + mx * (side * 0.27) - my * 0.20 + mz * 0.03, [mx * 0.045, my * 0.09, mz * 0.045], looks::SHIRT, false);
+        }
     } else {
         // Forearm gripping the base of the held item.
         mesh::push_box(
@@ -344,9 +357,16 @@ pub fn mesh_first_person(
     }
 
     if st.off_hand != NOTHING && !(st.item.def().bow && st.draw_frac > 0.) {
-        let (x, y) = if st.guarding { (-0.24, -0.15) } else { (-0.42, -0.34) };
-        let center = eye + right * x + cam_up * y + fwd * 0.6;
-        push_item_3d(out, center, [right, cam_up, fwd], st.off_hand, 0.9, 0.);
+        if st.off_hand.def().map_scale.is_some() && st.item.def().map_scale.is_none() {
+            let (mc, mx, my, mz) = held_map_frame(eye, right, cam_up, fwd, st, false);
+            mesh::push_box(out, mc + mz * 0.012, [mx * 0.19, my * 0.19, mz * 0.008], looks::LEATHER_WORN, false);
+            mesh::push_box(out, mc - mx * 0.205 - my * 0.08 + mz * 0.01, [mx * 0.034, my * 0.075, mz * 0.034], looks::SKIN, false);
+            mesh::push_box(out, mc - mx * 0.24 - my * 0.18 + mz * 0.03, [mx * 0.042, my * 0.085, mz * 0.042], looks::SHIRT, false);
+        } else if st.off_hand.def().map_scale.is_none() {
+            let (x, y) = if st.guarding { (-0.24, -0.15) } else { (-0.42, -0.34) };
+            let center = eye + right * x + cam_up * y + fwd * 0.6;
+            push_item_3d(out, center, [right, cam_up, fwd], st.off_hand, 0.9, 0.);
+        }
     }
 
     // Light by the brighter of the player's eye cell and the cell just in front,
@@ -360,6 +380,55 @@ pub fn mesh_first_person(
     for v in out.iter_mut() {
         v.light = packed;
     }
+}
+
+/// World-space center and basis `(right, up, forward)` of the held map face.
+fn held_map_frame(eye: Vec3, right: Vec3, cam_up: Vec3, fwd: Vec3, st: &HandState, in_main: bool) -> (Vec3, Vec3, Vec3, Vec3) {
+    let bob_x = if st.view_bob && st.bob_amp > 1e-4 { st.bob_phase.cos() * 0.014 * st.bob_amp } else { 0.0 };
+    let bob_y = if st.view_bob && st.bob_amp > 1e-4 { -(st.bob_phase * 2.0).sin().abs() * 0.012 * st.bob_amp } else { 0.0 };
+    let breath = (st.time * 1.6).sin() * 0.004;
+    let (ox, oy, oz, yaw, pitch) = if in_main {
+        (0.24 + bob_x, -0.11 + bob_y + breath, 0.54, -0.16, -0.10)
+    } else {
+        (-0.30 + bob_x, -0.14 + bob_y + breath, 0.58, 0.22, -0.08)
+    };
+    let center = eye + right * ox + cam_up * oy + fwd * oz;
+    let q = Quat::from_axis_angle(cam_up, yaw) * Quat::from_axis_angle(right, pitch);
+    (center, q * right, q * cam_up, q * fwd)
+}
+
+/// Build the 4 world-space textured quad vertices for a held map in main or off hand.
+pub fn held_map_quad(
+    world: &World,
+    eye: Vec3,
+    look_dir: Vec3,
+    up: Vec3,
+    tile: u32,
+    st: &HandState,
+    in_main: bool,
+) -> [crate::render::MapVertex; 4] {
+    let fwd = look_dir.normalize_or(Vec3::Z);
+    let right = fwd.cross(up).normalize_or(crate::planet::tangent_frame(fwd).0);
+    let cam_up = right.cross(fwd).normalize();
+    let (center, mx, my, _mz) = held_map_frame(eye, right, cam_up, fwd, st, in_main);
+    let half = if in_main { 0.20 } else { 0.176 };
+    let k = world.spec().layer_of_radius(eye.length()).floor() as i32;
+    let lv = crate::world::light::brighter(world.light(tile, k), world.light(tile, k + 1));
+    let sky = crate::world::light::sky(lv) as f32 / 15.0;
+    let blk = crate::world::light::block(lv) as f32 / 15.0;
+    // Keep the chart legible even in dim caves or night while still responding to light.
+    let shade = 0.42 + 0.58 * sky.max(blk);
+    let mk = |sx: f32, sy: f32, u: f32, v: f32| crate::render::MapVertex {
+        pos: (center + mx * (sx * half) + my * (sy * half)).to_array(),
+        uv: [u, v],
+        shade,
+    };
+    [
+        mk(-1.0, 1.0, 0.0, 0.0),
+        mk(1.0, 1.0, 1.0, 0.0),
+        mk(1.0, -1.0, 1.0, 1.0),
+        mk(-1.0, -1.0, 0.0, 1.0),
+    ]
 }
 
 #[cfg(test)]

@@ -149,6 +149,9 @@ impl Game {
         self.aim(dt);
         self.dig_block(dt);
         self.place_block();
+        if self.sim_steps.is_multiple_of(4) && !guest {
+            self.step_held_maps();
+        }
         if self.sim_steps.is_multiple_of(15) {
             self.check_open_stores();
             if !guest {
