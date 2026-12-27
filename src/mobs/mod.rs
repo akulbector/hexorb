@@ -93,6 +93,9 @@ pub enum MobEvent {
         cry: Cry,
     },
     Died {
+        id: u32,
+        saddle: bool,
+        pack: bool,
         kind: Kind,
         pos: Vec3,
     },
@@ -242,6 +245,9 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     if m.state.health <= 0.0 {
         m.state.alive = false;
         events.push(MobEvent::Died {
+            id: m.id,
+            saddle: m.state.bond.saddle,
+            pack: m.state.bond.pack,
             kind: m.state.kind,
             pos: m.body.world_at(ctx.world.spec(), 0.5),
         });

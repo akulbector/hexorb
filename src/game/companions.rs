@@ -73,10 +73,39 @@ impl Game {
     pub(super) fn bring_followers(&mut self, from: wells::Spot, key: mobs::OwnerKey, to: crate::defs::realms::RealmId, at: Vec3, y: f32) {
         let going = self.in_realm(from.0, |g| {
             let well = g.realm.world.grid.center(from.1);
-            g.realm.mobs.take_followers(&g.realm.world, key, well)
+            let group = g.realm.mobs.take_followers(&g.realm.world, key, well);
+            let cargo = group.iter().map(|m| {
+                let key = crate::net::StoreKey::Creature(m.id);
+                g.close_store(key);
+                g.realm.storage.remove(key)
+            }).collect::<Vec<_>>();
+            (group, cargo)
         });
-        if let Some(going) = going.filter(|g| !g.is_empty()) {
-            self.in_realm(to, |g| g.realm.mobs.bring(&g.realm.world, going, at, y));
+        if let Some((group, cargo)) = going.filter(|(g, _)| !g.is_empty()) {
+            self.in_realm(to, |g| {
+                let start = g.realm.mobs.list.len();
+                g.realm.mobs.bring(&g.realm.world, group, at, y);
+                for (m, contents) in g.realm.mobs.list[start..].iter().zip(cargo) {
+                    if let Some(c) = contents {
+                        g.realm.storage.boxes.insert(crate::net::StoreKey::Creature(m.id), c);
+                    }
+                }
+            });
+        }
+    }
+
+    pub(super) fn drop_tack(&mut self, id: u32, pos: Vec3, saddle: bool, pack: bool) {
+        let key = crate::net::StoreKey::Creature(id);
+        self.close_store(key);
+        if let Some(c) = self.realm.storage.remove(key) {
+            for st in c.slots.into_iter().flatten() {
+                self.realm.drops.spawn(&self.realm.world, pos, st);
+            }
+        }
+        for (fitted, item) in [(saddle, craft::SADDLE), (pack, craft::BAGS)] {
+            if fitted && let Some(st) = craft::Stack::new(item, 1) {
+                self.realm.drops.spawn(&self.realm.world, pos, st);
+            }
         }
     }
 }

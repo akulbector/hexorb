@@ -125,7 +125,7 @@ impl Mobs {
         let kind = self.list[i].state.kind;
         let (dir, y) = (self.list[i].body.dir, self.list[i].body.y);
         let done = self.leash(i, inv, slot, key)
-            .or_else(|| self.fit_saddle(i, inv, slot, key))
+            .or_else(|| self.tend_mount(i, inv, slot, key))
             .or_else(|| self.befriend(i, inv, slot, key));
         if let Some(done) = done {
             return done;

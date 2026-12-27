@@ -389,6 +389,7 @@ impl Game {
             g.conn.send(&Msg::OpenStore { cell });
             return;
         }
+        if let StoreKey::Creature(id) = cell && !owns_pack(&self.realm, id, mobs::owner_key("")) { return; }
         if let StoreKey::Block(at) = cell { self.realm.storage.ensure_loot(&self.realm.world, at, cap); }
         let slots = self.realm.storage.slots_at(cell, cap);
         self.craft_open = true;

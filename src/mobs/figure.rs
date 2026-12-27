@@ -75,6 +75,12 @@ impl Mobs {
                     rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
                 }
             }
+            if bond.pack {
+                for side in [-1., 1.] {
+                    rig.draw(out, [side * 0.32, 1., -0.44], [0.12, 0.21, 0.23], LEATHER_WORN, 0., 0.);
+                    rig.draw(out, [side * 0.45, 1.04, -0.44], [0.02, 0.045, 0.05], GOLD, 0., 0.);
+                }
+            }
             if let (true, Some(mount)) = (bond.saddle, &m.state.kind.def().mount) {
                 let (c, half) = mount.saddle;
                 rig.draw(out, c, half, LEATHER_WORN, 0., half[1]);

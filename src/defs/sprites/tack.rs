@@ -64,3 +64,22 @@ pub const SADDLE: Grid = [
     "..kik.....kik...",
     "...k.......k....",
 ];
+
+pub const BAGS: Grid = [
+    "................",
+    ".....kkkkkk.....",
+    "....knnnnnnk....",
+    "...kmkkkkkkmk...",
+    "...klk....klk...",
+    ".kkkkkk..kkkkkk.",
+    "knnnnnnkkknnnnnk",
+    "knnlnnmkkmnlnnnk",
+    "kmmjmmmkkmmjmmmk",
+    "kllilllkkllilllk",
+    "knmlmmmkknmlmmmk",
+    "knmmmmmkknmmmmmk",
+    "kmmmmmlkkmmmmmlk",
+    ".kllllk..kllllk.",
+    "..kkkk....kkkk..",
+    "................",
+];

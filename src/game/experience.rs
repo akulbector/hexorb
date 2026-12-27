@@ -102,6 +102,9 @@ impl Motes {
 
 impl realm::Realm {
     pub(super) fn tend(&mut self, inv: &mut Inventory, slot: usize, body: &Body, id: u32, key: mobs::OwnerKey) -> bool {
+        if inv.hotbar_item(slot) == craft::NOTHING && self.storage.boxes.contains_key(&crate::net::StoreKey::Creature(id)) {
+            return false;
+        }
         let before = self.mobs.list.len();
         let done = self.mobs.tend(&self.world,inv,slot,body,id,key);
         if let Some(kid) = self.mobs.list.get(before) {

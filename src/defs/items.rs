@@ -85,6 +85,7 @@ pub enum Fitting {
     Lead,
     /// lets the owner of a tame mount steer it
     Saddle,
+    Bags,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -520,6 +521,7 @@ items! {
     247 LEAD grouped(Group::Creatures, ItemDef { name: "Lead", fitting: Some(Fitting::Lead), sprite: Some(sp::drawn(&sp::LEAD, sp::TACK_PAL)), model: Model::Sling([0.69,0.34,0.23]), max_stack: 16, ..PLAIN });
     248 CALL_HORSE call("Horse callstone", Kind::Horse);
     249 SADDLE grouped(Group::Creatures, ItemDef { name: "Saddle", fitting: Some(Fitting::Saddle), sprite: Some(sp::drawn(&sp::SADDLE, sp::TACK_PAL)), model: Model::Chunk([0.57,0.3,0.13]), max_stack: 1, ..PLAIN });
+    250 BAGS grouped(Group::Creatures, ItemDef { name: "Saddlebags", fitting: Some(Fitting::Bags), sprite: Some(sp::drawn(&sp::BAGS, sp::TACK_PAL)), model: Model::Chunk(LEATHER_COLOUR), max_stack: 1, ..PLAIN });
 }
 
 pub const GOODS: [(Item, Item); 6] = [

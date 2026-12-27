@@ -15,7 +15,15 @@ impl Game {
     /// Right-click on a mount with nothing it takes as a fitting: get on.
     pub(super) fn board_mount(&mut self) -> bool {
         let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else { return false };
-        if m.state.kind.def().mount.is_none() || self.held().def().fitting.is_some() {
+        if m.state.kind.def().mount.is_none() { return false; }
+        let bond = m.state.bond;
+        let sneak = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+        if sneak && bond.pack && self.held() != craft::NOTHING {
+            self.open_storage(crate::net::StoreKey::Creature(m.id));
+            return true;
+        }
+        if self.held().def().fitting.is_some() || self.held() == craft::GRAIN
+            || (sneak && (bond.saddle || bond.pack) && self.held() == craft::NOTHING) {
             return false;
         }
         let id = m.id;
@@ -210,4 +218,40 @@ mod tests {
         assert!(g.realm.world.spec().blocks_between(g.player.body.dir, g.realm.mobs.list[0].body.dir) >= 0.85);
         assert!(!g.step_riding_mount(&Input::none(), STEP));
     }
+}
+
+#[test]
+fn removing_tack_healing_and_dropping_a_pack() {
+    let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+    g.player = Player::new(&g.realm.world, g.player.up(), 51.);
+    g.inv = Inventory::new();
+    let i = g.realm.mobs.spawn(&g.realm.world, Kind::Horse, g.player.up(), 51.);
+    let m = &mut g.realm.mobs.list[i];
+    let id = m.id;
+    let key = mobs::owner_key("");
+    m.state.bond.owner = Some(key);
+    m.state.health = 15.;
+    let tend = |g: &mut Game| g.realm.tend(&mut g.inv, 0, &g.player.body, id, key);
+    for item in [craft::GRAIN, craft::SADDLE, craft::BAGS] {
+        g.inv.add(item, 1);
+        assert!(tend(&mut g));
+    }
+    assert_eq!(g.realm.mobs.list[i].state.health, 20.);
+    for item in [craft::BAGS, craft::SADDLE] {
+        assert!(tend(&mut g));
+        assert_eq!(g.inv.hotbar_item(0), item);
+        g.inv.take_from_slot(0, 1);
+    }
+    g.inv.add(craft::BAGS, 1);
+    assert!(tend(&mut g));
+    let store = crate::net::StoreKey::Creature(id);
+    let loot = craft::Stack::new(craft::LOAF, 3);
+    g.realm.storage.ensure(store, 9).slots[8] = loot;
+    assert!(!tend(&mut g));
+    g.open_storage(store);
+    assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[8], loot);
+    g.realm.mobs.list[i].state.health = 0.;
+    g.update_mobs(STEP, false);
+    assert!(!g.realm.storage.boxes.contains_key(&store));
+    assert!(g.realm.drops.list.iter().any(|d| Some(d.state.stack) == loot));
 }

@@ -374,10 +374,15 @@ mod tests {
         add(&mut g, mobs::Kind::Cat, mobs::Bond { owner: Some(me), sitting: true, ..Default::default() });
         add(&mut g, mobs::Kind::Dog, mobs::Bond { owner: Some(mobs::owner_key("Ana")), ..Default::default() });
         add(&mut g, mobs::Kind::Cow, mobs::Bond { lead: mobs::Lead::Held(me), ..Default::default() });
+        add(&mut g, mobs::Kind::Horse, mobs::Bond { owner: Some(me), pack: true, ..Default::default() });
+        let bag = |g: &Game| crate::net::StoreKey::Creature(g.realm.mobs.list.iter().find(|m| m.state.bond.pack).unwrap().id);
+        let food = craft::Stack::new(craft::LOAF, 2);
+        g.realm.storage.ensure(bag(&g), 9).slots[3] = food;
         let kinds = |g: &Game| g.realm.mobs.list.iter().filter(|m| m.state.bond.keeps()).map(|m| m.state.kind).collect::<Vec<_>>();
         travel(&mut g, 900);
         assert_eq!(g.realm.id, RealmId::CORE);
-        assert_eq!(kinds(&g), [mobs::Kind::Dog, mobs::Kind::Cow], "the standing dog and the led cow came along");
+        assert_eq!(kinds(&g), [mobs::Kind::Dog, mobs::Kind::Cow, mobs::Kind::Horse]);
+        assert_eq!(g.realm.storage.slots_at(bag(&g), 9)[3], food);
         assert!(g.realm.mobs.list.iter().all(|m| g.realm.world.spec().blocks_between(m.body.dir, g.player.body.dir) < 2.));
         let k = g.player.body.y.floor() as i32;
         g.player.body.y = 60.0;
@@ -385,7 +390,8 @@ mod tests {
         g.player.body.y = k as f32;
         travel(&mut g, 900);
         assert_eq!(g.realm.id, RealmId::SURFACE);
-        assert_eq!(kinds(&g), [mobs::Kind::Cat, mobs::Kind::Dog, mobs::Kind::Dog, mobs::Kind::Cow], "all are home again");
+        assert_eq!(kinds(&g), [mobs::Kind::Cat, mobs::Kind::Dog, mobs::Kind::Dog, mobs::Kind::Cow, mobs::Kind::Horse], "all are home again");
+        assert_eq!(g.realm.storage.slots_at(bag(&g), 9)[3], food);
     }
 
     #[test]

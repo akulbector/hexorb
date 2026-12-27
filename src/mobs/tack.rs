@@ -53,18 +53,32 @@ impl Mobs {
         }
     }
 
-    /// Puts a saddle on creature `i`, a tame mount of the player with
-    /// `key`. None when the held item is not a saddle or `i` no mount.
-    pub(super) fn fit_saddle(&mut self, i: usize, inv: &mut Inventory, slot: usize, key: OwnerKey) -> Option<bool> {
+    pub(super) fn tend_mount(&mut self, i: usize, inv: &mut Inventory, slot: usize, key: OwnerKey) -> Option<bool> {
+        use crate::craft::{BAGS, GRAIN, NOTHING, SADDLE};
         let m = &mut self.list[i];
-        if inv.hotbar_item(slot).def().fitting != Some(Fitting::Saddle) || m.state.kind.def().mount.is_none() {
-            return None;
+        let def = m.state.kind.def();
+        def.mount.as_ref()?;
+        let bond = &mut m.state.bond;
+        if bond.owner != Some(key) || m.state.ride.rider.is_some() { return Some(false); }
+        let held = inv.hotbar_item(slot);
+        if held == NOTHING {
+            let (item, fitted) = if bond.pack { (BAGS, &mut bond.pack) } else { (SADDLE, &mut bond.saddle) };
+            if !*fitted || !inv.can_add(item, 1) { return Some(false); }
+            inv.add(item, 1);
+            *fitted = false;
+            return Some(true);
         }
-        if m.state.bond.owner != Some(key) || m.state.bond.saddle {
-            return Some(false);
+        if held == GRAIN && m.state.health < def.health {
+            m.state.health = (m.state.health + 5.).min(def.health);
+            bond.cheer = super::companion::CHEER;
+        } else {
+            match held.def().fitting {
+                Some(Fitting::Saddle) if !bond.saddle => bond.saddle = true,
+                Some(Fitting::Bags) if !bond.pack => bond.pack = true,
+                _ => return Some(false),
+            }
         }
         inv.take_from_slot(slot, 1);
-        m.state.bond.saddle = true;
         Some(true)
     }
 
