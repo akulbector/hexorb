@@ -180,6 +180,7 @@ impl Game {
             attack_cd: 0.0,
             guard: Guard::default(),
             bed,
+            last_chat: None,
             joined: Instant::now(),
             join_ms: None,
             start_dir,
@@ -190,7 +191,7 @@ impl Game {
             open_store: None,
         });
         self.ensure_realm(realm);
-        self.say(format!("{name} joined"));
+        self.chat.push(format!("{name} joined"));
         self.net_log(format!("{name} joined as player {id}"));
     }
 
@@ -222,7 +223,7 @@ impl Game {
         self.in_realm(realm, |g| {
             g.realm.rafts.unseat(id);
         });
-        self.say(format!("{} left", c.name));
+        self.chat.push(format!("{} left", c.name));
         self.net_log(format!("{} left: {why}", c.name));
         // keep their position and items on disk straight away
         self.save_quiet();
@@ -240,6 +241,7 @@ impl Game {
 
     fn host_handle_here(&mut self, id: u16, m: Msg) {
         match m {
+            Msg::Chat(line) => self.guest_chat(id, &line),
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
             Msg::InvAction { action } => self.host_inv_action(id, action),
             Msg::Bed { cell } => self.guest_bed(id, cell),

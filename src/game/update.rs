@@ -74,12 +74,10 @@ impl Game {
         self.needs = Default::default();
         let home = crate::defs::realms::RealmId::SURFACE;
         let moved = self.realm.id != home;
+        if let Role::Guest(g) = &mut self.role {
+            g.conn.send(&crate::net::Msg::Respawned);
+        }
         if moved {
-            // tell the host first, so it reads the next poses and region
-            // checks in the surface realm
-            if let Role::Guest(g) = &mut self.role {
-                g.conn.send(&crate::net::Msg::Respawned);
-            }
             self.enter_realm(home, self.spawn.0, self.spawn.1);
             // on a planet that streams, the land at home is loaded now so
             // the player does not wake over nothing
@@ -105,7 +103,8 @@ impl Game {
         if moved {
             self.guest_check_held_regions();
         }
-        self.say("Died");
+        self.chat.entry = None;
+        if !self.role.is_guest() { self.announce(format!("{} died", self.name)); }
     }
 
     /// One simulation step of `dt` seconds (always STEP outside tests).
@@ -236,7 +235,7 @@ impl Game {
     }
 
     fn advance_world(&mut self, guest: bool, dt: f32) {
-        let speed = if self.keys.contains(&KeyCode::KeyT) && !guest && !self.help {
+        let speed = if self.keys.contains(&KeyCode::KeyB) && !guest && !self.help {
             40.0
         } else {
             1.0

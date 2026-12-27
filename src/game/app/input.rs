@@ -49,6 +49,7 @@ impl App {
             return;
         }
         match code {
+            KeyCode::KeyT => game.open_chat(),
             KeyCode::Escape => {
                 game.open_pause();
                 self.set_grab(false);
@@ -99,6 +100,10 @@ impl App {
                 self.menu_action(a);
             }
         } else if event.state == ElementState::Pressed {
+            if let Some(g) = &mut self.game && g.chat.entry.is_some() && g.lost_reason().is_none() {
+                g.type_line(code, event.text.as_deref().unwrap_or_default());
+                return;
+            }
             if !event.repeat {
                 self.key(code);
             }
@@ -144,7 +149,7 @@ impl App {
             }
             return;
         }
-        if g.help {
+        if g.chat.entry.is_some() || g.help {
             return;
         }
         if g.settings_open {

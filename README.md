@@ -49,7 +49,8 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN**, **Setting
 | O | Orbit view of the whole planet |
 | V | Graphics settings (preset, view distance, shadows, water, clouds, particles, view bob, FOV) |
 | M | Mute |
-| Hold T | Speed up time (single player and host) |
+| T / hold Tab | Chat (Enter sends, Esc cancels) / players and health |
+| Hold B | Speed up time (single player and host) |
 | P | Save |
 
 ### Creative
@@ -60,7 +61,7 @@ Open E and choose a picture tab for blocks and materials, tools and weapons, arm
 
 Fly with F. Each left click removes one block without loot. Placing blocks leaves the stack intact. Tools keep their durability, hostiles ignore you, and health, air and food cannot drain. Right-click open ground with a callstone to summon its creature. The limit is 128 active creatures per realm for callstone placement. Summoned Hexfolk offer practice trades at starting prices in Creative. Visit a village for persistent stock, reputation and the crown. Special block items and callstones work only in Creative.
 
-J, K, L and N set the time of day and nothing else. Crops and saplings grow on their own schedule: about every five seconds of play each one may grow a stage, more often on wet soil and in its home biome. Setting the clock or holding T does not make them grow faster; compost does.
+J, K, L and N set the time of day and nothing else. Crops and saplings grow on their own schedule: about every five seconds of play each one may grow a stage, more often on wet soil and in its home biome. Setting the clock or holding B does not make them grow faster; compost does.
 
 Set midnight before summoning light-sensitive creatures. Switch with G to fight or mine placed ores for drops. Directly placing a well light or hearth block only supplies the block. Use a bell on a wellstone ring to travel and find the original hearth with a wayglass to kindle it.
 
@@ -134,6 +135,7 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
+- Creative solo players and hosts can use `/time day|night`, `/weather clear|rain|snow`, `/seed` and `/tp NAME` (same realm). Chat accepts 100 printable ASCII characters per line, one line per half second.
 - The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air. The network protocol is version 20. Light is not sent: each computer works it out from the blocks.
 - The guest generates the host's world itself from its size and seed, then asks the host about each region it holds. The host sends the changes in that region, or the whole region if the guest generated it differently, and from then on only changes in regions the guest holds. The host keeps the land around every player loaded.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
@@ -144,7 +146,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 352 tests
+cargo test                        # 353 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; no window

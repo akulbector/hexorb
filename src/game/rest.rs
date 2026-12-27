@@ -132,6 +132,7 @@ impl Game {
         match result {
             BedResult::Sleep => {
                 self.sleeping = true;
+                if !self.role.is_guest() { self.announce(format!("{} sleeps", self.name)); }
                 self.slept = 0.;
                 self.message.1 = 0.;
             }
@@ -157,6 +158,7 @@ impl Game {
         if result != BedResult::Taken { c.bed = Some(above(&self.realm.world, at)); }
         if result == BedResult::Sleep { c.sleeping_at = Some(cell); }
         c.conn.send(&Msg::BedReply { cell, result });
+        if result == BedResult::Sleep { let name = c.name.clone(); self.announce(format!("{name} sleeps")); }
     }
 
     pub(super) fn guest_woke(&mut self, id: u16) {

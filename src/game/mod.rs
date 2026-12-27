@@ -1,3 +1,4 @@
+mod chat;
 mod palette;
 mod calls;
 mod creative;
@@ -178,6 +179,7 @@ struct Game {
     inv_ui: inv_ui::InvUi,
     cursor: (f32, f32),
     screen: (f32, f32),
+    chat: chat::Chat,
     message: (String, f32),
     /// whether the message on screen says an action failed
     message_failed: bool,
@@ -382,6 +384,7 @@ impl Game {
             inv_ui: inv_ui::InvUi::new(),
             cursor: (0.0, 0.0),
             screen: (1280.0, 720.0),
+            chat: Default::default(),
             message: (String::new(), 0.0),
             message_failed: false,
             failures: 0,

@@ -46,6 +46,7 @@ impl Game {
     }
 
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
+        let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;
         self.message.1 = 0.;
         if self.role.is_guest() {
@@ -63,6 +64,10 @@ impl Game {
             self.ui_pair(r, "host_help");
             self.help = false;
         }
+        self.keys.insert(KeyCode::Tab);
+        self.ui_pair(r, "players");
+        self.keys.remove(&KeyCode::Tab);
+        self.chat = chat;
         self.message.1 = ttl;
     }
 
@@ -75,7 +80,13 @@ impl Game {
         self.grabbed = true;
         self.hotbar = 0;
         self.message.1 = 0.;
+        self.chat = Default::default();
         self.ui_pair(r, "play");
+        self.chat.push("Mira: Near the bridge".into());
+        self.chat.push("Kai: On my way".into());
+        self.open_chat();
+        self.ui_pair(r, "chat");
+        self.chat = Default::default();
         self.overlay_key(KeyCode::KeyH);
         assert!(self.help);
         self.ui_pair(r, "help");

@@ -81,6 +81,7 @@ impl Game {
         let hotbar_top = self.draw_hotbar(hud);
         self.draw_health(hud);
         self.draw_needs(hud);
+        if self.draw_chat(hud, hotbar_top) { return; }
         if self.debug {
             self.draw_debug(hud);
         }

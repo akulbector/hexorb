@@ -19,6 +19,7 @@ const WORLD: &[(&str, &str)] = &[
     ("1-9 / wheel", "Select slot"),
     ("Q / Shift Q", "Drop one / stack"),
     ("E / C", "Inventory / craft"),
+    ("T / Tab", "Chat / players"),
     ("Esc", "Pause menu"),
     ("G", "Mode (solo / host)"),
 ];
@@ -33,7 +34,7 @@ const PANELS: &[(&str, &str)] = &[
     ("F", "Flight"),
     ("O", "Orbit"),
     ("M", "Sound"),
-    ("Hold T", "Fast time"),
+    ("Hold B", "Fast time"),
     ("P", "Save"),
     ("V", "Settings"),
     ("F3", "Debug"),

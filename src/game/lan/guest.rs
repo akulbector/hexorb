@@ -230,7 +230,7 @@ impl Game {
                     rp.name = name.clone();
                     rp.view.name = name.clone();
                 }
-                self.say(format!("{name} joined"));
+                self.chat.push(format!("{name} joined"));
             }
             Msg::PlayerLeft { id, .. } => {
                 let who = match &mut self.role {
@@ -239,7 +239,7 @@ impl Game {
                 };
                 self.remotes.retain(|r| r.id != id);
                 if let Some(n) = who {
-                    self.say(format!("{n} left"));
+                    self.chat.push(format!("{n} left"));
                 }
             }
             Msg::Inventory { slots } => {
@@ -257,6 +257,7 @@ impl Game {
                     self.hear_mob(kind, Vec3::from(pos), cry);
                 }
             }
+            Msg::Chat(line) => self.chat.push(line),
             Msg::Notice { text } => self.say(text),
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
             Msg::Weather { wet, target, forced } => {

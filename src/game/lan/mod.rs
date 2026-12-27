@@ -266,6 +266,7 @@ pub struct Client {
     /// the spawn point their bed set (direction xyz and layer)
     pub bed: Option<[f32; 4]>,
     pub sleeping_at: Option<world::Cell>,
+    pub last_chat: Option<Instant>,
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,

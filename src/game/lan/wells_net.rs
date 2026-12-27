@@ -126,6 +126,9 @@ impl Game {
     /// always on the surface. A guest can only send itself home this way,
     /// as dying would.
     pub(super) fn guest_respawned(&mut self, id: u16) {
+        if let Role::Host(h) = &self.role && let Some(c) = h.clients.iter().find(|c| c.id == id) {
+            self.announce(format!("{} died", c.name));
+        }
         self.realm.rafts.unseat(id);
         let Role::Host(h) = &self.role else { return };
         let Some(bed) = h.clients.iter().find(|c| c.id == id).map(|c| c.bed) else { return };
