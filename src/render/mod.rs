@@ -51,6 +51,9 @@ pub struct Uniforms {
     /// xyz: the camera in the inside-out picture of a hollow realm; w: the
     /// inversion constant, 0 when the realm is drawn as stored (hollow.rs)
     pub hollow: [f32; 4],
+    /// x: camera underwater depth (blocks below sea surface), y: wind gust
+    /// strength (0..1), z: lightning flash (0..1), w: local fog bank density (0..1)
+    pub atm_fx: [f32; 4],
     pub lights: [[f32; 4]; 8],
 }
 

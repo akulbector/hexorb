@@ -230,7 +230,31 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     if !emissive && i.light.x > 0.001 && dot(sn, shadow_u.light_dir.xyz) > 0.0 {
         sh = sample_shadow(wpos, sn, dist, i.clip.xy);
     }
-    let lit = shade_surface_view(wpos, diff, dist, to_cam, sn, base, i.wpos_ao.w, emissive, i.light, sh);
+    var lit = shade_surface_view(wpos, diff, dist, to_cam, sn, base, i.wpos_ao.w, emissive, i.light, sh);
+    // Shimmering underwater caustics on sunlit seabed surfaces below sea level.
+    if u.fx.w > 0.5 && !emissive && i.light.x > 0.10 {
+        let sea_top = u.coarse.w + 0.92;
+        let r2 = dot(wpos, wpos);
+        if r2 < sea_top * sea_top {
+            let r_len = sqrt(r2);
+            let sub_depth = sea_top - r_len;
+            if sub_depth > 0.05 && sub_depth < 14.0 {
+                let up_s = wpos / max(r_len, 1e-6);
+                let sun_up_c = smoothstep(0.02, 0.24, dot(up_s, u.sun.xyz));
+                if sun_up_c > 0.01 {
+                    let top_c = smoothstep(0.08, 0.72, dot(sn, up_s));
+                    let depth_fade = (1.0 - smoothstep(1.5, 13.5, sub_depth)) * smoothstep(0.05, 0.55, sub_depth);
+                    let t_c = u.cam.w * 1.45;
+                    let p1 = wpos * 2.05 + vec3<f32>(t_c * 0.55, t_c * 0.35, -t_c * 0.45);
+                    let p2 = wpos * 3.05 - vec3<f32>(t_c * 0.42, -t_c * 0.28, t_c * 0.60);
+                    let w1 = sin(p1.x + sin(p1.z * 1.3 + t_c * 0.4)) * cos(p1.z + cos(p1.y * 1.2 - t_c * 0.3));
+                    let w2 = sin(p2.x - p2.z + cos(p2.y * 1.1 + t_c * 0.5)) * sin(p2.z + p2.y);
+                    let ridge = pow(clamp(1.0 - abs(w1 + w2 * 0.65), 0.0, 1.0), 4.0);
+                    lit += vec3<f32>(0.22, 0.56, 0.74) * (ridge * top_c * depth_fade * sun_up_c * sh * i.light.x * 0.78);
+                }
+            }
+        }
+    }
     let col = apply_atmosphere(lit, diff, dist, i.light.x);
     var rgb = tone_map(col);
     if (i.data & 0x10000000u) != 0u {

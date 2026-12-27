@@ -190,6 +190,16 @@ impl Game {
                 );
             }
             self.particles.emit_ambient_embers(&self.realm.world, eye, tile, self.settings.particles);
+            if self.eye_fluid == Some(false) && self.sim_steps.is_multiple_of(18) {
+                let mouth = eye + self.player.look_dir() * 0.45 - self.player.up() * 0.15;
+                self.particles.emit(
+                    crate::particles::ParticleKind::Bubble,
+                    mouth,
+                    None,
+                    self.settings.particles,
+                    tile,
+                );
+            }
             if self.under_vault() {
                 self.particles.emit_ash_motes(&self.realm.world, eye, tile, self.settings.particles);
             }

@@ -506,6 +506,7 @@ impl App {
                 sky_fx: [1.0, 0.0, 0.0, t / DAY_LENGTH * std::f32::consts::TAU],
                 realm: [0.0, 0.0, drift_c0, drift_s0],
                 hollow: [0.0; 4],
+                atm_fx: [0.0; 4],
             lights: [[0.; 4]; 8],
             },
             view_proj: vp,

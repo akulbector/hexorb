@@ -557,6 +557,12 @@ impl Particles {
             {
                 let c = world.grid.center(tile) * spec.radius(k as f32 + 1.05);
                 self.emit(ParticleKind::VentSteam, c, None, amount, tile);
+            } else if b == world::BRINE_VENT
+                && world::is_water_like(world.get(tile, k + 1))
+                && self.next_f32() < 0.65
+            {
+                let c = world.grid.center(tile) * spec.radius(k as f32 + 1.05);
+                self.emit(ParticleKind::Bubble, c, None, amount, tile);
             } else if (b == world::PITCH_TORCH || b == world::LANTERN) && self.next_f32() < 0.35 {
                 let c = world.grid.center(tile) * spec.radius(k as f32 + 0.82);
                 self.emit(ParticleKind::TorchEmber, c, None, amount, tile);
@@ -619,6 +625,15 @@ impl Particles {
                 p.vel += (e1 * sway + e2 * (sway * 0.6)) - up * (p.vel.dot(up) - row.speed.1) * dt * 2.0;
             }
             p.pos += p.vel * dt;
+            if p.kind == ParticleKind::Bubble {
+                let tile = world.grid.locate_from(p.pos.normalize_or(up), p.tile_hint);
+                p.tile_hint = tile;
+                let k = spec.layer_of_radius(p.pos.length()).floor() as i32;
+                if k < 0 || k >= spec.layers || !world::is_water_like(world.get(tile, k)) {
+                    self.list.swap_remove(i);
+                    continue;
+                }
+            }
             if row.roof_stop {
                 let tile = world.grid.locate_from(p.pos.normalize_or(up), p.tile_hint);
                 p.tile_hint = tile;

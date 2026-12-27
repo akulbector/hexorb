@@ -238,3 +238,55 @@ fn recent_systems_stay_within_frame_budget_on_standard_world() {
     assert!(arrows_avg < 1.0, "20 arrows regressed: {arrows_avg:.3} ms");
     assert!(motes_avg < 1.0, "50 motes regressed: {motes_avg:.3} ms");
 }
+
+#[test]
+fn sea_systems_stay_within_frame_budget_on_standard_world() {
+    let grid = Grid::new(planet::PlanetSize::STANDARD.spec());
+    let mut w = World::flat(grid, 42);
+    let sea = w.spec().sea_level;
+    let center = w.grid.locate(Vec3::Y);
+    // Build a lively ocean patch with kelp forest, coral reef, vents, and schooling fish.
+    let ring: Vec<u32> = w.grid.ring(center, 10);
+    for (idx, &t) in ring.iter().enumerate() {
+        for k in 43..=sea {
+            w.set_raw(t, k, world::WATER);
+        }
+        if idx % 3 == 0 {
+            for k in 43..=45 {
+                w.set_raw(t, k, world::KELP);
+            }
+        } else if idx % 3 == 1 {
+            let coral = [world::CORAL_ROSE, world::CORAL_AMBER, world::CORAL_TEAL][idx % 3];
+            w.set_raw(t, 43, coral);
+        } else if idx % 9 == 2 {
+            w.set_raw(t, 42, world::BRINE_VENT);
+        }
+    }
+    let mut g = Game::new(w, GameOpts { smoke: true });
+    let up = g.realm.world.grid.center(center);
+    g.player = Player::new(&g.realm.world, up, sea as f32 - 3.0);
+    let (tx, tz) = planet::tangent_frame(up);
+    for idx in 0..16 {
+        let ang = idx as f32 * std::f32::consts::TAU / 16.0;
+        let d = (up + (tx * ang.cos() + tz * ang.sin()) * (5.0 / g.realm.world.spec().r_sea)).normalize();
+        g.realm.mobs.spawn(&g.realm.world, Kind::ShoalFin, d, sea as f32 - 2.5);
+    }
+    for (idx, kind) in [Kind::InkSquid, Kind::SandTurtle, Kind::TideRunner, Kind::TrenchMaw].into_iter().enumerate() {
+        let ang = idx as f32 * std::f32::consts::FRAC_PI_2;
+        let d = (up + (tx * ang.cos() + tz * ang.sin()) * (8.0 / g.realm.world.spec().r_sea)).normalize();
+        g.realm.mobs.spawn(&g.realm.world, kind, d, sea as f32 - 3.5);
+    }
+    for _ in 0..20 {
+        g.update_mobs(STEP, false);
+    }
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let (sea_avg, sea_worst) = measure_frames(180, |_| {
+        g.update_mobs(STEP, false);
+        g.mesh_figures();
+        g.particles.emit_ambient_embers(&g.realm.world, eye, center, crate::settings::ParticleAmount::Full);
+        g.particles.update(&g.realm.world, STEP, crate::settings::ParticleAmount::Full);
+        g.realm.world.tick_blocks(&[up]);
+    });
+    println!("Standard sea perf (kelp+coral+20 sea mobs+bubbles): avg={sea_avg:.3}ms worst={sea_worst:.3}ms");
+    assert!(sea_avg < 1.5, "sea systems regressed: {sea_avg:.3} ms");
+}

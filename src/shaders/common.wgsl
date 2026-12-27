@@ -11,6 +11,7 @@ struct U {
     sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
     realm: vec4<f32>,    // x 1 under a vault, y seam glow, z cos(cloud0_drift), w sin(cloud0_drift)
     hollow: vec4<f32>,   // xyz camera in the inside-out picture, w inversion constant (0 = drawn as stored)
+    atm_fx: vec4<f32>,   // x underwater depth (blocks), y wind strength, z lightning flash, w fog bank density
     lights: array<vec4<f32>, 8>,
 };
 
@@ -239,7 +240,9 @@ const STORM_DAY_B: vec3<f32> = vec3<f32>(0.022993, 0.035754, 0.060778);
 const STORM_NIGHT: vec3<f32> = vec3<f32>(0.000145, 0.000273, 0.000936);
 const DARK_FOG: vec3<f32> = vec3<f32>(0.000183, 0.000299, 0.000627);
 const LAVA_FOG: vec3<f32> = vec3<f32>(0.485435, 0.035754, 0.000446);
-const UW_DAY: vec3<f32> = vec3<f32>(0.001373, 0.043298, 0.148302);
+const UW_SHALLOW: vec3<f32> = vec3<f32>(0.011, 0.145, 0.225);
+const UW_DAY: vec3<f32> = vec3<f32>(0.0018, 0.048, 0.155);
+const UW_DEEP: vec3<f32> = vec3<f32>(0.00035, 0.0075, 0.042);
 const UW_NIGHT: vec3<f32> = vec3<f32>(0.000097, 0.002051, 0.013228);
 const UW_SHAFT: vec3<f32> = vec3<f32>(0.028991, 0.26841, 0.485435);
 const SNOW_DUST: vec3<f32> = vec3<f32>(0.79311, 0.872733, 0.956527);
@@ -341,14 +344,34 @@ fn apply_atmosphere_sky(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open:
         } else if u.params.y > 0.5 {
             let up = normalize(u.cam.xyz);
             let day = smoothstep(-0.14, 0.22, dot(up, u.sun.xyz));
-            let uw_fog = mix(UW_NIGHT, UW_DAY, day);
-            let f = clamp(1.0 - exp(-dist * 0.075), 0.0, 0.94);
+            let depth_t = clamp(u.atm_fx.x / 12.0, 0.0, 1.0);
+            let uw_day = mix(
+                mix(UW_SHALLOW, UW_DAY, smoothstep(0.0, 0.45, depth_t)),
+                UW_DEEP,
+                smoothstep(0.38, 1.0, depth_t),
+            );
+            let uw_fog = mix(UW_NIGHT, uw_day, day);
+            let uw_k = mix(0.052, 0.095, depth_t);
+            let f = clamp(1.0 - exp(-dist * uw_k), 0.0, 0.95);
             col = mix(col, uw_fog, f);
-            // Soft upward sun-shaft glow when looking toward the sun from underwater.
+            // Soft upward sun-shaft glow and shimmering diagonal light rays underwater.
             let sd = max(dot(dir, u.sun.xyz), 0.0);
             let sd2 = sd * sd;
             let shaft = sd2 * sd2 * sd2 * max(dot(dir, up), 0.0);
-            col += UW_SHAFT * shaft * day * 0.45 * f;
+            var ray_mul = 1.0;
+            if u.fx.w > 0.5 {
+                let s_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(u.sun.y) > 0.9);
+                let s1 = normalize(cross(u.sun.xyz, s_ref));
+                let s2 = cross(u.sun.xyz, s1);
+                let mid = u.cam.xyz + dir * min(dist * 0.5, 9.0);
+                let a = dot(mid, s1) * 0.65 + u.cam.w * 0.45;
+                let b = dot(mid, s2) * 0.65 - u.cam.w * 0.35;
+                let beams = pow(0.5 + 0.5 * sin(a + sin(b * 0.9)), 3.0) * (0.65 + 0.35 * cos(b * 1.4 - a * 0.5));
+                let ray_vis = smoothstep(0.8, 9.0, dist) * (1.0 - 0.72 * depth_t);
+                col += UW_SHAFT * (beams * ray_vis * day * 0.24 * (0.35 + 0.65 * sd));
+                ray_mul = 1.25 - 0.5 * depth_t;
+            }
+            col += UW_SHAFT * shaft * day * 0.48 * ray_mul * f;
         }
     }
     return col;

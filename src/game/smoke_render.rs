@@ -112,6 +112,7 @@ impl Game {
         self.render_particle_showcase(r);
         self.render_held_items(r);
         self.render_settings_shots(r);
+        self.render_sea_biomes(r);
 
         self.settings = saved;
         self.realm.weather.set_forced(0.0);
@@ -284,7 +285,14 @@ impl Game {
         let sub_t = self.tiles_toward(shore, toward_sea, 4);
         let look_t = self.tiles_toward(shore, toward_sea, 1);
         self.stand_looking(sub_t, sea as f32 - 2.6, self.cell_point(look_t, sea as f32 + 0.7));
+        self.particles.clear();
+        let bub_base = self.cell_point(self.tiles_toward(shore, toward_sea, 2), sea as f32 - 3.0);
+        for _ in 0..10 {
+            self.particles.emit(ParticleKind::Bubble, bub_base, None, ParticleAmount::Full, look_t);
+            self.particles.update(&self.realm.world, STEP * 4.0, ParticleAmount::Full);
+        }
         self.render_shot(r, "render_underwater.png", false, false);
+        self.particles.clear();
 
         // 3. View through overlapping windows & glass panes out over water.
         let frame_t = self.tiles_toward(shore, -toward_sea, 1);
@@ -604,5 +612,75 @@ impl Game {
         self.render_shot_sized(r, "render_settings_1280x720.png", 1280, 720, true, false);
         self.render_shot_sized(r, "render_settings_800x600.png", 800, 600, true, false);
         self.settings_open = false;
+    }
+
+    /// Underwater smoke shots of all five sea biomes (Shallows, Kelp Forest,
+    /// Warm Reef, Cold Deeps with vent bubbles, and Ice Floes).
+    fn render_sea_biomes(&mut self, r: &mut Renderer) {
+        use crate::defs::biomes;
+        let sea = self.realm.world.spec().sea_level;
+        let targets = [
+            (biomes::SEA_SHALLOWS, "smoke_sea_shallows.png"),
+            (biomes::KELP_FOREST, "smoke_sea_kelp.png"),
+            (biomes::WARM_REEF, "smoke_sea_reef.png"),
+            (biomes::COLD_DEEPS, "smoke_sea_deeps.png"),
+            (biomes::ICE_FLOES, "smoke_sea_floes.png"),
+        ];
+        self.settings = GraphicsSettings::default();
+        self.realm.mobs.list.clear();
+        self.particles.clear();
+        for (biome, file) in targets {
+            let best = (0..self.realm.world.spec().tile_count() as u32)
+                .filter(|&t| self.realm.world.is_loaded(t) && self.realm.world.biome(t) == biome)
+                .find(|&t| {
+                    let h = self.realm.world.height(t) as i32;
+                    if h > sea - 2 {
+                        return false;
+                    }
+                    let above = self.realm.world.get(t, h + 1);
+                    match biome {
+                        biomes::SEA_SHALLOWS => above == world::SEA_GRASS,
+                        biomes::KELP_FOREST => above == world::KELP,
+                        biomes::WARM_REEF => matches!(above, world::CORAL_ROSE | world::CORAL_AMBER | world::CORAL_TEAL),
+                        biomes::COLD_DEEPS => self.realm.world.get(t, h) == world::BRINE_VENT || above == world::BRINE_BULB,
+                        biomes::ICE_FLOES => self.realm.world.get(t, sea) == world::FROST_ICE && h <= sea - 4,
+                        _ => true,
+                    }
+                })
+                .or_else(|| {
+                    (0..self.realm.world.spec().tile_count() as u32)
+                        .find(|&t| self.realm.world.is_loaded(t) && self.realm.world.biome(t) == biome && (self.realm.world.height(t) as i32) <= sea - 2)
+                });
+            let Some(focus) = best else { continue };
+            let dir = self.realm.world.grid.center(focus);
+            let h = self.realm.world.height(focus) as i32;
+            let east = planet::tangent_frame(dir).0;
+            let cam_t = self.tiles_toward(focus, east, 4);
+            let cam_h = self.realm.world.height(cam_t) as i32;
+            let cam_y = if biome == biomes::ICE_FLOES {
+                ((cam_h + 2) as f32).min(sea as f32 - 2.0)
+            } else {
+                ((cam_h.max(h) + 2) as f32).min(sea as f32 - 1.3)
+            };
+            let look_y = if biome == biomes::ICE_FLOES {
+                sea as f32 - 0.6
+            } else {
+                h as f32 + 1.4
+            };
+            self.time = noon_at(dir) - DAY_LENGTH * 0.05;
+            self.sky_tint = Vec3::ONE;
+            self.stand_looking(cam_t, cam_y, self.cell_point(focus, look_y));
+            self.sync_viewpoint_chunks(r, self.player.up(), cam_y, true);
+            self.particles.clear();
+            if biome == biomes::COLD_DEEPS {
+                let vent_p = self.cell_point(focus, h as f32 + 1.05);
+                for _ in 0..14 {
+                    self.particles.emit(ParticleKind::Bubble, vent_p, None, ParticleAmount::Full, focus);
+                    self.particles.update(&self.realm.world, STEP * 3.0, ParticleAmount::Full);
+                }
+            }
+            self.render_shot(r, file, false, false);
+        }
+        self.particles.clear();
     }
 }

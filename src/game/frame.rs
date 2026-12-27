@@ -241,6 +241,11 @@ impl Game {
         let tint_lin = Vec3::new(tint.x.max(0.0).powf(2.2), tint.y.max(0.0).powf(2.2), tint.z.max(0.0).powf(2.2));
         let drift_a0 = self.time * 0.0042 * (145.0 / sea_r.max(36.0));
         let (drift_s0, drift_c0) = drift_a0.sin_cos();
+        let uw_depth = if self.eye_fluid == Some(false) {
+            (spec.layer_radius(spec.sea_level + 1) - eye_r).max(0.0)
+        } else {
+            0.0
+        };
         let u = Uniforms {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: vp.inverse().to_cols_array_2d(),
@@ -254,6 +259,7 @@ impl Game {
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
             realm: [if vault { 1.0 } else { 0.0 }, seams, drift_c0, drift_s0],
             hollow,
+            atm_fx: [uw_depth, 0.0, 0.0, 0.0],
             lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {
