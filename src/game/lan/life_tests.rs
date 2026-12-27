@@ -20,6 +20,12 @@ fn beds_set_spawn_points_and_the_night_passes_when_everyone_sleeps() {
     assert!(h.sleeping);
     step_all(&mut [&mut h, &mut g], 150);
     assert!(h.sleeping && h.is_night(), "one of two asleep");
+    assert_eq!(h.sleep_count(), (1, 2));
+    let old = g.spawn;
+    g.use_bed(hb);
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.message.0, "Bed taken");
+    assert_eq!(g.spawn, old);
     // both asleep: morning comes for both and they wake
     g.use_bed(gb);
     let t = Instant::now();
@@ -193,4 +199,45 @@ fn guest_sprint_costs_food_and_the_host_checks_the_threshold() {
     assert!(c.accept_movement(&h.realm.world, &mut forged, dir, false, false));
     assert_eq!(forged.activity & crate::game::survival::RUN, 0);
     assert!(!c.accept_movement(&h.realm.world, &mut forged, -dir, false, false));
+}
+
+#[test]
+fn guest_wakes_a_resident_counts_sleepers_and_keeps_the_bed() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Visitor", flat_world());
+    let ring = h.realm.world.grid.ring(h.player.body.tile, 3);
+    let bed = (ring[9], 101);
+    let other = (ring[14], 101);
+    for (t, k) in [bed, other] { h.change_block(t, k, world::BED); }
+    h.time = crate::game::noon_at(h.player.up());
+    step_all(&mut [&mut h, &mut g], 15);
+    g.use_bed(other);
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.message.0, "Not night yet");
+    assert_eq!(g.spawn.0, h.realm.world.grid.center(other.0));
+    h.time += crate::game::DAY_LENGTH * 0.5;
+    step_all(&mut [&mut h, &mut g], 15);
+    let w = &h.realm.world;
+    let i = h.realm.mobs.spawn(w, crate::defs::creatures::JOBS[0], w.grid.center(bed.0), 102.);
+    h.realm.mobs.list[i].state.charge = 1.;
+    settle(&mut [&mut h, &mut g]);
+    g.target_mob = g.realm.mobs.index_of(h.realm.mobs.list[i].id);
+    assert_eq!(g.resident_bed(), Some(bed));
+    g.pending_place = true;
+    g.place_block();
+    assert!(!g.sleeping);
+    settle(&mut [&mut h, &mut g]);
+    assert!(g.sleeping && !h.realm.mobs.list[i].asleep());
+    assert_ne!(h.realm.mobs.list[i].body.tile, bed.0);
+    step_all(&mut [&mut h, &mut g], 15);
+    assert_eq!(g.sleep_count(), (1, 2));
+    assert_eq!(h.sleep_count(), (1, 2));
+    let old = h.spawn;
+    h.use_bed(bed);
+    assert_eq!(h.message.0, "Bed taken");
+    assert_eq!(h.spawn, old);
+    h.use_bed(other);
+    step_all(&mut [&mut h, &mut g], 115);
+    assert!(!h.sleeping && !g.sleeping && !h.is_night() && !g.is_night());
 }

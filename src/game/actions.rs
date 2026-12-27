@@ -261,6 +261,10 @@ impl Game {
     /// The right button: use what is held on the target. True when the
     /// click did something, which may still have failed with a message.
     fn use_held(&mut self) -> bool {
+        if let Some(bed) = self.resident_bed() {
+            self.use_bed(bed);
+            return true;
+        }
         if !self.creative && self.held().def().creative_only { return false; }
         if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {

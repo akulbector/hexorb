@@ -5,6 +5,12 @@ use crate::craft;
 use crate::world::{self, Voxel};
 
 #[test]
+fn bad_bed_replies_are_rejected() {
+    assert!(Msg::decode(&[37,0,0,0,0,0,0,0,0,4]).is_err());
+    assert!(Msg::decode(&[38,1]).is_err());
+}
+
+#[test]
 fn bad_use_slots_are_rejected() {
     for bytes in [[9, 9, 1, 0], [9, 0, 255, 255], [9, 0, 0, 0]] {
         assert!(get_inv_action(&mut R::new(&bytes)).is_err());
@@ -98,6 +104,8 @@ fn every_message() -> Vec<Msg> {
         Msg::Bye,
         Msg::Shoot { slot: 2, from: [1.0, 2.0, 3.0], aim: [0.0, 1.0, 0.0], power: 0.5 },
         Msg::Bed { cell: 9_000_000_000 },
+        Msg::BedReply { cell: 55, result: BedResult::Sleep },
+        Msg::Wake,
         Msg::Weather { forced: Some(world::weather::Precip::Snow), wet: 0.75, target: 1.0 },
         Msg::Courts(vec![1]),
         Msg::EnterWell { cell: 1 << 35 },
@@ -163,7 +171,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 36, "a message type is missing from the test");
+    assert_eq!(tags.len(), 38, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

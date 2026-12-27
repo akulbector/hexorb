@@ -8,6 +8,7 @@ use world::structures::Site;
 #[derive(Default)]
 pub(super) struct Courts {
     pub records: HashMap<u32, Court>,
+    reserved: HashSet<u32>,
     timer: f32,
     nearby: Vec<Site>,
     route: Route,
@@ -162,6 +163,8 @@ fn destination(w: &World, s: Site, slot: usize, light: f32, shelter: bool) -> u3
 }
 
 impl Courts {
+    pub(super) fn reserve(&mut self, tile: u32) { self.reserved.insert(tile); }
+
     fn find_courts(&mut self, w: &World, players: &[&Body]) {
         self.nearby.clear();
         for p in players {
@@ -201,6 +204,7 @@ impl Courts {
             return;
         }
         self.timer = INTERVAL;
+        self.reserved.retain(|&tile| w.grid.center(tile).dot(sun) < 0.06);
         self.find_courts(w, players);
         for m in &mut m.list {
             if m.state.kind.def().behaviour == crate::defs::creatures::Behaviour::Chase {
@@ -248,6 +252,11 @@ impl Courts {
                 };
                 let mob = &mut m.list[i];
                 let goal = destination(w, s, slot, light, wet > 0.3 || alarm);
+                if self.reserved.contains(&goal) {
+                    mob.state.waypoint = None;
+                    mob.state.charge = 0.;
+                    continue;
+                }
                 let y = mob.body.y.round() as i32;
                 let next = self.route.next(w, mob.body.tile, y, goal);
                 mob.state.waypoint = next;
@@ -339,6 +348,29 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn residents_leave_a_claimed_bed_alone_until_the_next_night() {
+        let mut w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let s = w.loaded_regions().find_map(|r| w.region(r)?.sites.first().copied()).unwrap();
+        let t = s.tile(&w.grid.lat, (0, 0));
+        let home = destination(&w, s, 0, -1., false);
+        let up = w.grid.center(t);
+        let p = Body::new(&w, up, s.floor as f32 + 4., 0.3, 1.8);
+        let mut courts = Courts::default();
+        let mut mobs = Mobs::new(17);
+        let mut storage = storage::Storage::default();
+        courts.reserve(home);
+        for (sun, asleep) in [(-up, false), (up, false), (-up, true)] {
+            for _ in 0..300 {
+                courts.step(&mut w, &mut mobs, &mut storage, &[&p], (sun, 0.), STEP);
+                mobs.update_safe(&w, &[&p], &[0.], sun, &mobs::Spawning::OFF, STEP);
+            }
+            let resident = &mobs.list[mobs.index_of(courts.records[&t].people[0]).unwrap()];
+            assert_eq!(resident.asleep(), asleep);
+        }
+        assert!(courts.reserved.is_empty());
+    }
+
     #[test]
     fn court_routine_and_ward() {
         let mut w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);

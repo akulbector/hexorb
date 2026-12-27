@@ -448,7 +448,7 @@ impl Mobs {
     pub fn ray_dist(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<f32> {
         let m = &self.list[i];
         let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);
-        let c = m.body.world_at(spec, m.body.height * 0.5);
+        let c = m.body.world_at(spec, if m.asleep() { 0.31 } else { m.body.height * 0.5 });
         let rad = (m.body.half_w + 0.25).max(m.body.height * 0.45) * scale;
         let t = (c - origin).dot(dir);
         ((0.0..=max).contains(&t) && (origin + dir * t - c).length() < rad).then_some(t)

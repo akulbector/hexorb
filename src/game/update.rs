@@ -38,7 +38,7 @@ impl Game {
         // the world does not pause while crafting, so a hit closes the screen
         self.help = false;
         self.close_craft();
-        self.sleeping = false;
+        self.wake();
         self.player.health -= amount;
         self.player.hurt_timer = 0.45;
         self.player.guard = combat::Guard(combat::RULES.player_invulnerable);
@@ -90,7 +90,7 @@ impl Game {
         self.mouse_left = false;
         self.mouse_right = false;
         self.drawn = 0.0;
-        self.sleeping = false;
+        self.wake();
         self.particles.clear();
         self.close_craft();
         // stalkers near the spawn point are removed (on a guest the host does

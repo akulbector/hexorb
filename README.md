@@ -86,6 +86,8 @@ Make a bucket with three copper bars and a stick. Use it on a water or lava sour
 
 ### Hexfolk courts
 
+Right-click a bed or a sleeping resident to set your spawn. From dusk to dawn the resident steps aside so you can sleep. Hostile creatures within eight blocks prevent sleep in Survival. A bed taken by another player leaves your spawn unchanged. The count shows how many surface players are asleep. When everyone on the surface sleeps, morning comes. Move to wake up.
+
 Look for six stepped roofs around a lamp. Each house has a bed and a workshop. Right-click a folding door to open or close it. Right-click an awake adult Hexfolk within reach to barter. Pick a request across the top, then left-click your pile to add one or right-click it to remove one. The number below shows how many you own. A green smile means you can take the item on the right. Click it to exchange. Escape closes the panel.
 
 Cord spinners trade loop lines, seed pressers make sun cakes, sky focusers cut star picks, mist curers pack mist rolls, bloom dyers sew petal caps and hearth binders make fork axes. Each accepts a work material, local fish or bread. The dots under the result show remaining stock. Scarcity raises demand. Hungry courts accept less bread and food supports a child if a spare bed remains.
@@ -128,7 +130,7 @@ cargo run --release -- --host --name Alice
 cargo run --release -- --join 192.168.1.20 --name Bob
 ```
 
-- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air. The network protocol is version 18. Light is not sent: each computer works it out from the blocks.
+- The host runs the world: block edits, water and lava, weather, creatures, item drops, pickups and the time of day. Each player reports movement and held item. The host checks inventories, farming actions and eating, and tracks food and air. The network protocol is version 19. Light is not sent: each computer works it out from the blocks.
 - The guest generates the host's world itself from its size and seed, then asks the host about each region it holds. The host sends the changes in that region, or the whole region if the guest generated it differently, and from then on only changes in regions the guest holds. The host keeps the land around every player loaded.
 - The host saves every player by name, so rejoining with the same name restores your position and items.
 - Up to 8 players. Players cannot hurt each other unless the host starts with `--pvp`.
@@ -138,7 +140,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 313 tests
+cargo test                        # 319 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; no window

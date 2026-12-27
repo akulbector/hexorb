@@ -74,6 +74,7 @@ impl Game {
             let Some(cl) = h.clients.iter_mut().find(|x| x.id == id) else { continue };
             cl.journey = None;
             cl.open_store = None;
+            cl.sleeping_at = None;
             cl.realm = j.to;
             cl.regions.clear();
             cl.waiting.clear();
@@ -131,6 +132,7 @@ impl Game {
         let spawn = self.guest_spawn(bed);
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+        c.sleeping_at = None;
         c.journey = None;
         c.open_store = None;
         if c.realm == RealmId::SURFACE {

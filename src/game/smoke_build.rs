@@ -35,6 +35,23 @@ impl Game {
         for _ in 0..30 { self.update_camera_motion(&input, STEP); }
         assert!(self.fov_boost > 0.95);
         self.render_shot(r, "smoke_sprint.png", true, true);
+        self.realm.world.set_edit(t, k, world::BED);
+        self.fov_boost = 0.;
+        self.stand_looking(stand, y, self.cell_point(t, y + 0.5));
+        self.sync_viewpoint_chunks(r, dir, y, true);
+        self.time = noon_at(dir);
+        self.use_bed((t, k));
+        assert_eq!(self.message.0, "Not night yet");
+        self.render_shot(r, "smoke_bed_day.png", true, true);
+        self.time = dusk_at(self.player.up());
+        let i = self.realm.mobs.spawn(&self.realm.world, crate::defs::creatures::JOBS[0], self.realm.world.grid.center(t), y + 1.);
+        self.realm.mobs.list[i].state.charge = 1.;
+        self.target_mob = Some(i);
+        self.pending_place = true;
+        self.place_block();
+        assert!(!self.realm.mobs.list[i].asleep());
+        assert!(self.sleeping);
+        self.render_shot(r, "smoke_bed_dusk.png", true, false);
     }
 
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {

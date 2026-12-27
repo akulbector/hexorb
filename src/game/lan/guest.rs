@@ -133,6 +133,7 @@ impl Game {
             conn,
             id: wl.id,
             host_name: wl.host_name.clone(),
+            sleepers: (0, 1),
             clock: Clock::default(),
             players,
             mobs: HashMap::new(),
@@ -218,6 +219,7 @@ impl Game {
                 }
                 self.check_guest_ready();
             }
+            Msg::BedReply { cell, result } => self.bed_reply(cell, result),
             Msg::Mode(creative) => self.apply_mode(creative),
             Msg::Snapshot { host_t, time, players, entities } => self.guest_snapshot(host_t, time, &players, &entities),
             Msg::PlayerJoined { id, name } => {
@@ -304,6 +306,7 @@ impl Game {
     fn guest_snapshot(&mut self, host_t: f32, time: f32, players: &[NetPlayer], entities: &[crate::net::NetEntity]) {
         let now = self.net_clock();
         let Role::Guest(g) = &mut self.role else { return };
+        g.sleepers = (players.iter().filter(|p| flag_set(p.flags, SLEEP_BIT)).count(), players.len());
         g.clock.observe(host_t as f64, now);
         let t = host_t as f64;
         for p in players {

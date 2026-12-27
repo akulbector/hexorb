@@ -101,6 +101,12 @@ impl Game {
         }
         if self.sleeping {
             hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.03, 0.7]);
+            let (asleep, total) = self.sleep_count();
+            if total > 1 && asleep < total {
+                let label = format!("{asleep}/{total}");
+                let px = 3. * s;
+                hud.text((w - Hud::text_width(&label, px)) * 0.5, h * 0.5 - 46. * s, &label, px, [1.; 4]);
+            }
         }
         let (cx, cy) = (w * 0.5, h * 0.5);
         let l = 10.0 * s;

@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 18;
+pub const PROTOCOL: u32 = 19;
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 47800;
 pub const DISCOVERY_PORT: u16 = 47801;
@@ -145,6 +145,9 @@ pub enum RaftAction {
     Break { id: u32 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BedResult { Sleep, Day, Taken, Unsafe }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Hello { protocol: u32, version: String, name: String, grid_hash: u64 },
@@ -188,6 +191,8 @@ pub enum Msg {
     /// guest -> host: the guest used the bed in `cell`, which is now their
     /// spawn point
     Bed { cell: u64 },
+    BedReply { cell: u64, result: BedResult },
+    Wake,
     /// host -> guest: authoritative planet weather intensity and target (0..=1)
     Courts(Vec<u8>),
     Mode(bool),

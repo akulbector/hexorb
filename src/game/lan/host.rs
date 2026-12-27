@@ -166,6 +166,7 @@ impl Game {
         let inv = saved.map(|s| craft::Inventory::from_slots(s.slots)).unwrap_or_default();
         h.clients.push(Client {
             movement: Default::default(),
+            sleeping_at: None,
             needs:crate::game::survival::Needs::new(vitals),
             id,
             name: name.clone(),
@@ -242,6 +243,7 @@ impl Game {
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
             Msg::InvAction { action } => self.host_inv_action(id, action),
             Msg::Bed { cell } => self.guest_bed(id, cell),
+            Msg::Wake => self.guest_woke(id),
             Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
             Msg::SetCell { cell, expect, to: block, slot } => self.host_set_cell(id, cell, expect, block, slot as usize),
             Msg::HitEntity { id: mid, slot, from } => self.host_hit_entity(id, mid, slot as usize, Vec3::from(from)),
@@ -302,6 +304,11 @@ impl Game {
             c.body = Some(body);
         } else {
             return;
+        }
+        p.flags &= !(1 << SLEEP_BIT);
+        if c.sleeping_at.is_some() && let Some([x,y,z,k]) = c.bed {
+            p.flags |= 1 << SLEEP_BIT;
+            p.pos = (Vec3::new(x,y,z) * self.realm.world.spec().radius(k)).into();
         }
         c.clock.observe(t as f64, now);
         c.track.push(t as f64, Pose::of_player(&p));

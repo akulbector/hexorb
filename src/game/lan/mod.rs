@@ -260,6 +260,7 @@ pub struct Client {
     pub guard: Guard,
     /// the spawn point their bed set (direction xyz and layer)
     pub bed: Option<[f32; 4]>,
+    pub sleeping_at: Option<world::Cell>,
     pub joined: Instant,
     /// time from the Hello to the client's first player state
     pub join_ms: Option<f64>,
@@ -312,6 +313,7 @@ pub struct GuestNet {
     pub conn: Conn,
     pub id: u16,
     pub host_name: String,
+    pub sleepers: (usize, usize),
     clock: Clock,
     pub players: HashMap<u16, RemotePlayer>,
     mobs: HashMap<u32, MobTrack>,
@@ -392,7 +394,11 @@ fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
 
 impl Game {
     pub fn net_player(&self, id: u16) -> NetPlayer {
-        let p = self.player.feet_world(self.realm.world.spec());
+        let p = if self.sleeping && !self.role.is_guest() {
+            self.spawn.0 * self.realm.world.spec().radius(self.spawn.1)
+        } else {
+            self.player.feet_world(self.realm.world.spec())
+        };
         let flags = (self.player.flying as u8) << FLY_BIT
             | (self.player.body.in_water as u8) << WATER_BIT
             | ((self.player.hurt_timer > 0.15) as u8) << HURT_BIT

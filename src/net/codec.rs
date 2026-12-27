@@ -485,6 +485,8 @@ impl Msg {
             Msg::InvAction { .. } => 20,
             Msg::Shoot { .. } => 21,
             Msg::Bed { .. } => 22,
+            Msg::BedReply { .. } => 37,
+            Msg::Wake => 38,
             Msg::Weather { .. } => 25,
             Msg::Courts(_) => 26,
             Msg::EnterWell { .. } => 27,
@@ -568,6 +570,11 @@ impl Msg {
                 w.f32(*power);
             }
             Msg::Bed { cell } => w.u64(*cell),
+            Msg::BedReply { cell, result } => {
+                w.u64(*cell);
+                w.u8(*result as u8);
+            }
+            Msg::Wake => {}
             Msg::Courts(data)=>w.bytes(data),
             Msg::EnterWell { cell } | Msg::OpenStore { cell } => w.u64(*cell),
             Msg::StoreContents { cell, slots } => put_store_contents(w, *cell, slots),
@@ -654,6 +661,14 @@ impl Msg {
             20 => Msg::InvAction { action: get_inv_action(&mut r)? },
             21 => Msg::Shoot { slot: r.u8()?, from: r.v3()?, aim: r.v3()?, power: r.f32()? },
             22 => Msg::Bed { cell: r.u64()? },
+            37 => Msg::BedReply { cell: r.u64()?, result: match r.u8()? {
+                0 => BedResult::Sleep,
+                1 => BedResult::Day,
+                2 => BedResult::Taken,
+                3 => BedResult::Unsafe,
+                _ => return Err("Unknown bed result".into()),
+            }},
+            38 => Msg::Wake,
             23 => Msg::RegionDone { region: r.u32()? },
             24 => Msg::RegionGone { region: r.u32()? },
             25 => get_weather(&mut r)?,
