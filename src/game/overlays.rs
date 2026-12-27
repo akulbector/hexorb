@@ -7,8 +7,7 @@ const WHITE: [f32; 4] = [0.94, 0.96, 1., 1.];
 const PANEL: [f32; 4] = [0.025, 0.036, 0.063, 0.96];
 
 const WORLD: &[(&str, &str)] = &[
-    ("Click", "Capture mouse"),
-    ("Mouse", "Look"),
+    ("Click / mouse", "Capture / look"),
     ("WASD", "Move"),
     ("WW / Ctrl / R", "Sprint"),
     ("Space", "Jump / swim / rise"),
@@ -16,6 +15,7 @@ const WORLD: &[(&str, &str)] = &[
     ("Left click", "Hit / dig (hold)"),
     ("Right click", "Place / use / trade"),
     ("  on an animal", "Feed / fit / ride"),
+    ("Shift right", "Bags / remove tack"),
     ("Hold right", "Eat / draw / guard"),
     ("1-9 / wheel", "Select slot"),
     ("Q / Shift Q", "Drop one / stack"),
@@ -40,6 +40,7 @@ const PANELS: &[(&str, &str)] = &[
     ("P", "Save"),
     ("V", "Settings"),
     ("F3", "Debug"),
+    ("Z", "Swap hands"),
     ("H / Esc", "Close help"),
 ];
 
