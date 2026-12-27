@@ -402,6 +402,37 @@ fn survival_player_climbs_up_holds_and_descends_ladders_and_ropes() {
 }
 
 #[test]
+fn shift_on_the_lip_of_a_shaft_takes_hold_of_the_rope_in_it() {
+    use crate::world::{Voxel, AIR, ROPE};
+    let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+    let lip = w.grid.locate(Vec3::new(0.2, 0.8, 0.5).normalize());
+    let shaft = w.grid.neighbors(lip)[0];
+    for k in 40..=50 {
+        w.set_edit(shaft, k, AIR);
+    }
+    for k in 44..=50 {
+        w.set_edit(shaft, k, Voxel::new(ROPE, 0));
+    }
+    let down = Input { down: true, ..Input::none() };
+    // Standing back from the edge, away from the shaft, still reaches the rope.
+    let away = (w.grid.center(lip) * 2. - w.grid.center(shaft)).normalize();
+    let mut p = Player::new(&w, w.grid.center(lip).lerp(away, 0.25).normalize(), 51.01);
+    run(&mut p, &w, &Input::none(), 10);
+    assert!(p.body.on_ground && !p.body.on_climb(&w));
+    run(&mut p, &w, &down, 90);
+    assert_eq!(p.body.tile, shaft);
+    assert!(p.body.y < 49., "did not go down the rope: y={}", p.body.y);
+    assert!(p.body.on_climb(&w));
+    // A rope two columns away is out of reach.
+    let from_shaft = |n: u32| w.grid.center(n).dot(w.grid.center(shaft));
+    let far = w.grid.neighbors(lip).iter().copied().min_by(|&a, &b| from_shaft(a).total_cmp(&from_shaft(b))).unwrap();
+    let mut q = Player::new(&w, w.grid.center(far), 51.01);
+    run(&mut q, &w, &down, 30);
+    assert_eq!(q.body.tile, far);
+    assert!((q.body.y - 51.0).abs() < 0.05);
+}
+
+#[test]
 fn player_walks_smoothly_up_slabs_and_steps_without_jumping() {
     use crate::world::{Voxel, BRICK_STEP, PLANK_SLAB, STONE_SLAB};
     let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);

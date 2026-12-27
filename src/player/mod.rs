@@ -452,6 +452,18 @@ impl Body {
                     && world.get(self.tile, k - 1).def().climb.is_some())
         })
     }
+
+    /// The closest column, this one or a neighbour, with a rope hanging at
+    /// the feet or just below them, near enough to take hold of from the
+    /// lip of its shaft.
+    pub fn rope_within_reach(&self, world: &World) -> Option<u32> {
+        let k = self.y.floor() as i32;
+        let hanging = |n: u32| (k - 2..=k).any(|y| world.get(n, y).def().climb == Some(crate::defs::blocks::Climb::Hang));
+        let distance = |n: u32| world.spec().blocks_between(self.dir, world.grid.center(n));
+        world.grid.neighbors(self.tile).iter().copied().chain(std::iter::once(self.tile))
+            .filter(|&n| hanging(n) && distance(n) < ROPE_REACH)
+            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+    }
 }
 
 pub struct Input {
@@ -549,7 +561,14 @@ impl Player {
         };
         // a jump out of water ends at its highest point or on landing
         self.launched = self.launched && !self.flying && b.vy > 0.0 && !b.on_ground;
-        let climbing = !self.flying && b.on_climb(world);
+        let mut climbing = !self.flying && b.on_climb(world);
+        // Shift on the lip of a shaft takes hold of a rope hanging in it:
+        // the body moves over the shaft and starts down.
+        if !self.flying && !climbing && input.down && let Some(rope) = b.rope_within_reach(world) {
+            let to = world.grid.center(rope) - up;
+            wish = (to - up * to.dot(up)).normalize_or_zero();
+            climbing = true;
+        }
         let swim = !self.flying && !climbing && !self.launched && b.swimming();
         let swim_speed=if b.in_lava {1.45} else if input.sprint {3.6} else {2.7};
         let mut dive=-0.56;
@@ -683,6 +702,9 @@ pub const FLOAT_DEPTH: f32 = 1.1;
 pub const SWIM_UP: f32 = 3.5;
 pub const CLIMB_UP: f32 = 3.8;
 pub const CLIMB_DOWN: f32 = 3.6;
+/// Blocks from the body to the middle of a column with a rope in it for
+/// Shift to take hold of the rope.
+pub const ROPE_REACH: f32 = 1.3;
 /// Standing in water shallower than this, Space is an ordinary jump.
 pub const SHALLOW_JUMP_DEPTH: f32 = 1.3;
 /// Highest ledge a swimmer can climb out onto, above the feet and above the
