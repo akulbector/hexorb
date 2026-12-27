@@ -24,3 +24,22 @@ pub const NAME_TAG: Grid = [
     "..kabbbbbbbbbak.",
     "...kkkkkkkkkkk..",
 ];
+
+pub const LEAD: Grid = [
+    "................",
+    "......kkkk......",
+    ".....krrrrk.....",
+    "....krsk.ksr....",
+    "....krk...kr....",
+    "....krk...krk...",
+    ".....krk.krsk...",
+    "......krrrsk....",
+    ".......krsk.....",
+    "......krsk......",
+    ".....krsk.......",
+    "....krsk........",
+    "...kggk.........",
+    "..kgwgk.........",
+    "..kggk..........",
+    "...kk...........",
+];

@@ -12,7 +12,7 @@ use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
 mod bond;
-pub use bond::{owner_key, Bond, Name, OwnerKey, NAME_MAX};
+pub use bond::{owner_key, Bond, Lead, Name, OwnerKey, NAME_MAX};
 mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;
@@ -202,7 +202,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
-    let speed = if let Some(s) = m.companion(ctx, bites).or_else(|| m.warded(ctx)) {
+    let speed = if let Some(s) = m.leashed(ctx).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
         s
     } else if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
         m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));

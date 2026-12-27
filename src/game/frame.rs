@@ -70,6 +70,7 @@ impl Game {
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);
+        self.mesh_leads();
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.
             if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
@@ -120,6 +121,40 @@ impl Game {
         let front = (eye - mid).reject_from_normalized(up).normalize_or(planet::tangent_frame(up).1);
         let px = 0.035 * (spec.radius(m.body.y + 1.0) - spec.radius(m.body.y));
         mesh::push_label(&mut self.mob_buf, name.as_str(), mid, up.cross(front) * px, up * px, front);
+    }
+
+    /// A sagging rope from each creature on a lead to its post, or to the
+    /// player nearest it, who is the one holding it but for a crowd.
+    fn mesh_leads(&mut self) {
+        let spec = self.realm.world.spec();
+        let scale = |y: f32| spec.radius(y + 1.0) - spec.radius(y);
+        let hands = std::iter::once(self.player.body.world_at(spec, 1.1))
+            .chain(self.remotes.iter().map(|r| r.feet + r.up * 1.1 * scale(r.y)));
+        for m in &self.realm.mobs.list {
+            let end = match m.state.bond.lead {
+                mobs::Lead::Loose => continue,
+                mobs::Lead::Post(t, k) => self.realm.world.grid.center(t) * spec.radius(k as f32 + 0.8),
+                mobs::Lead::Held(_) => {
+                    let neck = m.body.world_at(spec, 0.);
+                    match hands.clone().min_by(|a, b| a.distance_squared(neck).total_cmp(&b.distance_squared(neck))) {
+                        Some(p) => p,
+                        None => continue,
+                    }
+                }
+            };
+            let start = m.body.world_at(spec, m.body.height * 0.8);
+            let up = start.normalize_or(Vec3::Y);
+            let s = scale(m.body.y);
+            let sag = (start.distance(end) * 0.12).min(1.2 * s);
+            const PIECES: usize = 14;
+            let piece = (end - start) / PIECES as f32;
+            let side = piece.cross(up).normalize_or(planet::tangent_frame(up).0) * 0.025 * s;
+            for n in 0..PIECES {
+                let f = (n as f32 + 0.5) / PIECES as f32;
+                let at = start + piece * (n as f32 + 0.5) - up * sag * 4. * f * (1. - f);
+                mesh::push_cube(&mut self.mob_buf, at, [piece * 0.55, side, up * 0.025 * s], crate::world::ROPE.material());
+            }
+        }
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {

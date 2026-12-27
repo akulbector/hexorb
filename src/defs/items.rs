@@ -81,6 +81,8 @@ pub enum Model {
 pub enum Fitting {
     /// gives the creature a name, which also keeps it from despawning
     NameTag,
+    /// ties a creature that is not hostile to its holder or a fence post
+    Lead,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -513,6 +515,7 @@ items! {
     244 CALL_DOG call("Dog callstone", Kind::Dog);
     245 CALL_CAT call("Cat callstone", Kind::Cat);
     246 NAME_TAG grouped(Group::Creatures, ItemDef { name: "Name tag", fitting: Some(Fitting::NameTag), sprite: Some(sp::drawn(&sp::NAME_TAG, sp::TACK_PAL)), model: Model::Chunk([0.86,0.76,0.56]), max_stack: 16, ..PLAIN });
+    247 LEAD grouped(Group::Creatures, ItemDef { name: "Lead", fitting: Some(Fitting::Lead), sprite: Some(sp::drawn(&sp::LEAD, sp::TACK_PAL)), model: Model::Sling([0.69,0.34,0.23]), max_stack: 16, ..PLAIN });
 }
 
 pub const GOODS: [(Item, Item); 6] = [

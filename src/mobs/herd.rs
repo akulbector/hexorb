@@ -92,6 +92,8 @@ impl Mob {
             || d.farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held))
             || d.tame.as_ref().is_some_and(|t| t.food == held)
             || self.state.bond.owner.is_some()
+            || self.state.bond.lead != super::bond::Lead::Loose
+            || (held.def().fitting == Some(crate::craft::Fitting::Lead) && !self.state.kind.hostile())
     }
 }
 
@@ -121,7 +123,7 @@ impl Mobs {
         };
         let kind = self.list[i].state.kind;
         let (dir, y) = (self.list[i].body.dir, self.list[i].body.y);
-        if let Some(done) = self.befriend(i, inv, slot, key) {
+        if let Some(done) = self.leash(i, inv, slot, key).or_else(|| self.befriend(i, inv, slot, key)) {
             return done;
         }
         let m = &mut self.list[i];

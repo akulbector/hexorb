@@ -357,6 +357,7 @@ impl Game {
                         return;
                     }
                     let at = self.realm.world.cell_of(cell);
+                    if self.realm.mobs.tie(&self.realm.world, body, mobs::owner_key(&c.name), at) { return; }
                     if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else {

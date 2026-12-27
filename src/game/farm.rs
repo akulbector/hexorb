@@ -68,7 +68,10 @@ impl Game {
             return false;
         };
         let block = self.realm.world.get(cell.0, cell.1).def();
-        let field_use = block.gate
+        // a guest does not know its own key, so the host decides
+        let tie = block.rail && (self.role.is_guest() || self.realm.mobs.leads(mobs::owner_key("")));
+        let field_use = tie
+            || block.gate
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
             || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
@@ -84,6 +87,9 @@ impl Game {
                 slot: self.hotbar as u8,
                 cell: self.realm.world.cell_index(cell.0, cell.1),
             });
+        } else if tie {
+            self.realm.mobs.tie(&self.realm.world, &self.player.body, mobs::owner_key(""), cell);
+            self.audio.play(Sfx::Place);
         } else if use_in_mode(self.creative,
             &mut self.realm.world,
             &mut self.inv,
