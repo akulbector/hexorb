@@ -73,29 +73,29 @@ impl Game {
     /// Every creature, and a plain player, from the front, side and three-quarters.
     pub(super) fn gallery(&self, renderer: &mut Renderer) {
         let st = self.stage();
-        for kind in std::iter::once(None).chain(Kind::ALL.iter().copied().filter(|k|!crate::defs::creatures::JOBS.contains(k)).map(Some)) {
+        for &kind in Kind::ALL.iter().filter(|k| !crate::defs::creatures::JOBS.contains(k)) {
             let mut vertices = vec![];
-            match kind {
-                Some(k) => self.figures(&mut vertices, k, &st, 0.),
-                None => {
-                    let mut stage = self.stage();
-                    stage.eye = stage.base + (stage.up * 0.91 - stage.forward * 10.) * stage.s;
-                    let view = glam::camera::rh::view::look_to_mat4(stage.eye, stage.forward, stage.up);
-                    stage.vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(21f32.to_radians(), 16. / 9., 0.05) * view;
-                    stage.uniforms.view_proj = stage.vp.to_cols_array_2d();
-                    stage.uniforms.inv_view_proj = stage.vp.inverse().to_cols_array_2d();
-                    stage.uniforms.cam[..3].copy_from_slice(&stage.eye.to_array());
-                    for (walk, name) in [(-1.5, "smoke_stride_Player.png"), (0., "smoke_Player.png")] {
-                        for (dir, feet, heading, _) in stage.spots() {
-                            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk };
-                            mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
-                        }
-                        stage.shoot(renderer, std::mem::take(&mut vertices), name);
-                    }
-                    continue;
-                }
+            self.figures(&mut vertices, kind, &st, 0.);
+            st.shoot(renderer, vertices, &format!("smoke_{}.png", kind.name()));
+        }
+        self.player_gallery(renderer, st);
+    }
+
+    fn player_gallery(&self, renderer: &mut Renderer, mut stage: Stage) {
+        // Step back so perspective does not make the outer figures lean.
+        stage.eye = stage.base + (stage.up * 1.50 - stage.forward * 12.) * stage.s;
+        let view = glam::camera::rh::view::look_to_mat4(stage.eye, (stage.forward - stage.up * 0.05).normalize(), stage.up);
+        stage.vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(17.5f32.to_radians(), 16. / 9., 0.05) * view;
+        stage.uniforms.view_proj = stage.vp.to_cols_array_2d();
+        stage.uniforms.inv_view_proj = stage.vp.inverse().to_cols_array_2d();
+        stage.uniforms.cam[..3].copy_from_slice(&stage.eye.to_array());
+        for (walk, name) in [(-1.5, "smoke_stride_Player.png"), (0., "smoke_Player.png")] {
+            let mut vertices = vec![];
+            for (dir, feet, heading, _) in stage.spots() {
+                let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk };
+                mobs::mesh_player_into(&stage.spec, &mut vertices, pose, PLAIN);
             }
-            st.shoot(renderer, vertices, &format!("smoke_{}.png", kind.map_or("Player", Kind::name)));
+            stage.shoot(renderer, vertices, name);
         }
     }
 

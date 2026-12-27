@@ -109,37 +109,49 @@ impl Rig {
     }
 }
 
-/// How an armour plate moves with the figure.
-#[derive(Clone, Copy, PartialEq)]
-enum Moves {
-    Body,
-    Head,
-    /// one plate per leg, swinging with it
-    Legs,
-    /// one plate per arm, swinging with it
-    Arms,
+impl Rig {
+    // Child joints inherit the rotation of their parent. The centres of
+    // hands and shoes then follow the forearm and shin through the stride.
+    fn joint(&self, x: f32, y: f32, angle: f32) -> Rig {
+        let turn = Quat::from_axis_angle(self.right, angle);
+        Rig {
+            base: self.base + (self.right * x + self.up * y) * self.s,
+            up: turn * self.up,
+            fwd: turn * self.fwd,
+            ..*self
+        }
+    }
+
+    fn leg(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, armour: &[Item; 4]) {
+        let thigh = self.joint(sign * 0.115, 0.80, angle);
+        let bend = angle.min(0.) * 0.5;
+        let shin = thigh.joint(0., -0.34, bend);
+        let pants = armour[2].def().wear.map_or(TROUSERS, |w| w.look);
+        thigh.draw(out, [0., -0.16, 0.], [0.111, 0.19, 0.124], pants, 0., 0.);
+        // Extend the leading shin just enough to plant the sole. The
+        // trailing heel can lift as the foot rolls over the toe.
+        let length = if angle >= 0. { 0.66 / angle.cos() - 0.34 } else { 0.32 };
+        shin.draw(out, [0., -length * 0.5, 0.], [0.109, length * 0.5 + 0.024, 0.12], pants, 0., 0.);
+        let ankle = shin.joint(0., -length, -(angle + bend) + angle.min(0.) * 0.65);
+        let shoe = armour[3].def().wear.map_or(BOOT_HIDE, |w| w.look);
+        ankle.draw(out, [0., -0.07, 0.018], [0.112, 0.07, 0.143], shoe, 0., 0.);
+    }
+
+    fn arm(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, outfit: Outfit) {
+        let shoulder = self.joint(sign * 0.324, 1.37, angle);
+        let elbow = shoulder.joint(0., -0.23, angle.abs().min(0.22) * 0.55);
+        shoulder.draw(out, [0., -0.097, 0.], [0.104, 0.156, 0.126], SHIRT, 0., 0.);
+        elbow.draw(out, [0., -0.08, 0.], [0.101, 0.105, 0.123], SHIRT, 0., 0.);
+        elbow.draw(out, [0., -0.255, 0.], [0.098, 0.085, 0.118], SKIN, 0., 0.);
+        if let Some(wear) = outfit.armour[1].def().wear {
+            shoulder.draw(out, [0., -0.028, 0.], [0.111, 0.099, 0.136], wear.look, 0., 0.);
+        }
+        if sign > 0. && outfit.held != crate::craft::NOTHING {
+            let hand = elbow.base + (elbow.fwd * 0.16 - elbow.up * 0.255) * self.s;
+            crate::game::hand::push_item_3d(out, hand, [self.right, elbow.fwd, -elbow.up], outfit.held, self.s * 1.25, 0.);
+        }
+    }
 }
-
-/// A box drawn over the figure: centre, half size and pivot as in
-/// `Rig::draw` (x mirrored for legs and arms).
-struct Plate(Moves, [f32; 3], [f32; 3], f32);
-
-/// The plates of each armour slot, in `ArmourSlot` order. Each is a little
-/// larger than the part it covers so it shows on top.
-const PLATES: [&[Plate]; 4] = [
-    &[
-        Plate(Moves::Head, [0., 0.3, 0.], [0.2, 0.07, 0.2], 0.),
-        Plate(Moves::Head, [0.2, 0.17, -0.01], [0.022, 0.12, 0.185], 0.),
-        Plate(Moves::Head, [-0.2, 0.17, -0.01], [0.022, 0.12, 0.185], 0.),
-        Plate(Moves::Head, [0., 0.17, -0.2], [0.19, 0.12, 0.022], 0.),
-    ],
-    &[
-        Plate(Moves::Body, [0., 1.13, 0.], [0.245, 0.29, 0.17], 0.),
-        Plate(Moves::Arms, [0.324, 1.31, 0.], [0.1, 0.09, 0.12], 0.06),
-    ],
-    &[Plate(Moves::Body, [0., 0.82, 0.], [0.24, 0.06, 0.135], 0.), Plate(Moves::Legs, [0.115, 0.5, 0.], [0.115, 0.27, 0.127], 0.3)],
-    &[Plate(Moves::Legs, [0.115, 0.1, 0.01], [0.118, 0.098, 0.135], 0.7)],
-];
 
 /// What tells players apart on their figure.
 #[derive(Clone, Copy)]
@@ -189,12 +201,12 @@ fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool) {
 
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
     let Posture { feet, up, heading, pitch, walk } = at;
-    let Outfit { shirt, hurt, armour, guard, held } = outfit;
+    let Outfit { shirt, hurt, armour, guard, .. } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
-    let swing = walk.sin() * 0.24;
-    let arm = |sign: f32| if guard { -1.25 } else { -sign * swing * 1.25 };
+    let swing = walk.sin() * 0.18;
+    let arm = |sign: f32| if guard { 1.25 } else { -sign * swing * 1.25 };
     let colour = TUNIC + shirt % 4;
     let rig = Rig {
         base: feet,
@@ -205,14 +217,8 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         flash: hurt,
     };
     for sign in [-1., 1.] {
-        let leg = sign * swing;
-        let x = sign * 0.115;
-        rig.draw(out, [x, 0.47, 0.], [0.112, 0.35, 0.124], TROUSERS, leg, 0.33);
-        rig.draw(out, [x, 0.071, 0.], [0.112, 0.069, 0.126], BOOT_HIDE, leg, 0.729);
-        let x = sign * 0.324;
-        rig.draw(out, [sign * 0.244, 1.35, 0.], [0.046, 0.06, 0.098], SHIRT, 0., 0.);
-        rig.draw(out, [x, 1.19, 0.], [0.104, 0.23, 0.126], SHIRT, arm(sign), 0.18);
-        rig.draw(out, [x, 0.885, 0.], [0.101, 0.088, 0.121], SKIN, arm(sign), 0.485);
+        rig.leg(out, sign, sign * swing, &armour);
+        rig.arm(out, sign, arm(sign), outfit);
     }
     rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
     rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.162], BOOT_HIDE, 0., 0.);
@@ -227,28 +233,18 @@ pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, o
         ..rig
     };
     face(&head, out, armour[0] != crate::craft::NOTHING);
-    for (plates, item) in PLATES.iter().zip(armour) {
-        let Some(wear) = item.def().wear else { continue };
-        for &Plate(moves, c, h, pivot) in plates.iter() {
-            match moves {
-                Moves::Body => rig.draw(out, c, h, wear.look, 0., pivot),
-                Moves::Head => head.draw(out, c, h, wear.look, 0., pivot),
-                Moves::Legs | Moves::Arms => {
-                    for sign in [-1., 1.] {
-                        let angle = if moves == Moves::Legs { sign * swing } else { arm(sign) };
-                        rig.draw(out, [sign * c[0], c[1], c[2]], h, wear.look, angle, pivot);
-                    }
-                }
-            }
+    if let Some(wear) = armour[0].def().wear {
+        head.draw(out, [0., 0.3, 0.], [0.2, 0.07, 0.2], wear.look, 0., 0.);
+        for sign in [-1., 1.] {
+            head.draw(out, [sign * 0.2, 0.17, -0.01], [0.022, 0.12, 0.185], wear.look, 0., 0.);
         }
+        head.draw(out, [0., 0.17, -0.2], [0.19, 0.12, 0.022], wear.look, 0., 0.);
     }
-    if held != crate::craft::NOTHING {
-        let ra = arm(1.0);
-        let q = Quat::from_axis_angle(right, ra);
-        let (au, af) = (q * up, q * fwd);
-        let shoulder = feet + (right * 0.324 + up * 1.37) * s;
-        let hand_pos = shoulder - au * 0.485 * s + af * 0.16 * s;
-        crate::game::hand::push_item_3d(out, hand_pos, [right, af, -au], held, s * 1.25, 0.0);
+    if let Some(wear) = armour[1].def().wear {
+        rig.draw(out, [0., 1.13, 0.], [0.245, 0.29, 0.17], wear.look, 0., 0.);
+    }
+    if let Some(wear) = armour[2].def().wear {
+        rig.draw(out, [0., 0.82, 0.], [0.24, 0.06, 0.165], wear.look, 0., 0.);
     }
 }
 
@@ -287,6 +283,21 @@ mod tests {
                 assert!(v.iter().any(|p| p.data & 255 == EYE as u32 && p.pos[0] * side > 0.));
             }
         }
+    }
+
+    #[test]
+    fn hands_reach_forward_to_guard_and_the_leading_shoe_stays_level() {
+        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false };
+        let mut v = Vec::new();
+        let outfit = Outfit { shirt: 0, guard: true, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+        rig.arm(&mut v, 1., 1.25, outfit);
+        let mut hands = v.iter().filter(|p| p.data & 255 == SKIN as u32).peekable();
+        assert!(hands.peek().is_some() && hands.all(|p| p.pos[2] < -0.3 && p.pos[0] > 0.));
+        v.clear();
+        rig.leg(&mut v, 1., 0.2, &outfit.armour);
+        let mut sole = v.iter().filter(|p| p.data & 255 == BOOT_HIDE as u32 && p.pos[1] < 0.05);
+        let y = sole.next().unwrap().pos[1];
+        assert!(y.abs() < 1e-5 && sole.all(|p| (p.pos[1] - y).abs() < 1e-5));
     }
 
     #[test]
