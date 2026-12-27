@@ -1,4 +1,5 @@
 mod bench;
+mod companions;
 mod experience;
 mod signs;
 mod chat;

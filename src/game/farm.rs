@@ -21,7 +21,7 @@ impl Game {
     pub(super) fn use_field(&mut self) -> bool {
         let held = self.held();
         if let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i))
-            && (m.state.kind.lure() == Some(held) || m.state.kind.def().farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held)))
+            && m.tended_with(held)
         {
             let id = m.id;
             if self.role.is_guest() {
@@ -34,6 +34,7 @@ impl Game {
                 self.hotbar,
                 &self.player.body,
                 id,
+                mobs::owner_key(""),
             ) {
                 self.audio.play(Sfx::Place);
             }

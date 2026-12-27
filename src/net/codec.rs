@@ -62,6 +62,9 @@ impl<'a> R<'a> {
     pub fn remaining(&self) -> usize {
         self.b.len() - self.o
     }
+    pub fn skip(&mut self, n: usize) -> Result<(), String> {
+        self.take(n).map(|_| ())
+    }
     pub fn u8(&mut self) -> Result<u8, String> {
         Ok(self.take(1)?[0])
     }

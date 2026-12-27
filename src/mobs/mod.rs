@@ -11,6 +11,8 @@ use crate::player::Body;
 use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
+mod bond;
+pub use bond::{owner_key, Bond, OwnerKey};
 mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;
@@ -32,6 +34,7 @@ pub type Mob = Entity<Creature>;
 pub struct Creature {
     pub waypoint:Option<u32>,
     pub herd:Herd,
+    pub bond: Bond,
     pub kind: Kind,
     pub heading: Vec3,
     pub health: f32,
@@ -111,6 +114,12 @@ pub enum MobEvent {
 pub struct Mobs {
     pub ignore_players: bool,
     pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
+    /// the bond key of each player passed to `update_safe`, in order
+    pub keys: [OwnerKey; crate::net::MAX_PLAYERS],
+    /// the last creature each player fought, by bond key
+    foes: Vec<(OwnerKey, u32)>,
+    gathered: companion::Gathered,
+    bites: Vec<(u32, Blow)>,
     pub list: Vec<Mob>,
     spawn_timer: f32,
     nest_timer: f32,
@@ -148,6 +157,8 @@ fn kin_near(spec: &PlanetSpec, places: &[(Kind, Vec3)], i: usize) -> Option<Vec3
 
 struct StepCtx<'a> {
     ignore_players: bool,
+    keys: &'a [OwnerKey],
+    gathered: &'a companion::Gathered,
     held:&'a [crate::craft::Item],
     world: &'a World,
     players: &'a [&'a Body],
@@ -157,7 +168,7 @@ struct StepCtx<'a> {
     dt: f32,
 }
 
-fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut Vec<MobEvent>) {
+fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut Vec<MobEvent>, bites: &mut Vec<(u32, Blow)>) {
     let dt = ctx.dt;
     m.state.attack_cd = (m.state.attack_cd - dt).max(0.0);
     m.state.guard.tick(dt);
@@ -180,7 +191,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let player = ctx.players[target];
     m.age(ctx.world,dt);
-    if dist > DESPAWN_DIST && !m.state.herd.kept {
+    if dist > DESPAWN_DIST && !m.state.herd.kept && !m.state.bond.keeps() {
         m.state.alive = false;
         return;
     }
@@ -191,7 +202,9 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
-    let speed = if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
+    let speed = if let Some(s) = m.companion(ctx, bites).or_else(|| m.warded(ctx)) {
+        s
+    } else if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
         m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
         def.speed
     } else {match def.behaviour {
@@ -248,6 +261,9 @@ impl Mob {
         MobEvent::Call { kind: self.state.kind, pos: self.body.world_at(spec, self.body.height * 0.7), cry }
     }
 
+    /// Bytes `write_motion` writes.
+    pub const MOTION_BYTES: usize = 33;
+
     pub fn write_motion(&self, w: &mut crate::net::W) {
         let a = &self.state;
         w.v3(self.body.vel.into());
@@ -296,6 +312,10 @@ impl Mobs {
         Mobs {
             ignore_players: false,
             held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
+            keys: [0; crate::net::MAX_PLAYERS],
+            foes: Vec::new(),
+            gathered: Default::default(),
+            bites: Vec::new(),
             list: Vec::new(),
             spawn_timer: 0.0,
             nest_timer: 0.0,
@@ -330,6 +350,7 @@ impl Mobs {
             body,
             state: Creature {
                 herd:Default::default(),
+                bond: Bond { gait: (splitmix(self.rng ^ id as u64) >> 56) as u8, ..Default::default() },
                 waypoint:None,
                 kind,
                 heading,
@@ -360,6 +381,7 @@ impl Mobs {
             body,
             state: Creature {
                 herd:Default::default(),
+                bond: Bond::default(),
                 waypoint:None,
                 kind: m.kind,
                 heading: m.heading,
@@ -429,11 +451,29 @@ impl Mobs {
         if self.list.iter().any(|m| m.state.kind.def().behaviour == Behaviour::Plod) {
             places.extend(self.list.iter().map(|m| (m.state.kind, m.body.dir)));
         }
-        let held=self.held; let ctx = StepCtx { ignore_players: self.ignore_players, held:&held,world, players, safe, sun, places: &places, dt };
+        let mut gathered = std::mem::take(&mut self.gathered);
+        self.gather(&mut gathered);
+        let mut bites = std::mem::take(&mut self.bites);
+        let (held, keys) = (self.held, self.keys);
+        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
-            step_mob(&mut self.list[i], &ctx, i, r, &mut events);
+            let before = events.len();
+            step_mob(&mut self.list[i], &ctx, i, r, &mut events, &mut bites);
+            let id = self.list[i].id;
+            for e in &events[before..] {
+                if let MobEvent::HitPlayer { target, .. } = e {
+                    self.mark_foe(keys[*target], id);
+                }
+            }
         }
+        for (id, blow) in bites.drain(..) {
+            if let Some(j) = self.index_of(id) {
+                self.strike(world.spec(), j, &blow);
+            }
+        }
+        self.gathered = gathered;
+        self.bites = bites;
         self.places = places;
         self.list.retain(|m| m.state.alive);
         events
@@ -492,6 +532,7 @@ impl Mobs {
     }
 }
 mod ai;
+mod companion;
 mod figure;
 mod ambush;
 mod deep;

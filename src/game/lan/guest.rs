@@ -335,7 +335,7 @@ impl Game {
         g.mob_ids.clear();
         g.mob_seen.clear();
         for e in entities {
-            let Some((kind, pose)) = mob_pose(e) else { continue };
+            let Some((kind, pose)) = mob_pose(e, false) else { continue };
             g.mob_ids.push(e.id);
             g.mob_seen.insert(e.id);
             let mt = g.mobs.entry(e.id).or_insert_with(|| MobTrack { kind, track: Track::default(), tile: planet::NONE });

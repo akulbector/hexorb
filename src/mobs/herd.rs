@@ -23,9 +23,6 @@ impl Herd {
         w.u8(self.kept as u8);
     }
     pub fn read(r: &mut R) -> Result<Self, String> {
-        if r.done() {
-            return Ok(Self::default());
-        }
         let mut h = Self::default();
         for f in [&mut h.young, &mut h.cooldown, &mut h.fed, &mut h.graze] {
             *f = r.f32()?;
@@ -34,7 +31,7 @@ impl Herd {
             }
         }
         let kept = r.u8()?;
-        if kept > 1 || !r.done() {
+        if kept > 1 {
             return Err("Invalid livestock flag".into());
         }
         h.kept = kept == 1;
@@ -86,6 +83,18 @@ impl Mob {
     }
 }
 
+impl Mob {
+    /// Whether a right-click holding `held` is for this creature: to feed,
+    /// milk, shear, trade with, tame, seat or dye it.
+    pub fn tended_with(&self, held: crate::craft::Item) -> bool {
+        let d = self.state.kind.def();
+        self.state.kind.lure() == Some(held)
+            || d.farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held))
+            || d.tame.as_ref().is_some_and(|t| t.food == held)
+            || self.state.bond.owner.is_some()
+    }
+}
+
 impl Kind {
     /// What a player can hold to bring this creature over: its feed or
     /// what it trades for.
@@ -105,6 +114,7 @@ impl Mobs {
         slot: usize,
         player: &Body,
         id: u32,
+        key: OwnerKey,
     ) -> bool {
         let Some(i) = self.index_of(id) else {
             return false;
@@ -115,6 +125,10 @@ impl Mobs {
         if slot >= HOTBAR_SLOTS || w.spec().blocks_between(dir, player.dir) > 5. || (y - player.y).abs() > 4. {
             return false;
         }
+        if let Some(done) = self.befriend(i, inv, slot, key) {
+            return done;
+        }
+        let m = &mut self.list[i];
         let held = inv.hotbar_item(slot);
         if let Some(t) = &kind.def().trade {
             if held != t.want || !inv.can_add(t.give, t.count) {
@@ -209,9 +223,9 @@ mod tests {
             a.update_safe(&w, &[&p], &[], dir, &Spawning::OFF, 0.01);
             assert!(a.list[0].state.heading.dot(toward(dir, p.dir)) > 0.98);
             for id in 1..=2 {
-                assert!(a.tend(&w, &mut inv, 0, &p, id));
+                assert!(a.tend(&w, &mut inv, 0, &p, id, 0));
             }
-            assert!(!a.tend(&w, &mut inv, 0, &p, 1));
+            assert!(!a.tend(&w, &mut inv, 0, &p, 1, 0));
             assert_eq!(a.list.len(), 3);
             assert!(a.list[2].body.height < kind.def().height);
             a.list[2].age(&w, 151.);
@@ -221,20 +235,19 @@ mod tests {
                 if need != NOTHING {
                     inv.add(need, 1);
                 }
-                assert!(a.tend(&w, &mut inv, 0, &p, 1));
+                assert!(a.tend(&w, &mut inv, 0, &p, 1, 0));
                 assert_eq!(inv.count(out), 1);
                 if need == NOTHING {
-                    assert!(!a.tend(&w, &mut inv, 1, &p, 1));
+                    assert!(!a.tend(&w, &mut inv, 1, &p, 1, 0));
                     w.set_edit(300, 50, world::GRASS);
                     a.list[0].age(&w, 20.);
-                    assert!(a.tend(&w, &mut inv, 1, &p, 1));
+                    assert!(a.tend(&w, &mut inv, 1, &p, 1, 0));
                 }
             }
         }
     }
     #[test]
     fn timers_are_checked_and_old_animals_are_adults() {
-        assert_eq!(Herd::read(&mut R::new(&[])), Ok(Herd::default()));
         let mut w = W::default();
         let h = Herd {
             young: 14.,

@@ -6,7 +6,8 @@
 //! - 0 to 159: blocks, by block id (so block ids must stay below 160);
 //! - 160 to 209: creature, player, armour and projectile parts, from
 //!   `FIGURE_LOOKS`;
-//! - 210 to 239: shared item icon colours, for loose items;
+//! - 210 to 215: companion collars, one per dye colour;
+//! - 216 to 239: shared item icon colours, for loose items;
 //! - 240 to 249: dig damage stages, drawn by their own shader entry point.
 //!
 //! The index also seeds the per-pixel noise, so changing a block's id or a
@@ -302,8 +303,10 @@ impl GpuLook {
     }
 }
 
+/// The first of six collar looks, one per dye colour in `MARKER_COLORS`.
+pub const COLLAR: Material = 210;
 // Loose items share a palette entry whenever their icon colours match.
-const DROP_BASE: usize = 210;
+const DROP_BASE: usize = 216;
 static DROP_COLOURS: std::sync::LazyLock<(Vec<Material>, Vec<Look>)> = std::sync::LazyLock::new(|| {
     use super::items::{Model::*, ITEMS};
     let mut colours = Vec::new();
@@ -349,6 +352,9 @@ pub fn palette() -> Vec<GpuLook> {
     for (m, look) in FIGURE_LOOKS {
         p[*m as usize] = GpuLook::of(look);
     }
+    for (i, colour) in super::blocks::MARKER_COLORS.iter().enumerate() {
+        p[COLLAR as usize + i] = GpuLook::of(&Look::speckle(*colour, 0.85, 0.2));
+    }
     p
 }
 
@@ -362,7 +368,7 @@ mod tests {
             assert!((drop_material(crate::craft::Item(i as u16)) as usize)<CRACK_MATERIAL_BASE);
         }
         for (i, (m, _)) in FIGURE_LOOKS.iter().enumerate() {
-            assert!((FIGURE_MATERIAL_BASE..DROP_BASE).contains(&(*m as usize)), "figure look {m} outside its range");
+            assert!((FIGURE_MATERIAL_BASE..COLLAR as usize).contains(&(*m as usize)), "figure look {m} outside its range");
             assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");
         }
         assert!(super::super::BLOCKS.len() <= FIGURE_MATERIAL_BASE);

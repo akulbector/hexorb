@@ -105,9 +105,9 @@ mod tests {
         let mut inv = crate::craft::Inventory::new();
         inv.add(t.want, 1);
         let id = mobs.list[0].id;
-        assert!(mobs.tend(&w, &mut inv, 0, &p, id));
+        assert!(mobs.tend(&w, &mut inv, 0, &p, id, 0));
         assert_eq!((inv.count(t.want), inv.count(t.give)), (0, t.count));
         assert!(mobs.list[0].state.herd.kept, "a creature traded with stays");
-        assert!(!mobs.tend(&w, &mut inv, 0, &p, id), "nothing to give");
+        assert!(!mobs.tend(&w, &mut inv, 0, &p, id, 0), "nothing to give");
     }
 }

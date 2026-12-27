@@ -346,7 +346,7 @@ impl Game {
                 }
             }
             net::InvAction::Tend{slot,id}=>{
-                if let Some(body)=&c.body {self.realm.tend(&mut c.inv,slot as usize,body,id);}
+                if let Some(body)=&c.body {self.realm.tend(&mut c.inv,slot as usize,body,id,mobs::owner_key(&c.name));}
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {

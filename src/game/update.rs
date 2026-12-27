@@ -178,6 +178,7 @@ impl Game {
                 self.particles.emit_ash_motes(&self.realm.world, eye, tile, self.settings.particles);
             }
         }
+        self.show_companion_signs();
         self.particles.update(&self.realm.world, dt, self.settings.particles);
         self.safe = (self.safe - dt).max(0.0);
         if self.player.health <= 0.0 {
@@ -331,6 +332,7 @@ impl Game {
         let homes_here = self.realm.id == crate::defs::realms::RealmId::SURFACE;
         if self.here() {
             self.realm.mobs.held[0] = self.held();
+            self.realm.mobs.keys[0] = mobs::owner_key("");
             (count, home_count) = (1, homes_here as usize);
         }
         if let Role::Host(h) = &self.role {
@@ -345,6 +347,7 @@ impl Game {
                     safe[count] = lan::guest_safe(p.flags);
                     ids[count] = c.id;
                     self.realm.mobs.held[count] = c.inv.hotbar_item(p.slot as usize);
+                    self.realm.mobs.keys[count] = mobs::owner_key(&c.name);
                     count += 1;
                 }
             }

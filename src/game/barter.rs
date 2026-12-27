@@ -332,7 +332,6 @@ impl Courts {
 }
 impl Game {
     pub(super) fn note_hit(&mut self, i: usize, player: u16) {
-        let m = &self.realm.mobs.list[i];
         let name = match (&self.role, player) {
             (_, 0) => String::new(),
             (Role::Host(h), id) => {
@@ -343,6 +342,8 @@ impl Game {
             }
             _ => return,
         };
+        self.realm.mobs.mark_foe(mobs::owner_key(&name), self.realm.mobs.list[i].id);
+        let m = &self.realm.mobs.list[i];
         if let Some(t) = self.realm.courts.merchant(m.id)
             && let Some(c) = self.realm.courts.records.get_mut(&t)
         {

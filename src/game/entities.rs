@@ -1,6 +1,7 @@
 //! One entity representation for snapshots and the optional v3 section.
 //! A creature body starts with health, hurt flash and speed. Snapshots add
-//! the wind-up progress; saves add the simulation timers instead.
+//! the wind-up progress; saves add the simulation timers instead. Both end
+//! with the livestock timers and the bond, which older saves may lack.
 use super::drops::{Drop, GroundStack, LIFETIME};
 use super::lan::Pose;
 use super::*;
@@ -25,6 +26,7 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
         body.f32(m.state.charge);
     }
     m.state.herd.write(&mut body);
+    m.state.bond.write(&mut body);
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
@@ -34,9 +36,21 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
     }
 }
 
-/// The creature kind and pose in a snapshot or saved entity, if it is a
-/// creature. Only a snapshot has the wind-up progress.
-pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
+/// The livestock timers and bond that end a creature body; saves from
+/// before livestock or bonds lack them.
+fn read_tail(r: &mut R) -> Option<(mobs::Herd, mobs::Bond)> {
+    if r.done() {
+        return Some(Default::default());
+    }
+    let herd = mobs::Herd::read(r).ok()?;
+    let bond = if r.done() { Default::default() } else { mobs::Bond::read(r).ok()? };
+    Some((herd, bond))
+}
+
+/// The creature kind and pose in a snapshot or a saved entity
+/// (`saving`), if it is a creature. Only a snapshot has the wind-up
+/// progress.
+pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
     let kind = Kind::from_net_kind(e.kind)?;
     let mut r = R::new(&e.body);
     let (health, hurt, speed) = (r.f32().ok()?, r.f32().ok()?, r.f32().ok()?);
@@ -44,14 +58,13 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
     if !health.is_finite() || !hurt.is_finite() || !speed.is_finite() || !pos.is_finite() || !heading.is_finite() {
         return None;
     }
-    let (charge,herd)=match r.remaining() {
-        4 | 21 => {
-            let charge=r.f32().ok()?;
-            (charge,mobs::Herd::read(&mut r).ok()?)
-        }
-        33 | 50 => (0.,Default::default()),
-        _=>return None
+    let charge = if saving {
+        r.skip(Mob::MOTION_BYTES).ok()?;
+        0.
+    } else {
+        r.f32().ok()?
     };
+    let (herd, bond) = read_tail(&mut r)?;
     if !charge.is_finite() {
         return None;
     }
@@ -59,6 +72,7 @@ pub(super) fn mob_pose(e: &NetEntity) -> Option<(Kind, Pose)> {
         kind,
         Pose {
             herd,
+            bond,
             pos,
             heading,
             pitch: 0.0,
@@ -146,7 +160,7 @@ impl super::realm::Realm {
                 self.shots.restore(s);
             } else if let Some(r) = raft::read_raft(&self.world, e) {
                 self.rafts.restore(r);
-            } else if let Some((kind, p)) = mob_pose(e) {
+            } else if let Some((kind, p)) = mob_pose(e, true) {
                 let y = self.world.spec().layer_of_radius(p.pos.length());
                 if e.id >> 31 != 0 || !(0.0..=self.world.spec().fly_ceiling() + 4.).contains(&y) || !p.heading.is_finite() || !p.health.is_finite() {
                     continue;
@@ -167,8 +181,9 @@ impl super::realm::Realm {
                 );
                 let Some(bytes)=e.body.get(MOB_PREFIX..) else {continue};
                 let mut r=R::new(bytes);
-                if m.read_motion(&mut r).is_ok() && let Ok(herd)=mobs::Herd::read(&mut r) {
+                if m.read_motion(&mut r).is_ok() && let Some((herd, bond)) = read_tail(&mut r) {
                     m.set_herd(herd);
+                    m.state.bond = bond;
                     self.mobs.restore(m);
                 }
             }
@@ -188,7 +203,7 @@ mod tests {
         g.realm.mobs.list[i].state.herd.cooldown=45.;
         g.realm.mobs.list[i].state.herd.young=77.;
         let snapshot=mob_entity(g.realm.world.spec(),&g.realm.mobs.list[i],false);
-        assert_eq!(mob_pose(&snapshot).unwrap().1.herd.young,77.);
+        assert_eq!(mob_pose(&snapshot, false).unwrap().1.herd.young,77.);
         let mut stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
         stack.mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:3});
         let d = g.realm.drops.spawn(&g.realm.world, up * g.realm.world.spec().radius(103.), stack);
@@ -214,6 +229,34 @@ mod tests {
         assert_ne!(g.realm.drops.spawn(&g.realm.world, g.player.feet_world(g.realm.world.spec()), stack).id, saved[1].id);
         let j = g.realm.mobs.spawn(&g.realm.world, Kind::Pig, up, 101.);
         assert_ne!(g.realm.mobs.list[j].id, saved[0].id);
+    }
+
+    #[test]
+    fn a_companion_keeps_its_bond_and_older_creatures_load_without_one() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
+        let up = g.player.up();
+        let i = g.realm.mobs.spawn(&g.realm.world, Kind::Dog, up, 101.01);
+        let bond = mobs::Bond { owner: Some(mobs::owner_key("Ana")), sitting: true, collar: 2, ..g.realm.mobs.list[i].state.bond };
+        g.realm.mobs.list[i].state.bond = bond;
+        let saved = g.realm.entities(true);
+        let snapshot = mob_entity(g.realm.world.spec(), &g.realm.mobs.list[i], false);
+        assert_eq!(mob_pose(&snapshot, false).unwrap().1.bond, bond, "a guest sees the bond");
+        g.realm.mobs = Mobs::new(1);
+        g.realm.restore_entities(&saved);
+        assert_eq!(g.realm.mobs.list[0].state.bond, bond);
+        // Saves before bonds end after the livestock timers, and before
+        // livestock after the motion.
+        for keep in [MOB_PREFIX + Mob::MOTION_BYTES + 17, MOB_PREFIX + Mob::MOTION_BYTES] {
+            let old = NetEntity { body: saved[0].body[..keep].to_vec(), ..saved[0].clone() };
+            g.realm.mobs = Mobs::new(1);
+            g.realm.restore_entities(std::slice::from_ref(&old));
+            assert_eq!(g.realm.mobs.list[0].state.bond, mobs::Bond::default());
+            assert!(mob_pose(&old, true).is_some());
+        }
+        let cut = NetEntity { body: saved[0].body[..saved[0].body.len() - 3].to_vec(), ..saved[0].clone() };
+        g.realm.mobs = Mobs::new(1);
+        g.realm.restore_entities(&[cut]);
+        assert!(g.realm.mobs.list.is_empty(), "a damaged bond is skipped");
     }
 
     #[test]

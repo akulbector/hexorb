@@ -77,6 +77,7 @@ impl Clock {
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
     pub herd:mobs::Herd,
+    pub bond: mobs::Bond,
     pub pos: Vec3,
     pub heading: Vec3,
     pub pitch: f32,
@@ -96,6 +97,7 @@ impl Pose {
     fn lerp(&self, b: &Pose, f: f32) -> Pose {
         Pose {
             herd:b.herd,
+            bond: b.bond,
             pos: self.pos.lerp(b.pos, f),
             heading: self.heading.lerp(b.heading, f).normalize_or(b.heading),
             pitch: self.pitch + (b.pitch - self.pitch) * f,
@@ -111,6 +113,7 @@ impl Pose {
     fn of_player(p: &NetPlayer) -> Pose {
         Pose {
             herd:Default::default(),
+            bond: Default::default(),
             pos: Vec3::from(p.pos),
             heading: Vec3::from(p.heading),
             pitch: p.pitch,
@@ -664,6 +667,7 @@ impl Game {
                         );
                         m.state.charge = p.charge;
                         m.set_herd(p.herd);
+                        m.state.bond = p.bond;
                         mt.tile = m.body.tile;
                         list.push(m);
                     }

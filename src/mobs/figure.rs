@@ -48,8 +48,13 @@ impl Mobs {
             let base = stance(world, feet, m.body.tile, m.body.y);
             let flash = m.state.hurt_flash > 0.0;
             let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
+            let bond = m.state.bond;
             let (base,up,fwd)=if m.asleep() {
                 (base+up*s*0.31-fwd*s*0.74,fwd,-up)
+            } else if bond.sitting {
+                // sitting: the hind end lowered, so the body tips back a little
+                let tip = Quat::from_axis_angle(right, -0.35);
+                (base - up * s * 0.08, tip * up, tip * fwd)
             }else{(base,up,fwd)};
             let rig = Rig {
                 base,
@@ -69,6 +74,9 @@ impl Mobs {
                     c[0] *= sign;
                     rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
                 }
+            }
+            if let (Some(_), Some(t)) = (bond.owner, &m.state.kind.def().tame) {
+                rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5), 0., t.collar.1[1]);
             }
         }
     }

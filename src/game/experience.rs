@@ -101,9 +101,9 @@ impl Motes {
 }
 
 impl realm::Realm {
-    pub(super) fn tend(&mut self, inv: &mut Inventory, slot: usize, body: &Body, id: u32) -> bool {
+    pub(super) fn tend(&mut self, inv: &mut Inventory, slot: usize, body: &Body, id: u32, key: mobs::OwnerKey) -> bool {
         let before = self.mobs.list.len();
-        let done = self.mobs.tend(&self.world,inv,slot,body,id);
+        let done = self.mobs.tend(&self.world,inv,slot,body,id,key);
         if let Some(kid) = self.mobs.list.get(before) {
             self.motes.give(kid.body.world_at(self.world.spec(),0.5), Source::Birth);
         }
@@ -202,7 +202,7 @@ mod tests {
         for _ in 0..2 {
             let i = g.realm.mobs.spawn(&g.realm.world,Kind::Cow,g.player.up(),g.player.body.y);
             let id = g.realm.mobs.list[i].id;
-            assert!(g.realm.tend(&mut inv,0,&g.player.body,id));
+            assert!(g.realm.tend(&mut inv,0,&g.player.body,id,0));
         }
         assert_eq!(g.realm.motes.0[2].points,5);
         let i = g.realm.mobs.spawn(&g.realm.world,Kind::Gloomstalker,g.player.up(),g.player.body.y);

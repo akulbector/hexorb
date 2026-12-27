@@ -443,12 +443,12 @@ fn creatures_round_trip_as_entities() {
     let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&one[4..]) else {
         panic!("snapshot did not decode")
     };
-    let (kind, pose) = mob_pose(&entities[0]).expect("a creature");
+    let (kind, pose) = mob_pose(&entities[0], false).expect("a creature");
     assert_eq!(kind, Kind::Gloomstalker);
     assert_eq!((pose.health, pose.hurt, pose.charge), (6.5, 0.25, 0.5), "guests see the wind-up");
     assert!((pose.pos - mobs.list[i].body.feet_world(world.spec())).length() < 1e-4);
-    assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }).is_none(), "unknown kind");
-    assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }).is_none(), "short body");
+    assert!(mob_pose(&NetEntity { kind: 900, ..e.clone() }, false).is_none(), "unknown kind");
+    assert!(mob_pose(&NetEntity { body: vec![1, 2], ..e }, false).is_none(), "short body");
 }
 
 #[test]
