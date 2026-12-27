@@ -10,14 +10,7 @@ const K: i32 = 51;
 
 /// `n` columns in a straight line from `start`.
 pub(crate) fn line(w: &World, start: u32, n: usize) -> Vec<u32> {
-    let mut out = vec![start, w.grid.neighbors(start)[0]];
-    while out.len() < n {
-        let (p, c) = (out[out.len() - 2], out[out.len() - 1]);
-        let ahead = opposite(w, c, side_to(w, c, p).unwrap()).unwrap();
-        out.push(side_tile(w, c, ahead).unwrap());
-    }
-    out.truncate(n);
-    out
+    super::line(w, start, w.grid.neighbors(start)[0], n)
 }
 
 /// A column beside both `a` and `b` that is none of `not`.

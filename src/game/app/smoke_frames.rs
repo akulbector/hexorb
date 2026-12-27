@@ -63,6 +63,7 @@ impl App {
             game.creative_gallery(renderer);
             game.build_gallery(renderer);
             game.pose_gallery(renderer);
+            game.signal_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

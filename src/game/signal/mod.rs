@@ -235,6 +235,18 @@ impl Signals {
     }
 }
 
+/// `n` columns in a straight line from `start` through its neighbour `next`.
+pub fn line(w: &World, start: u32, next: u32, n: usize) -> Vec<u32> {
+    let mut out = vec![start, next];
+    while out.len() < n {
+        let (p, c) = (out[out.len() - 2], out[out.len() - 1]);
+        let Some(ahead) = parts::side_to(w, c, p).and_then(|back| parts::opposite(w, c, back)) else { break };
+        out.push(w.grid.neighbors(c)[ahead as usize]);
+    }
+    out.truncate(n);
+    out
+}
+
 /// The region of the first unloaded column a part in cell `c` reads, if any.
 fn unloaded_region(w: &World, c: Cell) -> Option<usize> {
     let (t, _) = w.cell_of(c);
