@@ -6,6 +6,7 @@ use crate::world::light::{Light, OPEN_SKY};
 use crate::world::Region;
 
 mod parts;
+mod rail;
 mod sign;
 
 /// Light and see-through flag of a cell.

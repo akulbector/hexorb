@@ -59,3 +59,39 @@ pub(super) const ROW_SPARK_FIRE: BlockDef = BlockDef {
     colour: [1.0, 0.56, 0.12],
     ..PLANT
 };
+
+pub(super) const ROW_TRACK_RAIL: BlockDef = BlockDef {
+    hardness: 0.45,
+    tool: ToolClass::Pick,
+    ..part("Track rail", items::TRACK_RAIL, Signal::Rail(RailKind::Track), Look::speckle([0.66, 0.68, 0.72], 0.88, 0.16))
+};
+
+pub(super) const ROW_POWERED_RAIL: BlockDef = BlockDef {
+    flip: Some(POWERED_RAIL_LIT),
+    hardness: 0.45,
+    tool: ToolClass::Pick,
+    ..part("Powered rail", items::POWERED_RAIL, Signal::Rail(RailKind::Powered { lit: false }), Look::speckle([0.82, 0.56, 0.24], 0.88, 0.16))
+};
+
+pub(super) const ROW_POWERED_RAIL_LIT: BlockDef = BlockDef {
+    flip: Some(POWERED_RAIL),
+    hardness: 0.45,
+    tool: ToolClass::Pick,
+    light: 6,
+    ..part("Lit powered rail", items::POWERED_RAIL, Signal::Rail(RailKind::Powered { lit: true }), Look::flat([1.0, 0.58, 0.18]).glowing())
+};
+
+pub(super) const ROW_DETECTOR_RAIL: BlockDef = BlockDef {
+    flip: Some(DETECTOR_RAIL_LIT),
+    hardness: 0.45,
+    tool: ToolClass::Pick,
+    ..part("Detector rail", items::DETECTOR_RAIL, Signal::Rail(RailKind::Detector { lit: false }), Look::speckle([0.54, 0.58, 0.66], 0.88, 0.16))
+};
+
+pub(super) const ROW_DETECTOR_RAIL_LIT: BlockDef = BlockDef {
+    flip: Some(DETECTOR_RAIL),
+    hardness: 0.45,
+    tool: ToolClass::Pick,
+    light: 5,
+    ..part("Active detector rail", items::DETECTOR_RAIL, Signal::Rail(RailKind::Detector { lit: true }), Look::flat(SIGNAL_GLOW).glowing())
+};

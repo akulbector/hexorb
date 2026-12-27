@@ -9,7 +9,7 @@
 //! has bit 3 set. A chime keeps its note in bits 0-2 and flips bit 3 each
 //! time it rings, so guests hear it too.
 use super::*;
-use crate::defs::blocks::{Block, Signal};
+use crate::defs::blocks::{Block, RailKind, Signal};
 
 pub(super) const UP: u8 = 6;
 pub(super) const DOWN: u8 = 7;
@@ -23,6 +23,7 @@ pub const BUTTON_TICKS: u64 = 15;
 pub const PLATE_TICKS: u64 = 10;
 pub const SENSOR_TICKS: u64 = 30;
 pub const ROD_TICKS: u64 = 30;
+pub const DETECTOR_TICKS: u64 = 12;
 pub const NOTES: u8 = 8;
 
 /// The column beside `t` across side `side`, if it has that side.
@@ -61,6 +62,7 @@ fn gives(w: &World, from: (u32, i32), to: (u32, i32)) -> u8 {
         Some(Signal::Wire) => v.state().min(RANGE),
         Some(Signal::Lever | Signal::Button | Signal::Plate | Signal::Sensor { .. }) => on(v.state() & 1 == 1),
         Some(Signal::Rod { lit: true }) => RANGE,
+        Some(Signal::Rail(RailKind::Detector { lit: true })) => RANGE,
         Some(Signal::Torch { lit: true }) => on(to.1 >= from.1 && (to.1 > from.1 || side_tile(w, from.0, v.state()) != Some(to.0))),
         Some(Signal::Repeater) => on(v.state() & REPEATER_ON != 0 && to.1 == from.1 && side_tile(w, from.0, v.state() & 7) == Some(to.0)),
         _ => 0,
@@ -213,6 +215,24 @@ impl Signals {
                     self.set_later(c, Voxel::new(world::LIGHTNING_ROD, 0), ROD_TICKS);
                 }
             }
+            Signal::Rail(RailKind::Track) => {
+                let is_junc = world::rail::junction_branch(w, at.0, at.1, s).is_some();
+                let want = if is_junc && power_in(w, at) > 0 { s | world::rail::SWITCHED } else { s & !world::rail::SWITCHED };
+                if want != s {
+                    w.set_edit(at.0, at.1, Voxel::new(v.block(), want));
+                }
+            }
+            Signal::Rail(RailKind::Powered { lit }) => {
+                let want = power_in(w, at) > 0;
+                if want != lit {
+                    w.set_edit(at.0, at.1, Voxel::new(flipped(v.block()), s & 31));
+                }
+            }
+            Signal::Rail(RailKind::Detector { lit }) => {
+                if lit && !self.set_pending(c) {
+                    self.set_later(c, Voxel::new(world::DETECTOR_RAIL, s & 31), DETECTOR_TICKS);
+                }
+            }
         }
     }
 
@@ -325,6 +345,24 @@ impl Signals {
         }
         self.set_later(c, Voxel::new(world::PLATE, 0), PLATE_TICKS);
     }
+
+    /// A cart rolls over a detector rail at `(t, k)`: pulse it on for `DETECTOR_TICKS`.
+    #[cfg(test)]
+    pub fn trigger_detector(&mut self, w: &mut World, (t, k): (u32, i32)) {
+        if !w.is_loaded(t) {
+            return;
+        }
+        let v = w.voxel(t, k);
+        if !matches!(v.block().def().signal, Some(Signal::Rail(RailKind::Detector { .. }))) {
+            return;
+        }
+        let shape = v.state() & 31;
+        let c = w.cell_index(t, k);
+        if v.block() != world::DETECTOR_RAIL_LIT {
+            w.set_edit(t, k, Voxel::new(world::DETECTOR_RAIL_LIT, shape));
+        }
+        self.set_later(c, Voxel::new(world::DETECTOR_RAIL, shape), DETECTOR_TICKS);
+    }
 }
 
 /// What a set waiting for the part `now` puts in place of `new`: a
@@ -385,6 +423,7 @@ pub fn place_state(w: &World, b: Block, at: (u32, i32), from: Vec3, look: Vec3) 
     match b.def().signal {
         Some(Signal::Torch { .. }) => toward,
         Some(Signal::Repeater) => away,
+        Some(Signal::Rail(_)) => world::rail::place_state(w, at.0, at.1, from),
         Some(Signal::Pusher { .. } | Signal::Dropper) => {
             let lift = look.dot(up);
             if lift > 0.7 {

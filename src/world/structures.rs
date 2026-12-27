@@ -532,6 +532,8 @@ mod tests {
                     PlaceKind::Mine => {
                         assert!(ps.site.floor >= 10 && ps.site.floor + 8 <= surf, "mine depth {} vs surf {surf}", ps.site.floor);
                         assert_eq!(w.get(c, ps.site.floor), PLANKS);
+                        let drift_t = ps.tile(&ctx.lat, (2, 0));
+                        assert_eq!(w.get(drift_t, ps.site.floor + 1), TRACK_RAIL, "v12 drift mine should lay real rails");
                     }
                     PlaceKind::Vault => {
                         assert!(ps.site.floor >= 10 && ps.site.floor + 7 <= surf, "vault depth {} vs surf {surf}", ps.site.floor);

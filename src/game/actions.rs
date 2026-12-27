@@ -412,6 +412,9 @@ impl Game {
         } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
             self.full_notice_shown = false;
             self.change_block(cell.0, cell.1, block);
+            if world::rail::is_rail(block.block()) && !self.role.is_guest() {
+                world::rail::join_neighbors(&mut self.realm.world, cell.0, cell.1);
+            }
             if block.block() == world::SIGN { self.edit_sign(cell); }
             self.hand_swing = 0.01;
             self.audio.play(Sfx::Place);

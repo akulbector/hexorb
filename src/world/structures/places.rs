@@ -607,6 +607,21 @@ impl PlaceBuilder<'_> {
                 self.put(mid, k + 2, AIR);
                 self.put(mid, k + 3, if d % 2 == 0 { PLANKS } else { AIR });
                 self.put(mid, k + 4, STONE);
+                if self.ctx.gen_version >= 12 && (1..=3).contains(&d) {
+                    // Lay real hex rails along the mine drift floor in v12+ worlds.
+                    let t_mid = self.tile(mid);
+                    if Grid::region_of(t_mid) == self.region {
+                        let t_prev = self.tile(rotate((d - 1, 0), arm));
+                        let t_next = self.tile(rotate((d + 1, 0), arm));
+                        let nb = crate::planet::tile_geometry(&self.ctx.lat, t_mid).nbr;
+                        let ea = nb.iter().position(|&n| n == t_prev).unwrap_or(0) as u8;
+                        let eb = nb.iter().position(|&n| n == t_next).unwrap_or(3) as u8;
+                        let shape = crate::world::rail::flat_shape(ea, eb);
+                        if let Some(col) = self.column(mid) {
+                            col[(k + 1) as usize] = Voxel::new(TRACK_RAIL, shape);
+                        }
+                    }
+                }
                 for side in [-1, 1] {
                     let wall = rotate((d, side), arm);
                     // The first inner wall belongs to the hub, including its loot nook.

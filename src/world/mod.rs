@@ -35,6 +35,7 @@ pub mod hollow;
 mod residency;
 pub mod stream;
 pub mod weather;
+pub mod rail;
 use region::slot;
 
 pub use fluids::*;
@@ -94,6 +95,11 @@ impl Voxel {
             return None;
         }
         if d.signal == Some(crate::defs::blocks::Signal::Wire) && self.state() > crate::defs::blocks::SIGNAL_RANGE {
+            return None;
+        }
+        if matches!(d.signal, Some(crate::defs::blocks::Signal::Rail(_)))
+            && !rail::valid_state(self.block(), self.state())
+        {
             return None;
         }
         if d.signal == Some(crate::defs::blocks::Signal::MusicBox)

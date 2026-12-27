@@ -107,6 +107,7 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             push_cube(out, base + up * s * 0.44, [x * s * 0.065, up * s * 0.38, z * s * 0.065], rod_m);
             push_cube(out, base + up * s * 0.88, [x * s * 0.125, up * s * 0.11, z * s * 0.125], tip_m);
         }
+        Signal::Rail(kind) => super::rail::emit_track(c, kind, state, out),
         _ => {}
     }
     let light = c.own_light();

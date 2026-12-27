@@ -159,6 +159,63 @@ pub const SPARK_FIRE: Grid = [
     "................",
 ];
 
+pub const TRACK_RAIL: Grid = [
+    "................",
+    "...kk......kk...",
+    "..kmmk....kmmk..",
+    ".kkMMkkkkkkMMkk.",
+    ".kcccccccccccck.",
+    ".kkMMkkkkkkMMkk.",
+    "..kmmk....kmmk..",
+    ".kkMMkkkkkkMMkk.",
+    ".kcccccccccccck.",
+    ".kkMMkkkkkkMMkk.",
+    "..kmmk....kmmk..",
+    ".kkMMkkkkkkMMkk.",
+    ".kcccccccccccck.",
+    ".kkMMkkkkkkMMkk.",
+    "..kmmk....kmmk..",
+    "...kk......kk...",
+];
+
+pub const POWERED_RAIL: Grid = [
+    "................",
+    "...kk......kk...",
+    "..kggk....kggk..",
+    ".kkGGkkrrkkGGkk.",
+    ".kccckkRRkkccck.",
+    ".kkGGkkrrkkGGkk.",
+    "..kggkkrkkggk...",
+    ".kkGGkkrrkkGGkk.",
+    ".kccckkRRkkccck.",
+    ".kkGGkkrrkkGGkk.",
+    "..kggkkrkkggk...",
+    ".kkGGkkrrkkGGkk.",
+    ".kccckkRRkkccck.",
+    ".kkGGkkrrkkGGkk.",
+    "..kggk....kggk..",
+    "...kk......kk...",
+];
+
+pub const DETECTOR_RAIL: Grid = [
+    "................",
+    "...kk......kk...",
+    "..kmmk....kmmk..",
+    ".kkMMkkkkkkMMkk.",
+    ".kcccccccccccck.",
+    ".kkMMkkkkkkMMkk.",
+    "..kmmkrrrrkmmk..",
+    ".kkMMkrRRrkMMkk.",
+    ".kccckrRRrkccck.",
+    ".kkMMkrrrrkMMkk.",
+    "..kmmkkkkkkmmk..",
+    ".kkMMkkkkkkMMkk.",
+    ".kcccccccccccck.",
+    ".kkMMkkkkkkMMkk.",
+    "..kmmk....kmmk..",
+    "...kk......kk...",
+];
+
 pub const REPEATER: Grid = [
     "................",
     "................",

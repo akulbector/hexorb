@@ -4,6 +4,17 @@ use super::*;
 /// Highest strength a signal wire carries (`game::signal::RANGE`).
 pub const SIGNAL_RANGE: u8 = 12;
 
+/// Which kind of rail block occupies a cell.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RailKind {
+    /// Standard iron-and-timber track; switches junction branch when powered.
+    Track,
+    /// Powered booster rail: accelerates carts when lit, brakes them when unlit.
+    Powered { lit: bool },
+    /// Detector rail: emits a signal pulse when a cart rolls over it.
+    Detector { lit: bool },
+}
+
 /// What a block does in a signal circuit. Parts that are not solid stand
 /// on the block below and go when it goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,6 +48,8 @@ pub enum Signal {
     MusicBox,
     /// attracts nearby lightning strikes and emits a signal pulse when struck
     Rod { lit: bool },
+    /// hex-column rail track (plain, powered booster, or cart detector)
+    Rail(RailKind),
 }
 
 // Signal parts that stand on a block, taken by hand at once.

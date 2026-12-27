@@ -388,3 +388,48 @@ fn tune_box_cycles_on_click_toggles_on_signal_and_reports_to_nearby_player() {
     assert!(Voxel::new(TUNE_BOX, 16).known().is_none());
     assert!(Voxel::new(TUNE_BOX, 8 + 4).known().is_some());
 }
+
+#[test]
+fn signals_switch_rail_junctions_power_booster_rails_and_pulse_detectors() {
+    let mut r = Rig::new();
+    let l = r.line(5);
+    // 1. Powered rail lights up when lever flips on, preserving its shape, and turns off when flipped off.
+    r.put(l[0], LEVER);
+    let shape = world::rail::flat_shape(0, 3);
+    r.put(l[1], Voxel::new(POWERED_RAIL, shape));
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]), Voxel::new(POWERED_RAIL_LIT, shape));
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]), Voxel::new(POWERED_RAIL, shape));
+
+    // 2. Junction track rail toggles its SWITCHED bit when powered by a lever.
+    let c = l[3];
+    let nb = r.w.grid.neighbors(c);
+    r.put(nb[0], Voxel::new(TRACK_RAIL, 0));
+    r.put(nb[1], Voxel::new(TRACK_RAIL, 0));
+    r.put(nb[3], Voxel::new(TRACK_RAIL, 0));
+    let j_shape = world::rail::place_state(&r.w, c, K, r.w.grid.center(c));
+    r.put(c, Voxel::new(TRACK_RAIL, j_shape));
+    r.put(nb[4], LEVER);
+    r.flip(nb[4]);
+    r.run(2);
+    assert_ne!(r.at(c).state() & world::rail::SWITCHED, 0, "powered junction must switch");
+    r.flip(nb[4]);
+    r.run(2);
+    assert_eq!(r.at(c).state() & world::rail::SWITCHED, 0, "unpowered junction must return");
+
+    // 3. Detector rail triggered by a cart pulses adjacent wire and resets cleanly.
+    let mut r2 = Rig::new();
+    let d = r2.line(3);
+    r2.put(d[0], Voxel::new(DETECTOR_RAIL, shape));
+    r2.put(d[1], WIRE);
+    r2.s.trigger_detector(&mut r2.w, (d[0], K));
+    r2.run(2);
+    assert_eq!(r2.at(d[0]), Voxel::new(DETECTOR_RAIL_LIT, shape));
+    assert_eq!(r2.at(d[1]).block(), WIRE_LIT);
+    r2.run(20);
+    assert_eq!(r2.at(d[0]), Voxel::new(DETECTOR_RAIL, shape));
+    assert_eq!(r2.at(d[1]).block(), WIRE);
+}

@@ -666,6 +666,9 @@ impl Game {
         if apply {
             if cur != block {
                 self.realm.world.set_edit(t, k, block);
+                if world::rail::is_rail(bb) {
+                    world::rail::join_neighbors(&mut self.realm.world, t, k);
+                }
             }
             if bb == world::AIR {
                 self.guest_broke((t, k), cb);

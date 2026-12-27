@@ -248,6 +248,9 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([COPPER_BAR, COPPER_BAR, COPPER_BAR, GLASS, KELP, KELP, E], (DIVING_HELM, 1)),
     mix([INK_SAC, E, E, E, E, E, E], (INK, 2)),
     mix([COPPER_BAR, COPPER_BAR, COPPER_BAR, WIRE, E, E, E], (LIGHTNING_ROD, 1)),
+    mix([IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR, STICK, STICK, E], (TRACK_RAIL, 16)),
+    mix([COPPER_BAR, COPPER_BAR, WIRE, WIRE, TRACK_RAIL, TRACK_RAIL, E], (POWERED_RAIL, 4)),
+    mix([IRON_BAR, IRON_BAR, PLATE, TRACK_RAIL, TRACK_RAIL, E, E], (DETECTOR_RAIL, 4)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

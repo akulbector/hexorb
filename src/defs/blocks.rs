@@ -6,7 +6,7 @@ use super::items::{self, Item};
 use super::realms::RealmId;
 
 mod signal;
-pub use signal::{Signal, SIGNAL_RANGE};
+pub use signal::{RailKind, Signal, SIGNAL_RANGE};
 use signal::{machine, part, COPPER, DARK_STONE, SIGNAL_GLOW};
 
 /// A block id. Ids are saved in world files, so a block keeps its id
@@ -448,6 +448,11 @@ blocks! {
     157 LIGHTNING_ROD circuits::ROW_LIGHTNING_ROD;
     158 LIGHTNING_ROD_LIT circuits::ROW_LIGHTNING_ROD_LIT;
     159 SPARK_FIRE circuits::ROW_SPARK_FIRE;
+    160 TRACK_RAIL circuits::ROW_TRACK_RAIL;
+    161 POWERED_RAIL circuits::ROW_POWERED_RAIL;
+    162 POWERED_RAIL_LIT circuits::ROW_POWERED_RAIL_LIT;
+    163 DETECTOR_RAIL circuits::ROW_DETECTOR_RAIL;
+    164 DETECTOR_RAIL_LIT circuits::ROW_DETECTOR_RAIL_LIT;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

@@ -670,6 +670,9 @@ items! {
     392 CALL_TRENCH_MAW call("Trench maw callstone", Kind::TrenchMaw);
     393 LIGHTNING_ROD pictured(grouped(Group::Signals, block_item("Lightning rod", blocks::LIGHTNING_ROD)), sp::drawn(&sp::LIGHTNING_ROD, sp::SIGNAL_PAL));
     394 PLACE_SPARK_FIRE pictured(builder(Group::Blocks, block_item("Storm fire", blocks::SPARK_FIRE)), sp::drawn(&sp::SPARK_FIRE, sp::SIGNAL_PAL));
+    395 TRACK_RAIL pictured(grouped(Group::Signals, block_item("Track rail", blocks::TRACK_RAIL)), sp::drawn(&sp::TRACK_RAIL, sp::SIGNAL_PAL));
+    396 POWERED_RAIL pictured(grouped(Group::Signals, block_item("Powered rail", blocks::POWERED_RAIL)), sp::drawn(&sp::POWERED_RAIL, sp::SIGNAL_PAL));
+    397 DETECTOR_RAIL pictured(grouped(Group::Signals, block_item("Detector rail", blocks::DETECTOR_RAIL)), sp::drawn(&sp::DETECTOR_RAIL, sp::SIGNAL_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

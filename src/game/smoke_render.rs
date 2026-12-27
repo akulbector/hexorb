@@ -435,16 +435,25 @@ impl Game {
         self.particles.clear();
 
         // 6. Thunderstorm with darkened sky, slanted heavy rain, lightning rod, and sky bolt.
-        let rod_t = self.tiles_toward(rain_t, east, 7);
+        let north = dir.cross(east).normalize();
+        let cam_t = self.tiles_toward(c, north, 6);
+        let cam_h = self.realm.world.surface_height(cam_t);
+        let rod_t = self.tiles_toward(cam_t, north, 14);
         let rod_h = self.realm.world.surface_height(rod_t);
+        for t in self.realm.world.grid.ring(rod_t, 3) {
+            for k in (rod_h + 1)..=(rod_h + 10) {
+                self.realm.world.set_edit(t, k, AIR);
+            }
+        }
+        self.realm.world.set_edit(rod_t, rod_h, world::STONE);
         self.realm.world.set_edit(rod_t, rod_h + 1, world::LIGHTNING_ROD);
         self.realm.world.settle_light();
-        self.stand_looking(rain_t, rh as f32 + 1.5, self.cell_point(rod_t, rod_h as f32 + 7.0));
-        self.sync_viewpoint_chunks(r, self.player.up(), rh as f32 + 1.0, true);
+        self.stand_looking(cam_t, cam_h as f32 + 2.2, self.cell_point(rod_t, rod_h as f32 + 8.5));
+        self.sync_viewpoint_chunks(r, self.player.up(), cam_h as f32 + 1.5, true);
         self.realm.weather.set_forced_storm();
         self.storm.bolts.clear();
         let _ = self.trigger_lightning(rod_t);
-        self.storm.flash = 0.55;
+        self.storm.flash = 0.42;
         let lw = self.local_weather();
         let eye = self.player.eye_world(self.realm.world.spec());
         for _ in 0..45 {
@@ -729,6 +738,12 @@ impl Game {
                     && self.realm.world.biome(t) == biome
                     && (self.realm.world.height(t) as i32) > sea
                     && (self.realm.world.height(t) as i32) <= sea + 7
+                    && (!windy
+                        || self.realm.world.grid.ring(t, 4).into_iter().all(|n| {
+                            self.realm.world.is_loaded(n)
+                                && self.realm.world.biome(n) == biome
+                                && self.realm.world.get(n, self.realm.world.surface_height(n)) == world::SAND
+                        }))
             }) else {
                 continue;
             };
