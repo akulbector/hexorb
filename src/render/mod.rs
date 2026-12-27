@@ -47,6 +47,7 @@ pub struct Uniforms {
     /// x: 1 under a realm's vault, 0 under open sky; y: brightness of the
     /// vault's glowing seams
     pub realm: [f32; 4],
+    pub lights: [[f32; 4]; 8],
 }
 
 #[repr(C)]

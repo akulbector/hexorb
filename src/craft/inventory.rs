@@ -381,17 +381,12 @@ impl Inventory {
         Ok(())
     }
 
-    /// True if the pack holds any projectile ammunition.
-    pub fn has_ammo(&self) -> bool {
-        self.pack().flatten().any(|s| s.item.def().ammo.is_some())
-    }
-
-    /// Lowest-id ammunition item currently in the pack and the projectile it fires.
-    pub fn first_ammo(&self) -> Option<(Item, crate::defs::shots::Shot)> {
-        self.pack()
-            .flatten()
-            .filter_map(|s| Some((s.item, s.item.def().ammo?)))
-            .min_by_key(|(item, _)| item.0)
+    /// The off hand selects ammunition ahead of the pack.
+    pub fn ammunition(&self, bow: bool) -> Option<(usize, crate::defs::shots::Shot)> {
+        std::iter::once(OFF_HAND).chain(0..INV_SLOTS).find_map(|i| {
+            let shot = self.slot(i)?.item.def().ammo?;
+            (shot.def().arrow.is_some() == bow).then_some((i, shot))
+        })
     }
 
     /// Total count of each held item, in item id order.

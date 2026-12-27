@@ -2,11 +2,15 @@
 //! and decides what they hit; a guest draws the copies in each snapshot
 //! and moves them on between snapshots. Speeds and damage come from the
 //! projectile table in `defs::shots`.
-use super::actions::raycast;
+use super::actions::trace;
 use super::*;
 use crate::craft::Inventory;
 use crate::defs::shots::Shot;
 use crate::net::{NetEntity, R, W};
+
+#[path = "arrows.rs"]
+mod arrows;
+use arrows::Impact;
 
 pub(super) const SHOT_KIND: u16 = 254;
 /// The oldest projectile goes when a new one would pass this.
@@ -34,6 +38,7 @@ pub struct Flying {
     pub owner: Owner,
     pub damage: f32,
     pub age: f32,
+    pub impact: Option<Impact>,
 }
 
 /// What a projectile ran into.
@@ -64,14 +69,14 @@ pub(super) fn load(inv: &mut Inventory, slot: usize, creative: bool) -> Option<(
         return None;
     }
     if creative {
-        let shot = inv.hotbar_item(slot).def().cast.or_else(|| inv.first_ammo().map(|(_, shot)| shot))?;
+        let shot = inv.hotbar_item(slot).def().cast.or_else(|| inv.ammunition(inv.hotbar_item(slot).def().bow).map(|(_, shot)| shot))?;
         return Some((shot, None));
     }
     if let Some(shot)=inv.hotbar_item(slot).def().cast {
         return Some((shot,inv.damage_slot(slot,1)));
     }
-    let (ammo, shot) = inv.first_ammo()?;
-    inv.remove(ammo, 1);
+    let (ammo, shot) = inv.ammunition(inv.hotbar_item(slot).def().bow)?;
+    inv.take_from_slot(ammo, 1)?;
     Some((shot, inv.damage_slot(slot, 1)))
 }
 
@@ -96,6 +101,7 @@ impl Shots {
             owner,
             damage: d.damage * power,
             age: 0.0,
+            impact: None,
         });
         self.list.last().unwrap()
     }
@@ -108,10 +114,11 @@ impl Shots {
     /// Gravity and age only, for a guest between snapshots.
     pub fn coast(&mut self, spec: &PlanetSpec, dt: f32) {
         for s in &mut self.list {
+            if s.impact.is_some() { s.age += dt; continue; }
             fall(spec, s, dt);
             s.pos += s.vel * dt;
         }
-        self.list.retain(|s| s.age < s.kind.def().lifetime);
+        self.list.retain(|s| s.age < s.lifetime());
     }
 
     pub fn mesh(&self, spec: &PlanetSpec, out: &mut Vec<mesh::Vertex>) {
@@ -120,6 +127,10 @@ impl Shots {
             let fwd = s.vel.normalize_or(planet::tangent_frame(up).0);
             let side = fwd.cross(up).normalize_or(planet::tangent_frame(up).1);
             let h = s.kind.def().size * block_size(spec, s.pos);
+            if s.kind.def().arrow.is_some() {
+                s.draw_arrow(out, fwd, side, h);
+                continue;
+            }
             mesh::push_cube(out, s.pos, [fwd * h * 1.3, side.cross(fwd) * h, side * h], s.kind.def().look);
         }
     }
@@ -163,9 +174,8 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
         }
     };
     let hint = world.grid.locate(s.pos);
-    if let Some(((t, k), _)) = raycast(world, s.pos, dir, len, hint) {
-        let centre = world.grid.center(t) * world.spec().radius(k as f32 + 0.5);
-        keep(((centre - s.pos).dot(dir) - 0.5 * block_size(world.spec(), centre)).max(0.0), Struck::Terrain);
+    if let Some((_, _, distance)) = trace(world, s.pos, dir, len, hint, false) {
+        keep(distance, Struck::Terrain);
     }
     for (i, m) in mobs.list.iter().enumerate() {
         if s.owner == Owner::Creature(m.id) {
@@ -209,6 +219,7 @@ impl Game {
             self.realm.shots.coast(self.realm.world.spec(), dt);
             return;
         }
+        self.step_impacts(dt);
         let single_target = [(0, self.player.feet_world(self.realm.world.spec()), self.player.up())];
         let host_targets;
         let targets: &[(u16, Vec3, Vec3)] = if matches!(self.role, Role::Single) {
@@ -220,6 +231,7 @@ impl Game {
         let mut hits = Vec::new();
         let (world, mobs, pvp) = (&self.realm.world, &self.realm.mobs, self.pvp);
         self.realm.shots.list.retain_mut(|s| {
+            if s.impact.is_some() { return true; }
             if s.kind.def().fishes {
                 if let Some(item)=fish(world,s,dt) {
                     hits.push((Struck::Catch(item),s.clone(),s.pos));
@@ -254,7 +266,7 @@ impl Game {
         let col = (kind == crate::particles::ParticleKind::DigChip).then_some([0.62, 0.60, 0.64]);
         self.particles.emit(kind, at, col, self.settings.particles, self.player.body.tile);
         match what {
-            Struck::Terrain => {}
+            Struck::Terrain => self.embed(s, at),
             Struck::Catch(item) => {
                 let here=match (s.owner,&self.role) {
                     (Owner::Player(0),_)=>Some(self.player.body.world_at(self.realm.world.spec(), 0.7)),
@@ -269,6 +281,10 @@ impl Game {
             }
             Struck::Creature(i) => {
                 let landed = self.realm.mobs.strike(self.realm.world.spec(), i, &blow);
+                if landed {
+                    let target = Owner::Creature(self.realm.mobs.list[i].id);
+                    self.arrow_effect(s, at, target);
+                }
                 if landed && let Owner::Player(id)=s.owner {self.note_hit(i,id);}
                 if landed && s.owner == Owner::Player(0) {
                     self.recovery.fought();
@@ -279,10 +295,11 @@ impl Game {
                     self.smoke_note(|| format!("projectile hit {name}: health {hp:.0}"));
                 }
             }
-            Struck::Player(0) => {
-                self.strike(blow);
+            Struck::Player(id) => {
+                let arrow = s.kind.def().arrow.is_some();
+                let hit = if id == 0 { self.receive_hit(blow, arrow) } else { self.guest_hit(id, blow, arrow) };
+                if hit { self.arrow_effect(s, at, Owner::Player(id)); }
             }
-            Struck::Player(id) => self.hurt_guest(id, blow),
         }
     }
 
@@ -295,12 +312,12 @@ impl Game {
             return;
         }
         if self.mouse_right {
-            if def.cast.is_some() || self.inv.has_ammo() {
+            if def.cast.is_some() || self.inv.ammunition(def.bow).is_some() {
                 self.drawn = (self.drawn + dt).min(def.draw);
             }
             return;
         }
-        let power = self.drawn / def.draw;
+        let power = self.draw_fraction();
         self.drawn = 0.0;
         if power < MIN_POWER {
             return;
@@ -346,7 +363,10 @@ impl Game {
     /// How far the held launcher is drawn, 0..1, for the HUD.
     pub(super) fn draw_fraction(&self) -> f32 {
         let d = self.held().def().draw;
-        if d > 0.0 { self.drawn / d } else { 0.0 }
+        if d <= 0. { return 0.; }
+        let rank = self.inv.rank(self.hotbar, craft::boon::Boon::Draw);
+        let t = (self.drawn * (1. + rank * 0.15) / d).clamp(0., 1.);
+        if self.held().def().bow { t * (0.65 + 0.35 * t) } else { t }
     }
 }
 
@@ -365,6 +385,7 @@ pub(super) fn shot_entity(s: &Flying) -> NetEntity {
     }
     w.f32(s.damage);
     w.f32(s.age);
+    if let Some(impact) = s.impact { impact.write(&mut w); }
     NetEntity { id: s.id, kind: SHOT_KIND, pos: s.pos.into(), heading: s.vel.into(), body: w.0 }
 }
 
@@ -381,12 +402,14 @@ pub(super) fn read_shot(spec: &PlanetSpec, e: &NetEntity) -> Option<Flying> {
     };
     let (damage, age) = (r.f32().ok()?, r.f32().ok()?);
     let (pos, vel) = (Vec3::from(e.pos), Vec3::from(e.heading));
-    let sane = pos.is_finite() && vel.is_finite() && (0.0..kind.def().lifetime).contains(&age);
+    let impact = if r.done() { None } else { Some(Impact::read(&mut r, kind)?) };
+    let sane = pos.is_finite() && vel.is_finite() && age.is_finite() && r.done();
     let y = spec.layer_of_radius(pos.length());
     if !sane || !(0.0..=spec.fly_ceiling() + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
         return None;
     }
-    Some(Flying { id: e.id, kind, pos, vel, owner, damage, age })
+    let s = Flying { id: e.id, kind, pos, vel, owner, damage, age, impact };
+    (0.0..s.lifetime()).contains(&age).then_some(s)
 }
 
 #[cfg(test)]

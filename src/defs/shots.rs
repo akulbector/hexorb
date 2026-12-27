@@ -6,6 +6,9 @@ use super::looks::*;
 
 pub struct ShotDef {
     pub fishes:bool,
+    pub arrow: Option<super::items::Item>,
+    pub burn: bool,
+    pub glow: bool,
     pub name: &'static str,
     /// launch speed at full draw, in blocks per second
     pub speed: f32,
@@ -37,20 +40,39 @@ macro_rules! shots {
 
 shots! {
     0 SlingStone ShotDef {
+        arrow: None, burn: false, glow: false,
         fishes:false,name: "Sling stone", speed: 26., gravity: 0.45, lifetime: 4., damage: 5., knockback: 5.,
         size: 0.07, look: PEBBLE,
     };
     1 Ember ShotDef {
+        arrow: None, burn: false, glow: false,
         fishes:false,name: "Ember", speed: 15., gravity: 0.45, lifetime: 5., damage: 4., knockback: 4.,
         size: 0.13, look: STILT_THROAT,
     };
     2 Cinder ShotDef {
+        arrow: None, burn: false, glow: false,
         fishes:false,name: "Cinder shot", speed: 28., gravity: 0.45, lifetime: 4., damage: 7., knockback: 6.,
         size: 0.075, look: CINDER_GLOW,
     };
     3 Float ShotDef {
+        arrow: None, burn: false, glow: false,
         fishes:true, name:"Line float", speed:13.,gravity:0.65,lifetime:8.,damage:0.,knockback:0.,
         size:0.12,look:COMB,
+    };
+    4 Arrow ShotDef {
+        arrow: Some(super::items::ARROW), burn: false, glow: false,
+        fishes: false, name: "Arrow", speed: 36., gravity: 0.42, lifetime: 6., damage: 9., knockback: 6.,
+        size: 0.032, look: IRON_WORN,
+    };
+    5 FireArrow ShotDef {
+        arrow: Some(super::items::CINDER_ARROW), burn: true, glow: false,
+        fishes: false, name: "Cinder arrow", speed: 36., gravity: 0.42, lifetime: 6., damage: 7., knockback: 6.,
+        size: 0.032, look: CINDER_GLOW,
+    };
+    6 GlowArrow ShotDef {
+        arrow: Some(super::items::GLIMMER_ARROW), burn: false, glow: true,
+        fishes: false, name: "Glimmer arrow", speed: 36., gravity: 0.42, lifetime: 6., damage: 8., knockback: 6.,
+        size: 0.032, look: SHARD_GLOW,
     };
 }
 

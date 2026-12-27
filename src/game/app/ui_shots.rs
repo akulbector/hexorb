@@ -45,6 +45,26 @@ impl Game {
         }
     }
 
+    pub(super) fn archery_gallery(&mut self, r: &mut Renderer) {
+        self.inv = Inventory::new();
+        self.inv.add(craft::BOW, 1);
+        self.inv.add(craft::ARROW, 12);
+        self.inv.add(craft::GLIMMER_ARROW, 8);
+        self.inv.add(craft::CINDER_ARROW, 4);
+        self.inv.add(craft::BAGS, 1);
+        self.inv.add(craft::SHIELD, 1);
+        self.hotbar = 0;
+        self.mouse_right = true;
+        self.aim(1.2);
+        assert_eq!(self.draw_fraction(), 1.);
+        self.render_shot(r, "smoke_bow.png", true, true);
+        self.mouse_right = false;
+        self.aim(STEP);
+        assert!(self.inv.swap(5, craft::OFF_HAND));
+        self.open_inventory(inv_ui::InvFocus::Slots);
+        self.ui_pair(r, "off_hand");
+    }
+
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;

@@ -5,7 +5,7 @@ use crate::net::{R,W};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum Boon { Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace }
+pub enum Boon { Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mark { pub boon: Boon, pub rank: u8 }
@@ -20,6 +20,7 @@ impl Boon {
             Self::Edge | Self::Push | Self::Tempo => item.is_sword(),
             Self::Shell | Self::Air => d.wear.is_some(),
             Self::Brace => d.shield,
+            Self::Draw => d.bow,
             Self::Mend => true,
         }
     }
@@ -41,7 +42,7 @@ impl Stack {
             let code = r.u8()?;
             let rank = code % 4;
             let st = stack.as_mut().ok_or("Missing gear")?;
-            let boon = *[Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace].get((code/4) as usize).ok_or("Unknown boon")?;
+            let boon = *[Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace,Draw].get((code/4) as usize).ok_or("Unknown boon")?;
             if count != 0x8001 || rank == 0 || !boon.fits(st.item) { return Err("Invalid boon".into()); }
             st.mark = Some(Mark { boon,rank });
         }
@@ -90,7 +91,7 @@ impl Mark {
 
 pub fn offers(seed: u64, item: Item) -> impl Iterator<Item=Mark> {
     use Boon::*;
-    let mut pool = [Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace];
+    let mut pool = [Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace,Draw];
     let mut hash = seed ^ u64::from(item.0).wrapping_mul(0x9e3779b97f4a7c15);
     let n = pool.len();
     pool.rotate_left(hash as usize % n);

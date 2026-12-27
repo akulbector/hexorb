@@ -491,6 +491,7 @@ impl App {
                 fx: [0.0, 0.0, 0.0, 0.0],
                 sky_fx: [1.0, 0.0, 0.0, t / DAY_LENGTH * std::f32::consts::TAU],
                 realm: [0.0; 4],
+            lights: [[0.; 4]; 8],
             },
             view_proj: vp,
             cam: eye,

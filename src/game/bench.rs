@@ -25,7 +25,7 @@ fn picture(boon: Boon) -> Item {
     match boon {
         Cut => craft::GLIMMER_PICK, Vein => craft::GLIMMER, Edge => craft::IRON_SWORD,
         Push => craft::PUSHER, Tempo => craft::FEATHER, Shell => craft::IRON_CUIRASS,
-        Air => craft::WATER_PAIL, Mend => craft::IRON_BAR, Brace => craft::SHIELD,
+        Air => craft::WATER_PAIL, Mend => craft::IRON_BAR, Brace => craft::SHIELD, Draw => craft::BOW,
     }
 }
 

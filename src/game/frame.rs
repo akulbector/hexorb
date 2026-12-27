@@ -235,6 +235,7 @@ impl Game {
             fx: [vig, dmg, self.fov_boost, water_full],
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
             realm: [if vault { 1.0 } else { 0.0 }, seams, 0.0, 0.0],
+            lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {
             (Some(((t, k), _)), None) => mesh::cell_outline_into(&self.realm.world, t, k, &mut self.outline_buf),

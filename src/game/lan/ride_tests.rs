@@ -45,3 +45,30 @@ fn a_guest_boards_steers_and_leaves_its_mount_and_nobody_else_rides_it() {
     let by = crate::player::Body::new(&h.realm.world, horse(&h), 101.01, 0.3, 1.8);
     assert!(!h.realm.mobs.board(&h.realm.world, &by, (0, mobs::owner_key("")), id), "the host may not ride the guest's horse");
 }
+
+#[test]
+fn guest_swaps_in_a_shield_then_draws_and_fires_a_bow() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Bowyer", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    for item in [craft::SHIELD, craft::BOW, craft::ARROW] {
+        h.give_guest_item(1, item, 1);
+    }
+    step_all(&mut [&mut h, &mut g], 15);
+    assert!(g.inv_swap(0, craft::OFF_HAND));
+    g.grabbed = true;
+    g.mouse_right = true;
+    real_time(&mut h, &mut g, 20);
+    assert_eq!(h.remotes[0].off_hand, craft::SHIELD);
+    assert!(h.remotes[0].guarding);
+    g.hotbar = 1;
+    real_time(&mut h, &mut g, 32);
+    assert!(!h.remotes[0].guarding);
+    assert!(h.remotes[0].draw > 0.);
+    g.mouse_right = false;
+    step_all(&mut [&mut h, &mut g], 10);
+    assert_eq!(g.inv.count(craft::ARROW), 0);
+    assert_eq!(g.inv.off_hand(), craft::SHIELD);
+    assert!(!h.realm.shots.list.is_empty());
+}

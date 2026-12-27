@@ -117,7 +117,7 @@ fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
     assert!(g.player.health < MAX_HEALTH);
     // another player's stone passes through unless pvp is on
     let targets = g.shot_targets();
-    let s = Flying { id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
+    let s = Flying { impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
     let down = -g.player.up();
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, false).map(|h| h.1), Some(Struck::Terrain));
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, true).map(|h| h.1), Some(Struck::Player(0)));
@@ -226,4 +226,82 @@ fn water_poured_in_the_core_holds_no_fish() {
     );
     fly(&mut g, 5.);
     assert!(g.realm.drops.list.is_empty());
+}
+
+#[test]
+fn bow_draw_uses_arrows_and_prefers_the_off_hand() {
+    let mut g = game();
+    g.inv = Inventory::new();
+    g.hotbar = 0;
+    for item in [craft::BOW, craft::SLING_STONE, craft::ARROW, craft::CINDER_ARROW] {
+        g.inv.add(item, 1);
+    }
+    assert!(g.inv.swap(3, craft::OFF_HAND));
+    g.mouse_right = true;
+    g.aim(0.55);
+    let half = g.draw_fraction();
+    assert!((0.4..0.45).contains(&half));
+    g.mouse_right = false;
+    g.aim(STEP);
+    let quick = g.realm.shots.list[0].clone();
+    assert_eq!(quick.kind, Shot::FireArrow);
+    assert_eq!(g.inv.off_hand(), craft::NOTHING);
+    g.mouse_right = true;
+    g.aim(2.);
+    assert_eq!(g.draw_fraction(), 1.);
+    g.mouse_right = false;
+    g.aim(STEP);
+    let full = &g.realm.shots.list[1];
+    assert_eq!(full.kind, Shot::Arrow);
+    assert!(full.vel.length() > quick.vel.length() && full.damage > quick.damage);
+    assert!(load(&mut g.inv, 0, false).is_none());
+    assert_eq!(g.inv.count(craft::SLING_STONE), 1);
+    let draw = craft::boon::offers(11, craft::BOW).find(|m| m.boon == craft::boon::Boon::Draw).unwrap();
+    let mut slots = *g.inv.slots();
+    slots[0].as_mut().unwrap().mark = Some(draw);
+    g.inv.set_slots(slots);
+    g.drawn = 0.55;
+    assert!(g.draw_fraction() > half);
+}
+
+#[test]
+fn arrows_stick_return_once_and_leave_glimmer_light() {
+    let mut g = game();
+    g.inv = Inventory::new();
+    g.player = Player::new(&g.realm.world, g.player.up(), 101.01);
+    for kind in [Shot::Arrow, Shot::GlowArrow] {
+        let eye = g.player.eye_world(g.realm.world.spec());
+        g.realm.shots.fire(g.realm.world.spec(), kind, eye, -g.player.up(), 1., Owner::Player(0));
+        fly(&mut g, 0.22);
+        let s = &g.realm.shots.list[0];
+        assert_eq!(s.impact, Some(Impact::Stuck));
+        let mut e = shot_entity(s);
+        assert_eq!(read_shot(g.realm.world.spec(), &e).as_ref(), Some(s));
+        e.body.push(42);
+        assert!(read_shot(g.realm.world.spec(), &e).is_none());
+        fly(&mut g, 1.);
+        assert_eq!(g.inv.count(kind.def().arrow.unwrap()), 1);
+        assert_eq!(g.realm.shots.lights()[0][3] > 0., kind.def().glow);
+        fly(&mut g, 21.);
+        assert!(g.realm.shots.list.is_empty());
+        assert_eq!(g.realm.shots.lights()[0][3], 0.);
+        assert_eq!(g.inv.count(kind.def().arrow.unwrap()), 1);
+    }
+}
+
+#[test]
+fn a_cinder_arrow_burns_until_water_puts_it_out() {
+    let mut g = game();
+    let (i, at) = cow_ahead(&mut g, 6.);
+    let eye = g.player.eye_world(g.realm.world.spec());
+    g.realm.shots.fire(g.realm.world.spec(), Shot::FireArrow, eye, at - eye, 1., Owner::Player(0));
+    fly(&mut g, 0.5);
+    let hp = g.realm.mobs.list[i].state.health;
+    assert!(matches!(g.realm.shots.list[0].impact, Some(Impact::Burning(_))));
+    fly(&mut g, 1.);
+    assert_eq!(g.realm.mobs.list[i].state.health, hp - 1.);
+    g.realm.mobs.list[i].body.in_water = true;
+    fly(&mut g, 2.);
+    assert!(g.realm.shots.list.is_empty());
+    assert_eq!(g.realm.mobs.list[i].state.health, hp - 1.);
 }

@@ -10,6 +10,7 @@ struct U {
     fx: vec4<f32>,       // x vignette, y damage_flash, z sprint_blend, w water_full
     sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
     realm: vec4<f32>,    // x 1 under a vault (no sun, moon or stars), y seam glow
+    lights: array<vec4<f32>, 8>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -409,7 +410,12 @@ fn shade_surface(
 
     // A held light (u.sun.w, 0..15) lights what is near the player, fading one level a block.
     let held = clamp((u.sun.w - dist) / 15.0, 0.0, 1.0);
-    let blk_in = max(lv.y, held);
+    var blk_in = max(lv.y, held);
+    for (var i = 0u; i < 8u; i++) {
+        let point = u.lights[i];
+        if point.w <= 0.0 { break; }
+        blk_in = max(blk_in, (point.w - distance(wpos, point.xyz)) / 15.0);
+    }
     var blk_lv = 0.0;
     if blk_in > 0.001 {
         blk_lv = pow(level(blk_in), 1.55);

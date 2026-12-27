@@ -292,6 +292,9 @@ impl Game {
         if pos.is_finite() && (0.0..=self.realm.world.spec().fly_ceiling() + 4.0).contains(&y) {
             let dir = pos.normalize();
             let held = c.inv.hotbar_item(p.slot as usize);
+            p.held = held.0;
+            p.off_hand = c.inv.off_hand().0;
+            if held.def().draw <= 0. { p.draw = 0; }
             if !held.is_sword() && (!c.inv.off_hand().def().shield || held.def().draw > 0. || held.def().nutrition > 0) {
                 p.flags &= !(1 << GUARD_BIT);
             }

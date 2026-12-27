@@ -181,9 +181,10 @@ impl Rig {
         }
         if sign > 0. && outfit.held != crate::craft::NOTHING {
             let hand = elbow.base + (elbow.fwd * 0.16 - elbow.up * 0.255) * self.s;
-            crate::game::hand::push_item_3d(out, hand, held_basis(&elbow), outfit.held, self.s * 1.45, outfit.draw);
+            let axes = if outfit.held.def().bow { [self.right, self.up, self.fwd] } else { held_basis(&elbow) };
+            crate::game::hand::push_item_3d(out, hand, axes, outfit.held, self.s * 1.45, outfit.draw);
         }
-        if sign < 0. && outfit.off_hand != crate::craft::NOTHING {
+        if sign < 0. && outfit.draw == 0. && outfit.off_hand != crate::craft::NOTHING {
             let hand = elbow.base - elbow.up * 0.26 * self.s + self.fwd * 0.12 * self.s;
             let axes = if outfit.guard { [self.right, self.up, self.fwd] } else { [self.fwd, self.up, -self.right] };
             crate::game::hand::push_item_3d(out, hand, axes, outfit.off_hand, self.s * 1.25, 0.);
@@ -279,7 +280,13 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     let swim = swim.clamp(0., 1.);
     let swing = walk.sin() * 0.18;
     let stroke = |sign: f32| FRAC_PI_2 + FRAC_PI_2 * (walk * 0.8 + sign * FRAC_PI_2).sin();
-    let arm = |sign: f32| if guard { 1.25 } else { lerp(-sign * swing * 1.25, stroke(sign), swim) };
+    let arm = |sign: f32| {
+        if guard { return 1.25; }
+        if outfit.draw > 0. && outfit.held.def().bow {
+            return if sign > 0. { 1.52 } else { 1.4 - 0.7 * outfit.draw };
+        }
+        lerp(-sign * swing * 1.25, stroke(sign), swim)
+    };
     let kick = |sign: f32| lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim);
     let colour = TUNIC + shirt % 4;
     // Tip the body forward about the hips so a swimmer lies in the water.

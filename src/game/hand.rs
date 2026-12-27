@@ -92,6 +92,12 @@ pub fn hand_pose(st: &HandState) -> HandPose {
         rot = Vec3::new(0.45 * f, -0.28 - 0.18 * f, -0.12 + 0.15 * f);
     }
 
+    if st.item.def().bow {
+        let f = st.draw_frac;
+        off = Vec3::new(0.36 - 0.16 * f, -0.24 + 0.18 * f, 0.61 + 0.17 * f);
+        rot = Vec3::new(0.02, 0.16, -0.32 + 0.13 * f);
+    }
+
     if st.swing > 0.0 {
         let s = (st.swing.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
         let s2 = s * s;
@@ -114,6 +120,32 @@ impl ItemBoxer<'_> {
     fn push(&mut self, c: [f32; 3], h: [f32; 3], mat: Material, shade: bool) {
         let center = self.origin + self.rx * c[0] + self.ry * c[1] + self.rz * c[2];
         mesh::push_box(self.out, center, [self.rx * h[0], self.ry * h[1], self.rz * h[2]], mat, shade);
+    }
+
+    fn bow(&mut self, draw: f32) {
+        let x = self.rx;
+        let y = self.ry;
+        let z = self.rz;
+        let grip = self.origin;
+        let mut segment = |a: Vec3, b: Vec3, width: f32, mat| {
+            let d = (b - a) * 0.5;
+            let edge = d.cross(x).normalize_or_zero() * x.length() * width;
+            mesh::push_box(self.out, (a + b) * 0.5, [x * width, d * 1.04, edge], mat, false);
+        };
+        let nock = grip - z * (0.14 + 0.31 * draw);
+        for side in [-1., 1.] {
+            let mid = grip + y * side * 0.18 - z * 0.035;
+            let tip = grip + y * side * (0.36 - 0.055 * draw) - z * (0.14 + 0.08 * draw);
+            segment(grip, mid, 0.021, looks::LEATHER_WORN);
+            segment(mid, tip, 0.016, looks::GOLD);
+            segment(tip, nock, 0.003, looks::CREAM);
+        }
+        if draw > 0. {
+            let tip = nock + z * 0.63;
+            segment(nock, tip, 0.008, looks::HOOF);
+            segment(tip, tip + z * 0.045, 0.017, looks::IRON_WORN);
+            segment(nock, nock + z * 0.075, 0.014, looks::CREAM);
+        }
     }
 
     fn handle(&mut self, x0: f32, slope: f32, y0: f32, half: [f32; 3]) {
@@ -204,6 +236,13 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
     let [rx, ry, rz] = basis.map(|v| v * scale);
     let mut b = ItemBoxer { out, origin, rx, ry, rz };
     let def = item.def();
+    if def.bow { b.bow(draw_frac); return; }
+    if let Some(shot) = def.ammo.filter(|s| s.def().arrow.is_some()) {
+        b.push([0., 0., 0.], [0.012, 0.22, 0.012], looks::LEATHER_WORN, false);
+        b.push([0., 0.21, 0.], [0.03, 0.04, 0.03], shot.def().look, false);
+        b.push([0., -0.18, 0.], [0.035, 0.04, 0.012], looks::CREAM, false);
+        return;
+    }
     if def.shield {
         b.push([0., 0., 0.], [0.205, 0.24, 0.028], looks::IRON_WORN, false);
         b.push([0., -0.24, 0.], [0.135, 0.05, 0.027], looks::IRON_WORN, false);
@@ -304,7 +343,7 @@ pub fn mesh_first_person(
         }
     }
 
-    if st.off_hand != NOTHING {
+    if st.off_hand != NOTHING && !(st.item.def().bow && st.draw_frac > 0.) {
         let (x, y) = if st.guarding { (-0.24, -0.15) } else { (-0.42, -0.34) };
         let center = eye + right * x + cam_up * y + fwd * 0.6;
         push_item_3d(out, center, [right, cam_up, fwd], st.off_hand, 0.9, 0.);

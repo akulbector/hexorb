@@ -190,7 +190,7 @@ fn flying_shots(st: &Stage) -> Vec<mesh::Vertex> {
         // space the trail by the shot's size so the copies never overlap
         let gap = vel.normalize() * kind.def().size * st.s * 5.;
         for back in 0..4 {
-            shots.restore(Flying { id: 0, kind, pos: at - gap * back as f32, vel, owner: Owner::Player(0), damage: 1., age: 0. });
+            shots.restore(Flying { impact: None, id: 0, kind, pos: at - gap * back as f32, vel, owner: Owner::Player(0), damage: 1., age: 0. });
         }
     }
     let mut v = vec![];

@@ -150,6 +150,7 @@ pub struct ItemDef {
     pub draw: f32,
     pub off_hand: bool,
     pub shield: bool,
+    pub bow: bool,
     /// what it flies as when a launcher throws it
     pub ammo: Option<Shot>,
     /// where it is worn when it is armour
@@ -179,11 +180,17 @@ const PLAIN: ItemDef = ItemDef {
     draw: 0.0,
     off_hand: false,
     shield: false,
+    bow: false,
     ammo: None,
     wear: None,
     dye: None,
     fitting: None,
 };
+
+const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
+    ItemDef { name, ammo: Some(shot), off_hand: true, model: Model::Chunk(tint),
+        sprite: Some(sp::sprite(&sp::ARROW, sp::TACK_PAL, tint)), ..PLAIN }
+}
 
 const fn block_item(name: &'static str, b: Block) -> ItemDef {
     ItemDef { name, places: Some(b), ..PLAIN }
@@ -528,6 +535,11 @@ items! {
     250 BAGS grouped(Group::Creatures, ItemDef { name: "Saddlebags", fitting: Some(Fitting::Bags), sprite: Some(sp::drawn(&sp::BAGS, sp::TACK_PAL)), model: Model::Chunk(LEATHER_COLOUR), max_stack: 1, ..PLAIN });
     251 SHIELD ItemDef { name: "Shield", off_hand: true, shield: true, durability: 320, max_stack: 1,
         sprite: Some(sp::drawn(&sp::SHIELD, sp::TACK_PAL)), model: Model::Chunk(WOOD_COLOUR), ..PLAIN };
+    252 BOW ItemDef { name: "Bow", bow: true, draw: 1.1, durability: 220, max_stack: 1,
+        sprite: Some(sp::drawn(&sp::BOW, sp::TACK_PAL)), model: Model::Sling(WOOD_COLOUR), ..PLAIN };
+    253 ARROW arrow("Arrow", Shot::Arrow, IRON_COLOUR);
+    254 CINDER_ARROW arrow("Cinder arrow", Shot::FireArrow, [1., 0.32, 0.06]);
+    255 GLIMMER_ARROW arrow("Glimmer arrow", Shot::GlowArrow, [0.18, 0.94, 1.]);
 }
 
 pub const GOODS: [(Item, Item); 6] = [
