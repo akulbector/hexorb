@@ -18,6 +18,9 @@ mod realms;
 mod realm_save;
 mod raft;
 mod hearth;
+mod gates;
+mod boss;
+mod glide;
 mod travel;
 mod wells;
 mod rest;
@@ -148,6 +151,14 @@ struct Game {
     target: Option<(Cell, Option<Cell>)>,
     target_mob: Option<usize>,
     target_raft: Option<u32>,
+    /// the crosshair is on the Heartkeeper's core
+    target_keeper: bool,
+    /// seconds into the ending, while it shows
+    ending: Option<f32>,
+    /// players who have seen the ending, by lower-case name ("" for this one)
+    seen_ending: std::collections::HashSet<String>,
+    /// seconds of gliding not yet worn into the sailwing
+    glide_secs: f32,
     mouse_left: bool,
     /// the right button is held, which draws a launcher
     mouse_right: bool,
@@ -369,6 +380,10 @@ impl Game {
             target: None,
             target_mob: None,
             target_raft: None,
+            target_keeper: false,
+            ending: None,
+            seen_ending: Default::default(),
+            glide_secs: 0.0,
             mouse_left: false,
             mouse_right: false,
             drawn: 0.0,
@@ -493,10 +508,11 @@ impl Game {
         }
     }
 
-    /// Where the sun is. Under a vault there is none: the light comes from
-    /// straight above everywhere, so it is never night there.
+    /// Where the sun is. Under a vault or in a hollow there is none: the
+    /// light comes from straight above everywhere, so it is never night
+    /// there.
     fn sun_dir(&self) -> Vec3 {
-        if self.under_vault() {
+        if !self.realm.id.def().sky.has_sun() {
             return self.player.up();
         }
         rest::sun_at(self.time)

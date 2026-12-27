@@ -195,7 +195,7 @@ pub fn find_biome(spec: &PlanetSpec, seed: u64, biome: Biome) -> Option<Vec3> {
     })
 }
 
-fn fibonacci_dir(i: usize, n: usize) -> Vec3 {
+pub(super) fn fibonacci_dir(i: usize, n: usize) -> Vec3 {
     let y = 1.0 - 2.0 * (i as f32 + 0.5) / n as f32;
     let r = (1.0 - y * y).sqrt();
     let a = i as f32 * 2.399_963;
@@ -238,6 +238,38 @@ fn hearth_column(plan: &structures::HearthPlan, floor: i32, t: u32, h: i32, cell
     top + 1
 }
 
+/// Build the part of a heart gate on tile `t`, whose ground is at layer
+/// `h`, and return the tile's new top layer. The gate is paved at layer
+/// `floor` with a socket on each of its three pillars; the cell over its
+/// centre goes in `marks`.
+fn gate_column(plan: &heart::GatePlan, floor: i32, t: u32, h: i32, cells: &mut [Voxel], marks: &mut Vec<(u32, i32)>) -> i32 {
+    if !plan.floor.contains(&t) {
+        return h;
+    }
+    let mut set = |from: i32, to: i32, b: Block| {
+        for k in from..=to {
+            cells[k as usize] = b.into();
+        }
+    };
+    set(floor - 3, floor, blocks::GATE_STONE);
+    set(floor + 1, floor + 5, AIR);
+    if plan.sockets.contains(&t) {
+        set(floor + 1, floor + 2, blocks::GATE_STONE);
+        set(floor + 3, floor + 3, blocks::GATE_SOCKET);
+        return floor + 3;
+    }
+    if t == plan.centre {
+        marks.push((t, floor + 1));
+    }
+    floor
+}
+
+/// The paving layer of a structure centred on tile `centre`: its ground,
+/// kept above the lava.
+fn floor_at(ctx: &GenCtx, f: &Fields, centre: u32) -> i32 {
+    f.column(tile_geometry(&ctx.lat, centre).center).height.max(POOL_TOP + 1)
+}
+
 /// Region `geo` of the core realm.
 pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
     let f = Fields::new(ctx);
@@ -246,37 +278,45 @@ pub fn generate(ctx: &GenCtx, geo: &RegionGeo) -> Region {
     let mut flat: Vec<Voxel> = bytemuck::zeroed_vec(crate::planet::SLOTS * lay as usize);
     let mut heights = std::collections::HashMap::with_capacity(geo.tiles.len() * 2);
     let plan = structures::hearth_plan(&ctx.lat, ctx.seed);
-    let hearth_floor = f.column(tile_geometry(&ctx.lat, plan.centre).center).height.max(POOL_TOP + 1);
+    let hearth_floor = floor_at(ctx, &f, plan.centre);
+    let gates = heart::gate_plans(&ctx.lat, ctx.seed);
+    let gate_floors = gates.each_ref().map(|g| floor_at(ctx, &f, g.centre));
     for &t in &geo.tiles {
         let Some(tg) = geo.tile(t) else { continue };
         let c = f.column(tg.center);
         let s = slot(t);
         let cells = &mut flat[s * lay as usize..(s + 1) * lay as usize];
         f.fill(t, tg.center, c, lay, cells);
-        let top = hearth_column(&plan, hearth_floor, t, c.height, cells, &mut region.hearth);
+        let mut top = hearth_column(&plan, hearth_floor, t, c.height, cells, &mut region.hearth);
+        for (g, &floor) in gates.iter().zip(&gate_floors) {
+            top = gate_column(g, floor, t, top, cells, &mut region.heart);
+        }
         heights.insert(t, top);
         region.heights[s] = top as u8;
         region.biomes[s] = c.biome.0;
     }
-    region.gen_hash = Region::hash_cells(&flat);
-    region.cells = CellStore::from_cells(&flat, lay as usize);
+    finish(ctx, geo, &flat, &heights, &mut region, |t| f.column(tile_geometry(&ctx.lat, t).center).height);
+    region
+}
+
+/// Store the cells `flat` of a region of a realm below the surface and
+/// work out its lowest neighbouring grounds. `heights` holds the tops of
+/// the region's own tiles and `far` gives a tile's ground outside it.
+pub(super) fn finish(ctx: &GenCtx, geo: &RegionGeo, flat: &[Voxel], heights: &std::collections::HashMap<u32, i32>, region: &mut Region, far: impl Fn(u32) -> i32) {
+    region.gen_hash = Region::hash_cells(flat);
+    region.cells = CellStore::from_cells(flat, ctx.spec.layers as usize);
     let mut floor = [u8::MAX; GROUPS_PER_REGION];
     for &t in &geo.tiles {
         let Some(tg) = geo.tile(t) else { continue };
         let mut m = heights[&t];
         for &n in &tg.nbr[..tg.sides as usize] {
-            let hn = match heights.get(&n) {
-                Some(&h) => h,
-                None => f.column(tile_geometry(&ctx.lat, n).center).height,
-            };
-            m = m.min(hn);
+            m = m.min(heights.get(&n).copied().unwrap_or_else(|| far(n)));
         }
         region.min_nbr_height[slot(t)] = m as u8;
         let q = Grid::group_of(t) as usize % GROUPS_PER_REGION;
         floor[q] = floor[q].min(m as u8);
     }
     region.group_min_surface = floor.map(|m| if m == u8::MAX { 0 } else { m });
-    region
 }
 
 #[cfg(test)]

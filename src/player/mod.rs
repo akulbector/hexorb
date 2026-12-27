@@ -499,13 +499,17 @@ pub struct Player {
     /// smoothed eye offset in layers when stepping smoothly up half-steps
     pub step_smooth: f32,
     pub guard: crate::combat::Guard,
+    /// a sailwing is worn and not worn out (the game sets this each step)
+    pub can_glide: bool,
+    /// gliding this step: in the air, falling, with Space held
+    pub gliding: bool,
 }
 
 impl Player {
     pub fn new(world: &World, dir: Vec3, y: f32) -> Self {
         let body = Body::new(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT);
         let (e1, _) = tangent_frame(body.dir);
-        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false, step_smooth: 0.0, guard: Default::default() }
+        Player { body, heading: e1, pitch: 0.0, flying: false, health: 20.0, hurt_timer: 0.0, stride: 0.0, launched: false, step_smooth: 0.0, guard: Default::default(), can_glide: false, gliding: false }
     }
 
     pub fn up(&self) -> Vec3 {
@@ -570,6 +574,9 @@ impl Player {
             climbing = true;
         }
         let swim = !self.flying && !climbing && !self.launched && b.swimming();
+        self.gliding = self.can_glide && !self.flying && !climbing && !swim && !b.on_ground && input.jump && b.vy <= 0.0;
+        // diving steeper glides faster and sinks faster
+        let dive_angle = (-self.pitch).max(0.0);
         let swim_speed=if b.in_lava {1.45} else if input.sprint {3.6} else {2.7};
         let mut dive=-0.56;
         if swim && b.in_water && input.forward!=0. && !input.jump {
@@ -609,6 +616,8 @@ impl Player {
                 let vy = b.vy + (target - b.vy).clamp(-rate, rate);
                 (0.0, None, Some(vy.max(-swim_speed)))
             }
+        } else if self.gliding {
+            (0.0, None, Some((b.vy - GRAVITY * 0.12 * dt).max(-(GLIDE_SINK + 5.0 * dive_angle))))
         } else {
             let j = if input.jump && b.on_ground { Some(JUMP_VY) } else { None };
             (GRAVITY, j, None)
@@ -620,12 +629,18 @@ impl Player {
             2.8
         } else if swim {
             swim_speed
+        } else if self.gliding {
+            GLIDE_SPEED + 7.0 * dive_angle
         } else if input.sprint {
             SPRINT_SPEED
         } else {
             WALK_SPEED
         };
-        let accel = if climbing { 12.0 } else if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
+        if self.gliding {
+            // a glider always carries the player forward
+            wish = (wish + self.heading * 0.7).clamp_length_max(1.0);
+        }
+        let accel = if self.gliding { 3.0 } else if climbing { 12.0 } else if swim {6.5} else if b.on_ground || self.flying || self.launched { 14.0 } else { 4.0 };
         let before = self.body.dir;
         let y_before = self.body.y;
         let was_ground = self.body.on_ground;
@@ -692,6 +707,10 @@ impl Player {
 }
 
 pub const GRAVITY: f32 = 28.0;
+/// Layers per second a sailwing sinks in level flight, and its speed in
+/// blocks per second.
+pub const GLIDE_SINK: f32 = 2.4;
+pub const GLIDE_SPEED: f32 = 8.5;
 pub const WALK_SPEED: f32 = 4.3;
 pub const SPRINT_SPEED: f32 = WALK_SPEED * 1.3;
 /// Jump speed on land: the feet rise about 1.3 blocks.

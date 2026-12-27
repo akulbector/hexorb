@@ -48,6 +48,8 @@ pub enum Struck {
     Catch(Item),
     Creature(usize),
     Player(u16),
+    /// the Heartkeeper's core
+    Keeper,
 }
 
 #[derive(Default)]
@@ -162,11 +164,19 @@ fn fall(spec: &PlanetSpec, s: &mut Flying, dt: f32) {
     s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * block_size(spec, s.pos) * dt;
 }
 
+/// What a projectile can hit besides terrain and creatures.
+struct Targets<'a> {
+    /// players as `(id, feet, up)`
+    players: &'a [(u16, Vec3, Vec3)],
+    /// the Heartkeeper's core, `(centre, radius)`, while it fights
+    keeper: Option<(Vec3, f32)>,
+    /// whether a projectile a player threw can hit other players
+    pvp: bool,
+}
+
 /// The first thing on the segment from `from` along `dir` for `len`, and
-/// how far along it is. Players are `(id, feet, up)`. A projectile never
-/// hits its owner, and one a player threw hits other players only when
-/// `pvp` is on.
-fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flying, dir: Vec3, len: f32, pvp: bool) -> Option<(f32, Struck)> {
+/// how far along it is. A projectile never hits its owner.
+fn first_hit(world: &World, mobs: &Mobs, to: &Targets, s: &Flying, dir: Vec3, len: f32) -> Option<(f32, Struck)> {
     let mut best: Option<(f32, Struck)> = None;
     let mut keep = |d: f32, what: Struck| {
         if best.is_none_or(|b| d < b.0) {
@@ -185,9 +195,17 @@ fn first_hit(world: &World, mobs: &Mobs, players: &[(u16, Vec3, Vec3)], s: &Flyi
             keep(d, Struck::Creature(i));
         }
     }
-    for &(id, feet, up) in players {
+    if let Some((c, rad)) = to.keeper
+        && s.owner != Owner::Creature(super::boss::KEEPER_ID)
+    {
+        let t = (c - s.pos).dot(dir);
+        if (0.0..=len).contains(&t) && (s.pos + dir * t - c).length() < rad {
+            keep(t, Struck::Keeper);
+        }
+    }
+    for &(id, feet, up) in to.players {
         let thrower = matches!(s.owner, Owner::Player(_));
-        if s.owner == Owner::Player(id) || thrower && !pvp {
+        if s.owner == Owner::Player(id) || thrower && !to.pvp {
             continue;
         }
         if let Some(d) = mobs::ray_hits_figure(world.spec(), s.pos, dir, len, feet, up) {
@@ -229,7 +247,8 @@ impl Game {
             &host_targets
         };
         let mut hits = Vec::new();
-        let (world, mobs, pvp) = (&self.realm.world, &self.realm.mobs, self.pvp);
+        let to = Targets { players: targets, keeper: self.keeper_ball().filter(|_| self.realm.boss.k.awake()), pvp: self.pvp };
+        let (world, mobs) = (&self.realm.world, &self.realm.mobs);
         self.realm.shots.list.retain_mut(|s| {
             if s.impact.is_some() { return true; }
             if s.kind.def().fishes {
@@ -242,7 +261,7 @@ impl Game {
             fall(self.realm.world.spec(), s, dt);
             let step = s.vel * dt;
             let len = step.length();
-            if let Some((d, what)) = first_hit(world, mobs, targets, s, step / len.max(1e-6), len, pvp) {
+            if let Some((d, what)) = first_hit(world, mobs, &to, s, step / len.max(1e-6), len) {
                 let at = s.pos + step * (d / len.max(1e-6));
                 hits.push((what, s.clone(), at));
                 return false;
@@ -295,8 +314,24 @@ impl Game {
                     self.smoke_note(|| format!("projectile hit {name}: health {hp:.0}"));
                 }
             }
+            Struck::Keeper => {
+                let by = match s.kind {
+                    Shot::KeeperShard => super::boss::machine::Hit::Shard,
+                    k if k.def().arrow.is_some() => super::boss::machine::Hit::Arrow,
+                    _ => super::boss::machine::Hit::Sling,
+                };
+                self.hurt_keeper(s.damage, by);
+            }
+            Struck::Player(id) if s.kind == Shot::KeeperShard && self.shield_facing(id, from) => {
+                // the shield sends the shard back the way it came, into the core
+                let back = -s.vel.normalize_or(Vec3::ZERO);
+                let spec = self.realm.world.spec().clone();
+                self.realm.shots.fire(&spec, Shot::KeeperShard, at + back * block_size(&spec, at) * 0.6, back, 1.0, Owner::Player(id));
+                self.audio.play(Sfx::KeeperClank);
+                if id == 0 { self.receive_hit(blow, true); } else { self.guest_hit(id, blow, true); }
+            }
             Struck::Player(id) => {
-                let arrow = s.kind.def().arrow.is_some();
+                let arrow = s.kind.def().arrow.is_some() || s.kind == Shot::KeeperShard;
                 let hit = if id == 0 { self.receive_hit(blow, arrow) } else { self.guest_hit(id, blow, arrow) };
                 if hit { self.arrow_effect(s, at, Owner::Player(id)); }
             }

@@ -9,7 +9,6 @@
 //! says where it arrived.
 
 use super::*;
-use crate::defs::blocks::WELL_LIGHT;
 use crate::defs::realms::RealmId;
 use crate::net::Msg;
 use wells::Spot;
@@ -62,7 +61,7 @@ impl Game {
         }
         let b = &self.player.body;
         let (t, k) = (b.tile, b.y.floor() as i32);
-        if self.realm.world.get(t, k) != WELL_LIGHT {
+        if !gates::leads_away(self.realm.world.get(t, k)) {
             self.well_lock = false;
             return;
         }
@@ -83,9 +82,10 @@ impl Game {
     /// Where a journey from the well at `from` goes: the realm, the
     /// direction of the arrival, and the partner well if it has one.
     pub(super) fn journey_from(&mut self, from: Spot) -> (RealmId, Vec3, Option<Spot>) {
-        let to = wells::far_realm(from.0);
-        self.ensure_realm(to);
         let partner = self.wells.get(from).and_then(|w| w.partner);
+        let light = self.in_realm(from.0, |g| g.realm.world.get(from.1, from.2).def().leads).flatten();
+        let to = partner.map(|p| p.0).or(light).unwrap_or(from.0.def().wells_to);
+        self.ensure_realm(to);
         let here = self.in_realm(from.0, |g| g.realm.world.grid.center(from.1)).unwrap_or(Vec3::Y);
         let dir = partner.and_then(|p| self.in_realm(to, |g| g.realm.world.grid.center(p.1))).unwrap_or(here);
         (to, dir, partner)
@@ -285,7 +285,7 @@ impl Game {
     }
 }
 
-fn wayglass_top(width: f32, scale: f32) -> f32 {
+pub(super) fn wayglass_top(width: f32, scale: f32) -> f32 {
     // Allow room for the air row as well as food and health.
     if width * 0.5 - 128. * scale < 530. * scale { 39. * scale } else { 14. * scale }
 }
@@ -301,7 +301,7 @@ fn narrow_wayglass_clears_the_vitals() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::defs::blocks::WELLSTONE;
+    use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
 
     fn game() -> Game {
         Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true })

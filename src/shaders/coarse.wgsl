@@ -34,7 +34,7 @@ fn vs_coarse(
     let ao = f32((color >> 24u) & 255u) / 255.0;
 
     var o: CoarseOut;
-    o.clip = u.view_proj * vec4<f32>(wpos, 1.0);
+    o.clip = to_clip(wpos);
     o.wpos = wpos;
     o.normal = normalize(vec3<f32>(nx, ny, nz));
     o.color = vec4<f32>(r, g, b, ao);

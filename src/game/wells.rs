@@ -107,11 +107,6 @@ impl Wells {
     }
 }
 
-/// The realm the wells of realm `r` lead to.
-pub(super) fn far_realm(r: RealmId) -> RealmId {
-    if r == RealmId::SURFACE { RealmId::CORE } else { RealmId::SURFACE }
-}
-
 /// Ring stones missing round centre (t, k), or None when (t, k) cannot be
 /// a centre: it must be open and stand on solid ground.
 pub(super) fn missing_stones(w: &World, t: u32, k: i32) -> Option<usize> {
@@ -286,7 +281,11 @@ impl Game {
     }
 
     /// Build or repair the lit well with centre `c` in the realm in place.
+    /// A gate or way home there is left as it is.
     pub(super) fn build_well(&mut self, c: Cell) {
+        if self.realm.world.get(c.0, c.1).def().leads.is_some() {
+            return;
+        }
         for (t, k, b) in well_cells(&self.realm.world, c) {
             self.change_block(t, k, b);
         }

@@ -264,6 +264,11 @@ mod tests {
             crate::defs::blocks::CINDER_ROCK, crate::defs::blocks::ASH, crate::defs::blocks::VENT_ROCK, crate::defs::blocks::HEARTSTONE_ORE,
             crate::defs::blocks::SEAM_ORE, crate::defs::blocks::SHARD_STALK, crate::defs::blocks::ASH_REED,
         ];
+        // Hollowheart's ground, open once a gate can be opened
+        let hollow_blocks = {
+            use crate::defs::blocks::*;
+            [CHALKSTONE, LUMEN_MOSS, CHIMESTONE, VEILGLASS, SKYQUILL_ORE, LANTERN_BULB]
+        };
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {
             have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));
@@ -273,7 +278,14 @@ mod tests {
 
         loop {
             let mut progress = false;
-            for &b in &natural_blocks {
+            let gate = have.contains(&crate::defs::items::HEARTKEY);
+            // beating the Heartkeeper, which needs a gate opened
+            if gate {
+                for prize in [crate::defs::items::SAILWING, crate::defs::items::KEEPER_TROPHY] {
+                    progress |= have.insert(prize);
+                }
+            }
+            for &b in natural_blocks.iter().chain(hollow_blocks.iter().filter(|_| gate)) {
                 if let Some(drop) = b.def().drop
                     && !have.contains(&drop)
                     && have.iter().any(|&tool| b.def().can_harvest(tool))
@@ -302,6 +314,7 @@ mod tests {
             }
             for b in crate::defs::BLOCKS {
                 if let Some(s) = b.sapling { progress |= have.insert(s); }
+                if let Some((fuel, made)) = b.forge && have.contains(&fuel) { progress |= have.insert(made); }
                 if let Some((_,_,crate::defs::Tick::Grow { produce,.. })) = b.tick
                     && b.drop.is_some_and(|s| have.contains(&s))
                     && have.iter().any(|i| i.def().tool.is_some_and(|t| t.class == crate::defs::ToolClass::Hoe)) {

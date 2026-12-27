@@ -526,6 +526,7 @@ impl Msg {
             Msg::KnownCourts { .. } => 42,
             Msg::MapData { .. } => 43,
             Msg::MapPatch { .. } => 44,
+            Msg::Ending => 45,
         }
     }
 
@@ -549,7 +550,7 @@ impl Msg {
                     w.u16(v.0);
                 }
             }
-            Msg::InitDone | Msg::Bye | Msg::Respawned | Msg::CloseStore => {}
+            Msg::InitDone | Msg::Bye | Msg::Respawned | Msg::CloseStore | Msg::Ending => {}
             Msg::RegionCheck { region, hash } => {
                 w.u32(*region);
                 w.u64(*hash);
@@ -740,6 +741,7 @@ impl Msg {
             28 => Msg::RingBell { cell: r.u64()?, slot: r.u8()? },
             29 => get_moved(&mut r)?,
             30 => Msg::Respawned,
+            45 => Msg::Ending,
             31 => match r.u8()? {
                 0 => Msg::Mode(false),
                 1 => Msg::Mode(true),

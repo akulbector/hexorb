@@ -50,8 +50,34 @@ fn star_layer(sdir: vec3<f32>, scale: f32, threshold: f32, t: f32) -> vec3<f32> 
     return tint * bright * twinkle * ((r0 - threshold) / (1.0 - threshold));
 }
 
+// Inside a hollow realm: the light at the centre, a slowly turning ball
+// with a soft halo, seen from the camera of the inside-out picture.
+fn hollow_sky(ndc: vec2<f32>) -> vec3<f32> {
+    let wp = u.inv_view_proj * vec4<f32>(ndc, 0.5, 1.0);
+    let o = u.hollow.xyz;
+    let d = normalize(wp.xyz / wp.w - o);
+    let radius = sqrt(u.hollow.w) * 0.2;
+    let t = max(-dot(o, d), 0.0);
+    let miss = length(o + d * t) / radius;
+    var col = hollow_haze() + HOLLOW_LIGHT * (0.5 * exp(-miss * 0.9) + 0.6 * exp(-miss * miss * 1.6)) * u.realm.y;
+    if miss < 1.0 {
+        let hit = normalize(o + d * (t - radius * sqrt(1.0 - miss * miss)));
+        let a = u.cam.w * 0.02;
+        let turned = vec3<f32>(hit.x * cos(a) - hit.z * sin(a), hit.y, hit.x * sin(a) + hit.z * cos(a));
+        let bands = noise3(turned * 9.0) * 0.6 + noise3(turned * 23.0) * 0.4;
+        let limb = sqrt(1.0 - miss * miss);
+        let surface = mix(vec3<f32>(1.6, 1.15, 0.62), vec3<f32>(2.2, 2.0, 1.6), smoothstep(0.35, 0.7, bands));
+        col = mix(col, surface * (0.55 + 0.45 * limb) * u.realm.y, smoothstep(1.0, 0.96, miss));
+    }
+    return col;
+}
+
 @fragment
 fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
+    if in_hollow() {
+        let h = hollow_sky(i.ndc);
+        return vec4<f32>(max(tone_map(h) + (hash2(i.clip.xy) - 0.5) / 255.0, vec3<f32>(0.0)), 1.0);
+    }
     let wp = u.inv_view_proj * vec4<f32>(i.ndc, 0.5, 1.0);
     let dir = normalize(wp.xyz / wp.w - u.cam.xyz);
     var col = sky_color_lin(dir);

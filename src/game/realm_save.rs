@@ -82,13 +82,15 @@ impl Game {
         let section = encode(&self.player_realms());
         let wells = self.wells.encode();
         let hearth = hearth::encode(self.kindled);
+        let ending = boss::reward::encode(&self.seen_ending);
         let surface = self.in_realm(RealmId::SURFACE, |g| {
             g.save_courts();
             let kept = &mut g.realm.world.kept_sections;
-            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION);
+            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION && n != boss::reward::SECTION);
             kept.push((SECTION.to_string(), section));
             kept.push((wells::SECTION.to_string(), wells));
             kept.push((hearth::SECTION.to_string(), hearth));
+            kept.push((boss::reward::SECTION.to_string(), ending));
             let entities = g.realm.saved_entities();
             g.realm.world.save_folder(dir, about, &state, &players, &entities)?;
             g.realm.world.save_signs(dir)?;
@@ -124,6 +126,7 @@ impl Game {
     pub(super) fn return_to_saved_realm(&mut self) {
         self.load_wells();
         self.load_hearth();
+        self.load_ending();
         let saved = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION).map(|(_, b)| decode(b));
         self.saved_realms = match saved {
             Some(Ok(m)) => m,

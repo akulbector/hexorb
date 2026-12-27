@@ -50,7 +50,7 @@ impl Game {
         let Role::Host(h) = &self.role else { return };
         let Some(c) = h.clients.iter().find(|c| c.id == id) else { return };
         let standing = c.body.as_ref().is_some_and(|b| w.spec().blocks_between(b.dir, w.grid.center(t)) < 2.0);
-        if w.get(t, k) != WELL_LIGHT || c.journey.is_some() || !standing {
+        if !crate::game::gates::leads_away(w.get(t, k)) || c.journey.is_some() || !standing {
             return;
         }
         let from = (self.realm.id, t, k);

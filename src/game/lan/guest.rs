@@ -261,6 +261,7 @@ impl Game {
             Msg::Sign(cell, line) => self.realm.world.set_sign(cell, line),
             Msg::Chat(line) => self.chat.push(line),
             Msg::Notice { text } => self.say(text),
+            Msg::Ending => self.ending = Some(0.0),
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
             Msg::KnownCourts { courts } => {
                 self.known_courts = courts.into_iter().filter(|&t| self.realm.world.grid.is_tile(t)).collect();
@@ -358,6 +359,7 @@ impl Game {
             mt.track.push(t, pose);
         }
         g.mobs.retain(|id, _| g.mob_seen.contains(id));
+        self.receive_keeper(entities);
         // the host's time of day; small corrections only, so the sky does not jump
         if time.is_finite() {
             let d = time - self.time;

@@ -113,8 +113,24 @@ const fn core_biome(
     plants: &'static [PlantSpec],
     tint: [f32; 3],
 ) -> BiomeDef {
+    BiomeDef { realm: super::realms::RealmId::CORE, ..deep_biome(name, surface, blocks::CINDER_ROCK, plants, tint) }
+}
+
+/// A biome of Hollowheart, which world/hollow.rs picks from its own noise.
+const fn hollow_biome(name: &'static str, surface: Block, plants: &'static [PlantSpec], tint: [f32; 3]) -> BiomeDef {
+    BiomeDef { realm: super::realms::RealmId::HOLLOW, ..deep_biome(name, surface, blocks::CHALKSTONE, plants, tint) }
+}
+
+/// A biome of a realm below the surface, for `realm` to be set.
+const fn deep_biome(
+    name: &'static str,
+    surface: Block,
+    subsurface: Block,
+    plants: &'static [PlantSpec],
+    tint: [f32; 3],
+) -> BiomeDef {
     BiomeDef {
-        realm: super::realms::RealmId::CORE,
+        realm: SURFACE,
         fish: super::items::NOTHING,
         name,
         temp: (0.0, 0.0),
@@ -123,7 +139,7 @@ const fn core_biome(
         spark: (0.0, 0.0),
         weight: 1.0,
         surface,
-        subsurface: blocks::CINDER_ROCK,
+        subsurface,
         shore: surface,
         base_height: 0.0,
         height_amp: 1.0,
@@ -347,6 +363,10 @@ biomes! {
     9 SHARD_GROVE core_biome("Shard Grove", blocks::CINDER_ROCK, &[PlantSpec { block: blocks::EMBER_MOSS, density: 0.03, support: PlantSupport::Dry }], [0.86, 0.66, 1.12]);
     10 ASH_DUNES core_biome("Ash Dunes", blocks::ASH, &[PlantSpec { block: blocks::ASH_REED, density: 0.05, support: PlantSupport::Dry }], [0.92, 0.84, 0.80]);
     11 VENT_RIDGES core_biome("Vent Ridges", blocks::VENT_ROCK, &[], [1.16, 0.52, 0.36]);
+    // Hollowheart's biomes: world/hollow.rs picks them from its own noise.
+    12 GLOW_LAWNS hollow_biome("Glow Lawns", blocks::LUMEN_MOSS, &[PlantSpec { block: blocks::LANTERN_BULB, density: 0.035, support: PlantSupport::Dry }], [0.92, 1.06, 1.04]);
+    13 CHIME_SPIRES hollow_biome("Chime Spires", blocks::LUMEN_MOSS, &[PlantSpec { block: blocks::LANTERN_BULB, density: 0.01, support: PlantSupport::Dry }], [1.04, 0.94, 1.16]);
+    14 GLASS_FLATS hollow_biome("Glass Flats", blocks::VEILGLASS, &[], [0.96, 1.02, 1.18]);
 }
 
 impl Biome {

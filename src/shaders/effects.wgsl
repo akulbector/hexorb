@@ -45,7 +45,7 @@ fn vs_particle(
     }
 
     var o: ParticleOut;
-    o.clip = u.view_proj * vec4<f32>(world_p, 1.0);
+    o.clip = to_clip(world_p);
     o.local = c;
     o.color_alpha = color_alpha;
     o.flags = flags;

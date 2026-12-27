@@ -30,6 +30,8 @@ mod region;
 pub use region::Region;
 pub mod regiongen;
 pub mod structures;
+pub mod heart;
+mod hollow;
 mod residency;
 pub mod stream;
 pub mod weather;

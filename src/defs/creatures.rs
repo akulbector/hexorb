@@ -32,7 +32,7 @@ pub enum Habitat {
     DayGrass,
     Court,
     NightOrCave,
-    /// Cinderdeep, where there is no day or night
+    /// a realm below the surface, where there is no day or night
     Deep,
 }
 
@@ -581,6 +581,51 @@ creatures! {
             limb([0.18,0.4,-0.55],[0.098,0.4,0.105],DUNE_SHELL,-1.),
         ]
     };
+    24 Veilback CreatureDef {
+        mount:None,
+        tame:None, swims:false, farm:None, trade:None,
+        name:"Veilback",half_width:0.36,height:1.9,health:14.,speed:1.6,
+        behaviour:Behaviour::Wander,habitat:Habitat::Deep,biomes:&[GLOW_LAWNS,CHIME_SPIRES],call:Some(Sfx::VeilbackCall),warn:None,release:None,attack:HARMLESS,group:(2,4),sun_damage:0.,shot:None,
+        drops:&[(VEIL_SILK,1,1.),(RAW_MEAT,1,0.6)],
+        // a pale grazer on six long legs with a tall lilac sail along its back
+        model:&[
+            part([0.,1.0,0.],[0.26,0.18,0.55],CHALK_HIDE),
+            part([0.,0.86,0.02],[0.22,0.06,0.45],VEIL),
+            part([0.,1.42,-0.05],[0.03,0.26,0.42],VEIL),
+            part([0.,1.69,-0.05],[0.035,0.02,0.4],LUMEN_GLOW),
+            pair([0.035,1.42,0.16],[0.008,0.22,0.02],LUMEN_GLOW),
+            pair([0.035,1.42,-0.24],[0.008,0.22,0.02],LUMEN_GLOW),
+            part([0.,1.3,0.62],[0.08,0.28,0.08],CHALK_HIDE).raised(0.3),
+            part([0.,1.6,0.8],[0.11,0.1,0.18],CHALK_HIDE).raised(0.3),
+            pair([0.105,1.64,0.88],[0.01,0.03,0.03],LUMEN_GLOW).raised(0.3),
+            limb([0.2,0.42,0.38],[0.05,0.42,0.05],CHALK_HIDE,1.),
+            limb([0.23,0.42,0.],[0.05,0.42,0.05],CHALK_HIDE,-1.),
+            limb([0.2,0.42,-0.38],[0.05,0.42,0.05],CHALK_HIDE,1.),
+        ]
+    };
+    25 Hushhound CreatureDef {
+        mount:None,
+        tame:None, swims:false, farm:None, trade:None,
+        name:"Hushhound",half_width:0.32,height:1.2,health:16.,speed:3.1,
+        behaviour:Behaviour::Chase,habitat:Habitat::Deep,biomes:&[GLOW_LAWNS,CHIME_SPIRES,GLASS_FLATS],call:Some(Sfx::HushhoundCall),warn:Some(Sfx::HushhoundWarn),release:None,
+        attack:Attack{damage:4.,reach:1.3,windup:0.55,cooldown:1.2,knockback:7.,interrupt:true},group:(1,2),sun_damage:0.,shot:None,
+        drops:&[(CHIMESTONE,1,1.),(SKYQUILL,1,0.15)],
+        // an eyeless hunter, low at the shoulders, whose fan of lilac plates
+        // spreads and rings before it lunges
+        model:&[
+            part([0.,0.62,-0.05],[0.27,0.19,0.48],KEEPER_PLATE),
+            part([0.,0.78,0.28],[0.3,0.15,0.18],KEEPER_PLATE),
+            part([0.,0.68,0.64],[0.16,0.13,0.18],CHALK_HIDE).raised(0.4),
+            part([0.,0.62,0.825],[0.1,0.012,0.01],LUMEN_GLOW).raised(0.4),
+            part([0.,1.0,0.15],[0.02,0.2,0.08],VEIL).swelling(0.6),
+            pair([0.12,0.96,0.05],[0.02,0.17,0.07],VEIL).swelling(0.7),
+            pair([0.21,0.9,-0.08],[0.02,0.14,0.06],VEIL).swelling(0.8),
+            part([0.,1.21,0.15],[0.025,0.02,0.085],LUMEN_GLOW).swelling(0.6),
+            limb([0.2,0.22,0.3],[0.065,0.22,0.065],KEEPER_PLATE,1.),
+            limb([0.2,0.22,-0.32],[0.065,0.22,0.065],KEEPER_PLATE,-1.),
+            part([0.,0.7,-0.6],[0.04,0.04,0.14],CHALK_HIDE).raised(0.5),
+        ]
+    };
 }
 
 pub const JOBS:[Kind;6]=[Kind::CordSpinner,Kind::SeedPresser,Kind::SkyFocuser,Kind::MistCurer,Kind::BloomDyer,Kind::HearthBinder];
@@ -611,9 +656,10 @@ pub fn check() -> Result<(), String> {
             ensure!(!k.hostile() && d.tame.is_none() && m.gallop > crate::player::SPRINT_SPEED, "{k:?}: a mount is tame by riding and outruns a sprint");
             ensure!(m.leap >= 1. && (0. ..=1.).contains(&m.swim) && m.seat > 0. && m.settle.0 > 0. && m.settle.1 > 0., "{k:?}: bad mount");
         }
-        let core = d.biomes.iter().filter(|b| b.def().realm == super::realms::RealmId::CORE).count();
+        let below = d.biomes.iter().filter(|b| b.def().realm != super::realms::RealmId::SURFACE).count();
         let deep = d.habitat == Habitat::Deep;
-        ensure!(if deep { core > 0 && core == d.biomes.len() } else { core == 0 }, "{k:?}: core creatures and only they live in core biomes");
+        ensure!(if deep { below > 0 && below == d.biomes.len() } else { below == 0 }, "{k:?}: deep creatures and only they live in the biomes of realms below the surface");
+        ensure!(d.biomes.iter().all(|b| b.def().realm == d.biomes.first().map_or(super::realms::RealmId::SURFACE, |f| f.def().realm)), "{k:?}: a creature lives in one realm");
         for p in d.model {
             ensure!(
                 p.half.iter().all(|v| *v > 0.) && FIGURE_LOOKS.iter().any(|(id, _)| *id == p.look),

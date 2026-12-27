@@ -10,13 +10,14 @@ const LIMIT: usize = 512;
 /// Seconds an uncollected mote lasts.
 const MOTE_LIFE: f32 = 180.;
 
-pub enum Source { Ore, Kiln, Hunt, Birth, Fish, Trade }
+pub enum Source { Ore, Kiln, Hunt, Birth, Fish, Trade, Keeper }
 
 impl Source {
     fn points(self) -> u32 {
         match self {
             Self::Ore => 3, Self::Kiln => 2, Self::Hunt => 7,
             Self::Birth => 5, Self::Fish => 4, Self::Trade => 6,
+            Self::Keeper => 160,
         }
     }
 }

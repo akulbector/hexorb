@@ -2,7 +2,10 @@
 //! description, generator, sky and save folder; this table says how each
 //! one differs. Every world starts on the surface. Cinderdeep is the
 //! planet's core: a smaller sphere hanging in the hollow inside the
-//! planet, under the dark underside of the crust.
+//! planet, under the dark underside of the crust. Hollowheart is the
+//! hollow at the heart of the core, reached through the heart gates of
+//! Cinderdeep: a small world drawn inside out, whose ground curves up all
+//! round a light at its centre.
 //!
 //! To add a realm: add a row at the end of `REALMS` with the next id, a
 //! generator (see `world::regiongen::generate_region`) and a sky (see
@@ -25,6 +28,8 @@ pub enum Generator {
     Surface,
     /// the core's cinder plains, shard groves, ash dunes and vents
     Core,
+    /// Hollowheart's lawns, chime spires, glass flats and the keep
+    Hollow,
 }
 
 /// What lights a realm and what its sky shows.
@@ -35,6 +40,17 @@ pub enum Sky {
     /// the crust's underside overhead, lit by glowing seams that brighten
     /// and dim slowly; no day or night and no shadows
     Vault,
+    /// the realm is drawn inside out (render/hollow.rs): its ground curves
+    /// up all round and a light hangs at the centre; no day or night and
+    /// no shadows
+    Hollow,
+}
+
+impl Sky {
+    /// Whether the realm has a sun, and so day, night and shadows.
+    pub fn has_sun(self) -> bool {
+        self == Sky::Sun
+    }
 }
 
 pub struct RealmDef {
@@ -54,6 +70,8 @@ pub struct RealmDef {
     /// keep only the regions near players loaded, even on a sphere small
     /// enough to hold whole, so the realm leaves memory when it is empty
     pub always_streams: bool,
+    /// the realm a well lit here leads to
+    pub wells_to: RealmId,
 }
 
 fn same_freq(freq: usize) -> usize {
@@ -68,6 +86,12 @@ fn core_freq(freq: usize) -> usize {
     (freq / 2).clamp(40, 160)
 }
 
+/// Hollowheart is the smallest sphere there is at every size, so seen from
+/// inside its far side is close overhead.
+fn hollow_freq(_: usize) -> usize {
+    40
+}
+
 pub const REALMS: &[RealmDef] = &[
     RealmDef {
         name: "Surface",
@@ -78,6 +102,7 @@ pub const REALMS: &[RealmDef] = &[
         sky: Sky::Sun,
         weather: true,
         always_streams: false,
+        wells_to: RealmId(1),
     },
     RealmDef {
         name: "Cinderdeep",
@@ -88,6 +113,18 @@ pub const REALMS: &[RealmDef] = &[
         sky: Sky::Vault,
         weather: false,
         always_streams: true,
+        wells_to: RealmId(0),
+    },
+    RealmDef {
+        name: "Hollowheart",
+        folder: "realms/hollowheart",
+        seed_salt: 0x4011_0EA7_0000_0002,
+        freq: hollow_freq,
+        generator: Generator::Hollow,
+        sky: Sky::Hollow,
+        weather: false,
+        always_streams: false,
+        wells_to: RealmId(1),
     },
 ];
 
@@ -96,6 +133,8 @@ impl RealmId {
     pub const SURFACE: RealmId = RealmId(0);
     /// The core realm, Cinderdeep.
     pub const CORE: RealmId = RealmId(1);
+    /// The hollow at the heart of the core, Hollowheart.
+    pub const HOLLOW: RealmId = RealmId(2);
 
     /// The realm with this stored number, if this version has it.
     pub fn known(n: u8) -> Option<RealmId> {
@@ -126,6 +165,7 @@ pub fn check() -> Result<(), String> {
             ensure!((r.freq)(s.freq) >= 40, "{}: a sphere smaller than the Small planet has layers too thick", r.name);
         }
         ensure!(!REALMS[..i].iter().any(|o| o.folder == r.folder || o.seed_salt == r.seed_salt), "{}: folder and seed must differ from every other realm", r.name);
+        ensure!(RealmId::known(r.wells_to.0).is_some_and(|to| to.0 as usize != i), "{}: wells lead to another realm", r.name);
     }
     Ok(())
 }

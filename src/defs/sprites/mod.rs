@@ -16,6 +16,7 @@ mod gear;
 mod signals;
 mod tack;
 mod terrain;
+mod heart;
 mod things;
 
 pub use blocks::*;
@@ -24,6 +25,7 @@ pub use gear::*;
 pub use signals::*;
 pub use tack::*;
 pub use terrain::*;
+pub use heart::*;
 pub use things::*;
 
 pub const SIZE: usize = 16;

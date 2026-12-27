@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 26;
+pub const PROTOCOL: u32 = 27;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -248,6 +248,8 @@ pub enum Msg {
     /// guest -> host: the guest died and now stands at its spawn point on
     /// the surface
     Respawned,
+    /// host -> guest: the Heartkeeper fell; show the ending
+    Ending,
     /// guest -> host: open the storage container at `cell`
     OpenStore { cell: StoreKey },
     /// guest -> host: closed the open storage container

@@ -2,6 +2,8 @@
 //!
 //! Every voice uses fixed-size state with zero heap allocation per sample.
 
+mod heart;
+
 #[derive(Clone, Copy, Debug)]
 pub enum Sfx {
     /// footstep; brightness 0 (soft ground) .. 1 (stone)
@@ -57,6 +59,22 @@ pub enum Sfx {
     MiteHiss(f32),
     /// a signal chime struck: loudness, and its note 0..8 up a scale
     Chime(f32, u8),
+    /// Veilback: an airy two-note whistle
+    VeilbackCall(f32),
+    /// Hushhound: a low breathy hum
+    HushhoundCall(f32),
+    /// Hushhound wind-up: its plates ringing faster and higher
+    HushhoundWarn(f32),
+    /// the Heartkeeper's tell before an attack (`boss::Attack` as u8)
+    KeeperTell(u8),
+    /// the Heartkeeper striking the ground or loosing a wave
+    KeeperBoom,
+    /// a blow glancing off the Heartkeeper's closed plates
+    KeeperClank,
+    /// the Heartkeeper's cry when it changes stage or falls
+    KeeperCry,
+    /// a heart gate opening
+    GateOpen,
 }
 
 #[derive(Clone, Copy)]
@@ -241,6 +259,14 @@ impl SfxPool {
             Sfx::WaderHoot(_) | Sfx::RamSnort(_) | Sfx::RamStamp(_) | Sfx::ShellChime(_) | Sfx::MiteHiss(_) => {
                 Self::deep_voice(v, s)
             }
+            Sfx::VeilbackCall(_)
+            | Sfx::HushhoundCall(_)
+            | Sfx::HushhoundWarn(_)
+            | Sfx::KeeperTell(_)
+            | Sfx::KeeperBoom
+            | Sfx::KeeperClank
+            | Sfx::KeeperCry
+            | Sfx::GateOpen => heart::push(v, s),
             Sfx::Chime(g, note) => {
                 const SCALE: [f32; 8] = [523.3, 587.3, 659.3, 784.0, 880.0, 1046.5, 1174.7, 1318.5];
                 let f = SCALE[note as usize % SCALE.len()];

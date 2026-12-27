@@ -75,6 +75,8 @@ impl Game {
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
             || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
+            || block.forge.is_some_and(|(fuel, _)| fuel == self.held())
+            || self.realm.world.get(cell.0, cell.1) == crate::defs::blocks::TETHER_STONE
             || self.held().def().bucket.is_some()
             || self.held().def().compost
             || hoe(self.held())
@@ -187,6 +189,21 @@ pub(super) fn use_cell(
             && inv.take_from_slot(slot, 1).is_some()
             && w.set_edit(t, k, world::Voxel::new(soil, color));
     }
+    if soil == crate::defs::blocks::TETHER_STONE {
+        // the keeper notices the stone go dark and is dragged down (boss)
+        return w.set_edit(t, k, crate::defs::blocks::TETHER_SPENT);
+    }
+    if let Some((fuel, made)) = soil.def().forge {
+        // the item is changed in place, so a full pack never loses it
+        if item != fuel || inv.take_from_slot(slot, 1).is_none() {
+            return false;
+        }
+        if inv.add(made, 1) > 0 {
+            inv.add(fuel, 1);
+            return false;
+        }
+        return true;
+    }
     if let Some((fuel, lit)) = soil.def().kindle {
         return item == fuel && inv.take_from_slot(slot, 1).is_some() && w.set_edit(t, k, lit);
     }
@@ -271,5 +288,19 @@ mod tests {
             assert!(world::is_source(w.voxel(100, 51)));
             assert_eq!(inv.hotbar_item(0), craft::BUCKET);
         }
+    }
+    #[test]
+    fn a_cinder_held_to_the_lit_hearth_becomes_a_hearth_ember() {
+        use crate::defs::{blocks, items};
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let p = player::Body::new(&w, w.grid.center(100), 51., 0.3, 1.8);
+        let mut inv = Inventory::new();
+        inv.add(items::CINDER, 2);
+        w.set_edit(100, 51, blocks::HEARTH);
+        assert!(!use_cell(&mut w, &mut inv, 0, &p, (100, 51)), "a cold hearth forges nothing");
+        w.set_edit(100, 51, blocks::HEARTH_LIT);
+        assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        assert_eq!((inv.count(items::CINDER), inv.count(items::HEARTH_EMBER)), (1, 1));
+        assert_eq!(w.get(100, 51), blocks::HEARTH_LIT, "the hearth burns on");
     }
 }

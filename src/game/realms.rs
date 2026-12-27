@@ -76,6 +76,8 @@ impl Game {
             let busy = matches!(&self.role, Role::Host(h) if h.clients.iter().any(|c| c.realm == id));
             if busy {
                 self.in_realm(id, |g| g.simulate_unseen(dt));
+            } else {
+                self.away[i].boss.k.rest();
             }
         }
     }
@@ -88,6 +90,7 @@ impl Game {
         self.update_drops(dt);
         self.update_shots(dt);
         self.update_rafts(dt);
+        self.step_keeper(dt);
         self.guest_needs(dt);
         if self.sim_steps.is_multiple_of(4) {
             self.step_held_maps();
@@ -145,6 +148,11 @@ impl Game {
             self.ensure_realm(id);
             let Some(i) = self.away.iter().position(|r| r.id == id) else { return };
             std::mem::swap(&mut self.realm, &mut self.away[i]);
+            // a keeper left with nobody to fight heals and rests
+            let left = self.away[i].id;
+            if !matches!(&self.role, Role::Host(h) if h.clients.iter().any(|c| c.realm == left)) {
+                self.away[i].boss.k.rest();
+            }
             if self.realm.stream.as_ref().is_some_and(|s| s.is_stopping()) {
                 self.realm.stream = None;
             }

@@ -8,7 +8,8 @@
 //!   `FIGURE_LOOKS`;
 //! - 210 to 215: companion collars, one per dye colour;
 //! - 216 to 239: shared item icon colours, for loose items;
-//! - 240 to 249: dig damage stages, drawn by their own shader entry point.
+//! - 240 to 249: dig damage stages, drawn by their own shader entry point;
+//! - 250 to 255: more figure parts, from `FIGURE_LOOKS`.
 //!
 //! The index also seeds the per-pixel noise, so changing a block's id or a
 //! figure part's index changes its speckle.
@@ -221,6 +222,14 @@ pub const DUNE_CREST: Material = 206;
 pub const HEART_WORN: Material = 207;
 pub const RAM_HIDE: Material = 208;
 pub const SEAM_GLOW: Material = 209;
+/// The first figure look past the dig damage stages.
+pub const LATE_FIGURE_BASE: usize = 250;
+pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
+pub const LUMEN_GLOW: Material = (LATE_FIGURE_BASE + 1) as Material;
+pub const VEIL: Material = (LATE_FIGURE_BASE + 2) as Material;
+pub const KEEPER_PLATE: Material = (LATE_FIGURE_BASE + 3) as Material;
+pub const KEEPER_CORE: Material = (LATE_FIGURE_BASE + 4) as Material;
+pub const SAIL_WORN: Material = (LATE_FIGURE_BASE + 5) as Material;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -274,6 +283,12 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (TUNIC + 3, Look::flat([0.85, 0.40, 0.90])),
     (RAM_HIDE, Look::speckle([0.36, 0.31, 0.29], 0.7, 0.4)),    // slag ram hide
     (SEAM_GLOW, Look::flat([1.0, 0.76, 0.34]).glowing()),      // seams and eyes of core creatures
+    (CHALK_HIDE, Look::speckle([0.88, 0.84, 0.82], 0.88, 0.16)), // Hollowheart creatures' hides
+    (LUMEN_GLOW, Look::flat([0.52, 0.98, 0.86]).glowing()),     // their glowing marks and eyes
+    (VEIL, Look::speckle([0.72, 0.62, 0.94], 0.82, 0.25)),      // veilback sails, hushhound plates
+    (KEEPER_PLATE, Look::speckle([0.22, 0.18, 0.40], 0.8, 0.3)), // the Heartkeeper's plates
+    (KEEPER_CORE, Look::flat([1.0, 0.92, 0.66]).glowing()),     // the Heartkeeper's core and trim
+    (SAIL_WORN, Look::speckle([0.92, 0.90, 0.98], 0.9, 0.12)),  // the sailwing worn
 ];
 
 /// One palette entry as the shader reads it.
@@ -368,7 +383,8 @@ mod tests {
             assert!((drop_material(crate::craft::Item(i as u16)) as usize)<CRACK_MATERIAL_BASE);
         }
         for (i, (m, _)) in FIGURE_LOOKS.iter().enumerate() {
-            assert!((FIGURE_MATERIAL_BASE..COLLAR as usize).contains(&(*m as usize)), "figure look {m} outside its range");
+            let m_at = *m as usize;
+            assert!((FIGURE_MATERIAL_BASE..COLLAR as usize).contains(&m_at) || m_at >= LATE_FIGURE_BASE, "figure look {m} outside its range");
             assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");
         }
         assert!(super::super::BLOCKS.len() <= FIGURE_MATERIAL_BASE);

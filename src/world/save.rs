@@ -47,11 +47,13 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Version 3 makes trees and ore veins depend only on nearby tiles, so whole
 /// regions can be made on their own. Version 5 adds ruined wells, version 6
 /// adds the ember hearth in Cinderdeep, and version 7 adds mines, vaults,
-/// wrecks, watchcairns, sun spires and court banner spires.
-pub const GENERATOR_VERSION: u32 = 9;
+/// wrecks, watchcairns, sun spires and court banner spires. Version 10
+/// adds the three heart gates in Cinderdeep and the Hollowheart realm.
+pub const GENERATOR_VERSION: u32 = 10;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
-/// version 6 changes only the core, so edits from version 2 are kept.
+/// versions 6 and 10 change only the core and add a realm, so edits from
+/// version 2 are kept.
 pub const OLDEST_KEPT_GENERATOR: u32 = 2;
 
 mod section {

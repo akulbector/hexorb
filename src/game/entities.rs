@@ -148,7 +148,8 @@ impl super::realm::Realm {
         let creatures = self.mobs.list.iter().map(|m| mob_entity(spec, m, saving));
         let shots = self.shots.list.iter().map(shots::shot_entity);
         let rafts = self.rafts.list.iter().map(|r| raft::raft_entity(spec, r));
-        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).chain(self.motes.snapshots(saving)).collect()
+        let keeper = (self.id == crate::defs::realms::RealmId::HOLLOW).then(|| boss::keeper_entity(spec, &self.boss));
+        creatures.chain(self.drops.list.iter().map(|d| drop_entity(spec, d))).chain(shots).chain(rafts).chain(self.motes.snapshots(saving)).chain(keeper).collect()
     }
 
     /// Put saved or parked entities back; malformed and repeated ones are skipped.
@@ -159,6 +160,10 @@ impl super::realm::Realm {
                 continue;
             }
             if self.motes.restore(e) {
+                continue;
+            }
+            if let Some(b) = boss::read_keeper(e) {
+                self.boss = b;
                 continue;
             }
             if let Some(d) = read_drop(&self.world, e) {
@@ -268,7 +273,7 @@ mod tests {
 
     #[test]
     fn every_kind_of_entity_has_its_own_kind_number() {
-        let others = [ITEM_KIND, shots::SHOT_KIND, raft::RAFT_KIND, experience::MOTE];
+        let others = [ITEM_KIND, shots::SHOT_KIND, raft::RAFT_KIND, experience::MOTE, boss::KEEPER_KIND];
         assert_eq!(others.iter().collect::<HashSet<_>>().len(), others.len());
         assert!(others.iter().all(|&k| Kind::from_net_kind(k).is_none()));
     }

@@ -78,6 +78,11 @@ impl Game {
                 .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
                 .map(|(i, _)| i)
         };
+        let keeper = self.keeper_ball().filter(|_| !self.orbit && self.target_mob.is_none() && self.realm.boss.k.awake());
+        self.target_keeper = keeper.is_some_and(|(c, r)| {
+            let t = (c - eye).dot(look);
+            (0.0..=hit_reach + r).contains(&t) && (eye + look * t - c).length() < r && block_dist.is_none_or(|bd| t < bd)
+        });
         self.target_raft = if self.orbit || self.target_mob.is_some() {
             None
         } else {
@@ -112,7 +117,7 @@ impl Game {
             self.break_raft(rid);
             return;
         }
-        if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none()
+        if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
             && let Some((cell, _)) = self.target
         {
             self.break_cell(cell);
@@ -123,7 +128,7 @@ impl Game {
         }
         let falling = combat::falling(self.player.body.on_ground, self.player.body.vy);
         let blow = combat::armed(&self.inv, self.hotbar, falling, self.player.up());
-        if self.target_mob.is_none() && self.target_player.is_none() {
+        if self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper {
             if self.dig.is_none() && self.hand_swing == 0.0 {
                 self.hand_swing = 0.01;
             }
@@ -134,7 +139,9 @@ impl Game {
         self.recovery.fought();
         self.wear_held_tool(1);
         self.audio.play(Sfx::MobHurt);
-        if let (None, Some(pid)) = (self.target_mob, self.target_player) {
+        if self.target_keeper {
+            self.swing_at_keeper(blow);
+        } else if let (None, Some(pid)) = (self.target_mob, self.target_player) {
             if let Some(r) = self.remotes.iter().find(|r| r.id == pid) {
                 let pos = r.feet + r.up * 1.0;
                 self.particles.emit(crate::particles::ParticleKind::MobHit, pos, None, self.settings.particles, r.tile);
@@ -177,7 +184,7 @@ impl Game {
 
     pub(super) fn dig_block(&mut self, dt: f32) {
         if self.creative { return; }
-        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
+        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);

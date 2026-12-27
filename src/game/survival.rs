@@ -5,6 +5,8 @@ pub(super) const EAT: u8 = 1;
 pub(super) const RUN: u8 = 2;
 const DIG: u8 = 4;
 const FIGHT: u8 = 8;
+/// gliding on a sailwing
+pub(super) const GLIDE: u8 = 16;
 
 #[derive(Default)]
 pub(super) struct Needs {
@@ -116,6 +118,9 @@ impl Game {
         if self.attack_cd > 0. || self.drawn > 0. {
             a |= FIGHT;
         }
+        if self.player.gliding {
+            a |= GLIDE;
+        }
         a
     }
 
@@ -178,8 +183,10 @@ impl Game {
                         knockback: 0.,
                     });
                 }
+                let gliding = p.activity & GLIDE != 0 && glide::can_glide(&c.inv);
                 if c.needs
                     .chew(dt, p.activity, p.slot as usize, &mut c.inv, true)
+                    | (gliding && glide::wear(&mut c.inv, &mut c.glide_secs, dt))
                 {
                     c.sync_inventory();
                 }

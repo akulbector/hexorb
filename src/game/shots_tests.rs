@@ -119,8 +119,8 @@ fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
     let targets = g.shot_targets();
     let s = Flying { impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
     let down = -g.player.up();
-    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, false).map(|h| h.1), Some(Struck::Terrain));
-    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &targets, &s, down, 4.0, true).map(|h| h.1), Some(Struck::Player(0)));
+    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, pvp: false }, &s, down, 4.0).map(|h| h.1), Some(Struck::Terrain));
+    assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, pvp: true }, &s, down, 4.0).map(|h| h.1), Some(Struck::Player(0)));
 }
 
 #[test]

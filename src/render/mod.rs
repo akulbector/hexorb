@@ -16,6 +16,7 @@ pub(crate) use capture::write_png;
 mod frame;
 mod pipelines;
 mod shadow_pass;
+pub mod hollow;
 pub mod shadows;
 pub mod trans;
 
@@ -47,6 +48,9 @@ pub struct Uniforms {
     /// x: 1 under a realm's vault, 0 under open sky; y: brightness of the
     /// vault's glowing seams
     pub realm: [f32; 4],
+    /// xyz: the camera in the inside-out picture of a hollow realm; w: the
+    /// inversion constant, 0 when the realm is drawn as stored (hollow.rs)
+    pub hollow: [f32; 4],
     pub lights: [[f32; 4]; 8],
 }
 

@@ -263,9 +263,10 @@ impl<'a> Scratch<'a> {
 /// Generate region `r`: its cells and column tables, and its geometry.
 pub fn generate_region(ctx: &GenCtx, r: usize) -> (Region, Arc<RegionGeo>) {
     let geo = Arc::new(RegionGeo::build(&ctx.lat, r));
-    if ctx.realm.def().generator == crate::defs::realms::Generator::Core {
-        let region = super::core::generate(ctx, &geo);
-        return (region, geo);
+    match ctx.realm.def().generator {
+        crate::defs::realms::Generator::Core => return (super::core::generate(ctx, &geo), geo),
+        crate::defs::realms::Generator::Hollow => return (super::hollow::generate(ctx, &geo), geo),
+        crate::defs::realms::Generator::Surface => {}
     }
     let lay = ctx.spec.layers as usize;
     let mut s = Scratch::new(ctx, geo.clone(), None);

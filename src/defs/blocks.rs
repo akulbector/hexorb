@@ -3,6 +3,7 @@
 
 use super::looks::{Look, Material, Pattern, FIGURE_MATERIAL_BASE};
 use super::items::{self, Item};
+use super::realms::RealmId;
 
 mod signal;
 pub use signal::{Signal, SIGNAL_RANGE};
@@ -148,6 +149,12 @@ pub struct BlockDef {
     /// the block it turns into when its signal changes, such as a lamp
     /// and the same lamp lit
     pub flip: Option<Block>,
+    /// a click with the first item takes one and gives the second, as a
+    /// cinder held to the kindled hearth comes away as a hearth ember
+    pub forge: Option<(Item, Item)>,
+    /// the light of a journey that leads to this realm, as a gate's does;
+    /// well light leads wherever its realm's wells lead (`RealmDef::wells_to`)
+    pub leads: Option<RealmId>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -212,6 +219,8 @@ const SOLID: BlockDef = BlockDef {
     marker: false,
     signal: None,
     flip: None,
+    forge: None,
+    leads: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -706,13 +715,13 @@ blocks! {
     80 SEAM_LAMP BlockDef {name:"Seam lamp",drop:Some(items::SEAM_LAMP),hardness:1.2,light:15,look:Look::speckle(SEAM_GOLD,0.92,0.1).with(Pattern::Bricks,[0.30,0.14,0.08],[0.;3]).glowing(),colour:SEAM_GOLD,sound:Sound::Stone,..SOLID};
     // A ring of wellstone round one open cell is a well; a bell lights it (game/wells.rs).
     81 WELLSTONE BlockDef {name:"Wellstone",drop:Some(items::WELLSTONE),hardness:5.0,tool:ToolClass::Pick,min_tier:2,look:Look::speckle([0.34,0.40,0.42],0.86,0.14).with(Pattern::Bricks,[0.14,0.20,0.22],[0.;3]),colour:[0.34,0.40,0.42],sound:Sound::Stone,..SOLID};
-    82 WELL_LIGHT BlockDef {name:"Well light",solid:false,opaque:false,translucent:true,spawn_on:false,dim:0,light:15,hardness:UNBREAKABLE,look:Look::flat(WELL_GLOW).with(Pattern::Pane,WELL_GLOW,[0.;3]).glowing(),colour:WELL_GLOW,..SOLID};
+    82 WELL_LIGHT BlockDef {name:"Well light",..WELL_LIGHT_ROW};
     83 BRAZIER BlockDef {name:"Brazier",hardness:UNBREAKABLE,light:5,kindle:Some((items::CINDER,BRAZIER_LIT)),look:Look::flat([0.20,0.07,0.04]).with(Pattern::Molten,[0.85,0.36,0.10],[0.;3]).glowing(),colour:[0.22,0.17,0.15],sound:Sound::Stone,..SOLID};
     // a lit brazier burns for 1200 steps, twenty seconds
     84 BRAZIER_LIT BlockDef {name:"Lit brazier",hardness:UNBREAKABLE,light:14,tick:Some((1200,0,Tick::Burnout(BRAZIER))),look:Look::flat([0.95,0.40,0.10]).with(Pattern::Molten,[1.0,0.80,0.36],[0.;3]).glowing(),colour:[0.95,0.40,0.10],sound:Sound::Stone,..SOLID};
     85 BRAZIER_KINDLED BlockDef {name:"Kindled brazier",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.70,0.25]).with(Pattern::Molten,[1.0,0.93,0.62],[0.;3]).glowing(),colour:[1.0,0.70,0.25],sound:Sound::Stone,..SOLID};
     86 HEARTH BlockDef {name:"Cold hearth",hardness:UNBREAKABLE,look:Look::speckle([0.30,0.12,0.12],0.75,0.35).with(Pattern::Flecks,[0.62,0.24,0.16],[0.;3]),colour:[0.30,0.12,0.12],sound:Sound::Stone,..SOLID};
-    87 HEARTH_LIT BlockDef {name:"Kindled hearth",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.52,0.20]).with(Pattern::Molten,[1.0,0.95,0.70],[0.;3]).glowing(),colour:[1.0,0.52,0.20],sound:Sound::Stone,..SOLID};
+    87 HEARTH_LIT BlockDef {name:"Kindled hearth",forge:Some((items::CINDER,items::HEARTH_EMBER)),hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.52,0.20]).with(Pattern::Molten,[1.0,0.95,0.70],[0.;3]).glowing(),colour:[1.0,0.52,0.20],sound:Sound::Stone,..SOLID};
     88 CRATE BlockDef {
         name: "Hex crate",
         drop: Some(items::CRATE),
@@ -909,6 +918,60 @@ blocks! {
             Look::speckle([0.52, 0.34, 0.20], 0.85, 0.16).with(Pattern::Rings, [0.90, 0.72, 0.32], [0.36, 0.22, 0.12]),
         )
     };
+    // Hollowheart (world/hollow.rs) and the heart gates of Cinderdeep.
+    121 CHALKSTONE BlockDef { name: "Chalkstone", drop: Some(items::CHALKSTONE), hardness: 2.2, tool: ToolClass::Pick, min_tier: 1,
+        look: Look::speckle(CHALK, 0.88, 0.14), colour: CHALK, sound: Sound::Stone, ..SOLID };
+    122 LUMEN_MOSS BlockDef { name: "Lumen moss", drop: Some(items::CHALKSTONE), hardness: 0.8, tool: ToolClass::Shovel, light: 3,
+        look: Look::speckle(LUMEN, 0.82, 0.3).with(Pattern::Capped, LUMEN, CHALK), colour: LUMEN, ..SOLID };
+    123 CHALK_BRICK BlockDef { name: "Chalk brick", drop: Some(items::CHALK_BRICK), hardness: 3.0, tool: ToolClass::Pick, min_tier: 1,
+        look: Look::speckle([0.90, 0.86, 0.80], 0.92, 0.1).with(Pattern::Bricks, [0.62, 0.56, 0.66], [0.0; 3]), colour: [0.90, 0.86, 0.80], sound: Sound::Stone, ..SOLID };
+    124 CHIMESTONE BlockDef { name: "Chimestone", drop: Some(items::CHIMESTONE), hardness: 2.4, tool: ToolClass::Pick, min_tier: 1, light: 4,
+        look: Look::speckle([0.66, 0.58, 0.86], 0.88, 0.12).with(Pattern::Rings, [0.86, 0.80, 0.98], [0.56, 0.46, 0.80]), colour: [0.66, 0.58, 0.86], sound: Sound::Stone, ..SOLID };
+    125 LANTERN_BULB BlockDef { name: "Lantern bulb", light: 10,
+        look: Look::speckle([0.34, 0.62, 0.58], 0.84, 0.22).with(Pattern::Plant, [1.0, 0.90, 0.56], [4., 0., 0.]).glowing(), colour: [1.0, 0.90, 0.56], ..PLANT };
+    126 VEILGLASS BlockDef { name: "Veilglass", drop: Some(items::VEILGLASS), hardness: 1.6, tool: ToolClass::Pick, light: 2,
+        look: Look::speckle([0.70, 0.84, 0.94], 0.9, 0.12).with(Pattern::Flecks, [0.96, 0.98, 1.0], [0.0; 3]), colour: [0.70, 0.84, 0.94], sound: Sound::Stone, ..SOLID };
+    127 SKYQUILL_ORE BlockDef { name: "Skyquill ore", drop: Some(items::SKYQUILL), hardness: 4.2, tool: ToolClass::Pick, min_tier: 3, light: 7,
+        look: Look::speckle(CHALK, 0.85, 0.2).with(Pattern::Flecks, QUILL_BLUE, [0.0; 3]).glowing(), colour: QUILL_BLUE, sound: Sound::Stone, ..SOLID };
+    128 GATE_STONE BlockDef { name: "Gate stone", hardness: UNBREAKABLE,
+        look: Look::speckle([0.16, 0.13, 0.30], 0.86, 0.14).with(Pattern::Bricks, GATE_GOLD, [0.0; 3]), colour: [0.16, 0.13, 0.30], sound: Sound::Stone, ..SOLID };
+    129 GATE_SOCKET BlockDef { name: "Empty socket", hardness: UNBREAKABLE, light: 4, kindle: Some((items::HEARTKEY, GATE_SOCKET_SET)),
+        look: Look::speckle([0.10, 0.08, 0.20], 0.8, 0.2).with(Pattern::Rings, GATE_GOLD, [0.05, 0.04, 0.10]).glowing(), colour: [0.16, 0.13, 0.30], sound: Sound::Stone, ..SOLID };
+    130 GATE_SOCKET_SET BlockDef { name: "Set socket", hardness: UNBREAKABLE, light: 13,
+        look: Look::flat([1.0, 0.90, 0.62]).with(Pattern::Rings, [1.0, 0.98, 0.86], [0.86, 0.62, 0.96]).glowing(), colour: [1.0, 0.90, 0.62], sound: Sound::Stone, ..SOLID };
+    131 GATE_LIGHT BlockDef { name: "Gate light", leads: Some(RealmId::HOLLOW), ..WELL_LIGHT_ROW.lit(GATE_GLOW) };
+    132 HOME_LIGHT BlockDef { name: "Homeward light", leads: Some(RealmId::SURFACE), ..WELL_LIGHT_ROW.lit(HOME_GLOW) };
+    133 TETHER_STONE BlockDef { name: "Tether stone", hardness: UNBREAKABLE, light: 12,
+        look: Look::flat([0.98, 0.86, 0.52]).with(Pattern::Molten, [1.0, 0.98, 0.90], [0.0; 3]).glowing(), colour: [0.98, 0.86, 0.52], sound: Sound::Stone, ..SOLID };
+    134 TETHER_SPENT BlockDef { name: "Spent tether stone", hardness: UNBREAKABLE, tick: Some((1800, 0, Tick::Burnout(TETHER_STONE))),
+        look: Look::speckle([0.36, 0.32, 0.40], 0.85, 0.2).with(Pattern::Flecks, [0.70, 0.62, 0.42], [0.0; 3]), colour: [0.36, 0.32, 0.40], sound: Sound::Stone, ..SOLID };
+    135 HEART_ALTAR BlockDef { name: "Heart altar", hardness: UNBREAKABLE, light: 6, kindle: Some((items::HEARTKEY, HEART_ALTAR_SET)),
+        look: Look::speckle([0.86, 0.82, 0.92], 0.9, 0.1).with(Pattern::Capped, [0.98, 0.84, 0.50], [0.36, 0.30, 0.50]).glowing(), colour: [0.86, 0.82, 0.92], sound: Sound::Stone, ..SOLID };
+    136 HEART_ALTAR_SET BlockDef { name: "Lit heart altar", hardness: UNBREAKABLE, light: 15,
+        look: Look::flat([1.0, 0.92, 0.66]).with(Pattern::Molten, [1.0, 1.0, 0.92], [0.0; 3]).glowing(), colour: [1.0, 0.92, 0.66], sound: Sound::Stone, ..SOLID };
+    137 KEEPER_TROPHY BlockDef { name: "Keeper's crown", drop: Some(items::KEEPER_TROPHY), hardness: 1.5, tool: ToolClass::Pick, light: 11,
+        look: Look::flat([0.96, 0.84, 0.46]).with(Pattern::Rings, [1.0, 0.96, 0.80], [0.70, 0.52, 0.90]).glowing(), colour: [0.96, 0.84, 0.46], sound: Sound::Stone, ..SOLID };
+    138 QUILL_LAMP BlockDef { name: "Quill lamp", drop: Some(items::QUILL_LAMP), hardness: 0.8, tool: ToolClass::Pick, light: 15,
+        look: Look::speckle(QUILL_BLUE, 0.9, 0.1).with(Pattern::Bricks, [0.90, 0.86, 0.80], [0.0; 3]).glowing(), colour: QUILL_BLUE, sound: Sound::Stone, ..SOLID };
+}
+
+const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
+const LUMEN: [f32; 3] = [0.52, 0.90, 0.82];
+const QUILL_BLUE: [f32; 3] = [0.62, 0.92, 1.0];
+const GATE_GOLD: [f32; 3] = [0.92, 0.74, 0.36];
+/// the glow of an open heart gate's light
+pub const GATE_GLOW: [f32; 3] = [1.0, 0.82, 0.96];
+/// the glow of the light that leads home from Hollowheart
+pub const HOME_GLOW: [f32; 3] = [0.80, 1.0, 0.62];
+
+/// The row every travel light is made from.
+const WELL_LIGHT_ROW: BlockDef = BlockDef {name:"",solid:false,opaque:false,translucent:true,spawn_on:false,dim:0,light:15,hardness:UNBREAKABLE,look:Look::flat(WELL_GLOW).with(Pattern::Pane,WELL_GLOW,[0.;3]).glowing(),colour:WELL_GLOW,..SOLID};
+
+impl BlockDef {
+    /// This row drawn and lit in colour `glow`.
+    const fn lit(self, glow: [f32; 3]) -> BlockDef {
+        BlockDef { look: Look::flat(glow).with(Pattern::Pane, glow, [0.; 3]).glowing(), colour: glow, ..self }
+    }
 }
 
 impl Block {
@@ -988,6 +1051,7 @@ pub fn check() -> Result<(), String> {
             ensure!(o.flip == Some(Block(i as u16)) && o.drop == d.drop && o.solid == d.solid, "{n}: a block and its flipped form turn into each other and drop the same item");
         }
         ensure!(d.signal.is_none() || (d.fixture.is_none() && d.climb.is_none() && !d.marker && d.shape == Shape::Full), "{n}: signal parts are drawn by the signal mesher");
+        ensure!(d.leads.is_none() || (!d.solid && !d.breakable()), "{n}: a travel light can be walked into and not dug");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

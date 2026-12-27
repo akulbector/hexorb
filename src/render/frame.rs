@@ -317,6 +317,9 @@ impl Renderer {
     fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
         let planes = view_planes(frame.view_proj);
         let horizon = HorizonCull::new(frame.cam, self.horizon_radii);
+        // inside out, every chunk is in view of the centre and none is
+        // behind a horizon, and the frustum holds the chunks' images
+        let hollow = frame.uniforms.hollow[3];
         self.opaque_runs.clear();
         self.cutout_runs.clear();
         self.water_runs.clear();
@@ -326,10 +329,16 @@ impl Renderer {
         let mut drawn_chunks = 0usize;
         let mut drawn_quads = 0u64;
         for (idx, (_, c)) in self.chunks.iter().enumerate() {
-            let (ctr, rad) = (c.center, c.radius);
-            if planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad) || horizon.hides(c) {
+            let hidden = if hollow > 0.0 {
+                hollow::invert_sphere(c.center, c.radius, hollow).is_some_and(|(ctr, rad)| planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad))
+            } else {
+                planes.iter().any(|p| p.truncate().dot(c.center) + p.w <= -c.radius) || horizon.hides(c)
+            };
+            if hidden {
                 continue;
             }
+            let ctr = c.center;
+            let rad = c.radius;
             if let Some(a) = c.opaque {
                 self.opaque_runs.push((a.slab, a.first_quad, a.quads));
                 drawn_chunks += 1;

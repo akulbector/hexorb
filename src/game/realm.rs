@@ -25,6 +25,8 @@ pub struct Realm {
     pub coarse: Option<coarse::CoarseSystem>,
     /// creatures and items of unloaded regions, by region
     pub parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
+    /// the Heartkeeper, in Hollowheart
+    pub boss: super::boss::Boss,
 }
 
 /// Regions an away realm installs per frame at most.
@@ -106,6 +108,7 @@ impl Realm {
             stream: None,
             coarse: None,
             parked_entities: HashMap::new(),
+            boss: Default::default(),
         }
     }
 

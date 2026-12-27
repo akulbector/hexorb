@@ -13,6 +13,9 @@ pub struct Region {
     pub ruins: Vec<(u32, i32)>,
     /// the ember hearth's centre and braziers that are in this region
     pub hearth: Vec<(u32, i32)>,
+    /// the cell over the centre of each heart gate in this region, or over
+    /// the centre of the Heartkeeper's keep
+    pub heart: Vec<(u32, i32)>,
     /// generated structure loot crates in this region and their loot tables
     pub loot_crates: Vec<(u32, i32, crate::defs::loot::LootTable)>,
     /// generated creature nests in this region
@@ -47,6 +50,7 @@ impl Region {
             sites:Vec::new(),
             ruins: Vec::new(),
             hearth: Vec::new(),
+            heart: Vec::new(),
             loot_crates: Vec::new(),
             nests: Vec::new(),
             mine_zones: Vec::new(),

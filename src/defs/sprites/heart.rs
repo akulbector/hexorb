@@ -1,0 +1,173 @@
+//! Pictures of the things of Hollowheart and its gates.
+
+use super::{Grid, Palette};
+
+/// A thin crystal feather, in its tint.
+pub const QUILL: Grid = [
+    "..............k.",
+    ".............k4k",
+    "............k44k",
+    "...........k443k",
+    "..........k4w3k.",
+    ".........k4w32k.",
+    "........k4w32k..",
+    ".......k4w32k...",
+    "......k4w32k....",
+    ".....k4w32k.....",
+    "....k4432k......",
+    "...k4332k.......",
+    "..k3322k........",
+    ".k322kk.........",
+    ".k2kk...........",
+    "k1k.............",
+];
+
+/// A glowing coal with a lick of flame.
+pub const HEARTH_EMBER: Grid = [
+    "................",
+    ".......y........",
+    "......yoy.......",
+    "......ooy.......",
+    ".....yoo........",
+    "....kyoyk.......",
+    "...krooyyk......",
+    "..krroyyyok.....",
+    "..kroyywyok.....",
+    ".krroyywyyok....",
+    ".krrooyyyook....",
+    ".kdrrooooork....",
+    "..kdrrrrrrk.....",
+    "...kddddddk.....",
+    "....kkkkkk......",
+    "................",
+];
+
+pub const HEARTH_EMBER_PAL: &Palette = &[('d', 0x4a0f08), ('r', 0x9c2410), ('o', 0xf06a1c), ('y', 0xffd26a)];
+
+/// A key whose bow is a hexagon round a gem.
+pub const KEY: Grid = [
+    "....kkkkk.......",
+    "...k34443k......",
+    "..k3kkkk43k.....",
+    "..k4kppk.4k.....",
+    "..k4kpqpk4k.....",
+    "..k4kppk.4k.....",
+    "..k3kkkk43k.....",
+    "...k32223k......",
+    "....kk3kk.......",
+    ".....k3k........",
+    ".....k3kkk......",
+    ".....k3443k.....",
+    ".....k3kkk......",
+    ".....k3443k.....",
+    ".....k2kkk......",
+    "......k.........",
+];
+
+pub const KEY_PAL: &Palette = &[('p', 0x8a46c8), ('q', 0xf0d8ff)];
+
+/// A round lens in a gold rim with a bright needle across it.
+pub const SEEKER: Grid = [
+    "................",
+    ".....kkkkkk.....",
+    "....k344443k....",
+    "...k3bbbbbb3k...",
+    "..k3bbbbbbyb3k..",
+    "..k4bbbbbyybbk..",
+    "..k4bbbbyybb4k..",
+    "..k4bbbwybbb4k..",
+    "..k4bbbywbbb4k..",
+    "..k4bbyybbbb4k..",
+    "..k4byybbbbb4k..",
+    "..k3bybbbbbb3k..",
+    "...k3bbbbbb3k...",
+    "....k322223k....",
+    ".....kkkkkk.....",
+    "................",
+];
+
+pub const SEEKER_PAL: &Palette = &[('b', 0x3a2c6e), ('y', 0xffe28a)];
+
+/// Two pale wings spread from a strap.
+pub const SAILWING: Grid = [
+    "................",
+    "................",
+    "kk............kk",
+    "k4kk........kk4k",
+    "k44wkk....kkw44k",
+    ".k443wkkkkw344k.",
+    ".k4433whhw3344k.",
+    "..k4433hh3344k..",
+    "..k443322334k...",
+    "...k432..234k...",
+    "...k32k..k23k...",
+    "....kk....kk....",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+
+/// A spool wound with pale thread.
+pub const SPOOL: Grid = [
+    "................",
+    "....hhhhhhhh....",
+    "....HjjjjjjH....",
+    ".....k4444k.....",
+    ".....k4w44k.....",
+    ".....k3443k.....",
+    ".....k4w44k.....",
+    ".....k3443k.....",
+    ".....k4w44k.....",
+    ".....k3443k.....",
+    ".....k3333k.....",
+    "....HjjjjjjH....",
+    "....hhhhhhhh....",
+    "......k2........",
+    ".......k22......",
+    "................",
+];
+
+/// A crown of six gold points round a lilac band.
+pub const CROWN: Grid = [
+    "................",
+    "................",
+    "..k...k..k...k..",
+    ".k4k.k4kk4k.k4k.",
+    ".k43kk43k43kk3k.",
+    ".k43k443k443k3k.",
+    ".k4434433443343k",
+    ".k4444444444443k",
+    ".kppqppqppqppppk",
+    ".kppppppppppppk.",
+    ".k3333333333333k",
+    ".k2222222222222k",
+    "..kkkkkkkkkkkkk.",
+    "................",
+    "................",
+    "................",
+];
+
+pub const CROWN_PAL: &Palette = &[('p', 0x9a6ad8), ('q', 0xf4ecff)];
+
+/// A glowing bulb on a curled stem.
+pub const GLOWBULB: Grid = [
+    "................",
+    "......kkkk......",
+    ".....kyyyyk.....",
+    "....kyywyyyk....",
+    "....kyywwyyk....",
+    "....kyyyyyok....",
+    ".....kyyook.....",
+    "......kkkk......",
+    ".......gk.......",
+    "......kg........",
+    "......gk...gg...",
+    ".......g..g.....",
+    ".......gggk.....",
+    "..gg...g........",
+    "....ggggk.......",
+    "................",
+];
+
+pub const GLOWBULB_PAL: &Palette = &[('y', 0xffe9a0), ('o', 0xf0b850), ('g', 0x3f8a7c)];

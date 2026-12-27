@@ -39,7 +39,20 @@ impl Game {
         up * bob_up + right * bob_side
     }
 
-    fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32) {
+    /// The inversion constant of the realm in place: the square of its sea
+    /// radius when it is drawn inside out, so the sea layer keeps its
+    /// size, and 0 otherwise.
+    pub(super) fn hollow_c(&self) -> f32 {
+        if self.realm.id.def().sky == crate::defs::realms::Sky::Hollow {
+            self.realm.world.spec().r_sea.powi(2)
+        } else {
+            0.0
+        }
+    }
+
+    /// The view and projection, the camera's position, its height above
+    /// the ground as a share of the way to orbit, and the hollow uniform.
+    fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32, [f32; 4]) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
             let eye = up * self.realm.world.spec().orbit_distance();
@@ -47,9 +60,15 @@ impl Game {
         } else {
             (self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
         };
-        let view = glam::camera::rh::view::look_to_mat4(eye, dir, up);
         let fov = self.effective_fov_deg().to_radians();
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
+        let c = self.hollow_c();
+        let (vp, hollow) = if c > 0.0 {
+            let (vp, at) = render::hollow::view_proj(eye, dir, up, proj, c);
+            (vp, [at.x, at.y, at.z, c])
+        } else {
+            (proj * glam::camera::rh::view::look_to_mat4(eye, dir, up), [0.0; 4])
+        };
         let spec = self.realm.world.spec();
         let alt = if spec.fits_whole() {
             let top = spec.radius(spec.layers as f32);
@@ -58,7 +77,7 @@ impl Game {
             let eye_alt = (eye.length() - spec.layer_radius(spec.sea_level)).max(0.0);
             ((eye_alt - 40.0) / 700.0).clamp(0.0, 1.0)
         };
-        (proj * view, eye, alt)
+        (vp, eye, alt, hollow)
     }
 
     /// Mob and player-figure geometry for this frame.
@@ -68,6 +87,7 @@ impl Game {
         self.realm.drops.mesh(self.realm.world.spec(), self.time, &mut self.mob_buf);
         self.realm.shots.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
+        self.mesh_keeper();
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);
         self.mesh_leads();
@@ -155,7 +175,7 @@ impl Game {
     }
 
     pub(super) fn frame_data(&mut self, aspect: f32) -> (Uniforms, Mat4, Vec3) {
-        let (vp, eye, alt) = self.camera(aspect);
+        let (vp, eye, alt, hollow) = self.camera(aspect);
         let sun = self.sun_dir();
         // tint only while the eye itself is below a water or lava surface
         self.eye_fluid = if self.orbit {
@@ -199,10 +219,17 @@ impl Game {
         let dmg = if self.orbit { 0.0 } else { (self.player.hurt_timer / 0.45).clamp(0.0, 1.0) };
         let water_full = if self.settings.water == crate::settings::WaterQuality::Full { 1.0 } else { 0.0 };
         let vault = self.under_vault();
-        let clouds_on = if self.settings.clouds && !vault { 1.0 } else { 0.0 };
-        // the vault's seams brighten and dim over 75 seconds
+        let sunless = !self.realm.id.def().sky.has_sun();
+        let clouds_on = if self.settings.clouds && !sunless { 1.0 } else { 0.0 };
+        // the vault's seams, and the light at a hollow's centre, brighten
+        // and dim over 75 seconds
         let seams = 0.82 + 0.18 * (self.time * std::f32::consts::TAU / 75.0).sin();
-        let fog_density = if vault && !self.orbit { 0.011 } else { fog_density };
+        let fog_density = match (vault, hollow[3] > 0.0) {
+            _ if self.orbit => fog_density,
+            (true, _) => 0.011,
+            (_, true) => 0.006,
+            _ => fog_density,
+        };
         let star_angle = self.time / DAY_LENGTH * std::f32::consts::TAU;
         let precip = self.realm.weather.precipitation(
             self.realm.world.biome(self.player.body.tile),
@@ -226,6 +253,7 @@ impl Game {
             fx: [vig, dmg, self.fov_boost, water_full],
             sky_fx: [clouds_on, weather_wet, weather_snow, star_angle],
             realm: [if vault { 1.0 } else { 0.0 }, seams, drift_c0, drift_s0],
+            hollow,
             lights: self.realm.shots.lights(),
         };
         match (self.target, self.target_mob) {
@@ -291,8 +319,9 @@ impl Game {
             aspect,
             sun: self.sun_dir(),
             moon,
-            // the vault lights everything from above, so nothing casts a shadow
-            quality: if self.under_vault() {
+            // a vault or a hollow's centre lights everything from above, so
+            // nothing casts a shadow
+            quality: if !self.realm.id.def().sky.has_sun() {
                 crate::settings::ShadowQuality::Off
             } else {
                 self.settings.shadows

@@ -132,9 +132,10 @@ impl Game {
             self.smoke_net_step();
         }
         let guest = self.role.is_guest();
-        let input = if self.travel.is_some() { Input::none() } else { self.input() };
+        let input = if self.travel.is_some() || self.ending.is_some() { Input::none() } else { self.input() };
         let input = self.update_sleep(input, dt);
         let input = self.sprint_input(input, dt);
+        self.step_glide(dt);
         self.move_player(&input, dt, guest);
         self.check_well();
         self.step_travel(dt);
@@ -144,6 +145,8 @@ impl Game {
         self.update_drops(dt);
         self.update_shots(dt);
         self.update_rafts(dt);
+        if guest { self.coast_keeper(dt) } else { self.step_keeper(dt) }
+        self.step_ending(dt);
         self.update_targets();
         self.attack(dt);
         self.aim(dt);
@@ -312,6 +315,7 @@ impl Game {
         }
         self.realm.world.tick_fluids(dt);
         self.step_hearth();
+        self.step_gates();
         self.step_signals();
     }
 
@@ -477,7 +481,12 @@ impl Game {
         let precip = self.realm.weather.precipitation(biome, y, spec.sea_level);
 
         let near_court = !vault && self.near_any_court();
-        let mood = if vault {
+        let hollow = self.realm.id == crate::defs::realms::RealmId::HOLLOW;
+        let mood = if hollow && self.realm.boss.k.awake() && self.keep_altar().is_some() {
+            sound::Mood::KeeperFight
+        } else if hollow {
+            sound::Mood::Hollowheart
+        } else if vault {
             sound::Mood::Cinderdeep
         } else if underground {
             sound::Mood::Underground

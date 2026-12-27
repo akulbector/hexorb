@@ -356,7 +356,9 @@ impl Inventory {
         if s.max_durability() == 0 {
             return None;
         }
-        s.durability = s.durability.saturating_sub(amount);
+        // a glider frays down to its last point and waits for repair
+        let floor = s.item.def().glides as u16;
+        s.durability = s.durability.saturating_sub(amount).max(floor);
         if s.durability == 0 {
             self.slots[idx] = None;
             Some(s.item)

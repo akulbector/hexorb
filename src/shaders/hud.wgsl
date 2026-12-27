@@ -62,7 +62,7 @@ struct MapOut {
 @vertex
 fn vs_map(@location(0) pos: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) shade: f32) -> MapOut {
     var o: MapOut;
-    o.clip = u.view_proj * vec4<f32>(pos, 1.0);
+    o.clip = to_clip(pos);
     o.uv = uv;
     o.shade = shade;
     return o;

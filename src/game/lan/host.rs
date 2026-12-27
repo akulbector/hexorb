@@ -201,6 +201,7 @@ impl Game {
             last: None,
             inv,
             attack_cd: 0.0,
+            glide_secs: 0.0,
             guard: Guard::default(),
             bed,
             last_chat: None,
@@ -438,6 +439,10 @@ impl Game {
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
             c.guest_swing(slot, from)
         };
+        if mid == crate::game::boss::KEEPER_ID {
+            self.guest_hit_keeper(id, hit, slot);
+            return;
+        }
         if let (Some(blow), Some(i)) = (hit, self.realm.mobs.index_of(mid)) {
             if self.realm.mobs.strike(self.realm.world.spec(), i, &blow){self.note_hit(i,id);}
             if self.smoke {

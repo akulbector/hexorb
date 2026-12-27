@@ -12,7 +12,7 @@ struct VOut {
 @vertex
 fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) light: u32) -> VOut {
     var o: VOut;
-    o.clip = u.view_proj * vec4<f32>(pos, 1.0);
+    o.clip = to_clip(pos);
     o.wpos_ao = vec4<f32>(pos, f32((data >> 10u) & 3u));
     o.uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
     o.data = data;
@@ -271,7 +271,7 @@ fn fs_crack(i: VOut) -> @location(0) vec4<f32> {
 
 @vertex
 fn vs_line(@location(0) pos: vec3<f32>) -> @builtin(position) vec4<f32> {
-    return u.view_proj * vec4<f32>(pos, 1.0);
+    return to_clip(pos);
 }
 
 @fragment

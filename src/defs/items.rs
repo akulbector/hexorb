@@ -161,6 +161,10 @@ pub struct ItemDef {
     pub fitting: Option<Fitting>,
     /// regional map scale (`0` local, `1` wide, `2` far) if this item is a held chart
     pub map_scale: Option<u8>,
+    /// worn, it lets its wearer glide down from heights (player::glide)
+    pub glides: bool,
+    /// held, it points at the nearest heart gate or the keep (game::gates)
+    pub seeks: bool,
 }
 
 const PLAIN: ItemDef = ItemDef {
@@ -188,6 +192,8 @@ const PLAIN: ItemDef = ItemDef {
     dye: None,
     fitting: None,
     map_scale: None,
+    glides: false,
+    seeks: false,
 };
 
 const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
@@ -580,7 +586,41 @@ items! {
         sprite: Some(sp::sprite(&sp::CHART, sp::CHART_PAL, [0.86, 0.52, 0.90])),
         ..PLAIN
     };
+    // Hollowheart and the heart gates
+    261 CHALKSTONE grouped(Group::Realm, block_item("Chalkstone", blocks::CHALKSTONE));
+    262 CHALK_BRICK grouped(Group::Realm, block_item("Chalk brick", blocks::CHALK_BRICK));
+    263 CHIMESTONE grouped(Group::Realm, block_item("Chimestone", blocks::CHIMESTONE));
+    264 VEILGLASS grouped(Group::Realm, block_item("Veilglass", blocks::VEILGLASS));
+    265 SKYQUILL grouped(Group::Realm, ItemDef { sprite: Some(sp::tinted(&sp::QUILL, QUILL_COLOUR)), name: "Skyquill", model: Model::Gem(QUILL_COLOUR), ..PLAIN });
+    // a cinder held to the kindled hearth
+    266 HEARTH_EMBER grouped(Group::Realm, ItemDef { sprite: Some(sp::drawn(&sp::HEARTH_EMBER, sp::HEARTH_EMBER_PAL)), name: "Hearth ember", model: Model::Gem([1.0, 0.62, 0.20]), max_stack: 16, ..PLAIN });
+    // set into a socket of a heart gate, or into the heart altar
+    267 HEARTKEY grouped(Group::Realm, ItemDef { sprite: Some(sp::sprite(&sp::KEY, sp::KEY_PAL, KEY_COLOUR)), name: "Heartkey", model: Model::Ingot(KEY_COLOUR), max_stack: 8, ..PLAIN });
+    268 HEARTSEEKER grouped(Group::Realm, ItemDef { sprite: Some(sp::sprite(&sp::SEEKER, sp::SEEKER_PAL, KEY_COLOUR)), name: "Heartseeker", model: Model::Gem([0.98, 0.86, 0.50]), max_stack: 1, seeks: true, ..PLAIN });
+    // the Heartkeeper's gift: worn in place of a cuirass, it glides
+    269 SAILWING ItemDef { sprite: Some(sp::tinted(&sp::SAILWING, SAIL_COLOUR)), glides: true, ..grouped(Group::Realm, armour("Sailwing", Body, SAIL_COLOUR, looks::SAIL_WORN, 2., 900)) };
+    270 VEIL_SILK grouped(Group::Realm, ItemDef { sprite: Some(sp::tinted(&sp::SPOOL, [0.80, 0.72, 0.98])), name: "Veil silk", model: Model::Chunk([0.80, 0.72, 0.98]), ..PLAIN });
+    271 KEEPER_TROPHY pictured(grouped(Group::Realm, block_item("Keeper's crown", blocks::KEEPER_TROPHY)), sp::sprite(&sp::CROWN, sp::CROWN_PAL, KEY_COLOUR));
+    272 QUILL_LAMP grouped(Group::Realm, block_item("Quill lamp", blocks::QUILL_LAMP));
+    273 PLACE_LUMEN_MOSS builder(Group::Realm, block_item("Lumen moss", blocks::LUMEN_MOSS));
+    274 PLACE_LANTERN_BULB pictured(builder(Group::Realm, block_item("Lantern bulb", blocks::LANTERN_BULB)), sp::drawn(&sp::GLOWBULB, sp::GLOWBULB_PAL));
+    275 PLACE_SKYQUILL_ORE builder(Group::Realm, block_item("Skyquill ore", blocks::SKYQUILL_ORE));
+    276 PLACE_GATE_STONE builder(Group::Realm, block_item("Gate stone", blocks::GATE_STONE));
+    277 PLACE_GATE_SOCKET builder(Group::Realm, block_item("Empty socket", blocks::GATE_SOCKET));
+    278 PLACE_GATE_LIGHT pictured(builder(Group::Realm, block_item("Gate light", blocks::GATE_LIGHT)), sp::tinted(&sp::GLOW, blocks::GATE_GLOW));
+    279 PLACE_HOME_LIGHT pictured(builder(Group::Realm, block_item("Homeward light", blocks::HOME_LIGHT)), sp::tinted(&sp::GLOW, blocks::HOME_GLOW));
+    280 PLACE_TETHER_STONE builder(Group::Realm, block_item("Tether stone", blocks::TETHER_STONE));
+    281 PLACE_HEART_ALTAR builder(Group::Realm, block_item("Heart altar", blocks::HEART_ALTAR));
+    282 CALL_VEILBACK call("Veilback callstone", Kind::Veilback);
+    283 CALL_HUSHHOUND call("Hushhound callstone", Kind::Hushhound);
+    284 PLACE_GATE_SOCKET_SET builder(Group::Realm, block_item("Set socket", blocks::GATE_SOCKET_SET));
+    285 PLACE_HEART_ALTAR_SET builder(Group::Realm, block_item("Set heart altar", blocks::HEART_ALTAR_SET));
+    286 PLACE_TETHER_SPENT builder(Group::Realm, block_item("Spent tether stone", blocks::TETHER_SPENT));
 }
+
+const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
+const KEY_COLOUR: [f32; 3] = [0.96, 0.80, 0.40];
+const SAIL_COLOUR: [f32; 3] = [0.90, 0.88, 0.98];
 
 pub const GOODS: [(Item, Item); 6] = [
     (WOOL, LOOP_LINE),
@@ -666,6 +706,7 @@ pub fn check() -> Result<(), String> {
             ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none(), "{n}: a launcher does not stack and wears out");
         }
         ensure!(d.ammo.is_none() || (d.max_stack > 1 && d.places.is_none()), "{n}: ammunition stacks and places nothing");
+        ensure!(!d.glides || d.wear.is_some_and(|w| w.slot == ArmourSlot::Body), "{n}: a glider is worn on the body");
         if let Some(w) = d.wear {
             ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none() && w.defence > 0.0, "{n}: armour does not stack, wears out and defends");
             ensure!(looks::FIGURE_LOOKS.iter().any(|(m, _)| *m == w.look), "{n}: armour has no look");

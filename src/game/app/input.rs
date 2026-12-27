@@ -105,6 +105,9 @@ impl App {
                 g.type_line(code, event.text.as_deref().unwrap_or_default());
                 return;
             }
+            if self.game.as_mut().is_some_and(|g| g.skip_ending()) {
+                return;
+            }
             if !event.repeat {
                 self.key(code);
             }
@@ -151,6 +154,9 @@ impl App {
             return;
         }
         if g.chat.entry.is_some() || g.help {
+            return;
+        }
+        if state == ElementState::Pressed && g.skip_ending() {
             return;
         }
         if g.settings_open {

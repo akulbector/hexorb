@@ -7,7 +7,7 @@ use crate::planet::{Lattice, Pt, REGION_STEPS};
 pub mod places;
 pub use places::{landmarks_in_box, places, LandmarkKind, LandmarkQuery, PlaceKind, PlaceSite};
 
-type Hex = (i32, i32);
+pub(super) type Hex = (i32, i32);
 const STEP: i32 = 26;
 const MARGIN: i32 = 12;
 const REACH: i32 = 10;
@@ -16,14 +16,14 @@ fn hex_dist((q, r): Hex) -> i32 {
     q.abs().max(r.abs()).max((q + r).abs())
 }
 
-fn rotate((mut q, mut r): Hex, turns: u8) -> Hex {
+pub(super) fn rotate((mut q, mut r): Hex, turns: u8) -> Hex {
     for _ in 0..turns % 6 {
         (q, r) = (-r, q + r);
     }
     (q, r)
 }
 
-fn disk(radius: i32) -> impl Iterator<Item = Hex> {
+pub(super) fn disk(radius: i32) -> impl Iterator<Item = Hex> {
     (-radius..=radius).flat_map(move |q| {
         (-radius..=radius).filter_map(move |r| ((q + r).abs() <= radius).then_some((q, r)))
     })

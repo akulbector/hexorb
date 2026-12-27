@@ -76,8 +76,11 @@ impl Game {
         if !self.orbit {
             self.draw_screen_tints_and_crosshair(hud);
             self.draw_wayglass(hud);
+            self.draw_seeker(hud);
+            self.draw_keeper_bar(hud);
         }
         self.draw_travel(hud);
+        self.draw_ending(hud);
         let hotbar_top = self.draw_hotbar(hud);
         self.draw_xp(hud,hotbar_top);
         self.draw_health(hud);

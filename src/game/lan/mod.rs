@@ -36,6 +36,8 @@ mod wells_net;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
+mod boss_tests;
+#[cfg(test)]
 mod life_tests;
 #[cfg(test)]
 mod realm_tests;
@@ -280,6 +282,8 @@ pub struct Client {
     pub inv: craft::Inventory,
     /// Remaining weapon swing cooldown on the host for this guest.
     pub attack_cd: f32,
+    /// seconds of gliding not yet worn into the guest's sailwing
+    pub glide_secs: f32,
     /// invulnerable time left after the last hit on this guest
     pub guard: Guard,
     /// the spawn point their bed set (direction xyz and layer)
@@ -564,6 +568,23 @@ impl Game {
             return true;
         }
         false
+    }
+
+    /// Whether player `id` (0 for this one) holds a shield up towards a
+    /// blow coming from direction `from`.
+    pub(in crate::game) fn shield_facing(&self, id: u16, from: Vec3) -> bool {
+        let blocks = |raised: bool, dir: Vec3, heading: Vec3| {
+            let blow = Blow { damage: 1.0, knockback: 0.0, from };
+            raised && combat::guard(blow, true, dir, heading).damage < 1.0
+        };
+        if id == 0 {
+            return self.inv.off_hand().def().shield && blocks(self.guarding(), self.player.up(), self.player.heading);
+        }
+        let Role::Host(h) = &self.role else { return false };
+        h.clients.iter().find(|c| c.id == id).is_some_and(|c| match (&c.last, &c.body) {
+            (Some(p), Some(b)) => c.inv.off_hand().def().shield && blocks(flag_set(p.flags, GUARD_BIT), b.dir, Vec3::from(p.heading)),
+            _ => false,
+        })
     }
 
     pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {

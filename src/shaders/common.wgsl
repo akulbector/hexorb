@@ -10,10 +10,24 @@ struct U {
     fx: vec4<f32>,       // x vignette, y damage_flash, z sprint_blend, w water_full
     sky_fx: vec4<f32>,   // x clouds_on, y weather_wet, z weather_snow, w star_angle
     realm: vec4<f32>,    // x 1 under a vault, y seam glow, z cos(cloud0_drift), w sin(cloud0_drift)
+    hollow: vec4<f32>,   // xyz camera in the inside-out picture, w inversion constant (0 = drawn as stored)
     lights: array<vec4<f32>, 8>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
+
+// A realm with a hollow sky is drawn inside out (see render/hollow.rs).
+fn in_hollow() -> bool {
+    return u.hollow.w > 0.0;
+}
+
+// Clip position of world point `p`, inside out in a hollow realm.
+fn to_clip(p: vec3<f32>) -> vec4<f32> {
+    if in_hollow() {
+        return u.view_proj * vec4<f32>(p * (u.hollow.w / max(dot(p, p), 1e-6)), 1.0);
+    }
+    return u.view_proj * vec4<f32>(p, 1.0);
+}
 
 // Per-material look, filled from the block table and the figure part
 // table (see defs/looks.rs). `pattern` numbers match `Pattern` there.
@@ -243,9 +257,20 @@ fn vault_color(dir: vec3<f32>, elev: f32) -> vec3<f32> {
     return mix(vault_haze(elev), col, smoothstep(0.02, 0.45, elev));
 }
 
+const HOLLOW_HAZE: vec3<f32> = vec3<f32>(0.16, 0.15, 0.26);
+const HOLLOW_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.86, 0.56);
+
+// Haze inside a hollow realm: pale violet air lit by the light at the centre.
+fn hollow_haze() -> vec3<f32> {
+    return HOLLOW_HAZE * u.fog_tint.rgb * (0.8 + 0.3 * u.realm.y);
+}
+
 // Returns sky colour in linear light.
 fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let up = normalize(u.cam.xyz);
+    if in_hollow() {
+        return hollow_haze() + HOLLOW_LIGHT * 0.35 * max(dot(dir, up), 0.0) * u.realm.y;
+    }
     if under_vault() {
         return vault_color(dir, dot(dir, up));
     }
@@ -296,7 +321,9 @@ fn apply_atmosphere_sky(col_in: vec3<f32>, diff: vec3<f32>, dist: f32, sky_open:
         if fog > 0.0 {
             var sky_fog = sky_in;
             if !has_sky {
-                if under_vault() {
+                if in_hollow() {
+                    sky_fog = hollow_haze();
+                } else if under_vault() {
                     sky_fog = vault_haze(dot(dir, normalize(u.cam.xyz)));
                 } else {
                     sky_fog = sky_color_lin(dir);
@@ -341,6 +368,14 @@ struct SkyParts {
 // Split open-sky lighting (in linear light) into hemisphere ambient and direct
 // sun/moon diffuse so shadows multiply only the direct component.
 fn open_sky_parts(n: vec3<f32>, up: vec3<f32>, night_scale: f32) -> SkyParts {
+    if in_hollow() {
+        // the light at the centre is overhead everywhere, and the air glows
+        let hemi_h = 0.5 + 0.5 * dot(n, up);
+        var h: SkyParts;
+        h.ambient = vec3<f32>(0.26, 0.27, 0.38) * (0.55 + 0.45 * hemi_h);
+        h.direct = HOLLOW_LIGHT * 0.78 * max(dot(n, up), 0.0) * u.realm.y;
+        return h;
+    }
     if under_vault() {
         // warm light from every side of the vault, a little more from above
         let hemi_v = 0.5 + 0.5 * dot(n, up);

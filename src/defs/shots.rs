@@ -74,6 +74,13 @@ shots! {
         fishes: false, name: "Glimmer arrow", speed: 36., gravity: 0.42, lifetime: 6., damage: 8., knockback: 6.,
         size: 0.032, look: SHARD_GLOW,
     };
+    // the Heartkeeper's volley: slow and straight, so it can be seen,
+    // dodged, or turned back with a shield
+    7 KeeperShard ShotDef {
+        arrow: None, burn: false, glow: true,
+        fishes: false, name: "Keeper shard", speed: 13., gravity: 0., lifetime: 5., damage: 5., knockback: 5.,
+        size: 0.16, look: LUMEN_GLOW,
+    };
 }
 
 pub fn check() -> Result<(), String> {
