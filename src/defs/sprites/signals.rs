@@ -235,6 +235,25 @@ pub const CHIME: Grid = [
     "................",
 ];
 
+pub const TUNE_BOX: Grid = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".kHHHHHHHHHHHHk.",
+    "kHggggggggggggHk",
+    "kHgkkkkkkkkkkgHk",
+    "kHgkHHHHHHHHkgHk",
+    "kHgkHkkcckkHkgHk",
+    "kHgkHkcCCckHkgHk",
+    "kHgkHkcCCckHkgHk",
+    "kHgkHkkcckkHkgHk",
+    "kHgkHHHHHHHHkgHk",
+    "kHgkkkkkkkkkkgHk",
+    "kHggggggggggggHk",
+    ".kHHHHHHHHHHHHk.",
+    "..kkkkkkkkkkkk..",
+    "................",
+];
+
 pub const SIGN: Grid = [
     "................",
     ".kkkkkkkkkkkkkk.",

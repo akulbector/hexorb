@@ -540,6 +540,7 @@ items! {
     253 ARROW arrow("Arrow", Shot::Arrow, IRON_COLOUR);
     254 CINDER_ARROW arrow("Cinder arrow", Shot::FireArrow, [1., 0.32, 0.06]);
     255 GLIMMER_ARROW arrow("Glimmer arrow", Shot::GlowArrow, [0.18, 0.94, 1.]);
+    256 TUNE_BOX signal("Tune box", blocks::TUNE_BOX, &sp::TUNE_BOX);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

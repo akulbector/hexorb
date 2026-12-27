@@ -53,6 +53,26 @@ impl Game {
             }
             self.particles.sign(pos + up * scale * (0.78 + t), scale * 0.19, tint, ParticleShape::Note);
         }
+        // Subtle rising note particle over any playing Tune box nearby.
+        if self.here() && !self.orbit && self.sim_steps.is_multiple_of(30) {
+            let w = &self.realm.world;
+            let spec = w.spec();
+            let pdir = self.player.body.dir;
+            let py = self.player.body.y;
+            for (&(t, k), &state) in &w.music_boxes {
+                if !w.is_loaded(t) {
+                    continue;
+                }
+                let dir = w.grid.center(t);
+                let far = spec.blocks_between(dir, pdir) + (k as f32 - py).abs();
+                if far <= CHIME_REACH {
+                    let pos = dir * spec.radius(k as f32 + 0.5);
+                    let scale = pos.length() * (spec.q - 1.0);
+                    let tint = [0.96, 0.84, 0.30 + 0.12 * f32::from(state & 7)];
+                    self.particles.sign(pos + dir * scale * 0.85, scale * 0.22, tint, ParticleShape::Note);
+                }
+            }
+        }
     }
 
     /// The chime in cell `c` rang `note`; play it if it is near enough.

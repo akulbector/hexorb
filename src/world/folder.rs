@@ -285,6 +285,11 @@ impl World {
         } else {
             self.markers.remove(&(t, k));
         }
+        if v.block() == TUNE_BOX && v.state() & 8 != 0 {
+            self.music_boxes.insert((t, k), v.state());
+        } else {
+            self.music_boxes.remove(&(t, k));
+        }
         if self.set_raw(t, k, v) {
             self.schedule(i, v);
             if let Some(d) = &mut self.net_dirty {

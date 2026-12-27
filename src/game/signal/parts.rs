@@ -199,6 +199,13 @@ impl Signals {
                     self.rang.push((c, s & 7));
                 }
             }
+            Signal::MusicBox => {
+                if self.edge(c, power_in(w, at) > 0) == Some(true) {
+                    let piece = (s & 7) % crate::sound::music::BOX_PIECE_COUNT;
+                    let next = if s & STRUCK == 0 { piece | STRUCK } else { piece };
+                    w.set_edit(at.0, at.1, Voxel::new(v.block(), next));
+                }
+            }
         }
     }
 
@@ -325,7 +332,10 @@ pub(super) fn keep_clicks(now: Voxel, new: Voxel) -> Voxel {
 
 /// True if clicking a block of this kind does something.
 pub fn clicks(b: Block) -> bool {
-    matches!(b.def().signal, Some(Signal::Lever | Signal::Button | Signal::Sensor { .. } | Signal::Repeater | Signal::Chime))
+    matches!(
+        b.def().signal,
+        Some(Signal::Lever | Signal::Button | Signal::Sensor { .. } | Signal::Repeater | Signal::Chime | Signal::MusicBox)
+    )
 }
 
 /// A click on the part at (t, k): flip a lever, press a button, swap a
@@ -340,6 +350,18 @@ pub fn click(w: &mut World, (t, k): (u32, i32)) -> bool {
         Some(Signal::Sensor { .. }) => Voxel::new(flipped(v.block()), s),
         Some(Signal::Repeater) => Voxel::new(v.block(), (s & !24) | ((((s >> 3) & 3) + 1) % 4) << 3),
         Some(Signal::Chime) => Voxel::new(v.block(), (s & !7) | (((s & 7) + 1) % NOTES)),
+        Some(Signal::MusicBox) => {
+            let n = crate::sound::music::BOX_PIECE_COUNT;
+            let piece = (s & 7) % n;
+            let next = if s & STRUCK == 0 {
+                piece | STRUCK
+            } else if piece + 1 < n {
+                (piece + 1) | STRUCK
+            } else {
+                0
+            };
+            Voxel::new(v.block(), next)
+        }
         _ => return false,
     };
     w.set_edit(t, k, next)

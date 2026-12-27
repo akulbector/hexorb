@@ -33,6 +33,8 @@ pub enum Signal {
     Dropper,
     /// rings each time it is powered; a click changes the note
     Chime,
+    /// plays one of the pieces when clicked or given a signal
+    MusicBox,
 }
 
 // Signal parts that stand on a block, taken by hand at once.

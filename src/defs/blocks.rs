@@ -899,6 +899,16 @@ blocks! {
         look: Look::speckle([0.16, 0.13, 0.20], 0.80, 0.25).with(Pattern::Bricks, [0.76, 0.22, 0.28], [0.0; 3]),
         colour: [0.22, 0.14, 0.24], sound: Sound::Stone, spawn_on: false, ..SOLID
     };
+    120 TUNE_BOX BlockDef {
+        sound: Sound::Wood,
+        tool: ToolClass::Axe,
+        ..machine(
+            "Tune box",
+            items::TUNE_BOX,
+            Signal::MusicBox,
+            Look::speckle([0.52, 0.34, 0.20], 0.85, 0.16).with(Pattern::Rings, [0.90, 0.72, 0.32], [0.36, 0.22, 0.12]),
+        )
+    };
 }
 
 impl Block {

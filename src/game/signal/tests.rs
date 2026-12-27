@@ -357,3 +357,34 @@ fn a_clock_waits_while_its_region_is_away_and_runs_when_it_is_back() {
     let lit = r.turns(torch, SIGNAL_TORCH, 60);
     assert!(lit.len() >= 8 && gaps(&lit).iter().all(|&g| g == 6), "{lit:?}");
 }
+
+#[test]
+fn tune_box_cycles_on_click_toggles_on_signal_and_reports_to_nearby_player() {
+    let mut r = Rig::new();
+    let l = r.line(3);
+    r.put(l[0], LEVER);
+    r.put(l[1], TUNE_BOX);
+    // Clicking cycles Off -> piece 0..4 -> Off.
+    for piece in 0..crate::sound::music::BOX_PIECE_COUNT {
+        assert!(click(&mut r.w, (l[1], K)));
+        assert_eq!(r.at(l[1]), Voxel::new(TUNE_BOX, piece | 8));
+        assert_eq!(r.w.music_boxes.get(&(l[1], K)), Some(&(piece | 8)));
+    }
+    assert!(click(&mut r.w, (l[1], K)));
+    assert_eq!(r.at(l[1]), Voxel::new(TUNE_BOX, 0));
+    assert!(!r.w.music_boxes.contains_key(&(l[1], K)));
+    // Signal rising edge turns it on, next rising edge turns it off.
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]), Voxel::new(TUNE_BOX, 8));
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]), Voxel::new(TUNE_BOX, 8), "falling edge keeps it playing");
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]), Voxel::new(TUNE_BOX, 0), "second rising edge stops it");
+    // Bad voxel states are rejected.
+    assert!(Voxel::new(TUNE_BOX, 7).known().is_none());
+    assert!(Voxel::new(TUNE_BOX, 16).known().is_none());
+    assert!(Voxel::new(TUNE_BOX, 8 + 4).known().is_some());
+}

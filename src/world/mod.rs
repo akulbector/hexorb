@@ -93,6 +93,11 @@ impl Voxel {
         if d.signal == Some(crate::defs::blocks::Signal::Wire) && self.state() > crate::defs::blocks::SIGNAL_RANGE {
             return None;
         }
+        if d.signal == Some(crate::defs::blocks::Signal::MusicBox)
+            && ((self.state() & 7) >= crate::sound::music::BOX_PIECE_COUNT || self.state() > 15)
+        {
+            return None;
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
@@ -157,6 +162,8 @@ pub struct World {
     /// Placed dyeable marker posts in this realm: `(tile, layer) -> dye colour 0..6`.
     pub signs: BTreeMap<Cell, String>,
     pub markers: HashMap<(u32, i32), u8>,
+    /// playing Tune boxes in this world: `(tile, layer) -> voxel state` (bits 0..2 piece, bit 3 playing)
+    pub music_boxes: HashMap<(u32, i32), u8>,
     /// cells where a signal part or a gate came or went, for
     /// `game::signal` to look at around them; guests clear it unread
     pub signal_dirty: Vec<Cell>,
@@ -212,6 +219,7 @@ impl World {
             net_dirty: None,
             signs: BTreeMap::new(),
             markers: HashMap::new(),
+            music_boxes: HashMap::new(),
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
             extra_nests: HashSet::new(),
@@ -443,6 +451,11 @@ impl World {
             self.markers.insert((t, k), v.state());
         } else if old.block().def().marker {
             self.markers.remove(&(t, k));
+        }
+        if v.block() == TUNE_BOX && v.state() & 8 != 0 {
+            self.music_boxes.insert((t, k), v.state());
+        } else if old.block() == TUNE_BOX {
+            self.music_boxes.remove(&(t, k));
         }
         self.light_edit(t, k, old.block().def(), v.block().def());
         true

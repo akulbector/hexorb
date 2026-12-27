@@ -525,7 +525,35 @@ impl Game {
             rain,
             snow,
         };
-        sound::SceneAudio { mood, ambience, box_piece: None, box_gain: 0.0 }
+        let (box_piece, box_gain) = self.nearest_music_box();
+        sound::SceneAudio { mood, ambience, box_piece, box_gain }
+    }
+
+    /// Nearest playing Tune box within hearing radius (32 blocks), returning `(piece_index, attenuation)`.
+    fn nearest_music_box(&self) -> (Option<u8>, f32) {
+        const REACH: f32 = 32.0;
+        let w = &self.realm.world;
+        if w.music_boxes.is_empty() {
+            return (None, 0.0);
+        }
+        let spec = w.spec();
+        let pdir = self.player.body.dir;
+        let py = self.player.body.y;
+        let mut best: Option<(u8, f32)> = None;
+        for (&(t, k), &state) in &w.music_boxes {
+            if !w.is_loaded(t) || state & 8 == 0 {
+                continue;
+            }
+            let dist = spec.blocks_between(w.grid.center(t), pdir) + (k as f32 - py).abs();
+            let gain = (1.0 - dist / REACH).clamp(0.0, 1.0);
+            if gain > 0.0 && best.is_none_or(|(_, g)| gain > g) {
+                best = Some((state & 7, gain));
+            }
+        }
+        match best {
+            Some((p, g)) => (Some(p), g),
+            None => (None, 0.0),
+        }
     }
 
     fn near_any_court(&self) -> bool {
