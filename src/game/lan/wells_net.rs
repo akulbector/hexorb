@@ -134,6 +134,8 @@ impl Game {
         c.journey = None;
         c.open_store = None;
         if c.realm == RealmId::SURFACE {
+            c.body = None;
+            c.start_dir = Vec3::new(spawn[0], spawn[1], spawn[2]);
             return;
         }
         c.realm = RealmId::SURFACE;

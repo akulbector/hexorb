@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 mod guest;
 mod host;
+mod movement;
 mod smoke;
 mod wells_net;
 #[cfg(test)]
@@ -241,6 +242,7 @@ pub(super) fn guest_safe(flags: u8) -> f32 {
 }
 
 pub struct Client {
+    movement: movement::Movement,
     pub(super) needs:super::survival::Needs,
     pub id: u16,
     pub name: String,
@@ -510,6 +512,7 @@ impl Game {
                 _ => blow,
             };
             let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
+            c.movement.knock(blow.knockback);
             c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
             // worn armour lost durability
             if damage < blow.damage || !broken.is_empty() {
@@ -569,6 +572,7 @@ impl Game {
         if let Role::Host(h) = &mut self.role {
             for c in &mut h.clients {
                 c.attack_cd = (c.attack_cd - crate::game::STEP).max(0.0);
+                c.movement.advance(c.last.as_ref(), c.body.as_ref(), c.needs.vitals.food, self.creative);
                 c.guard.tick(crate::game::STEP);
             }
         }

@@ -165,6 +165,7 @@ impl Game {
         let vitals=saved.as_ref().map(|s|s.vitals).unwrap_or_default();
         let inv = saved.map(|s| craft::Inventory::from_slots(s.slots)).unwrap_or_default();
         h.clients.push(Client {
+            movement: Default::default(),
             needs:crate::game::survival::Needs::new(vitals),
             id,
             name: name.clone(),
@@ -266,7 +267,7 @@ impl Game {
         }
     }
 
-    fn host_player_state(&mut self, id: u16, t: f32, p: NetPlayer) {
+    fn host_player_state(&mut self, id: u16, t: f32, mut p: NetPlayer) {
         let now = self.net_clock();
         let world = &self.realm.world;
         let Role::Host(h) = &mut self.role else { return };
@@ -276,14 +277,17 @@ impl Game {
         }
         if !t.is_finite() || !p.health.is_finite() || !p.pitch.is_finite()
             || !Vec3::from(p.heading).is_finite() || !Vec3::from(p.pos).is_finite() {return;}
-        c.clock.observe(t as f64, now);
-        c.track.push(t as f64, Pose::of_player(&p));
         let pos = Vec3::from(p.pos);
         let y = self.realm.world.spec().layer_of_radius(pos.length());
         if pos.is_finite() && (0.0..=self.realm.world.spec().fly_ceiling() + 4.0).contains(&y) {
             let dir = pos.normalize();
+            let riding = self.realm.rafts.rider_seat(id).is_some();
+            if !c.accept_movement(world, &mut p, dir, self.creative, riding) {
+                return;
+            }
             let hint = c.body.as_ref().map(|b| b.tile).unwrap_or(planet::NONE);
             let mut body = Body::new_at(world, dir, y, PLAYER_HALF_W, PLAYER_HEIGHT, hint);
+            body.update_fluid(world);
             let ground = y.round() as i32 - 1;
             body.on_ground = (y-y.round()).abs() < 0.03 && world.get(body.tile,ground).is_solid();
             if let Some(prev) = &c.body {
@@ -296,7 +300,11 @@ impl Game {
                 }
             }
             c.body = Some(body);
+        } else {
+            return;
         }
+        c.clock.observe(t as f64, now);
+        c.track.push(t as f64, Pose::of_player(&p));
         c.last = Some(NetPlayer { vitals:c.needs.vitals,id, ..p });
     }
 

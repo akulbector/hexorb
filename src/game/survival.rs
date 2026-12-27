@@ -1,8 +1,8 @@
 use super::*;
 use world::Vitals;
 
-const EAT: u8 = 1;
-const RUN: u8 = 2;
+pub(super) const EAT: u8 = 1;
+pub(super) const RUN: u8 = 2;
 const DIG: u8 = 4;
 const FIGHT: u8 = 8;
 

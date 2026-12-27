@@ -168,3 +168,29 @@ fn host_requotes_each_guest_offer_before_moving_goods(){
     assert_eq!(g.realm.courts.records[&t].stock[0],3);
     assert_eq!(h.realm.courts.records[&t].score("tess"),1);
 }
+
+#[test]
+fn guest_sprint_costs_food_and_the_host_checks_the_threshold() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Runner", flat_world());
+    g.grabbed = true;
+    step_all(&mut [&mut h, &mut g], 10);
+    let start = g.player.up();
+    g.keys.extend([winit::keyboard::KeyCode::KeyW, winit::keyboard::KeyCode::ControlLeft]);
+    step_all(&mut [&mut h, &mut g], 120);
+    settle(&mut [&mut h, &mut g]);
+    let Role::Host(host) = &mut h.role else { unreachable!() };
+    let c = &mut host.clients[0];
+    let dir = c.body.as_ref().unwrap().dir;
+    let radius = h.realm.world.spec().r_sea;
+    assert!((dir - start).length() * radius > 10.);
+    assert!((dir - g.player.up()).length() * radius < 0.3);
+    assert!(c.needs.vitals.food < 99.6);
+    c.needs.vitals.food = 70.;
+    let mut forged = g.net_player(c.id);
+    forged.activity |= crate::game::survival::RUN;
+    assert!(c.accept_movement(&h.realm.world, &mut forged, dir, false, false));
+    assert_eq!(forged.activity & crate::game::survival::RUN, 0);
+    assert!(!c.accept_movement(&h.realm.world, &mut forged, -dir, false, false));
+}
