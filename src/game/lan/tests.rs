@@ -237,7 +237,7 @@ fn rejoin_restores_player_state() {
     assert_eq!(g.inv.count(craft::DIRT), 1);
     let pos = g.player.feet_world(g.realm.world.spec());
     if let Role::Host(host) = &mut h.role {
-        host.clients[0].needs.vitals=world::Vitals{xp:0,food:51.,air:7.};
+        host.clients[0].needs.vitals=world::Vitals{xp:0,food:51.,air:7.,..Default::default()};
     }
     // a clean quit
     g.guest_leave();
@@ -247,7 +247,7 @@ fn rejoin_restores_player_state() {
     let mut g = join(&mut h, &addr, "dana", flat_world());
     assert!((g.player.feet_world(g.realm.world.spec()) - pos).length() < 0.05, "position restored");
     assert_eq!(g.player.health, 13.0);
-    assert_eq!(g.needs.vitals,world::Vitals{xp:0,food:51.,air:7.});
+    assert_eq!(g.needs.vitals,world::Vitals{xp:0,food:51.,air:7.,..Default::default()});
     assert_eq!(g.inv.slot(0), craft::Stack::new(craft::BRICK, 3));
     assert_eq!(g.inv.slot(12), craft::Stack::new(craft::BRICK, 4));
     assert_eq!(g.inv.slot(1).unwrap().durability, expected_dur, "partial tool durability restored");

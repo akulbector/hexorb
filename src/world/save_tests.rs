@@ -34,7 +34,8 @@ fn temp_path(name: &str) -> String {
 #[test]
 fn save_and_load_round_trip() {
     let (mut w, mut state) = sample_world();
-    state.vitals=Vitals{xp:53,food:39.,air:3.5};
+    state.vitals=Vitals{xp:53,food:39.,air:3.5,..Default::default()};
+    state.vitals.effects.apply(crate::effects::Effect::Pace, 2, false);
     w.set_edit(501,40,WET);
     w.set_edit(501,41,Voxel::new(POD,2));
     let path = temp_path("hexorb_save_test.bin");
@@ -43,12 +44,12 @@ fn save_and_load_round_trip() {
     gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
     gslots[4].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:2});
     gslots[20] = Stack::new(craft::IRON_BAR, 16);
-    let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
+    let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.,..Default::default()}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
     w.save(&path, &state, &others, &[]).unwrap();
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V8);
+    assert_eq!(&data[..8], MAGIC_V9);
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);
     assert_eq!(f.state, state);
@@ -155,7 +156,7 @@ fn damaged_or_unknown_files_are_refused() {
         assert!(World::parse_save(&data[..cut]).is_none(), "cut at {cut}");
     }
     let mut newer = data.clone();
-    newer[..8].copy_from_slice(b"HEXW0009");
+    newer[..8].copy_from_slice(b"HEXW9999");
     assert!(World::parse_save(&newer).is_none());
 }
 
@@ -317,7 +318,7 @@ fn format_five_food_and_air_start_without_points() {
         put_legacy_inventory(b,&[]);
     });
     put_section(&mut w,"vitals",|b| { b.f32(45.); b.f32(8.); b.u32(0); });
-    assert_eq!(World::parse_save(&w.0).unwrap().state.vitals,Vitals{food:45.,air:8.,xp:0});
+    assert_eq!(World::parse_save(&w.0).unwrap().state.vitals,Vitals{food:45.,air:8.,xp:0,..Default::default()});
 }
 
 #[test]
@@ -356,3 +357,17 @@ fn format_seven_keeps_boots_and_starts_with_an_empty_off_hand() {
     assert_eq!(slots[39], Stack::with_durability(craft::IRON_BOOTS, 1, 35));
     assert_eq!(slots[craft::OFF_HAND], None);
 }
+
+#[test]
+fn format_eight_vitals_load_without_tonics() {
+    let mut w = W(MAGIC_V8.to_vec());
+    put_section(&mut w,section::WORLD,|b| b.u64(72));
+    put_section(&mut w,section::PLAYER,|b| {
+        for _ in 0..8 { b.f32(0.); }
+        put_legacy_hotbar(b,&[NOTHING; HOTBAR_SLOTS]);
+        put_legacy_inventory(b,&[]);
+    });
+    put_section(&mut w,"vitals",|b| { b.f32(45.); b.f32(8.); b.u32(45); b.u32(0); });
+    assert_eq!(World::parse_save(&w.0).unwrap().state.vitals,Vitals{food:45.,air:8.,xp:45,..Default::default()});
+}
+

@@ -127,7 +127,8 @@ impl Game {
             return;
         }
         let falling = combat::falling(self.player.body.on_ground, self.player.body.vy);
-        let blow = combat::armed(&self.inv, self.hotbar, falling, self.player.up());
+        let mut blow = combat::armed(&self.inv, self.hotbar, falling, self.player.up());
+        blow.damage *= self.needs.vitals.effects.attack();
         if self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper {
             if self.dig.is_none() && self.hand_swing == 0.0 {
                 self.hand_swing = 0.01;

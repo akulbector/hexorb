@@ -8,6 +8,7 @@
 //! any bytes after them, so later versions may add fields at the end.
 //!
 //! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 9 adds timed effects to player vitals and creature records.
 //! Format 7 permits a tagged boon byte on durable gear.
 //! Format 6 adds experience points after each pair of food and air values.
 //! Format 5 adds `vitals` with food and air (two floats), then a count of
@@ -36,6 +37,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V9:&[u8;8]=b"HEXW0009";
 const MAGIC_V8:&[u8;8]=b"HEXW0008";
 const MAGIC_V7:&[u8;8]=b"HEXW0007";
 const MAGIC_V6:&[u8;8]=b"HEXW0006";
@@ -229,16 +231,16 @@ fn put_section(out: &mut W, name: &str, body: impl FnOnce(&mut W)) {
 }
 
 impl World {
-    /// Write the save file in format 5.
+    /// Write the save file in format 9.
     pub fn save(&self, path: &str, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity]) -> std::io::Result<()> {
         let out = self.encode_save(state, players, entities, true);
         write_atomic(std::path::Path::new(path), &out.0)
     }
 
-    /// A save in format 5; a world folder keeps its edits in other files.
+    /// A save in format 9; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V8);
+        out.0.extend_from_slice(MAGIC_V9);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -323,7 +325,8 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8),
+            m if m == MAGIC_V9 => parse_v3(body, Vitals::read),
+            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, if m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 { Vitals::with_xp } else { Vitals::legacy }),
             _ => None,
         }
     }
@@ -354,7 +357,7 @@ impl World {
     }
 }
 
-fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
+fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<SaveFile> {
     let mut r = R::new(data);
     let (mut seed, mut state) = (None, None);
     let mut gen_version: u32 = 1;
@@ -402,7 +405,6 @@ fn parse_v3(data: &[u8], has_xp: bool) -> Option<SaveFile> {
                 }
             }
             "vitals" => {
-                let read = if has_xp { Vitals::read } else { Vitals::legacy };
                 vitals.insert(String::new(),read(&mut b).ok()?);
                 for _ in 0..b.count(10).ok()? {
                     let name=b.str().ok()?;

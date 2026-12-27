@@ -80,6 +80,7 @@ impl Clock {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
+    pub effects: crate::effects::Effects,
     pub herd:mobs::Herd,
     pub bond: mobs::Bond,
     pub pos: Vec3,
@@ -104,6 +105,7 @@ pub struct Pose {
 impl Pose {
     fn lerp(&self, b: &Pose, f: f32) -> Pose {
         Pose {
+            effects: b.effects,
             herd:b.herd,
             bond: b.bond,
             pos: self.pos.lerp(b.pos, f),
@@ -123,6 +125,7 @@ impl Pose {
     }
     fn of_player(p: &NetPlayer) -> Pose {
         Pose {
+            effects: p.vitals.effects,
             herd:Default::default(),
             bond: Default::default(),
             pos: Vec3::from(p.pos),
@@ -396,7 +399,9 @@ impl Client {
         if slot >= craft::HOTBAR_SLOTS { return None; }
         self.attack_cd = self.inv.cooldown(slot) * 0.85;
         let falling = self.last.as_ref().is_some_and(|p| flag_set(p.flags, FALLING_BIT));
-        Some(combat::armed(&self.inv,slot,falling,from))
+        let mut blow = combat::armed(&self.inv, slot, falling, from);
+        blow.damage *= self.needs.vitals.effects.attack();
+        Some(blow)
     }
 
     pub(crate) fn notify_broken(&mut self, item: craft::Item) {
@@ -555,7 +560,7 @@ impl Game {
                 if c.inv.off_hand() == craft::NOTHING { c.notify_broken(craft::SHIELD); }
             }
             if blow.damage == 0. { return false; }
-            let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
+            let (damage, broken) = combat::absorb(&mut c.inv, blow.damage * c.needs.vitals.effects.damage());
             c.movement.knock(blow.knockback);
             c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
             // worn armour lost durability

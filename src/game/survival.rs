@@ -26,8 +26,9 @@ impl Needs {
     }
     fn breathe(&mut self, dt: f32, w: &World, b: &player::Body) -> f32 {
         let under = world::eye_fluid(w, b.tile, b.y + player::EYE, None) == Some(false);
-        if !under {
-            self.vitals.air = (self.vitals.air + dt * 6.).min(16.);
+        let gills = self.vitals.effects.level(crate::effects::Effect::Gills);
+        if !under || gills > 0. {
+            self.vitals.air = (self.vitals.air + dt * 6. * (1. + gills)).min(16.);
             self.drowning = 0.;
             return 0.;
         }
@@ -128,6 +129,8 @@ impl Game {
         if self.creative { return; }
         let a = self.activity();
         let guest = self.role.is_guest();
+        let change = self.needs.vitals.effects.tick(dt);
+        self.player.health = (self.player.health + change).min(MAX_HEALTH);
         let before = self.needs.bite;
         self.needs.chew(dt, a, self.hotbar, &mut self.inv, !guest);
         if before == 0. && self.needs.bite > 0. {
@@ -172,6 +175,7 @@ impl Game {
                 let (Some(p), Some(body)) = (&c.last, &c.body) else {
                     continue;
                 };
+                c.needs.vitals.effects.tick(dt);
                 let swim = world::fluid_at(&self.realm.world, body.tile, body.y + 0.75)
                     .is_some_and(|(lava, _)| !lava);
                 let damage = c.needs.drain(dt, p.activity, swim, p.health)

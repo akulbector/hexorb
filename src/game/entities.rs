@@ -31,6 +31,7 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
     }
     m.state.herd.write(&mut body);
     m.state.bond.write(&mut body);
+    m.state.effects.write(&mut body);
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
@@ -42,13 +43,14 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
 
 /// The livestock timers and bond that end a creature body; saves from
 /// before livestock or bonds lack them.
-fn read_tail(r: &mut R) -> Option<(mobs::Herd, mobs::Bond)> {
+fn read_tail(r: &mut R) -> Option<(mobs::Herd, mobs::Bond, crate::effects::Effects)> {
     if r.done() {
         return Some(Default::default());
     }
     let herd = mobs::Herd::read(r).ok()?;
-    let bond = if r.done() { Default::default() } else { mobs::Bond::read(r).ok()? };
-    Some((herd, bond))
+    let bond = if r.done() { Default::default() } else { mobs::Bond::read_prefix(r).ok()? };
+    let effects = if r.done() { Default::default() } else { crate::effects::Effects::read(r).ok()? };
+    r.done().then_some((herd, bond, effects))
 }
 
 /// The creature kind and pose in a snapshot or a saved entity
@@ -68,13 +70,14 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
     } else {
         (r.f32().ok()?, r.u16().ok()?)
     };
-    let (herd, bond) = read_tail(&mut r)?;
+    let (herd, bond, effects) = read_tail(&mut r)?;
     if !charge.is_finite() {
         return None;
     }
     Some((
         kind,
         Pose {
+            effects,
             herd,
             bond,
             pos,
@@ -193,9 +196,10 @@ impl super::realm::Realm {
                 );
                 let Some(bytes)=e.body.get(MOB_PREFIX..) else {continue};
                 let mut r=R::new(bytes);
-                if m.read_motion(&mut r).is_ok() && let Some((herd, bond)) = read_tail(&mut r) {
+                if m.read_motion(&mut r).is_ok() && let Some((herd, bond, effects)) = read_tail(&mut r) {
                     m.set_herd(herd);
                     m.state.bond = bond;
+                    m.state.effects = effects;
                     self.mobs.restore(m);
                 }
             }
@@ -212,9 +216,11 @@ mod tests {
         let up = g.player.up();
         let i = g.realm.mobs.spawn(&g.realm.world, Kind::Cow, up, 101.01);
         g.realm.mobs.hit(i, 3., up);
+        g.realm.mobs.list[i].state.effects.apply(crate::effects::Effect::Guard, 2, false);
         g.realm.mobs.list[i].state.herd.cooldown=45.;
         g.realm.mobs.list[i].state.herd.young=77.;
         let snapshot=mob_entity(g.realm.world.spec(),&g.realm.mobs.list[i],false);
+        assert_eq!(mob_pose(&snapshot, false).unwrap().1.effects, g.realm.mobs.list[i].state.effects);
         assert_eq!(mob_pose(&snapshot, false).unwrap().1.herd.young,77.);
         let mut stack = craft::Stack::with_durability(craft::STONE_PICK, 1, 17).unwrap();
         stack.mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:3});
@@ -232,6 +238,7 @@ mod tests {
         g.realm.mobs = Mobs::new(1);
         g.realm.restore_entities(&file.entities);
         assert_eq!(g.realm.mobs.list[0].state.health, 9.);
+        assert_eq!(g.realm.mobs.list[0].state.effects.level(crate::effects::Effect::Guard), 2.);
         assert_eq!(g.realm.mobs.list[0].state.herd.cooldown,45.);
         assert_eq!(g.realm.mobs.list[0].state.herd.young,77.);
         assert_eq!(g.realm.mobs.list[0].body.vy, 5.);

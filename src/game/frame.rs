@@ -271,7 +271,7 @@ impl Game {
     /// player's surroundings a little.
     pub(super) fn held_light(&self) -> f32 {
         let light = |item: Item| item.def().places.map_or(0, |b| b.def().light);
-        light(self.held()).max(light(self.inv.off_hand())) as f32
+        (light(self.held()).max(light(self.inv.off_hand())) as f32).max(10. * self.needs.vitals.effects.level(crate::effects::Effect::Sight))
     }
 
     /// Update the coarse distant terrain cache and draw list for `(vp, eye)`.

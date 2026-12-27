@@ -550,6 +550,10 @@ impl Player {
     }
 
     pub fn update(&mut self, world: &World, input: &Input, dt: f32) {
+        self.update_with_effects(world, input, dt, &Default::default());
+    }
+
+    pub fn update_with_effects(&mut self, world: &World, input: &Input, dt: f32, effects: &crate::effects::Effects) {
         let b = &self.body;
         let up = b.dir;
         let mut wish = self.heading * input.forward + self.right() * input.strafe;
@@ -646,7 +650,9 @@ impl Player {
         let was_ground = self.body.on_ground;
         // no automatic full-block step-up for the player: half-steps still climb smoothly
         self.body.step_up = false;
-        let q = self.body.step(world, Move { wish_vel: wish * speed, accel, gravity, jump_vy: jump, vy_override: over }, dt);
+        let mut motion = Move { wish_vel: wish * speed, accel, gravity, jump_vy: jump, vy_override: over };
+        if !self.flying && !self.gliding { effects.motion(&mut motion, self.body.vy); }
+        let q = self.body.step(world, motion, dt);
         if !self.flying && was_ground && self.body.on_ground && !input.jump {
             let dy = self.body.y - y_before;
             if dy > 0.15 && dy <= 0.6 {

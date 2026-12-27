@@ -82,7 +82,7 @@ pub(super) fn melee(spec: &PlanetSpec, m: &mut Mob, target: &Body, who: usize, d
         m.state.attack_cd = a.cooldown;
         // stepping back a little during the wind-up is enough to dodge
         if dist < a.reach * 1.2 && level {
-            let blow = crate::combat::Blow { damage: a.damage, knockback: a.knockback, from: m.body.dir };
+            let blow = crate::combat::Blow { damage: a.damage * m.state.effects.attack(), knockback: a.knockback, from: m.body.dir };
             events.push(MobEvent::HitPlayer { target: who, blow });
         }
         return false;
@@ -107,11 +107,9 @@ pub(super) fn advance(m: &mut Mob, world: &World, speed: f32, dt: f32) {
         (28.0, None)
     };
     let accel = if m.body.on_ground { 10.0 } else { 3.0 };
-    let q = m.body.step(
-        world,
-        crate::player::Move { wish_vel: wish, accel, gravity, jump_vy: jump, vy_override: over },
-        dt,
-    );
+    let mut motion = crate::player::Move { wish_vel: wish, accel, gravity, jump_vy: jump, vy_override: over };
+    m.state.effects.motion(&mut motion, m.body.vy);
+    let q = m.body.step(world, motion, dt);
     m.state.heading = q * m.state.heading;
 }
 

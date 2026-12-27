@@ -21,7 +21,7 @@ impl Movement {
         let speed = if body.swimming() {
             if run { 3.6 } else { 2.7 }
         } else if run { SPRINT_SPEED } else { WALK_SPEED };
-        self.credit(speed);
+        self.credit(speed * p.vitals.effects.speed());
     }
 
     fn credit(&mut self, speed: f32) {

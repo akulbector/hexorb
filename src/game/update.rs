@@ -66,7 +66,7 @@ impl Game {
         let (blow, blocked) = combat::defend(&mut self.inv, blow, guarding, self.player.up(), self.player.heading, arrow);
         if blocked && self.inv.off_hand() == craft::NOTHING { self.audio.play(Sfx::ToolBreak); }
         if blow.damage == 0. { return false; }
-        let (damage, broken) = combat::absorb(&mut self.inv, blow.damage);
+        let (damage, broken) = combat::absorb(&mut self.inv, blow.damage * self.needs.vitals.effects.damage());
         self.hurt(damage, Some((blow.from, blow.knockback)));
         for b in broken {
             self.audio.play(Sfx::ToolBreak);
@@ -221,7 +221,7 @@ impl Game {
         }
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
-        self.player.update(&self.realm.world, input, dt);
+        self.player.update_with_effects(&self.realm.world, input, dt, &self.needs.vitals.effects);
         self.update_camera_motion(input, dt);
         let p = &self.player.body;
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
@@ -246,16 +246,18 @@ impl Game {
 
     /// Lava and scald vents hurt the player every half second.
     pub(super) fn burn(&mut self, dt: f32) {
+        let heat = 1. - 0.5 * self.needs.vitals.effects.level(crate::effects::Effect::Cool);
+        if heat == 0. { return; }
         self.lava_cd = (self.lava_cd - dt).max(0.0);
         if self.player.body.in_lava && self.lava_cd <= 0.0 {
             self.lava_cd = 0.5;
-            self.hurt(2.0, None);
+            self.hurt(2.0 * heat, None);
         }
         let p = &self.player.body;
         let scalds = self.realm.world.get(p.tile, p.y.floor() as i32 - 1).def().scalds;
         if p.on_ground && scalds > 0.0 && self.lava_cd <= 0.0 && !self.player.flying {
             self.lava_cd = 0.5;
-            self.hurt(scalds * 0.5, None);
+            self.hurt(scalds * 0.5 * heat, None);
         }
     }
 

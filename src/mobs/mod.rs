@@ -33,6 +33,7 @@ pub struct Entity<T> {
 
 pub type Mob = Entity<Creature>;
 pub struct Creature {
+    pub effects: crate::effects::Effects,
     pub waypoint:Option<u32>,
     pub herd:Herd,
     pub bond: Bond,
@@ -236,12 +237,14 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         }
     }
     ai::advance(m, ctx.world, speed, dt);
-    if !def.swims && m.body.in_water && m.body.fluid_depth>=m.body.height {
+    if !def.swims && m.state.effects.level(crate::effects::Effect::Gills) == 0. && m.body.in_water && m.body.fluid_depth>=m.body.height {
         m.state.health-=dt*1.5;
     }
     if m.body.in_lava {
-        m.state.health -= dt * 4.0;
+        m.state.health -= dt * 4.0 * (1. - 0.5 * m.state.effects.level(crate::effects::Effect::Cool));
     }
+    let change = m.state.effects.tick(dt);
+    m.state.health += change.min((def.health - m.state.health).max(0.));
     if m.state.health <= 0.0 {
         m.state.alive = false;
         events.push(MobEvent::Died {
@@ -360,6 +363,7 @@ impl Mobs {
             id,
             body,
             state: Creature {
+                effects: Default::default(),
                 herd:Default::default(),
                 bond: Bond { gait: (splitmix(self.rng ^ id as u64) >> 56) as u8, ..Default::default() },
                 waypoint:None,
@@ -392,6 +396,7 @@ impl Mobs {
             id: m.id,
             body,
             state: Creature {
+                effects: Default::default(),
                 herd:Default::default(),
                 bond: Bond::default(),
                 waypoint:None,
@@ -529,7 +534,7 @@ impl Mobs {
         if !m.state.guard.admit(RULES.creature_invulnerable) {
             return false;
         }
-        m.state.health -= blow.damage;
+        m.state.health -= blow.damage * m.state.effects.damage();
         m.state.hurt_flash = 0.3;
         let attack = m.state.kind.def().attack;
         if attack.interrupt && m.state.charge > 0.0 {

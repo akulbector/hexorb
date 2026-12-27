@@ -1,5 +1,6 @@
 mod coarse;
 mod combat;
+mod effects;
 mod craft;
 mod defs;
 mod game;

@@ -102,8 +102,14 @@ impl Bond {
         w.f32(self.cheer);
     }
 
-    /// Read a bond that runs to the end of `r`.
+    #[cfg(test)]
     pub fn read(r: &mut R) -> Result<Bond, String> {
+        let bond = Self::read_prefix(r)?;
+        if !r.done() { return Err("Extra bond bytes".into()); }
+        Ok(bond)
+    }
+
+    pub fn read_prefix(r: &mut R) -> Result<Bond, String> {
         if r.u8()? != FORMAT {
             return Err("Unknown bond format".into());
         }
@@ -125,7 +131,7 @@ impl Bond {
             _ => return Err("Invalid lead".into()),
         };
         let cheer = r.f32()?;
-        if !cheer.is_finite() || cheer.abs() > 10. || !r.done() {
+        if !cheer.is_finite() || cheer.abs() > 10. {
             return Err("Invalid bond".into());
         }
         let has = |bit: u8| flags & bit != 0;
