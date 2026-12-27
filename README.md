@@ -138,11 +138,12 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 301 tests
+cargo test                        # 307 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; no window
 cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit
+cargo run -- --icon-sheet         # writes icon_sheet.png (every inventory icon at 6x, numbered), icon_sheet.txt (number and name) and icon_sheet/NNN.png; no window
 ```
 
 The Standard run ends by clicking through the palette at 800×600, placing stone without spending it and summoning a Mossback. It saves `creative_*.png`. Both smoke runs check UI text bounds at 1280×720 and 800×600. The single-player smoke run saves front, side and three-quarter figure views, slope views and a crowd of 40 creatures with 100 loose stacks. After those it fights on a meadow with a sling and iron armour, times 40 creatures with 20 projectiles, checks that flying projectiles save and load, saves wind-up views of the three night creatures, the player in each armour tier, each projectile in flight, midnight visibility views of each hostile creature at 6 blocks, noon views and frame times for all eight biomes, an orbit climate-band shot, and a lit cave interior with exposed ore. The final gallery times a 20 by 20 field with 40 animals and shows all crop stages, a pen, underwater air and a swim toward shore. Then come light views: a cave hall lit by one lamp, a sealed room without and with a lamp, a house by day with a window and a wall torch, a forest floor at noon and a lantern post at dusk and at midnight. After that the rendering gallery checks noon (default and fast presets with 60-frame ground timings), dawn, dusk, midnight, a night lamp pool, shore and underwater water, overlapping glass and windows over water, clouds from ground/above/orbit, rain (with roof shelter) and snow, every particle effect, first-person held-item poses, and the settings overlay at 1280×720 and 800×600. The Huge run shoots the near-to-far handover at noon, dusk and midnight. The loopback run also checks host-timed eating, pickup by a guest, and that the host sees a guest's armour and takes the stone from a guest's sling throw.
