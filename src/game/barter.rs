@@ -518,6 +518,7 @@ mod tests {
         let (cx, cy) = (g.screen.0 / 2., g.screen.1 / 2.);
         g.barter_click(cx + 130., cy + 30., false);
         assert_eq!(g.inv.count(q.offer), 1, "the trade went through");
+        assert_eq!(g.realm.motes.snapshots(false).count(),1);
         let d = g.inv_ui.deal.unwrap();
         assert_eq!(d.give, 1, "the offer pile starts again at one");
         g.step_deal(crate::game::STEP);

@@ -202,6 +202,7 @@ fn one_float_per_line_returns_a_local_fish_only_in_water(){
         fly(&mut g,3.);
         assert_eq!(g.realm.drops.list.pop().unwrap().state.stack.item,biome.def().fish);
     }
+    assert_eq!(g.realm.motes.snapshots(false).count(),3);
     g.realm.world.set_edit(tile,101,AIR);
     g.realm.shots.fire(g.realm.world.spec(), Shot::Float,dir*g.realm.world.spec().radius(103.),-dir,1.,Owner::Player(0));
     fly(&mut g,5.);

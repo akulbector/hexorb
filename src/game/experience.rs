@@ -142,6 +142,38 @@ impl Game {
 mod tests {
     use super::*;
     #[test]
+    fn mining_smelting_breeding_and_hostiles_spawn_motes() {
+        let mut g = Game::new(World::flat(Grid::new(PlanetSpec::default_size()),50),GameOpts{smoke:true});
+        g.player = Player::new(&g.realm.world,Vec3::Y,51.);
+        let t = g.player.body.tile;
+        let near = g.realm.world.grid.neighbors(t)[0];
+        g.realm.world.set_edit(near,51,world::IRON_ORE);
+        g.inv.add(craft::GLIMMER_PICK,1);
+        g.target = Some(((near,51),None));
+        g.mouse_left = true;
+        g.dig_block(8.);
+        assert_eq!(g.realm.motes.0[0].points,3);
+        g.realm.world.set_edit(near,51,world::FURNACE);
+        g.inv.add(craft::RAW_IRON,1);
+        g.inv.add(craft::PLANKS,1);
+        let recipe = RECIPES.iter().position(|r| r.output.0==craft::IRON_BAR && r.cells.contains(&craft::PLANKS)).unwrap();
+        assert!(g.craft(recipe));
+        assert_eq!(g.realm.motes.0[1].points,2);
+        let mut inv = Inventory::new();
+        inv.add(Kind::Cow.lure().unwrap(),2);
+        for _ in 0..2 {
+            let i = g.realm.mobs.spawn(&g.realm.world,Kind::Cow,g.player.up(),g.player.body.y);
+            let id = g.realm.mobs.list[i].id;
+            assert!(g.realm.tend(&mut inv,0,&g.player.body,id));
+        }
+        assert_eq!(g.realm.motes.0[2].points,5);
+        let i = g.realm.mobs.spawn(&g.realm.world,Kind::Gloomstalker,g.player.up(),g.player.body.y);
+        g.realm.mobs.list[i].state.health = 0.;
+        g.update_mobs(STEP,false);
+        assert_eq!(g.realm.motes.0[3].points,7);
+    }
+
+    #[test]
     fn rewards_drift_and_death_halves_the_total() {
         let mut g = Game::new(World::flat(Grid::new(PlanetSpec::default_size()),50),GameOpts{smoke:true});
         let p = g.player.body.world_at(g.realm.world.spec(),0.8);
