@@ -15,6 +15,9 @@ const MOB_PREFIX: usize = 12;
 
 /// A creature as an entity. A save stores its motion and timers; a
 /// snapshot stores only what a guest draws.
+/// The rider id of a creature nobody rides, in a snapshot.
+const NO_RIDER: u16 = u16::MAX;
+
 pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity {
     let mut body = W::default();
     body.f32(m.state.health);
@@ -24,6 +27,7 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
         m.write_motion(&mut body);
     } else {
         body.f32(m.state.charge);
+        body.u16(m.state.ride.rider.unwrap_or(NO_RIDER));
     }
     m.state.herd.write(&mut body);
     m.state.bond.write(&mut body);
@@ -58,11 +62,11 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
     if !health.is_finite() || !hurt.is_finite() || !speed.is_finite() || !pos.is_finite() || !heading.is_finite() {
         return None;
     }
-    let charge = if saving {
+    let (charge, rider) = if saving {
         r.skip(Mob::MOTION_BYTES).ok()?;
-        0.
+        (0., NO_RIDER)
     } else {
-        r.f32().ok()?
+        (r.f32().ok()?, r.u16().ok()?)
     };
     let (herd, bond) = read_tail(&mut r)?;
     if !charge.is_finite() {
@@ -81,6 +85,7 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
             speed,
             flags: 0,
             charge,
+            rider: (rider != NO_RIDER).then_some(rider),
             armour: [NOTHING; craft::ARMOUR_SLOTS],
             held: NOTHING,
         },

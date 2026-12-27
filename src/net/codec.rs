@@ -448,6 +448,7 @@ fn put_raft_action(w: &mut W, action: RaftAction) {
         RaftAction::Leave => { w.u8(3); }
         RaftAction::Steer { id, forward, turn } => { w.u8(4); w.u32(id); w.u8(forward as u8); w.u8(turn as u8); }
         RaftAction::Break { id } => { w.u8(5); w.u32(id); }
+        RaftAction::Leap { id, power } => { w.u8(6); w.u32(id); w.u8(power); }
     }
 }
 
@@ -466,6 +467,7 @@ fn get_raft_action(r: &mut R) -> Result<RaftAction, String> {
             Ok(RaftAction::Steer { id, forward, turn })
         }
         5 => Ok(RaftAction::Break { id: r.u32()? }),
+        6 => Ok(RaftAction::Leap { id: r.u32()?, power: r.u8()? }),
         _ => Err("Unknown raft action".into()),
     }
 }

@@ -2,6 +2,7 @@ mod bench;
 mod companions;
 mod experience;
 mod signs;
+mod riding;
 mod chat;
 mod palette;
 mod calls;
@@ -149,6 +150,10 @@ struct Game {
     mouse_right: bool,
     /// seconds the held launcher has been drawn
     drawn: f32,
+    /// seconds Space has been held while riding, up to a full jump's charge
+    leap_charge: f32,
+    /// see riding.rs
+    mount_lock: f32,
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
@@ -363,6 +368,8 @@ impl Game {
             mouse_left: false,
             mouse_right: false,
             drawn: 0.0,
+            leap_charge: 0.0,
+            mount_lock: 0.0,
             sleeping: false,
             slept: 0.0,
             pending_place: false,

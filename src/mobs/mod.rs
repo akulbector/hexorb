@@ -17,6 +17,7 @@ mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;
 use spawn::DESPAWN_DIST;
+
 /// Seconds of respawn safety: no stalker spawns near the player.
 pub const SAFE_TIME: f32 = 15.0;
 /// For the first part of it, stalkers ignore the player and cannot hurt them.
@@ -35,6 +36,7 @@ pub struct Creature {
     pub waypoint:Option<u32>,
     pub herd:Herd,
     pub bond: Bond,
+    pub ride: Ride,
     pub kind: Kind,
     pub heading: Vec3,
     pub health: f32,
@@ -116,6 +118,8 @@ pub struct Mobs {
     pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
     /// the bond key of each player passed to `update_safe`, in order
     pub keys: [OwnerKey; crate::net::MAX_PLAYERS],
+    /// the player id of each player passed to `update_safe`, in order
+    pub ids: [u16; crate::net::MAX_PLAYERS],
     /// the last creature each player fought, by bond key
     foes: Vec<(OwnerKey, u32)>,
     gathered: companion::Gathered,
@@ -202,7 +206,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let kin = if def.behaviour == Behaviour::Plod { kin_near(ctx.world.spec(), ctx.places, i) } else { None };
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
-    let speed = if let Some(s) = m.leashed(ctx).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
+    let speed = if let Some(s) = m.ridden(dt, r[2]).or_else(|| m.leashed(ctx)).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
         s
     } else if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
         m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
@@ -313,6 +317,7 @@ impl Mobs {
             ignore_players: false,
             held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
             keys: [0; crate::net::MAX_PLAYERS],
+            ids: [0; crate::net::MAX_PLAYERS],
             foes: Vec::new(),
             gathered: Default::default(),
             bites: Vec::new(),
@@ -365,6 +370,7 @@ impl Mobs {
                 guard: Guard::default(),
                 charge: 0.0,
                 anger: 0.0,
+                ride: Ride::default(),
             },
         });
         self.list.len() - 1
@@ -396,6 +402,7 @@ impl Mobs {
                 guard: Guard::default(),
                 charge: 0.0,
                 anger: 0.0,
+                ride: Ride::default(),
             },
         }
     }
@@ -454,7 +461,8 @@ impl Mobs {
         let mut gathered = std::mem::take(&mut self.gathered);
         self.gather(&mut gathered);
         let mut bites = std::mem::take(&mut self.bites);
-        let (held, keys) = (self.held, self.keys);
+        let (held, keys, ids) = (self.held, self.keys, self.ids);
+        self.settle_mounts(&ids[..players.len()], &keys[..players.len()]);
         let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
@@ -533,6 +541,8 @@ impl Mobs {
 }
 mod ai;
 mod companion;
+mod mount;
+pub use mount::Ride;
 mod tack;
 mod figure;
 mod ambush;

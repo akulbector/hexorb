@@ -140,7 +140,8 @@ pub enum StoreOp {
     QuickMove { slot: u8 },
 }
 
-/// Guest action on a water raft entity.
+/// Guest action on something that carries players: a raft, whose id has
+/// `RAFT_ID_BIT` set, or a mount, which has a creature id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RaftAction {
     Place { cell: u64, slot: u8 },
@@ -148,6 +149,8 @@ pub enum RaftAction {
     Leave,
     Steer { id: u32, forward: i8, turn: i8 },
     Break { id: u32 },
+    /// a mount's jump, `power` of 255 being a full charge
+    Leap { id: u32, power: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

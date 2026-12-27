@@ -1,4 +1,4 @@
-//! Things a player fits to a creature: a name tag and a lead.
+//! Things a player fits to a creature: a name tag, a lead and a saddle.
 use super::*;
 use super::bond::Lead;
 use crate::craft::{HOTBAR_SLOTS, Inventory, LEAD};
@@ -51,6 +51,21 @@ impl Mobs {
                 Some(true)
             }
         }
+    }
+
+    /// Puts a saddle on creature `i`, a tame mount of the player with
+    /// `key`. None when the held item is not a saddle or `i` no mount.
+    pub(super) fn fit_saddle(&mut self, i: usize, inv: &mut Inventory, slot: usize, key: OwnerKey) -> Option<bool> {
+        let m = &mut self.list[i];
+        if inv.hotbar_item(slot).def().fitting != Some(Fitting::Saddle) || m.state.kind.def().mount.is_none() {
+            return None;
+        }
+        if m.state.bond.owner != Some(key) || m.state.bond.saddle {
+            return Some(false);
+        }
+        inv.take_from_slot(slot, 1);
+        m.state.bond.saddle = true;
+        Some(true)
     }
 
     /// Ties every creature that `player`, with `key`, leads to the fence

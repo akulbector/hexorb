@@ -137,6 +137,7 @@ impl Game {
     /// end of the frame (see `realm_changed`).
     pub(super) fn enter_realm(&mut self, id: RealmId, dir: Vec3, y: f32) {
         self.leave_raft();
+        self.leave_mount();
         if id != self.realm.id {
             self.ensure_realm(id);
             let Some(i) = self.away.iter().position(|r| r.id == id) else { return };

@@ -78,12 +78,32 @@ pub struct Taming {
     pub collar: ([f32; 3], [f32; 3]),
 }
 
+/// A creature a player can ride. A wild one throws its rider now and
+/// then; each throw makes it likelier to accept the next ride, and once it
+/// does it is tame. Only a saddled one can be steered.
+pub struct Mount {
+    /// running speed with a rider, in blocks a second
+    pub gallop: f32,
+    /// a fully charged jump is this many times a player's jump
+    pub leap: f32,
+    /// share of its speed it keeps while swimming
+    pub swim: f32,
+    /// height of the rider's feet above its own
+    pub seat: f32,
+    /// chance it accepts a rider at first, and how much each throw adds
+    pub settle: (f32, f32),
+    /// centre and half size of the saddle on its back
+    pub saddle: ([f32; 3], [f32; 3]),
+}
+
 pub struct Livestock {
     pub feed: Item,
     pub collect: Option<(Item,Item)>,
 }
 
 pub struct CreatureDef {
+    /// how it carries a rider, if it can
+    pub mount: Option<Mount>,
     pub swims:bool,
     pub tame: Option<Taming>,
     pub farm: Option<Livestock>,
@@ -176,7 +196,7 @@ macro_rules! creatures {
 }
 
 const fn folk(name:&'static str,model:&'static [Part])->CreatureDef {
-    CreatureDef {tame:None,swims:true,farm:None,trade:None,name,half_width:0.24,height:1.63,health:26.,speed:1.9,
+    CreatureDef {mount:None,tame:None,swims:true,farm:None,trade:None,name,half_width:0.24,height:1.63,health:26.,speed:1.9,
         behaviour:Behaviour::Resident,habitat:Habitat::Court,biomes:&[],call:Some(Sfx::ReedCall),
         warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,drops:&[],model}
 }
@@ -201,6 +221,7 @@ macro_rules! mantle {
 
 creatures! {
     0 Mossback CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:None, trade:None,
         name:"Mossback",half_width:0.42,height:1.,health:8.,speed:1.4,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,MIRE_FEN,BOREAL],call:Some(Sfx::MossbackCall),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -215,6 +236,7 @@ creatures! {
         ]
     };
     1 Gloomstalker CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:None, trade:None,
         name:"Gloomstalker",half_width:0.3,height:1.9,health:12.,speed:3.3,
         behaviour:Behaviour::Chase,habitat:Habitat::NightOrCave,biomes:&[],call:Some(Sfx::StalkerGrowl),warn:None,release:None,
@@ -232,6 +254,7 @@ creatures! {
         ]
     };
     2 Cow CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:Some(Livestock {feed:GRAIN,collect:Some((BUCKET,MILK))}), trade:None,
         name:"Cow",half_width:0.44,height:1.52,health:12.,speed:1.1,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB],call:Some(Sfx::Moo),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -252,6 +275,7 @@ creatures! {
         ]
     };
     3 Sheep CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:Some(Livestock {feed:POD,collect:Some((NOTHING,WOOL))}), trade:None,
         name:"Sheep",half_width:0.405,height:1.21,health:8.,speed:1.35,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,HIGHLANDS,BOREAL],call:Some(Sfx::Bleat),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -271,6 +295,7 @@ creatures! {
         ]
     };
     4 Pig CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:Some(Livestock {feed:ROOT,collect:None}), trade:None,
         name:"Pig",half_width:0.36,height:0.94,health:9.,speed:1.5,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,MIRE_FEN,OCHRE_SCRUB],call:Some(Sfx::Grunt),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -289,6 +314,7 @@ creatures! {
         ]
     };
     5 Chicken CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:Some(Livestock {feed:SEEDS,collect:None}), trade:None,
         name:"Chicken",half_width:0.24,height:0.88,health:4.,speed:1.8,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB,BOREAL],call:Some(Sfx::Cluck),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -306,6 +332,7 @@ creatures! {
         ]
     };
     6 Mirehulk CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Mirehulk",half_width:0.5,height:2.05,health:30.,speed:1.5,
         behaviour:Behaviour::Plod,habitat:Habitat::NightOrCave,biomes:&[MIRE_FEN,MEADOW,BOREAL],call:Some(Sfx::MireDrone),warn:Some(Sfx::MireHeave),release:None,
@@ -328,6 +355,7 @@ creatures! {
         ]
     };
     7 Shardbloom CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Shardbloom",half_width:0.45,height:0.9,health:14.,speed:0.7,
         behaviour:Behaviour::Ambush,habitat:Habitat::NightOrCave,biomes:&[PRISM_REACH,HIGHLANDS,MEADOW,BOREAL],call:None,warn:Some(Sfx::ShardRattle),release:Some(Sfx::ShardBurst),
@@ -348,6 +376,7 @@ creatures! {
         ]
     };
     8 Cinderstilt CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Cinderstilt",half_width:0.3,height:2.5,health:12.,speed:2.4,
         behaviour:Behaviour::Lob,habitat:Habitat::NightOrCave,biomes:&[SUN_DUNES,OCHRE_SCRUB,PRISM_REACH,HIGHLANDS],call:Some(Sfx::StiltClack),warn:Some(Sfx::StiltDraw),release:Some(Sfx::StiltSpit),
@@ -368,6 +397,7 @@ creatures! {
         ]
     };
     9 Frosthare CreatureDef {
+        mount:None,
         tame:None, swims:true, farm:None, trade:None,
         name:"Frosthare",half_width:0.25,height:0.78,health:5.,speed:2.3,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[POLAR_CAP,BOREAL],call:None,warn:None,release:None,attack:HARMLESS,group:(1,2),sun_damage:0.,shot:None,
@@ -385,6 +415,7 @@ creatures! {
         ]
     };
     10 Dunestrider CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Dunestrider",half_width:0.38,height:1.38,health:10.,speed:1.9,
         behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[SUN_DUNES,OCHRE_SCRUB],call:None,warn:None,release:None,attack:HARMLESS,group:(1,2),sun_damage:0.,shot:None,
@@ -408,6 +439,7 @@ creatures! {
     15 BloomDyer folk("Bloom dyer",mantle!(BLOOM_SKIN,0.19));
     16 HearthBinder folk("Hearth binder",mantle!(DUNE_CREST,0.10));
     17 Ashwader CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Ashwader",half_width:0.36,height:1.4,health:10.,speed:1.3,
         behaviour:Behaviour::Wander,habitat:Habitat::Deep,biomes:&[ASH_DUNES,EMBER_FLATS],call:Some(Sfx::WaderHoot),warn:None,release:None,attack:HARMLESS,group:(2,3),sun_damage:0.,shot:None,
@@ -426,6 +458,7 @@ creatures! {
         ]
     };
     18 SlagRam CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Slag ram",half_width:0.42,height:1.3,health:22.,speed:1.4,
         behaviour:Behaviour::Provoked,habitat:Habitat::Deep,biomes:&[VENT_RIDGES,EMBER_FLATS],call:Some(Sfx::RamSnort),warn:Some(Sfx::RamStamp),release:None,
@@ -447,6 +480,7 @@ creatures! {
         ]
     };
     19 Shardshell CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:Some(Trade{want:CINDER_PEARL,give:GLIMMER,count:2}),
         name:"Shardshell",half_width:0.42,height:1.02,health:14.,speed:0.9,
         behaviour:Behaviour::Trade,habitat:Habitat::Deep,biomes:&[SHARD_GROVE],call:Some(Sfx::ShellChime),warn:None,release:None,attack:HARMLESS,group:(1,1),sun_damage:0.,shot:None,
@@ -465,6 +499,7 @@ creatures! {
         ]
     };
     20 Cindermite CreatureDef {
+        mount:None,
         tame:None, swims:false, farm:None, trade:None,
         name:"Cindermite",half_width:0.34,height:0.9,health:9.,speed:3.0,
         behaviour:Behaviour::Chase,habitat:Habitat::Deep,biomes:&[EMBER_FLATS,ASH_DUNES,VENT_RIDGES],call:Some(Sfx::MiteHiss),warn:None,release:None,
@@ -485,6 +520,7 @@ creatures! {
         ]
     };
     21 Dog CreatureDef {
+        mount:None,
         tame:Some(Taming{food:RAW_MEAT,odds:0.34,duty:Duty::Guard,collar:([0.,0.66,0.3],[0.15,0.04,0.1])}),
         swims:true, farm:None, trade:None,
         name:"Dog",half_width:0.3,height:0.92,health:16.,speed:2.0,
@@ -506,6 +542,7 @@ creatures! {
         ]
     };
     22 Cat CreatureDef {
+        mount:None,
         tame:Some(Taming{food:DART,odds:0.3,duty:Duty::Ward(Kind::Shardbloom),collar:([0.,0.47,0.22],[0.11,0.03,0.07])}),
         swims:false, farm:None, trade:None,
         name:"Cat",half_width:0.22,height:0.62,health:10.,speed:2.2,
@@ -522,6 +559,26 @@ creatures! {
             part([0.,0.5,-0.5],[0.03,0.09,0.03],CREAM).raised(0.8),
             limb([0.07,0.12,0.15],[0.035,0.12,0.035],SLATE,1.),
             limb([0.07,0.12,-0.2],[0.035,0.12,0.035],SLATE,-1.),
+        ]
+    };
+    23 Horse CreatureDef {
+        mount:Some(Mount{gallop:8.0,leap:1.55,swim:0.35,seat:1.05,settle:(0.15,0.25),saddle:([0.,1.24,0.05],[0.26,0.04,0.26])}),
+        tame:None, swims:true, farm:None, trade:None,
+        name:"Horse",half_width:0.45,height:1.6,health:24.,speed:1.6,
+        behaviour:Behaviour::Wander,habitat:Habitat::DayGrass,biomes:&[MEADOW,OCHRE_SCRUB,HIGHLANDS],call:None,warn:None,release:None,attack:HARMLESS,group:(1,3),sun_damage:0.,shot:None,
+        drops:&[(LEATHER,2,1.)],
+        // a long deep body on four long legs, a raised neck with a dark mane and a long head
+        model:&[
+            part([0.,1.0,-0.05],[0.24,0.22,0.62],DUNE_SHELL),
+            part([0.,1.34,0.56],[0.12,0.26,0.13],DUNE_SHELL),
+            part([0.,1.52,0.62],[0.04,0.22,0.15],SLATE),
+            part([0.,1.56,0.82],[0.11,0.11,0.24],DUNE_SHELL),
+            part([0.,1.53,1.05],[0.08,0.07,0.02],CREAM),
+            pair([0.11,1.6,0.86],[0.015,0.025,0.03],EYE),
+            pair([0.06,1.72,0.66],[0.03,0.06,0.025],DUNE_SHELL),
+            part([0.,0.95,-0.72],[0.05,0.26,0.05],SLATE).raised(0.4),
+            limb([0.15,0.4,0.45],[0.07,0.4,0.07],DUNE_SHELL,1.),
+            limb([0.15,0.4,-0.5],[0.07,0.4,0.07],DUNE_SHELL,-1.),
         ]
     };
 }
@@ -549,6 +606,10 @@ pub fn check() -> Result<(), String> {
             if let Duty::Ward(foe) = t.duty {
                 ensure!(foe.hostile(), "{k:?} wards off a creature that is not hostile");
             }
+        }
+        if let Some(m) = &d.mount {
+            ensure!(!k.hostile() && d.tame.is_none() && m.gallop > crate::player::SPRINT_SPEED, "{k:?}: a mount is tame by riding and outruns a sprint");
+            ensure!(m.leap >= 1. && (0. ..=1.).contains(&m.swim) && m.seat > 0. && m.settle.0 > 0. && m.settle.1 > 0., "{k:?}: bad mount");
         }
         let core = d.biomes.iter().filter(|b| b.def().realm == super::realms::RealmId::CORE).count();
         let deep = d.habitat == Habitat::Deep;

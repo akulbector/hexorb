@@ -16,7 +16,7 @@ const GUARD_RANGE: f32 = 18.;
 /// Creatures a warden keeps away stay at least this far from it.
 const WARD_RANGE: f32 = 9.;
 /// Seconds the sign after a feeding lasts.
-const CHEER: f32 = 1.6;
+pub(super) const CHEER: f32 = 1.6;
 /// Health a feeding gives back to a tame creature.
 const MEAL: f32 = 6.;
 

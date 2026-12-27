@@ -75,6 +75,10 @@ impl Mobs {
                     rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
                 }
             }
+            if let (true, Some(mount)) = (bond.saddle, &m.state.kind.def().mount) {
+                let (c, half) = mount.saddle;
+                rig.draw(out, c, half, LEATHER_WORN, 0., half[1]);
+            }
             if let (Some(_), Some(t)) = (bond.owner, &m.state.kind.def().tame) {
                 rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5), 0., t.collar.1[1]);
             }

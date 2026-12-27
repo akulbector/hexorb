@@ -11,7 +11,7 @@ use crate::player::Body;
 use glam::Quat;
 
 pub(super) const RAFT_KIND: u16 = 253;
-const RAFT_ID_BIT: u32 = 1 << 30;
+pub(super) const RAFT_ID_BIT: u32 = 1 << 30;
 const EMPTY_SEAT: u16 = u16::MAX;
 const RAFT_HALF_W: f32 = 0.65;
 const RAFT_HEIGHT: f32 = 0.45;
@@ -417,6 +417,9 @@ impl Game {
     }
 
     pub(super) fn host_raft_action(&mut self, id: u16, action: RaftAction) {
+        if self.host_mount_action(id, action) {
+            return;
+        }
         let world = &self.realm.world;
         match action {
             RaftAction::Place { cell, slot } => {
@@ -468,6 +471,7 @@ impl Game {
                     r.steer = (forward.clamp(-1, 1), turn.clamp(-1, 1));
                 }
             }
+            RaftAction::Leap { .. } => {}
             RaftAction::Break { id: rid } => {
                 let Role::Host(h) = &self.role else { return };
                 let Some(body) = h.clients.iter().find(|c| c.id == id).and_then(|c| c.body.as_ref()) else { return };

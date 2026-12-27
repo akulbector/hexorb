@@ -212,6 +212,9 @@ impl Game {
                 }
             }
         }
+        if let Some(health) = self.mount_health() {
+            return self.draw_mount_health(hud, health);
+        }
         for i in 0..10 {
             let x = (187. + 16. * i as f32) * s;
             let y = 13. * s;

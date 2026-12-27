@@ -40,6 +40,8 @@ mod life_tests;
 #[cfg(test)]
 mod realm_tests;
 #[cfg(test)]
+mod ride_tests;
+#[cfg(test)]
 mod tests;
 
 pub use guest::{Joining, JoinPoll};
@@ -87,6 +89,8 @@ pub struct Pose {
     pub flags: u8,
     /// creature wind-up progress, 0 to 1
     pub charge: f32,
+    /// the player riding a creature
+    pub rider: Option<u16>,
     /// armour a player wears, in `ArmourSlot` order
     pub armour: [craft::Item; craft::ARMOUR_SLOTS],
     /// item held in the selected hotbar slot
@@ -106,6 +110,7 @@ impl Pose {
             speed: self.speed + (b.speed - self.speed) * f,
             flags: b.flags,
             charge: self.charge + (b.charge - self.charge) * f,
+            rider: b.rider,
             armour: b.armour,
             held: b.held,
         }
@@ -122,6 +127,7 @@ impl Pose {
             speed: 0.0,
             flags: p.flags,
             charge: 0.0,
+            rider: None,
             armour: p.armour.map(|id| craft::Item::known(id).unwrap_or(craft::NOTHING)),
             held: craft::Item::known(p.held).unwrap_or(craft::NOTHING),
         }
@@ -668,6 +674,7 @@ impl Game {
                         m.state.charge = p.charge;
                         m.set_herd(p.herd);
                         m.state.bond = p.bond;
+                        m.state.ride.rider = p.rider;
                         mt.tile = m.body.tile;
                         list.push(m);
                     }

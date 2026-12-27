@@ -4,6 +4,8 @@ pub const TACK_PAL: &Palette = &[
     ('a', 0xa88a58), ('b', 0xdcc290), ('c', 0xf0e2bc), // card
     ('r', 0xb0563a), ('s', 0x7a3622), // cord
     ('g', 0xc87a3c), // copper eyelet
+    ('l', 0x5c3418), ('m', 0x8e5428), ('n', 0xb87a44), // leather
+    ('i', 0x8a8a92), ('j', 0xd0d0d8), // iron
 ];
 
 pub const NAME_TAG: Grid = [
@@ -42,4 +44,23 @@ pub const LEAD: Grid = [
     "..kgwgk.........",
     "..kggk..........",
     "...kk...........",
+];
+
+pub const SADDLE: Grid = [
+    "................",
+    "................",
+    "................",
+    "..kkk......kkk..",
+    ".kmnnk....kmnmk.",
+    ".kmnnnkkkknnmmk.",
+    "..kmnnnnnnnmmlk.",
+    "..kmmnnnnnmmllk.",
+    "...kmmmmmmmllk..",
+    "...kllmmmmllk...",
+    "....kklllllk....",
+    "...k..kkkkk.k...",
+    "...k.......k....",
+    "..kjk.....kjk...",
+    "..kik.....kik...",
+    "...k.......k....",
 ];

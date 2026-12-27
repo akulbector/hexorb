@@ -201,7 +201,7 @@ impl Game {
     }
 
     fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
-        if self.step_riding_player(input, dt) {
+        if self.step_riding_player(input, dt) || self.step_riding_mount(input, dt) {
             return;
         }
         let vy_before = self.player.body.vy;
@@ -333,6 +333,7 @@ impl Game {
         if self.here() {
             self.realm.mobs.held[0] = self.held();
             self.realm.mobs.keys[0] = mobs::owner_key("");
+            self.realm.mobs.ids[0] = 0;
             (count, home_count) = (1, homes_here as usize);
         }
         if let Role::Host(h) = &self.role {
@@ -348,6 +349,7 @@ impl Game {
                     ids[count] = c.id;
                     self.realm.mobs.held[count] = c.inv.hotbar_item(p.slot as usize);
                     self.realm.mobs.keys[count] = mobs::owner_key(&c.name);
+                    self.realm.mobs.ids[count] = c.id;
                     count += 1;
                 }
             }

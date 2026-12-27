@@ -94,6 +94,7 @@ impl Mob {
             || self.state.bond.owner.is_some()
             || self.state.bond.lead != super::bond::Lead::Loose
             || (held.def().fitting == Some(crate::craft::Fitting::Lead) && !self.state.kind.hostile())
+            || (held.def().fitting == Some(crate::craft::Fitting::Saddle) && d.mount.is_some())
     }
 }
 
@@ -123,7 +124,10 @@ impl Mobs {
         };
         let kind = self.list[i].state.kind;
         let (dir, y) = (self.list[i].body.dir, self.list[i].body.y);
-        if let Some(done) = self.leash(i, inv, slot, key).or_else(|| self.befriend(i, inv, slot, key)) {
+        let done = self.leash(i, inv, slot, key)
+            .or_else(|| self.fit_saddle(i, inv, slot, key))
+            .or_else(|| self.befriend(i, inv, slot, key));
+        if let Some(done) = done {
             return done;
         }
         let m = &mut self.list[i];

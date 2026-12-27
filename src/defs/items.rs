@@ -83,6 +83,8 @@ pub enum Fitting {
     NameTag,
     /// ties a creature that is not hostile to its holder or a fence post
     Lead,
+    /// lets the owner of a tame mount steer it
+    Saddle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -516,6 +518,8 @@ items! {
     245 CALL_CAT call("Cat callstone", Kind::Cat);
     246 NAME_TAG grouped(Group::Creatures, ItemDef { name: "Name tag", fitting: Some(Fitting::NameTag), sprite: Some(sp::drawn(&sp::NAME_TAG, sp::TACK_PAL)), model: Model::Chunk([0.86,0.76,0.56]), max_stack: 16, ..PLAIN });
     247 LEAD grouped(Group::Creatures, ItemDef { name: "Lead", fitting: Some(Fitting::Lead), sprite: Some(sp::drawn(&sp::LEAD, sp::TACK_PAL)), model: Model::Sling([0.69,0.34,0.23]), max_stack: 16, ..PLAIN });
+    248 CALL_HORSE call("Horse callstone", Kind::Horse);
+    249 SADDLE grouped(Group::Creatures, ItemDef { name: "Saddle", fitting: Some(Fitting::Saddle), sprite: Some(sp::drawn(&sp::SADDLE, sp::TACK_PAL)), model: Model::Chunk([0.57,0.3,0.13]), max_stack: 1, ..PLAIN });
 }
 
 pub const GOODS: [(Item, Item); 6] = [

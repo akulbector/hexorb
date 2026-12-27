@@ -152,6 +152,7 @@ fn every_message() -> Vec<Msg> {
         Msg::RaftAction { action: RaftAction::Leave },
         Msg::RaftAction { action: RaftAction::Steer { id: 1 << 30 | 7, forward: 1, turn: -1 } },
         Msg::RaftAction { action: RaftAction::Break { id: 1 << 30 | 7 } },
+        Msg::RaftAction { action: RaftAction::Leap { id: 7, power: 200 } },
     ]
 }
 
@@ -162,6 +163,8 @@ fn bad_raft_messages_are_rejected() {
         &[36, 1, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         &[36, 4, 1, 0, 0, 0, 2, 0],
         &[36, 4, 1, 0, 0, 0, 0, 254],
+        &[36, 6, 7, 0, 0, 0],
+        &[36, 7],
     ] {
         assert!(Msg::decode(bytes).is_err());
     }

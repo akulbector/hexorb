@@ -189,6 +189,7 @@ pub const RECIPES: &[Recipe] = &[
     mix([SEAM_CRYSTAL,GLIMMER,E,E,E,E,E],(STAR_GRIT,4)),
     mix([LEATHER,COPPER_BAR,WOOL,E,E,E,E],(NAME_TAG,1)),
     mix([ROPE,ROPE,LEATHER,E,E,E,E],(LEAD,2)),
+    pattern([LEATHER,LEATHER,E,IRON_BAR,LEATHER,IRON_BAR,E],SADDLE),
 ];
 
 impl Recipe {
