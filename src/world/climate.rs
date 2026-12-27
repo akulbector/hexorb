@@ -56,6 +56,13 @@ impl ClimateGen {
         }
     }
 
+    /// Organic patch noise for polar ice floes, warm reef coral mounds and shallow sandbars.
+    #[inline]
+    pub fn sea_patch(&self, d: Vec3, scale: f32) -> f32 {
+        let p = d * (self.r_sea / scale);
+        self.pmoist.noise(p.x, p.y, p.z)
+    }
+
     /// Sample continuous climate, primary biome, blended surface biome and terrain height
     /// for column `t` at unit sphere direction `d`.
     pub fn sample(&self, t: u32, d: Vec3) -> ColumnSample {

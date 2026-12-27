@@ -159,7 +159,16 @@ impl<'a> Scratch<'a> {
         }
         let g = self.tile(t);
         let c = self.ctx.terrain.clim.sample(g.legacy, g.center);
-        let s = Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } };
+        let biome = if self.ctx.gen_version >= 12 && c.height < self.ctx.spec.sea_level {
+            biomes::classify_sea(self.ctx.spec.sea_level - c.height, c.climate.temp, c.climate.moist)
+        } else {
+            c.biome
+        };
+        let s = Sample {
+            height: c.height as u8,
+            biome,
+            meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp, moist: c.climate.moist },
+        };
         self.samples.insert(t, s);
         s
     }
@@ -194,7 +203,7 @@ impl<'a> Scratch<'a> {
             let ceil = self.ceiling(t);
             let center = self.center(t);
             let mut cells = vec![Voxel::from(AIR); self.ctx.spec.layers as usize];
-            let cave_k = self.ctx.terrain.fill_column(center, s.height as i32, ceil, &s.meta, &mut cells);
+            let cave_k = self.ctx.terrain.fill_column(center, s.height as i32, ceil, &s.meta, self.ctx.gen_version, &mut cells);
             let height = caves::lip_height(self.ctx.spec.sea_level, s.height as i32, &cells) as u8;
             self.columns.insert(t, Column { cells, cave_k, height });
         }
@@ -299,9 +308,18 @@ fn base_columns(s: &mut Scratch<'_>, region: &mut Region, flat: &mut [Voxel]) {
             let cs = s.ctx.terrain.clim.sample4(ts, ds);
             for (lane, &c) in cs.iter().enumerate().take(count) {
                 let t = geo.tiles[idx + lane];
+                let biome = if s.ctx.gen_version >= 12 && c.height < s.ctx.spec.sea_level {
+                    biomes::classify_sea(s.ctx.spec.sea_level - c.height, c.climate.temp, c.climate.moist)
+                } else {
+                    c.biome
+                };
                 s.samples.insert(
                     t,
-                    Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } },
+                    Sample {
+                        height: c.height as u8,
+                        biome,
+                        meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp, moist: c.climate.moist },
+                    },
                 );
             }
             idx += 4;
@@ -315,7 +333,7 @@ fn base_columns(s: &mut Scratch<'_>, region: &mut Region, flat: &mut [Voxel]) {
         let ceil = s.ceiling(t);
         let center = geo.tile(t).unwrap().center;
         let col_slice = &mut flat[i * lay..(i + 1) * lay];
-        let cave_k = s.ctx.terrain.fill_column(center, smp.height as i32, ceil, &smp.meta, col_slice);
+        let cave_k = s.ctx.terrain.fill_column(center, smp.height as i32, ceil, &smp.meta, s.ctx.gen_version, col_slice);
         let height = caves::lip_height(s.ctx.spec.sea_level, smp.height as i32, col_slice) as u8;
         region.heights[i] = height;
         region.biomes[i] = smp.biome.0;
@@ -347,7 +365,7 @@ pub fn generate_all(world: &mut World, threads: usize) {
     let count = world.grid.region_count();
     let grid = &world.grid;
     let tiles = |r: usize| grid.region_geo(r).map(|g| g.tiles.clone()).unwrap_or_default();
-    let blank = Sample { height: 0, biome: biomes::MEADOW, meta: ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5 } };
+    let blank = Sample { height: 0, biome: biomes::MEADOW, meta: ColumnMeta { surface_biome: biomes::MEADOW, temp: 0.5, moist: 0.5 } };
     let samples: Vec<Sample> = par_regions(count, threads, |r| {
         let mut out = vec![blank; SLOTS];
         let rtiles = tiles(r);
@@ -364,7 +382,16 @@ pub fn generate_all(world: &mut World, threads: usize) {
             let cs = ctx.terrain.clim.sample4(ts, ds);
             for (lane, &c) in cs.iter().enumerate().take(n) {
                 let t = rtiles[idx + lane];
-                out[slot(t)] = Sample { height: c.height as u8, biome: c.biome, meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp } };
+                let biome = if ctx.gen_version >= 12 && c.height < ctx.spec.sea_level {
+                    biomes::classify_sea(ctx.spec.sea_level - c.height, c.climate.temp, c.climate.moist)
+                } else {
+                    c.biome
+                };
+                out[slot(t)] = Sample {
+                    height: c.height as u8,
+                    biome,
+                    meta: ColumnMeta { surface_biome: c.surface_biome, temp: c.climate.temp, moist: c.climate.moist },
+                };
             }
             idx += 4;
         }

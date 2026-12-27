@@ -273,6 +273,8 @@ mod tests {
             IRON_ORE, ORE, ASTRAL_ORE, TALL_GRASS, B_SUNPETAL, B_SKYBELL, B_REEDS,
             crate::defs::blocks::CINDER_ROCK, crate::defs::blocks::ASH, crate::defs::blocks::VENT_ROCK, crate::defs::blocks::HEARTSTONE_ORE,
             crate::defs::blocks::SEAM_ORE, crate::defs::blocks::SHARD_STALK, crate::defs::blocks::ASH_REED,
+            crate::defs::blocks::KELP, crate::defs::blocks::CORAL_ROSE, crate::defs::blocks::CORAL_AMBER, crate::defs::blocks::CORAL_TEAL,
+            crate::defs::blocks::ABYSS_STONE, crate::defs::blocks::BRINE_BULB, crate::defs::blocks::SEA_SPONGE,
         ];
         // Hollowheart's ground, open once a gate can be opened
         let hollow_blocks = {
@@ -316,6 +318,8 @@ mod tests {
                 for b in crate::defs::biomes::BIOMES.iter().filter(|b| b.fish != NOTHING) {progress|=have.insert(b.fish);}
             }
             if have.contains(&FLASK_EMPTY) { progress |= have.insert(WATER_FLASK); }
+            if have.contains(&CORAL_ROSE) { progress |= have.insert(CORAL_DEAD); }
+            if have.contains(&SEA_SPONGE) { progress |= have.insert(WET_SPONGE); }
             if have.contains(&BUCKET) {
                 for (i,d) in ITEMS.iter().enumerate() {
                     if d.bucket.is_some_and(crate::world::is_fluid) {progress |= have.insert(Item(i as u16));}

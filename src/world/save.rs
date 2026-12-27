@@ -54,7 +54,8 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// wrecks, watchcairns, sun spires and court banner spires. Version 10
 /// adds the three heart gates in Cinderdeep and the Hollowheart realm.
 /// Version 11 adds the outer observatory and archive in Hollowheart.
-pub const GENERATOR_VERSION: u32 = 11;
+/// Version 12 adds underwater sea biomes, flora, coral reefs, deep vents and ice floes.
+pub const GENERATOR_VERSION: u32 = 12;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// versions 6 and 10 change only the core and add a realm, so edits from

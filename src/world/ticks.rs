@@ -64,6 +64,23 @@ impl World {
         }
     }
 
+    /// Wake any living coral adjacent to `(t, k)` when water is removed.
+    pub(crate) fn wake_coral_around(&mut self, t: u32, k: i32) {
+        let layers = self.spec().layers;
+        for (nt, nk) in [(t, k + 1), (t, k - 1)]
+            .into_iter()
+            .chain(self.grid.neighbors(t).into_iter().map(|n| (n, k)))
+        {
+            if !(0..layers).contains(&nk) || !self.is_loaded(nt) {
+                continue;
+            }
+            let v = self.voxel(nt, nk);
+            if matches!(v.block().def().tick, Some((_, _, Tick::CoralDry(_)))) {
+                self.schedule(self.cell_index(nt, nk), v);
+            }
+        }
+    }
+
     /// When cell `i`'s scheduled tick is due, if it has one.
     #[cfg(test)]
     pub fn tick_due(&self, i: Cell) -> Option<u64> {
@@ -103,6 +120,11 @@ impl World {
                 Tick::Tree(home) => self.sapling(t, k, v, home),
                 Tick::Burnout(to) => {
                     self.set_edit(t, k, to);
+                }
+                Tick::CoralDry(dead) => {
+                    if !self.touches_water(t, k) {
+                        self.set_edit(t, k, dead);
+                    }
                 }
                 Tick::Smother => {
                     if self.get(t, k + 1).def().dim >= BLOCKS_LIGHT {
@@ -228,5 +250,26 @@ mod tests {
         q.restore(taken);
         assert_eq!(q.pending.len(), 5);
         assert_eq!(q.pending.get(&15), Some(&150));
+    }
+
+    #[test]
+    fn coral_stays_alive_in_water_and_dies_to_grey_out_of_water() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let t = w.grid.locate(Vec3::Y);
+        let near = [w.grid.center(t)];
+        let nb = w.grid.neighbors(t)[0];
+        // Coral touching water stays vibrant.
+        w.set_edit(nb, 51, WATER);
+        w.set_edit(t, 51, CORAL_ROSE);
+        for _ in 0..200 {
+            w.tick_blocks(&near);
+        }
+        assert_eq!(w.get(t, 51), CORAL_ROSE, "coral touching water stays alive");
+        // Removing water wakes the coral so it dies to grey coral.
+        w.set_edit(nb, 51, AIR);
+        for _ in 0..200 {
+            w.tick_blocks(&near);
+        }
+        assert_eq!(w.get(t, 51), CORAL_DEAD, "coral out of water dies to grey");
     }
 }

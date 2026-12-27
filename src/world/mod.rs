@@ -478,9 +478,26 @@ impl World {
         if prev.is_solid() != next.is_solid() || is_fluid(prev) || is_fluid(next) {
             self.wake(t, k);
         }
+        if next == SEA_SPONGE {
+            self.soak_sponge(t, k);
+        }
+        if is_water_like(prev) && !is_water_like(next) {
+            self.wake_coral_around(t, k);
+        }
         // Never leave a plant floating when its supporting block is removed.
-        if next == AIR && k + 1 < self.spec().layers && self.get(t, k + 1).is_plant() && self.set_raw(t, k + 1, AIR) {
-            self.record_change(self.cell_index(t, k + 1), AIR.into());
+        if (next == AIR || is_water(next)) && k + 1 < self.spec().layers {
+            let mut y = k + 1;
+            while y < self.spec().layers && self.get(t, y).is_plant() {
+                let pb = self.get(t, y);
+                let fill = if pb.def().submerged && self.touches_water(t, y) { WATER } else { AIR };
+                if self.set_raw(t, y, fill) {
+                    self.record_change(self.cell_index(t, y), fill.into());
+                }
+                if pb != KELP {
+                    break;
+                }
+                y += 1;
+            }
         }
         if prev.is_solid() && !next.is_solid() {
             self.drop_held_fixtures(t, k);

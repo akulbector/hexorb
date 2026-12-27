@@ -235,6 +235,7 @@ pub const DUNE_CREST: Material = 302;
 pub const HEART_WORN: Material = 303;
 pub const RAM_HIDE: Material = 304;
 pub const SEAM_GLOW: Material = 305;
+pub const DIVING_WORN: Material = 306;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -302,6 +303,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (KEEPER_PLATE, Look::speckle([0.22, 0.18, 0.40], 0.8, 0.3)), // the Heartkeeper's plates
     (KEEPER_CORE, Look::flat([1.0, 0.92, 0.66]).glowing()),     // the Heartkeeper's core and trim
     (SAIL_WORN, Look::speckle([0.92, 0.90, 0.98], 0.9, 0.12)),  // the sailwing worn
+    (DIVING_WORN, Look::speckle([0.78, 0.50, 0.24], 0.85, 0.22)), // bronze diving helm worn
 ];
 
 /// One palette entry as the shader reads it.

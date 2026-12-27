@@ -120,6 +120,9 @@ pub struct MeshData {
 /// Whether a face of `b` toward `nb` can be seen: not when `nb` hides it,
 /// and not between two cells of the same fluid or see-through block.
 fn face_visible(b: Block, nb: Block) -> bool {
+    if crate::world::is_water(b) && nb.def().submerged {
+        return false;
+    }
     !nb.is_opaque() && !(nb == b && (is_fluid(b) || b.def().translucent))
 }
 

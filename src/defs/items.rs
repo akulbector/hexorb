@@ -42,6 +42,8 @@ pub struct Wear {
     pub defence: f32,
     /// how it looks on the player figure
     pub look: Material,
+    /// extra underwater breath multiplier added to 1.0 (e.g. 1.5 gives 2.5x breath)
+    pub breath: f32,
 }
 
 /// The 3D shape of the item when it is held in the hand or lies on the
@@ -252,7 +254,7 @@ const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Ma
         Legs => &sp::LEGGINGS,
         Feet => &sp::BOOTS,
     };
-    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), sprite: Some(sp::tinted(grid, colour)), wear: Some(Wear { slot, defence, look }), ..PLAIN }
+    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), sprite: Some(sp::tinted(grid, colour)), wear: Some(Wear { slot, defence, look, breath: 0.0 }), ..PLAIN }
 }
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
@@ -634,6 +636,31 @@ items! {
     367 DEW_SALT grouped(Group::Realm, ItemDef { name: "Dew salt", sprite: Some(sp::tinted(&sp::CRYSTALS,[0.42,0.97,0.69])), model: Model::Gem([0.42,0.97,0.69]), ..PLAIN });
     368 LENS_DUST grouped(Group::Realm, ItemDef { name: "Lens dust", sprite: Some(sp::tinted(&sp::CRYSTALS,[1.,0.47,0.61])), model: Model::Gem([1.,0.47,0.61]), ..PLAIN });
     369 CALL_BELLCRAB call("Bellcrab callstone", Kind::Bellcrab);
+    // Sea biomes, flora, coral and diving gear
+    370 KELP pictured(block_item("Kelp", blocks::KELP), sp::drawn(&sp::KELP, sp::KELP_PAL));
+    371 DRIED_KELP ItemDef { name: "Dried kelp", nutrition: 14, model: Model::Chunk([0.22, 0.36, 0.18]), sprite: Some(sp::drawn(&sp::DRIED_KELP, sp::DRIED_KELP_PAL)), ..PLAIN };
+    372 KELP_BUNDLE block_item("Kelp bundle", blocks::KELP_BUNDLE);
+    373 CORAL_ROSE block_item("Rose coral", blocks::CORAL_ROSE);
+    374 CORAL_AMBER block_item("Amber coral", blocks::CORAL_AMBER);
+    375 CORAL_TEAL block_item("Teal coral", blocks::CORAL_TEAL);
+    376 CORAL_DEAD block_item("Grey coral", blocks::CORAL_DEAD);
+    377 CORAL_BRICK block_item("Coral brick", blocks::CORAL_BRICK);
+    378 ABYSS_STONE block_item("Abyssal shale", blocks::ABYSS_STONE);
+    379 BRINE_BULB pictured(block_item("Brine bulb", blocks::BRINE_BULB), sp::drawn(&sp::BRINE_BULB, sp::BRINE_BULB_PAL));
+    380 SEA_LAMP block_item("Sea lamp", blocks::SEA_LAMP);
+    381 SEA_SPONGE block_item("Sea sponge", blocks::SEA_SPONGE);
+    382 WET_SPONGE block_item("Wet sponge", blocks::WET_SPONGE);
+    383 DIVING_HELM ItemDef {
+        name: "Diving helm",
+        max_stack: 1,
+        durability: 240,
+        model: Model::Armour(Head, [0.78, 0.50, 0.24]),
+        sprite: Some(sp::drawn(&sp::DIVING_HELM, sp::DIVING_HELM_PAL)),
+        wear: Some(Wear { slot: Head, defence: 2.5, look: looks::DIVING_WORN, breath: 1.5 }),
+        ..PLAIN
+    };
+    384 PLACE_BRINE_VENT builder(Group::Blocks, block_item("Brine vent", blocks::BRINE_VENT));
+    385 PLACE_SEA_GRASS pictured(builder(Group::Blocks, block_item("Sea grass", blocks::SEA_GRASS)), sp::drawn(&sp::SEA_GRASS, sp::SEA_GRASS_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

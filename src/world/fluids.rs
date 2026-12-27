@@ -3,6 +3,11 @@ use super::*;
 pub fn is_water(b: Block) -> bool {
     b.def().fluid == Some(Fluid::Water)
 }
+/// True for water itself and underwater plants/growths that sit inside water.
+#[inline]
+pub fn is_water_like(b: Block) -> bool {
+    is_water(b) || b.def().submerged
+}
 pub fn is_lava(b: Block) -> bool {
     b.def().fluid == Some(Fluid::Lava)
 }
@@ -35,8 +40,11 @@ pub fn lava_flow(level: u8) -> Voxel {
 pub fn fluid_surface(world: &World, t: u32, k: i32, v: Voxel) -> f32 {
     let b = v.block();
     let above = world.get(t, k + 1);
-    if (is_water(b) && is_water(above)) || (is_lava(b) && is_lava(above)) {
+    if (is_water_like(b) && is_water_like(above)) || (is_lava(b) && is_lava(above)) {
         return 1.0;
+    }
+    if b.def().submerged {
+        return 0.88;
     }
     if is_source(v) {
         return 0.88;
@@ -50,11 +58,11 @@ pub fn fluid_surface(world: &World, t: u32, k: i32, v: Voxel) -> f32 {
 pub fn fluid_at(world: &World, t: u32, y: f32) -> Option<(bool, f32)> {
     let k = y.floor() as i32;
     let b = world.get(t, k);
-    if !is_fluid(b) {
+    if !is_fluid(b) && !b.def().submerged {
         return None;
     }
     let lava = is_lava(b);
-    let same = |b: Block| if lava { is_lava(b) } else { is_water(b) };
+    let same = |b: Block| if lava { is_lava(b) } else { is_water_like(b) };
     // walk up to the top of this body of fluid
     let mut top = k;
     while top < k + 8 && same(world.get(t, top + 1)) {
@@ -173,11 +181,57 @@ impl World {
         }
     }
 
-    fn touches_water(&self, t: u32, k: i32) -> bool {
-        if is_water(self.get(t, k + 1)) || is_water(self.get(t, k - 1)) {
+    pub(crate) fn touches_water(&self, t: u32, k: i32) -> bool {
+        if is_water_like(self.get(t, k + 1)) || is_water_like(self.get(t, k - 1)) {
             return true;
         }
-        self.grid.neighbors(t).iter().any(|&n| is_water(self.get(n, k)))
+        self.grid.neighbors(t).iter().any(|&n| is_water_like(self.get(n, k)))
+    }
+
+    /// Soak up connected water within `SPONGE_RADIUS` steps of a placed `SEA_SPONGE`,
+    /// turning the sponge into `WET_SPONGE` if any water was absorbed.
+    pub fn soak_sponge(&mut self, t: u32, k: i32) -> usize {
+        const SPONGE_RADIUS: u8 = 4;
+        const SPONGE_MAX: usize = 48;
+        let layers = self.spec().layers;
+        let mut q = std::collections::VecDeque::new();
+        let mut seen = HashSet::new();
+        let mut drained = Vec::new();
+        seen.insert((t, k));
+        q.push_back((t, k, 0u8));
+        while let Some((ct, ck, dist)) = q.pop_front() {
+            if dist >= SPONGE_RADIUS || drained.len() >= SPONGE_MAX {
+                continue;
+            }
+            for (nt, nk) in [(ct, ck + 1), (ct, ck - 1)]
+                .into_iter()
+                .chain(self.grid.neighbors(ct).into_iter().map(|n| (n, ck)))
+            {
+                if !(0..layers).contains(&nk) || !self.is_loaded(nt) || !seen.insert((nt, nk)) {
+                    continue;
+                }
+                if is_water(self.get(nt, nk)) {
+                    drained.push((nt, nk));
+                    if drained.len() >= SPONGE_MAX {
+                        break;
+                    }
+                    q.push_back((nt, nk, dist + 1));
+                }
+            }
+        }
+        if drained.is_empty() {
+            return 0;
+        }
+        for &(dt, dk) in &drained {
+            if self.set_raw(dt, dk, AIR) {
+                self.record_change(self.cell_index(dt, dk), AIR.into());
+                self.wake_coral_around(dt, dk);
+            }
+        }
+        if self.set_raw(t, k, WET_SPONGE) {
+            self.record_change(self.cell_index(t, k), WET_SPONGE.into());
+        }
+        drained.len()
     }
 
     /// What a cell should hold after one flow step.
@@ -301,5 +355,24 @@ mod tests {
         w.set_edit(t, 52, WATER);
         run(&mut w, 2, true);
         assert_eq!(w.get(t, 51), STONE);
+    }
+
+    #[test]
+    fn sea_sponge_soaks_nearby_water_and_turns_wet() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let t = w.grid.locate(Vec3::Y);
+        for u in w.grid.ring(t, 2) {
+            w.set_raw(u, 51, WATER);
+            w.set_raw(u, 52, WATER);
+        }
+        w.set_edit(t, 51, SEA_SPONGE);
+        assert_eq!(w.get(t, 51), WET_SPONGE, "sponge should become wet after soaking");
+        for n in w.grid.neighbors(t) {
+            assert_eq!(w.get(n, 51), AIR, "adjacent water should be soaked up");
+        }
+        // Placing a sponge on dry land keeps it dry.
+        let dry = w.grid.locate(-Vec3::Y);
+        w.set_edit(dry, 51, SEA_SPONGE);
+        assert_eq!(w.get(dry, 51), SEA_SPONGE, "sponge stays dry without water");
     }
 }

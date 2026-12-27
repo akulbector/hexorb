@@ -11,10 +11,24 @@ struct VOut {
 
 @vertex
 fn vs_block(@location(0) pos: vec3<f32>, @location(1) data: u32, @location(2) light: u32) -> VOut {
+    var p = pos;
+    let uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
+    if ((data >> 8u) & 3u) == 3u && uv.y > 0.05 {
+        let m = unpack_mat(data);
+        let sway = looks[m].c.g;
+        if sway > 0.001 {
+            let up = normalize(pos);
+            let ref_u = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(up.y) > 0.9);
+            let side = normalize(cross(up, ref_u));
+            let fwd = cross(up, side);
+            let phase = dot(pos, vec3<f32>(1.7, 1.3, 2.1)) + u.cam.w * 2.1;
+            p += (side * sin(phase) + fwd * cos(phase * 0.77)) * (sway * uv.y);
+        }
+    }
     var o: VOut;
-    o.clip = to_clip(pos);
-    o.wpos_ao = vec4<f32>(pos, f32((data >> 10u) & 3u));
-    o.uv = vec2<f32>(f32((data >> 12u) & 255u), f32((data >> 20u) & 255u)) / 255.0;
+    o.clip = to_clip(p);
+    o.wpos_ao = vec4<f32>(p, f32((data >> 10u) & 3u));
+    o.uv = uv;
     o.data = data;
     o.light = vec2<f32>(f32(light & 255u), f32((light >> 8u) & 255u)) / 255.0;
     return o;
@@ -148,6 +162,29 @@ fn plant_pixel(l: Look, uv: vec2<f32>, m: u32) -> vec4<f32> {
         case 10u: {
             accent = abs(x - 3) + abs(y - 5) < 3 || (y == 3 && x >= 1 && x <= 6);
             keep = accent || (x == 3 && y <= 4);
+        }
+        case 11u: {
+            // Sea grass: wavy underwater ribbon blades
+            let wave = select(0, 1, y >= 4);
+            let b1 = x == 1 + wave && y <= 5;
+            let b2 = x == 3 + wave && y <= 7;
+            let b3 = x == 5 + (1 - wave) && y <= 6;
+            keep = b1 || b2 || b3 || (y == 0 && x >= 1 && x <= 6);
+            accent = y >= 5;
+        }
+        case 12u: {
+            // Kelp: continuous wavy stalk with alternating leaf blades
+            let cx = select(3, 4, (y & 2) != 0);
+            let frond = (y % 2 == 1 && (x == cx - 2 || x == cx - 1 || x == cx + 1 || x == cx + 2));
+            keep = abs(x - cx) <= 1 || frond;
+            accent = frond && (x <= 1 || x >= 6);
+        }
+        case 13u: {
+            // Brine bulb: slender stalk crowned with a glowing deep-sea orb
+            let orb = abs(x - 3) + abs(y - 5) <= 2 || (x == 4 && y >= 4 && y <= 6);
+            let stem = (x == 3 || x == 4) && y <= 3;
+            keep = orb || stem;
+            accent = orb;
         }
         default: {
             // Prism sprout: angled crystal shards rising from base

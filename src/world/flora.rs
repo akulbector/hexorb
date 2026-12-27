@@ -143,6 +143,93 @@ pub fn plant_region(s: &mut Scratch<'_>, cells: &mut [Voxel], rings: &[Vec<u32>]
     }
     let RegionCells { s, cells } = site;
     plant_ground(s, cells, &trees);
+    if s.ctx.gen_version >= 12 {
+        plant_sea(s, cells);
+    }
+}
+
+/// Underwater sea grass, kelp stalks, warm reef coral clusters and deep glowing
+/// growths, kept strictly per-tile so standalone region generation matches whole-planet.
+fn plant_sea(s: &mut Scratch<'_>, cells: &mut [Voxel]) {
+    use crate::defs::biomes;
+    use crate::world::{ABYSS_STONE, BRINE_BULB, BRINE_VENT, CORAL_AMBER, CORAL_ROSE, CORAL_TEAL, KELP, SEA_GRASS, SEA_SPONGE};
+    let (seed, sea_level, layers) = (s.ctx.seed, s.ctx.spec.sea_level, s.ctx.spec.layers);
+    let geo = s.geo.clone();
+    for &t in &geo.tiles {
+        let base_h = s.height(t);
+        if base_h >= sea_level || base_h < 3 {
+            continue;
+        }
+        let at = |k: i32| super::region::slot(t) * layers as usize + k as usize;
+        // Find actual seabed layer (sandbars may raise it by 1 above climate height).
+        let mut h = base_h;
+        while h + 1 < sea_level && cells[at(h + 1)].block().is_solid() {
+            h += 1;
+        }
+        if h + 1 >= sea_level || cells[at(h + 1)].block() != WATER || !cells[at(h)].block().is_solid() {
+            continue;
+        }
+        let sb = s.biome(t);
+        let leg = s.legacy(t) as i64;
+        let roll = hash01(leg, 31, 47, seed ^ 0x5EA1);
+        match sb {
+            biomes::SEA_SHALLOWS => {
+                if roll < 0.34 {
+                    cells[at(h + 1)] = SEA_GRASS.into();
+                }
+            }
+            biomes::KELP_FOREST => {
+                if roll < 0.28 && h + 2 < sea_level {
+                    let max_h = (sea_level - 1 - h).min(8);
+                    let extra = (hash01(leg, 53, 19, seed ^ 0x5EA2) * max_h as f32) as i32;
+                    let tall = (2 + extra).min(max_h);
+                    for dy in 1..=tall {
+                        if cells[at(h + dy)].block() == WATER {
+                            cells[at(h + dy)] = KELP.into();
+                        } else {
+                            break;
+                        }
+                    }
+                } else if roll < 0.46 {
+                    cells[at(h + 1)] = SEA_GRASS.into();
+                }
+            }
+            biomes::WARM_REEF => {
+                let d = s.center(t);
+                let patch = s.ctx.terrain.clim.sea_patch(d, 7.0);
+                if patch > 0.14 && h + 2 < sea_level {
+                    let hue = s.ctx.terrain.clim.sea_patch(d, 16.0);
+                    let coral = if hue < -0.10 {
+                        CORAL_ROSE
+                    } else if hue > 0.10 {
+                        CORAL_TEAL
+                    } else {
+                        CORAL_AMBER
+                    };
+                    let tall = (1 + ((patch - 0.14) * 6.0) as i32).min(3).min(sea_level - 1 - h);
+                    for dy in 1..=tall {
+                        if cells[at(h + dy)].block() == WATER {
+                            cells[at(h + dy)] = coral.into();
+                        }
+                    }
+                } else if roll < 0.018 {
+                    cells[at(h + 1)] = SEA_SPONGE.into();
+                } else if roll < 0.32 {
+                    cells[at(h + 1)] = SEA_GRASS.into();
+                }
+            }
+            biomes::COLD_DEEPS => {
+                if cells[at(h)].block() == ABYSS_STONE {
+                    if roll < 0.032 {
+                        cells[at(h)] = BRINE_VENT.into();
+                    } else if roll < 0.115 {
+                        cells[at(h + 1)] = BRINE_BULB.into();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Ground plants on open eligible surface tiles of the region.

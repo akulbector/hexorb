@@ -64,6 +64,8 @@ pub enum Tick {
     Tree(super::biomes::Biome),
     /// a lit fire goes out and the cell becomes the block given
     Burnout(Block),
+    /// living coral turns to dead coral when not touching water
+    CoralDry(Block),
 }
 
 /// How a block can be climbed when the player touches its cell.
@@ -153,6 +155,8 @@ pub struct BlockDef {
     /// a click with the first item takes one and gives the second, as a
     /// cinder held to the kindled hearth comes away as a hearth ember
     pub forge: Option<(Item, Item)>,
+    /// underwater plant or growth that occupies a water cell without creating an air pocket
+    pub submerged: bool,
     /// the light of a journey that leads to this realm, as a gate's does;
     /// well light leads wherever its realm's wells lead (`RealmDef::wells_to`)
     pub leads: Option<RealmId>,
@@ -222,6 +226,7 @@ const SOLID: BlockDef = BlockDef {
     signal: None,
     flip: None,
     forge: None,
+    submerged: false,
     leads: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
@@ -279,6 +284,7 @@ mod building;
 mod circuits;
 mod plants;
 mod realms;
+mod sea;
 mod terrain;
 
 blocks! {
@@ -424,6 +430,20 @@ blocks! {
     139 STEEPER building::ROW_STEEPER;
     140 SHELF building::ROW_SHELF;
     141 READING_STAND building::ROW_STAND;
+    142 SEA_GRASS sea::ROW_SEA_GRASS;
+    143 KELP sea::ROW_KELP;
+    144 KELP_BUNDLE sea::ROW_KELP_BUNDLE;
+    145 CORAL_ROSE sea::ROW_CORAL_ROSE;
+    146 CORAL_AMBER sea::ROW_CORAL_AMBER;
+    147 CORAL_TEAL sea::ROW_CORAL_TEAL;
+    148 CORAL_DEAD sea::ROW_CORAL_DEAD;
+    149 CORAL_BRICK sea::ROW_CORAL_BRICK;
+    150 ABYSS_STONE sea::ROW_ABYSS_STONE;
+    151 BRINE_BULB sea::ROW_BRINE_BULB;
+    152 BRINE_VENT sea::ROW_BRINE_VENT;
+    153 SEA_LAMP sea::ROW_SEA_LAMP;
+    154 SEA_SPONGE sea::ROW_SEA_SPONGE;
+    155 WET_SPONGE sea::ROW_WET_SPONGE;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

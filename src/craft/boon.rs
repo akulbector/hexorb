@@ -89,7 +89,10 @@ impl Inventory {
     pub fn worn_rank(&self, boon: Boon) -> f32 {
         (INV_SLOTS..OFF_HAND).map(|i| self.rank(i,boon)).sum()
     }
-    pub fn air_time(&self, dt: f32) -> f32 { dt / (1.+self.worn_rank(Boon::Air)*0.25) }
+    pub fn air_time(&self, dt: f32) -> f32 {
+        let gear: f32 = self.worn().iter().filter_map(|i| i.def().wear).map(|w| w.breath).sum();
+        dt / (1. + gear + self.worn_rank(Boon::Air) * 0.25)
+    }
     pub fn cooldown(&self, slot: usize) -> f32 {
         self.hotbar_item(slot).def().attack_cooldown / (1.+self.rank(slot,Boon::Tempo)*0.16)
     }

@@ -79,6 +79,8 @@ pub struct BiomeDef {
     /// the realm whose generator places it; the surface climate picks only
     /// surface biomes
     pub realm: super::realms::RealmId,
+    /// true for underwater ocean biomes chosen by depth and latitude
+    pub sea: bool,
     /// what a line cast into its water catches; nothing in a realm without water
     pub fish:super::items::Item,
     pub name: &'static str,
@@ -131,6 +133,7 @@ const fn deep_biome(
 ) -> BiomeDef {
     BiomeDef {
         realm: SURFACE,
+        sea: false,
         fish: super::items::NOTHING,
         name,
         temp: (0.0, 0.0),
@@ -147,6 +150,28 @@ const fn deep_biome(
         trees: &[],
         plants,
         sky_tint: tint,
+    }
+}
+
+/// An underwater biome on the surface ocean floor, picked by depth and latitude.
+const fn sea_biome_def(
+    name: &'static str,
+    fish: super::items::Item,
+    surface: Block,
+    subsurface: Block,
+    shore: Block,
+    sky_tint: [f32; 3],
+) -> BiomeDef {
+    BiomeDef {
+        realm: SURFACE,
+        sea: true,
+        fish,
+        name,
+        surface,
+        subsurface,
+        shore,
+        sky_tint,
+        ..deep_biome(name, surface, subsurface, &[], sky_tint)
     }
 }
 
@@ -169,7 +194,7 @@ macro_rules! biomes {
 
 biomes! {
     0 POLAR_CAP BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::CHAR,
         name: "Polar Cap",
         temp: (0.00, 0.21),
@@ -190,7 +215,7 @@ biomes! {
         sky_tint: [0.90, 0.95, 1.08],
     };
     1 BOREAL BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::CHAR,
         name: "Boreal Pines",
         temp: (0.20, 0.43),
@@ -214,7 +239,7 @@ biomes! {
         sky_tint: [0.93, 0.97, 1.05],
     };
     2 MEADOW BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::DART,
         name: "Hex Meadow",
         temp: (0.41, 0.68),
@@ -240,7 +265,7 @@ biomes! {
         sky_tint: [1.00, 1.00, 1.00],
     };
     3 MIRE_FEN BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::DART,
         name: "Mire Fen",
         temp: (0.36, 0.80),
@@ -265,7 +290,7 @@ biomes! {
         sky_tint: [0.89, 0.97, 0.91],
     };
     4 SUN_DUNES BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::FIN,
         name: "Sun Dunes",
         temp: (0.67, 1.00),
@@ -286,7 +311,7 @@ biomes! {
         sky_tint: [1.08, 0.98, 0.88],
     };
     5 OCHRE_SCRUB BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::FIN,
         name: "Ochre Scrub",
         temp: (0.62, 1.00),
@@ -311,7 +336,7 @@ biomes! {
         sky_tint: [1.05, 1.00, 0.92],
     };
     6 HIGHLANDS BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::CHAR,
         name: "Crag Highlands",
         temp: (0.18, 0.85),
@@ -335,7 +360,7 @@ biomes! {
         sky_tint: [0.94, 0.96, 1.04],
     };
     7 PRISM_REACH BiomeDef {
-        realm: SURFACE,
+        realm: SURFACE, sea: false,
         fish:super::items::FIN,
         name: "Prism Reach",
         temp: (0.24, 0.92),
@@ -367,6 +392,12 @@ biomes! {
     12 GLOW_LAWNS hollow_biome("Glow Lawns", blocks::LUMEN_MOSS, &[PlantSpec { block: blocks::LANTERN_BULB, density: 0.035, support: PlantSupport::Dry }], [0.92, 1.06, 1.04]);
     13 CHIME_SPIRES hollow_biome("Chime Spires", blocks::LUMEN_MOSS, &[PlantSpec { block: blocks::LANTERN_BULB, density: 0.01, support: PlantSupport::Dry }], [1.04, 0.94, 1.16]);
     14 GLASS_FLATS hollow_biome("Glass Flats", blocks::VEILGLASS, &[], [0.96, 1.02, 1.18]);
+    // Surface ocean biomes: picked by water depth and latitude (temperature).
+    15 SEA_SHALLOWS sea_biome_def("Shallows", super::items::DART, blocks::SAND, blocks::SAND, blocks::SAND, [0.94, 1.04, 1.06]);
+    16 KELP_FOREST sea_biome_def("Kelp Forest", super::items::DART, blocks::CLAY_MUD, blocks::SAND, blocks::SAND, [0.86, 0.98, 0.96]);
+    17 WARM_REEF sea_biome_def("Warm Reef", super::items::FIN, blocks::SAND, blocks::SANDSTONE, blocks::SAND, [0.96, 1.08, 1.02]);
+    18 COLD_DEEPS sea_biome_def("Cold Deeps", super::items::CHAR, blocks::ABYSS_STONE, blocks::ABYSS_STONE, blocks::ABYSS_STONE, [0.72, 0.82, 0.98]);
+    19 ICE_FLOES sea_biome_def("Ice Floes", super::items::CHAR, blocks::STONE, blocks::STONE, blocks::FROST_ICE, [0.88, 0.94, 1.08]);
 }
 
 impl Biome {
@@ -390,12 +421,34 @@ fn range_dist(v: f32, (lo, hi): (f32, f32)) -> f32 {
     }
 }
 
-/// The biomes the surface climate picks from.
+/// The land biomes the surface climate picks from.
 pub fn surface_biomes() -> impl Iterator<Item = Biome> {
     ALL_BIOMES
         .iter()
         .copied()
-        .filter(|b| b.def().realm == SURFACE)
+        .filter(|b| b.def().realm == SURFACE && !b.def().sea)
+}
+
+/// The five underwater sea biomes.
+#[cfg(test)]
+pub const SEA_BIOMES: [Biome; 5] = [SEA_SHALLOWS, KELP_FOREST, WARM_REEF, COLD_DEEPS, ICE_FLOES];
+
+/// Pick the underwater biome for an ocean column of water depth `depth >= 1`
+/// (layers below sea level), climate temperature `temp` (0 polar .. 1 equatorial),
+/// and moisture `moist`.
+#[inline]
+pub fn classify_sea(depth: i32, temp: f32, moist: f32) -> Biome {
+    if temp < 0.24 {
+        ICE_FLOES
+    } else if depth >= 9 {
+        COLD_DEEPS
+    } else if temp >= 0.62 && (2..=8).contains(&depth) {
+        WARM_REEF
+    } else if depth >= 4 && moist >= 0.42 {
+        KELP_FOREST
+    } else {
+        SEA_SHALLOWS
+    }
 }
 
 /// Smooth affinity of a climate point for every biome row; 0 for the
@@ -409,7 +462,7 @@ pub fn biome_weights(c: Climate) -> [f32; BIOME_COUNT] {
         let de = range_dist(c.elev, b.elev);
         let ds = range_dist(c.spark, b.spark);
         let d2 = dt * dt * 1.5 + dm * dm * 1.1 + de * de * 1.6 + ds * ds * 1.8;
-        *slot = if b.realm == SURFACE {
+        *slot = if b.realm == SURFACE && !b.sea {
             (-d2 * 130.0).exp() * b.weight
         } else {
             0.0
@@ -473,7 +526,7 @@ pub fn check() -> Result<(), String> {
         ensure!(b.temp.0 <= b.temp.1 && b.moist.0 <= b.moist.1 && b.elev.0 <= b.elev.1 && b.spark.0 <= b.spark.1, "{}: inverted range", b.name);
         ensure!(b.surface.is_solid() && b.subsurface.is_solid() && b.shore.is_solid(), "{}: terrain blocks must be solid", b.name);
         ensure!(b.height_amp > 0.0 && b.ridge_amp >= 0.0 && b.weight > 0.0, "{}: bad height parameters", b.name);
-        ensure!(b.realm != SURFACE || b.surface.def().soil || b.surface == blocks::SNOW || b.surface == blocks::RED_SAND || b.surface == blocks::STONE, "{}: unexpected surface", b.name);
+        ensure!(b.realm != SURFACE || b.sea || b.surface.def().soil || b.surface == blocks::SNOW || b.surface == blocks::RED_SAND || b.surface == blocks::STONE, "{}: unexpected surface", b.name);
         ensure!(super::realms::RealmId::known(b.realm.0).is_some(), "{}: unknown realm", b.name);
         ensure!((b.realm == SURFACE) == (b.fish != super::items::NOTHING), "{}: surface biomes and only they have fish", b.name);
         for t in b.trees {
@@ -506,6 +559,15 @@ mod tests {
         for (c, want) in samples {
             assert_eq!(biome_of(c), want, "climate {c:?} mapped to {} instead of {}", biome_of(c).name(), want.name());
         }
+    }
+
+    #[test]
+    fn sea_biomes_classify_by_depth_and_latitude() {
+        assert_eq!(classify_sea(4, 0.12, 0.50), ICE_FLOES);
+        assert_eq!(classify_sea(14, 0.50, 0.50), COLD_DEEPS);
+        assert_eq!(classify_sea(6, 0.78, 0.50), WARM_REEF);
+        assert_eq!(classify_sea(7, 0.48, 0.65), KELP_FOREST);
+        assert_eq!(classify_sea(3, 0.48, 0.35), SEA_SHALLOWS);
     }
 
     #[test]

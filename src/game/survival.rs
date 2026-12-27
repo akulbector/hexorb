@@ -288,6 +288,23 @@ mod tests {
     }
 
     #[test]
+    fn diving_helm_extends_underwater_breath_and_stacks_with_air_boon() {
+        let mut inv = Inventory::new();
+        assert!((inv.air_time(1.0) - 1.0).abs() < 1e-5);
+        inv.add(craft::DIVING_HELM, 1);
+        assert!(inv.equip(0).is_some());
+        let with_helm = inv.air_time(1.0);
+        assert!((with_helm - 0.4).abs() < 1e-4, "diving helm should give 2.5x breath ({with_helm})");
+        // Stacks with Air boon on boots.
+        let mut boots = craft::Stack::new(craft::IRON_BOOTS, 1).unwrap();
+        boots.mark = Some(craft::boon::Mark { boon: craft::boon::Boon::Air, rank: 2 });
+        inv.add_stack(boots);
+        let slot = inv.find_in_hotbar(craft::IRON_BOOTS).unwrap();
+        assert!(inv.equip(slot).is_some());
+        assert!(inv.air_time(1.0) < with_helm, "air boon should further extend breath");
+    }
+
+    #[test]
     fn working_costs_more_than_rest_and_starvation_stops_at_three() {
         let loss = |a, swim| {
             let mut n = Needs::default();

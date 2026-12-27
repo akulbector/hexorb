@@ -4,6 +4,7 @@ use super::*;
 pub(super) struct ColumnMeta {
     pub(super) surface_biome: Biome,
     pub(super) temp: f32,
+    pub(super) moist: f32,
 }
 
 pub struct Terrain {
@@ -35,34 +36,53 @@ impl Terrain {
         Terrain { clim: climate::ClimateGen::new(seed, spec), caves: caves::CaveGen::new(seed, spec), sea_level: spec.sea_level }
     }
 
-    pub(super) fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, col: &mut [Voxel]) -> u8 {
-        let sb = meta.surface_biome;
-        let bdef = sb.def();
+    pub(super) fn fill_column(&self, d: Vec3, h: i32, cave_max_k: i32, meta: &ColumnMeta, gen_version: u32, col: &mut [Voxel]) -> u8 {
         let sea_level = self.sea_level;
-        let fill_top = h.max(sea_level);
-        let h_sub3 = h - 3;
-        let beach = h <= sea_level + 1;
-        let sub_top = if beach { bdef.shore } else { bdef.subsurface };
-        let surf_block = surface_block(sb, h, meta.temp, sea_level);
+        let is_sea = gen_version >= 12 && h < sea_level;
+        let sea_b = if is_sea {
+            biomes::classify_sea(sea_level - h, meta.temp, meta.moist)
+        } else {
+            meta.surface_biome
+        };
+        let mut eff_h = h;
+        if is_sea && sea_b == biomes::SEA_SHALLOWS && h >= sea_level - 4 && self.clim.sea_patch(d, 14.0) > 0.22 {
+            eff_h = (h + 1).min(sea_level - 1);
+        }
+        let sb = if is_sea { sea_b } else { meta.surface_biome };
+        let bdef = sb.def();
+        let fill_top = eff_h.max(sea_level);
+        let h_sub3 = eff_h - 3;
+        let beach = !is_sea && eff_h <= sea_level + 1;
+        let sub_top = if is_sea {
+            bdef.subsurface
+        } else if beach {
+            bdef.shore
+        } else {
+            bdef.subsurface
+        };
+        let surf_block = if is_sea { bdef.surface } else { surface_block(sb, eff_h, meta.temp, sea_level) };
+        let ice_floe = is_sea && sea_b == biomes::ICE_FLOES && self.clim.sea_patch(d, 10.0) > 0.14;
         for k in 0..=fill_top {
             let b = if k <= 1 {
                 BEDROCK
             } else if k < h_sub3 {
-                if sb == biomes::PRISM_REACH && k >= h - 7 {
+                if sb == biomes::PRISM_REACH && k >= eff_h - 7 {
                     BASALT
                 } else {
                     STONE
                 }
-            } else if k < h {
+            } else if k < eff_h {
                 sub_top
-            } else if k == h {
+            } else if k == eff_h {
                 surf_block
+            } else if k == sea_level && ice_floe {
+                FROST_ICE
             } else {
                 WATER
             };
             col[k as usize] = b.into();
         }
-        self.caves.carve_column(d, h, cave_max_k, col)
+        self.caves.carve_column(d, eff_h, cave_max_k, col)
     }
 }
 
@@ -90,17 +110,22 @@ impl World {
 mod tests {
     use super::*;
 
-    /// Hash of the block id in every cell, one byte per cell, and of the
-    /// surface heights, tile by tile in the original sweep order.
+    /// Hash of the block id and state in every cell and the surface heights.
+    /// Uses the legacy 1-byte packing when all block ids fit in 7 bits (v6..v11).
     fn world_hash(w: &World) -> u64 {
         let mut h = crate::net::Hasher64::new();
         let order: Vec<u32> = w.sweep_order().collect();
-        let mut ids = Vec::with_capacity(order.len() * w.spec().layers as usize);
+        let wide = w.gen_version >= 12;
+        let mut ids = Vec::with_capacity(order.len() * w.spec().layers as usize * if wide { 2 } else { 1 });
         for &t in &order {
             let col = w.column(t).unwrap();
             for v in col {
-                assert!(v.block().0 < 128 && (v.state() == 0 || v == Voxel::new(FENCE, 1)));
-                ids.push(v.block().0 as u8 | (v.state() << 7));
+                if wide {
+                    ids.extend_from_slice(&v.0.to_le_bytes());
+                } else {
+                    assert!(v.block().0 < 128 && (v.state() == 0 || v == Voxel::new(FENCE, 1)));
+                    ids.push(v.block().0 as u8 | (v.state() << 7));
+                }
             }
         }
         h.bytes(&ids);
@@ -112,12 +137,30 @@ mod tests {
         w.tiles().map(|t| w.column(t).unwrap().iter().filter(|v| v.block() == b).count()).sum()
     }
 
-    /// The default world must not change by accident: saved edits are
-    /// stored against it, and LAN guests check it. Pinned for generator 9.
+    /// Worlds created with generator 11 keep their exact old terrain unchanged.
     #[test]
-    fn default_world_is_unchanged() {
-        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
+    fn old_generator_eleven_world_loads_unchanged() {
+        let w = World::generate_version(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4, 11);
         assert_eq!(world_hash(&w), 11420461945808974234);
+    }
+
+    /// Generator 12 populates all five underwater sea biomes, flora, coral, deep vents and ice floes.
+    #[test]
+    fn sea_biomes_and_features_generate_in_v12() {
+        let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
+        let mut sea_counts = [0usize; 5];
+        for t in w.tiles() {
+            let b = w.biome(t);
+            if let Some(idx) = biomes::SEA_BIOMES.iter().position(|&sb| sb == b) {
+                sea_counts[idx] += 1;
+            }
+        }
+        for (i, sb) in biomes::SEA_BIOMES.iter().enumerate() {
+            assert!(sea_counts[i] > 200, "sea biome {} too rare: {}", sb.name(), sea_counts[i]);
+        }
+        for b in [SEA_GRASS, KELP, CORAL_ROSE, CORAL_AMBER, CORAL_TEAL, ABYSS_STONE, BRINE_BULB, BRINE_VENT, SEA_SPONGE] {
+            assert!(count(&w, b) > 20, "missing sea block {}", b.name());
+        }
     }
 
     /// Worlds created with generator 6 keep their exact old terrain unchanged.

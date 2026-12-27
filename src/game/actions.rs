@@ -179,7 +179,8 @@ impl Game {
         if !self.role.is_guest() {
             self.realm.courts.broken(&self.realm.world, cell, b, "");
         }
-        self.change_block(t, k, AIR);
+        let fill = if b.def().submerged && self.realm.world.touches_water(t, k) { world::WATER } else { AIR };
+        self.change_block(t, k, fill);
         if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
             self.well_stone_broken(cell);
         }
