@@ -25,11 +25,11 @@ fn picture(boon: Boon) -> Item {
     match boon {
         Cut => craft::GLIMMER_PICK, Vein => craft::GLIMMER, Edge => craft::IRON_SWORD,
         Push => craft::PUSHER, Tempo => craft::FEATHER, Shell => craft::IRON_CUIRASS,
-        Air => craft::WATER_PAIL, Mend => craft::IRON_BAR,
+        Air => craft::WATER_PAIL, Mend => craft::IRON_BAR, Brace => craft::SHIELD,
     }
 }
 
-fn pack(i: usize) -> (f32,f32) { ((i%10) as f32*52.-234.,(i/10) as f32*52.-10.) }
+fn pack(i: usize) -> (f32,f32) { if i == craft::OFF_HAND { return (232., -103.); } ((i%10) as f32*52.-234.,(i/10) as f32*52.-10.) }
 fn choice(i: usize) -> (f32,f32) { (i as f32*94.-50.,-101.) }
 
 impl Game {

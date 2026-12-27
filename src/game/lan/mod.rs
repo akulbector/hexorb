@@ -531,17 +531,26 @@ impl Game {
     /// The host decides a hit on a guest: none while they are newly
     /// respawned or still invulnerable from the last hit.
     pub fn hurt_guest(&mut self, id: u16, blow: Blow) {
-        if self.creative { return; }
+        self.guest_hit(id, blow, false);
+    }
+
+    pub(in crate::game) fn guest_hit(&mut self, id: u16, blow: Blow, arrow: bool) -> bool {
+        if self.creative { return false; }
         if let Role::Host(h) = &mut self.role
             && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
         {
             if c.last.as_ref().is_some_and(|p| flag_set(p.flags, SAFE_HIDDEN_BIT)) || !c.guard.admit(combat::RULES.player_invulnerable) {
-                return;
+                return false;
             }
-            let blow = match (&c.last, &c.body) {
-                (Some(p), Some(b)) => combat::guard(blow, flag_set(p.flags, GUARD_BIT), b.dir, Vec3::from(p.heading)),
-                _ => blow,
+            let (blow, blocked) = match (&c.last, &c.body) {
+                (Some(p), Some(b)) => combat::defend(&mut c.inv, blow, flag_set(p.flags, GUARD_BIT), b.dir, Vec3::from(p.heading), arrow),
+                _ => (blow, false),
             };
+            if blocked {
+                c.sync_inventory();
+                if c.inv.off_hand() == craft::NOTHING { c.notify_broken(craft::SHIELD); }
+            }
+            if blow.damage == 0. { return false; }
             let (damage, broken) = combat::absorb(&mut c.inv, blow.damage);
             c.movement.knock(blow.knockback);
             c.conn.send(&Msg::Hurt { damage, from: Some(blow.from.into()), knockback: blow.knockback });
@@ -552,7 +561,9 @@ impl Game {
             for b in broken {
                 c.notify_broken(b);
             }
+            return true;
         }
+        false
     }
 
     pub fn broadcast_mob_sound(&mut self, kind: Kind, pos: Vec3, cry: mobs::Cry) {

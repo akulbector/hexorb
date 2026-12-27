@@ -59,6 +59,19 @@ pub fn guard(blow: Blow, guarding: bool, dir: Vec3, heading: Vec3) -> Blow {
     Blow { damage: blow.damage * keep, knockback: blow.knockback * keep, ..blow }
 }
 
+/// Apply the same guard angle to shields and swords. Only a successful
+/// block wears the shield. The return flag tells the host to sync wear.
+pub fn defend(inv: &mut Inventory, blow: Blow, raised: bool, dir: Vec3, heading: Vec3, arrow: bool) -> (Blow, bool) {
+    let guarded = guard(blow, raised, dir, heading);
+    if !inv.off_hand().def().shield || guarded.damage == blow.damage {
+        return (guarded, false);
+    }
+    let slot = crate::craft::OFF_HAND;
+    inv.damage_slot(slot, 4 - inv.rank(slot, Boon::Brace) as u16);
+    let keep = if arrow { 0. } else { 0.15 };
+    (Blow { damage: blow.damage * keep, knockback: blow.knockback * keep, ..blow }, true)
+}
+
 /// True when a body moving at `vy` counts as falling for `swing`.
 pub fn falling(on_ground: bool, vy: f32) -> bool {
     !on_ground && vy < RULES.falling_speed

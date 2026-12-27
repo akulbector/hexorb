@@ -181,7 +181,12 @@ impl Rig {
         }
         if sign > 0. && outfit.held != crate::craft::NOTHING {
             let hand = elbow.base + (elbow.fwd * 0.16 - elbow.up * 0.255) * self.s;
-            crate::game::hand::push_item_3d(out, hand, held_basis(&elbow), outfit.held, self.s * 1.45, 0.);
+            crate::game::hand::push_item_3d(out, hand, held_basis(&elbow), outfit.held, self.s * 1.45, outfit.draw);
+        }
+        if sign < 0. && outfit.off_hand != crate::craft::NOTHING {
+            let hand = elbow.base - elbow.up * 0.26 * self.s + self.fwd * 0.12 * self.s;
+            let axes = if outfit.guard { [self.right, self.up, self.fwd] } else { [self.fwd, self.up, -self.right] };
+            crate::game::hand::push_item_3d(out, hand, axes, outfit.off_hand, self.s * 1.25, 0.);
         }
     }
 }
@@ -212,6 +217,8 @@ pub struct Outfit {
     pub guard: bool,
     /// item held in the right hand
     pub held: Item,
+    pub off_hand: Item,
+    pub draw: f32,
 }
 
 /// Where a player figure stands and how it is turned.
@@ -354,7 +361,7 @@ mod tests {
         for shirt in 0..4 {
             v.clear();
             let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
-            let outfit = Outfit { shirt, guard: false, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+            let outfit = Outfit { shirt, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
             mesh_player_into(&spec, &mut v, pose, outfit);
             assert!(v.iter().any(|p| p.data & 255 == (TUNIC + shirt) as u32));
             for side in [-1., 1.] {
@@ -367,7 +374,7 @@ mod tests {
     fn hands_reach_forward_to_guard_and_the_leading_shoe_stays_level() {
         let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false };
         let mut v = Vec::new();
-        let outfit = Outfit { shirt: 0, guard: true, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+        let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
         rig.arm(&mut v, 1., 1.25, outfit);
         let mut hands = v.iter().filter(|p| p.data & 255 == SKIN as u32).peekable();
         assert!(hands.peek().is_some() && hands.all(|p| p.pos[2] < -0.3 && p.pos[0] > 0.));
@@ -401,7 +408,7 @@ mod tests {
         let spec = PlanetSpec::default_size();
         let feet = Vec3::Y * spec.r_sea;
         let s = feet.length() * (spec.q - 1.0);
-        let outfit = Outfit { shirt: 0, guard: false, held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+        let outfit = Outfit { shirt: 0, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
         let eyes = |swim: f32| {
             let mut v = Vec::new();
             mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim }, outfit);

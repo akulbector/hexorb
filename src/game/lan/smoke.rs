@@ -143,6 +143,14 @@ impl Game {
                 }
             }
             190 => sn.shot = Some("smoke_net_host.png"),
+            196 => {
+                self.inv.add(craft::SHIELD, 1);
+                let slot = self.inv.slots().iter().position(|s| s.is_some_and(|s| s.item == craft::SHIELD)).unwrap();
+                self.inv.swap(slot, craft::OFF_HAND);
+                self.hotbar = 0;
+                self.mouse_right = true;
+            }
+            275 => self.mouse_right = false,
             200 => {
                 let m: Vec<String> = self.realm.mobs.list.iter().map(|m| format!("{} {} health {:.1}", m.state.kind.name(), m.id, m.state.health)).collect();
                 self.net_log(format!("host mobs: {}", m.join(", ")));
@@ -240,6 +248,12 @@ impl Game {
                 let hash = format!("{:016x}", region_hash(&self.realm.world, t));
                 if let Role::Guest(g) = &mut self.role {
                     g.conn.send(&Msg::Notice { text: format!("check {hash} {t}") });
+                }
+            }
+            206..=244 => {
+                if let Some(head) = self.remote_head() { self.look_at(head); }
+                if j == 235 && self.remotes.iter().any(|r| r.guarding && r.off_hand == craft::SHIELD) {
+                    sn.shot = Some("smoke_net_shield.png");
                 }
             }
             245..=270 => {

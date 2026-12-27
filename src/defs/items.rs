@@ -149,6 +149,7 @@ pub struct ItemDef {
     /// seconds to draw it fully when it is a launcher, 0 otherwise
     pub draw: f32,
     pub off_hand: bool,
+    pub shield: bool,
     /// what it flies as when a launcher throws it
     pub ammo: Option<Shot>,
     /// where it is worn when it is armour
@@ -177,6 +178,7 @@ const PLAIN: ItemDef = ItemDef {
     sprite: None,
     draw: 0.0,
     off_hand: false,
+    shield: false,
     ammo: None,
     wear: None,
     dye: None,
@@ -524,6 +526,8 @@ items! {
     248 CALL_HORSE call("Horse callstone", Kind::Horse);
     249 SADDLE grouped(Group::Creatures, ItemDef { name: "Saddle", fitting: Some(Fitting::Saddle), sprite: Some(sp::drawn(&sp::SADDLE, sp::TACK_PAL)), model: Model::Chunk([0.57,0.3,0.13]), max_stack: 1, ..PLAIN });
     250 BAGS grouped(Group::Creatures, ItemDef { name: "Saddlebags", fitting: Some(Fitting::Bags), sprite: Some(sp::drawn(&sp::BAGS, sp::TACK_PAL)), model: Model::Chunk(LEATHER_COLOUR), max_stack: 1, ..PLAIN });
+    251 SHIELD ItemDef { name: "Shield", off_hand: true, shield: true, durability: 320, max_stack: 1,
+        sprite: Some(sp::drawn(&sp::SHIELD, sp::TACK_PAL)), model: Model::Chunk(WOOD_COLOUR), ..PLAIN };
 }
 
 pub const GOODS: [(Item, Item); 6] = [
@@ -604,7 +608,7 @@ pub fn check() -> Result<(), String> {
                     ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
                 }
             }
-            None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some(), "{n}: only tools, launchers and armour wear out"),
+            None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some() || d.shield, "{n}: unexpected durability"),
         }
         if d.draw > 0.0 {
             ensure!(d.max_stack == 1 && d.durability > 0 && d.tool.is_none(), "{n}: a launcher does not stack and wears out");

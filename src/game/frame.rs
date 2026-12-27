@@ -77,7 +77,7 @@ impl Game {
                 continue;
             }
             let feet = mobs::stance(&self.realm.world, r.feet, r.tile, r.y);
-            let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held };
+            let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held, off_hand: r.off_hand, draw: r.draw };
             if let Some(i) = self.realm.mobs.mount_of(r.id) {
                 let m = &self.realm.mobs.list[i];
                 let spec = self.realm.world.spec();
@@ -103,6 +103,7 @@ impl Game {
         } else {
             let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
             let st = hand::HandState {
+                off_hand: self.inv.off_hand(),
                 marked: self.inv.slot(self.hotbar).is_some_and(|s| s.mark.is_some()),
                 item: self.held(),
                 swing: self.hand_swing,

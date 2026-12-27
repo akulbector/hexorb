@@ -127,7 +127,7 @@ impl Layout {
 /// The first armour item worn in armour slot `a`, drawn faintly in an
 /// empty slot to show what goes there.
 fn armour_outline(a: usize) -> Option<Item> {
-    if a == craft::ARMOUR_SLOTS { return Some(craft::PITCH_TORCH); }
+    if a == craft::ARMOUR_SLOTS { return Some(craft::SHIELD); }
     let i = craft::ITEMS.iter().position(|d| d.wear.is_some_and(|w| w.slot as usize == a))?;
     Some(Item(i as u16))
 }

@@ -291,6 +291,10 @@ impl Game {
         let y = self.realm.world.spec().layer_of_radius(pos.length());
         if pos.is_finite() && (0.0..=self.realm.world.spec().fly_ceiling() + 4.0).contains(&y) {
             let dir = pos.normalize();
+            let held = c.inv.hotbar_item(p.slot as usize);
+            if !held.is_sword() && (!c.inv.off_hand().def().shield || held.def().draw > 0. || held.def().nutrition > 0) {
+                p.flags &= !(1 << GUARD_BIT);
+            }
             let riding = self.realm.rafts.rider_seat(id).is_some() || self.realm.mobs.mount_of(id).is_some();
             if !c.accept_movement(world, &mut p, dir, self.creative, riding) {
                 return;

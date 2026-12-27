@@ -61,7 +61,13 @@ impl Game {
     pub(super) fn sprint_input(&mut self, mut input: Input, dt: f32) -> Input {
         self.sprint.remaining -= dt;
         let held = self.held().def();
-        let slow = self.needs.bite > 0. || self.drawn > 0. || self.mouse_right &&
+        let blocking = self.guarding() && self.inv.off_hand().def().shield;
+        if blocking {
+            let factor = 0.45 / input.forward.hypot(input.strafe).max(1.);
+            input.forward *= factor;
+            input.strafe *= factor;
+        }
+        let slow = blocking || self.needs.bite > 0. || self.drawn > 0. || self.mouse_right &&
             (held.draw > 0. || (!self.creative && held.nutrition > 0 && self.needs.vitals.food < 99.5));
         let allowed = input.forward > 0. && !input.down && !self.player.body.blocked
             && !slow && !self.riding_raft() && !self.orbit
@@ -119,4 +125,28 @@ mod tests {
         g.creative = true;
         assert!(tick(&mut g));
     }
+}
+
+#[test]
+fn raised_shield_slows_blocks_and_wears() {
+    let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+    g.inv = Inventory::new();
+    g.inv.add(craft::SHIELD, 1);
+    assert!(g.inv.swap(0, craft::OFF_HAND));
+    g.hotbar = 0;
+    g.mouse_right = true;
+    let input = g.sprint_input(Input { sprint: true, forward: 1., ..Input::none() }, STEP);
+    assert!(!input.sprint && input.forward == 0.45);
+    let hit = |side: f32| combat::Blow { from: (Vec3::Y + Vec3::X * side).normalize(), damage: 10., knockback: 3. };
+    let block = |inv: &mut Inventory, side, arrow| combat::defend(inv, hit(side), true, Vec3::Y, Vec3::X, arrow).0;
+    assert_eq!(block(&mut g.inv, -0.1, true).damage, 10.);
+    assert_eq!(block(&mut g.inv, 0.1, false).damage, 1.5);
+    assert_eq!(block(&mut g.inv, 0.1, true).damage, 0.);
+    assert_eq!(g.inv.slot(craft::OFF_HAND).unwrap().durability, 312);
+    let brace = craft::boon::offers(42, craft::SHIELD).find(|m| m.boon == craft::boon::Boon::Brace).unwrap();
+    let mut slots = *g.inv.slots();
+    slots[craft::OFF_HAND].as_mut().unwrap().mark = Some(brace);
+    g.inv.set_slots(slots);
+    block(&mut g.inv, 0.1, true);
+    assert_eq!(g.inv.slot(craft::OFF_HAND).unwrap().durability, 308 + u16::from(brace.rank));
 }

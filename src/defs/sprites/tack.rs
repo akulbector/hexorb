@@ -83,3 +83,22 @@ pub const BAGS: Grid = [
     "..kkkk....kkkk..",
     "................",
 ];
+
+pub const SHIELD: Grid = [
+    "......kkkk......",
+    "...kkkjjjjkkk...",
+    ".kkjjjiiiijjjkk.",
+    ".kjimnmlmnmlijk.",
+    ".kjimnmlmnmlijk.",
+    ".kjimnkkkkmlijk.",
+    ".kjimkijjiklijk.",
+    ".kjimkiggiklijk.",
+    ".kiimkiiiiklijk.",
+    "..kimnkkkkmlik..",
+    "..kjimmlmmlijk..",
+    "...kjimlmlijk...",
+    "....kjilmlik....",
+    ".....kjiiik.....",
+    "......kjik......",
+    ".......kk.......",
+];

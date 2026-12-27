@@ -13,6 +13,7 @@ use glam::{Quat, Vec3};
 pub struct HandState {
     pub marked: bool,
     pub item: Item,
+    pub off_hand: Item,
     /// 0 at rest, > 0 during dig/attack/place swing (0..=1).
     pub swing: f32,
     /// Holding right mouse with a sword.
@@ -32,6 +33,7 @@ impl Default for HandState {
         Self {
             marked: false,
             item: NOTHING,
+            off_hand: NOTHING,
             swing: 0.0,
             guarding: false,
             eat_phase: 0.0,
@@ -202,6 +204,15 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
     let [rx, ry, rz] = basis.map(|v| v * scale);
     let mut b = ItemBoxer { out, origin, rx, ry, rz };
     let def = item.def();
+    if def.shield {
+        b.push([0., 0., 0.], [0.205, 0.24, 0.028], looks::IRON_WORN, false);
+        b.push([0., -0.24, 0.], [0.135, 0.05, 0.027], looks::IRON_WORN, false);
+        for i in -2..=2 {
+            b.push([i as f32 * 0.07, 0., 0.], [0.032, 0.21, 0.033], looks::LEATHER_WORN, false);
+        }
+        b.push([0., 0., 0.], [0.062, 0.062, 0.053], looks::GOLD, false);
+        return;
+    }
     if let Some(block) = def.places {
         if let Some(fix) = &block.def().fixture {
             let ((sw, sh), (hw, hh)) = (fix.stem, fix.head);
@@ -293,11 +304,17 @@ pub fn mesh_first_person(
         }
     }
 
+    if st.off_hand != NOTHING {
+        let (x, y) = if st.guarding { (-0.24, -0.15) } else { (-0.42, -0.34) };
+        let center = eye + right * x + cam_up * y + fwd * 0.6;
+        push_item_3d(out, center, [right, cam_up, fwd], st.off_hand, 0.9, 0.);
+    }
+
     // Light by the brighter of the player's eye cell and the cell just in front,
     // plus any light given off by a held torch/lamp/lantern.
     let k = world.spec().layer_of_radius(eye.length()).floor() as i32;
     let lv = crate::world::light::brighter(world.light(tile, k), world.light(tile, k + 1));
-    let held_l = st.item.def().places.map_or(0, |b| b.def().light);
+    let held_l = [st.item, st.off_hand].into_iter().filter_map(|i| i.def().places).map(|b| b.def().light).max().unwrap_or(0);
     let sky = crate::world::light::sky(lv);
     let blk = crate::world::light::block(lv).max(held_l);
     let packed = mesh::light::flat(crate::world::light::pack(sky, blk));

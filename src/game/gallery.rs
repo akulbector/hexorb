@@ -3,7 +3,7 @@
 use super::*;
 
 /// A player figure with no armour and the first shirt colour.
-const PLAIN: mobs::Outfit = mobs::Outfit { shirt: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false, held: craft::NOTHING };
+const PLAIN: mobs::Outfit = mobs::Outfit { shirt: 0, hurt: false, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], guard: false, held: craft::NOTHING, off_hand: craft::NOTHING, draw: 0. };
 
 /// The raised platform and camera that figure screenshots share.
 pub(super) struct Stage {

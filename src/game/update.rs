@@ -22,7 +22,9 @@ impl Game {
 
     /// Holding the right button with a sword raises it to guard.
     pub(super) fn guarding(&self) -> bool {
-        self.held().is_sword() && self.mouse_right && !self.craft_open && !self.pause_open && !self.settings_open && !self.help
+        let held = self.held().def();
+        let shield = self.inv.off_hand().def().shield && held.draw == 0. && held.nutrition == 0;
+        (self.held().is_sword() || shield) && self.mouse_right && !self.craft_open && !self.pause_open && !self.settings_open && !self.help
     }
 
     fn can_be_hurt(&self) -> bool {
@@ -53,10 +55,17 @@ impl Game {
     /// A hit from a creature or another player, ignored while the player
     /// is still invulnerable from the last one. Returns whether it landed.
     pub(super) fn strike(&mut self, blow: combat::Blow) -> bool {
+        self.receive_hit(blow, false)
+    }
+
+    pub(super) fn receive_hit(&mut self, blow: combat::Blow, arrow: bool) -> bool {
         if !self.can_be_hurt() || !self.player.guard.admit(combat::RULES.player_invulnerable) {
             return false;
         }
-        let blow = combat::guard(blow, self.guarding(), self.player.up(), self.player.heading);
+        let guarding = self.guarding();
+        let (blow, blocked) = combat::defend(&mut self.inv, blow, guarding, self.player.up(), self.player.heading, arrow);
+        if blocked && self.inv.off_hand() == craft::NOTHING { self.audio.play(Sfx::ToolBreak); }
+        if blow.damage == 0. { return false; }
         let (damage, broken) = combat::absorb(&mut self.inv, blow.damage);
         self.hurt(damage, Some((blow.from, blow.knockback)));
         for b in broken {
