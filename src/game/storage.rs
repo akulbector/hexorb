@@ -11,7 +11,7 @@ use crate::craft::{Stack, INV_SLOTS, SLOTS};
 use crate::net::{Msg, StoreOp, MAX_STORE_SLOTS, R, W};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"HEXS0002";
+const MAGIC: &[u8; 8] = b"HEXS0003";
 const OPEN_REACH: f32 = 7.5;
 const KEEP_REACH: f32 = 9.0;
 
@@ -32,9 +32,29 @@ impl Container {
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct Storage {
     pub boxes: HashMap<Cell, Container>,
+    /// Generated loot crates whose contents have already been rolled once.
+    pub rolled: HashSet<Cell>,
 }
 
 impl Storage {
+    /// Populate a generated structure crate once on first access, leaving an
+    /// already-rolled (or emptied) crate untouched.
+    pub fn ensure_loot(&mut self, world: &World, cell: Cell, cap: usize) {
+        if cap == 0 || self.rolled.contains(&cell) {
+            return;
+        }
+        let Some(table) = world.loot_table_at(cell.0, cell.1) else {
+            return;
+        };
+        self.rolled.insert(cell);
+        if self.boxes.get(&cell).is_none_or(Container::is_empty) {
+            let slots = crate::defs::loot::roll_loot(world.seed, cell.0, cell.1, table, cap.min(MAX_STORE_SLOTS));
+            if slots.iter().any(Option::is_some) {
+                self.boxes.insert(cell, Container { slots });
+            }
+        }
+    }
+
     pub fn slots_at(&self, cell: Cell, cap: usize) -> Vec<Option<Stack>> {
         let cap = cap.min(MAX_STORE_SLOTS);
         let mut out = vec![None; cap];
@@ -78,14 +98,23 @@ impl Storage {
                 st.write(&mut w);
             }
         }
+        let mut rolled: Vec<Cell> = self.rolled.iter().copied().collect();
+        rolled.sort_unstable();
+        w.u32(rolled.len() as u32);
+        for (tile, layer) in rolled {
+            w.u32(tile);
+            w.u16(layer as u16);
+        }
         w.0
     }
 
     pub fn decode(data: &[u8], grid: &Grid) -> Result<Storage, String> {
         let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
-        if magic != MAGIC && magic != b"HEXS0001" {
-            return Err("Unknown storage format".into());
-        }
+        let has_rolled = match magic {
+            b"HEXS0001" | b"HEXS0002" => false,
+            b"HEXS0003" => true,
+            _ => return Err("Unknown storage format".into()),
+        };
         let mut r = R::new(body);
         let count = r.count(8)?;
         let mut out = Storage::default();
@@ -110,6 +139,15 @@ impl Storage {
                 out.boxes.insert((tile, layer), c);
             }
         }
+        if has_rolled {
+            let rcount = r.count(6)?;
+            for _ in 0..rcount {
+                let (tile, layer) = (r.u32()?, r.u16()? as i32);
+                if grid.is_tile(tile) && (0..grid.spec.layers).contains(&layer) {
+                    out.rolled.insert((tile, layer));
+                }
+            }
+        }
         if !r.done() {
             return Err("Extra storage bytes".into());
         }
@@ -117,7 +155,7 @@ impl Storage {
     }
 
     pub fn write_file(&self, path: &Path) -> std::io::Result<()> {
-        if self.boxes.values().all(Container::is_empty) {
+        if self.boxes.values().all(Container::is_empty) && self.rolled.is_empty() {
             match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => return Ok(()),
@@ -313,6 +351,7 @@ impl Game {
             g.conn.send(&Msg::OpenStore { cell: idx });
             return;
         }
+        self.realm.storage.ensure_loot(&self.realm.world, cell, cap);
         let slots = self.realm.storage.slots_at(cell, cap);
         self.craft_open = true;
         self.inv_ui.clear();
@@ -353,6 +392,10 @@ impl Game {
     /// Drop every item stored in `cell` when its container block breaks, and
     /// close any player currently viewing it.
     pub(super) fn drop_storage(&mut self, cell: Cell, toward: Vec3) {
+        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+        if cap > 0 {
+            self.realm.storage.ensure_loot(&self.realm.world, cell, cap);
+        }
         if let Some(c) = self.realm.storage.remove(cell) {
             let w = &self.realm.world;
             let base = w.grid.center(cell.0) * w.spec().radius(cell.1 as f32 + 0.6);
@@ -412,6 +455,7 @@ impl Game {
             return;
         }
         c.open_store = Some(cell);
+        self.realm.storage.ensure_loot(&self.realm.world, cell, cap);
         let slots = self.realm.storage.slots_at(cell, cap);
         c.conn.send(&Msg::StoreContents { cell: cell_idx, slots });
     }
@@ -556,12 +600,25 @@ mod tests {
         let bytes = s.encode();
         let back = Storage::decode(&bytes, &grid).unwrap();
         assert_eq!(back, s);
-        for cut in 0..bytes.len() {
-            assert!(Storage::decode(&bytes[..cut], &grid).is_err(), "cut at {cut}");
+        // Legacy HEXS0002 payload without rolled count still loads cleanly.
+        let mut legacy = b"HEXS0002".to_vec();
+        legacy.extend_from_slice(&bytes[8..bytes.len() - 4]);
+        assert_eq!(Storage::decode(&legacy, &grid).unwrap(), s);
+        // Rolled crates survive round-trip even when emptied.
+        s.rolled.insert((5, 51));
+        s.boxes.clear();
+        let rolled_bytes = s.encode();
+        assert_eq!(Storage::decode(&rolled_bytes, &grid).unwrap(), s);
+        for cut in 0..rolled_bytes.len() {
+            assert!(Storage::decode(&rolled_bytes[..cut], &grid).is_err(), "cut at {cut}");
         }
         let mut huge = MAGIC.to_vec();
         huge.extend_from_slice(&u32::MAX.to_le_bytes());
         assert!(Storage::decode(&huge, &grid).is_err());
+        let mut huge_rolled = MAGIC.to_vec();
+        huge_rolled.extend_from_slice(&0u32.to_le_bytes());
+        huge_rolled.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Storage::decode(&huge_rolled, &grid).is_err());
         let mut bad_cap = MAGIC.to_vec();
         bad_cap.extend_from_slice(&1u32.to_le_bytes());
         bad_cap.extend_from_slice(&5u32.to_le_bytes());
@@ -620,6 +677,41 @@ mod tests {
         assert_eq!(back.realm.storage.slots_at((ct, 70), 36)[30], Stack::new(craft::HEARTSTONE, 4));
         let surf = back.in_realm(RealmId::SURFACE, |g| g.realm.storage.slots_at((t, 52), 18)[2]);
         assert_eq!(surf, Some(Stack::new(craft::GLIMMER, 9)));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn loot_crate_rolls_once_and_stays_empty_after_emptying_and_reload() {
+        let dir = std::env::temp_dir().join(format!("hexorb-loot-once-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut g = game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Loot", 40, g.world_seed), old_file: None });
+        let t = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+        g.realm.world.set_raw(t, 51, world::CRATE);
+        g.realm.world.region_mut(Grid::region_of(t)).unwrap().loot_crates.push((t, 51, crate::defs::loot::LootTable::Mine));
+        g.open_storage((t, 51));
+        let first = g.inv_ui.store.as_ref().unwrap().slots.clone();
+        assert!(first.iter().any(Option::is_some), "first open populates crate");
+        assert_eq!(first, crate::defs::loot::roll_loot(g.realm.world.seed, t, 51, crate::defs::loot::LootTable::Mine, 18));
+        // Empty every slot from the crate into inventory.
+        for i in 0..18 {
+            if g.inv_ui.store.as_ref().unwrap().slots[i].is_some() {
+                assert!(g.store_op(StoreOp::QuickMove { slot: (SLOTS + i) as u8 }));
+            }
+        }
+        assert!(g.inv_ui.store.as_ref().unwrap().slots.iter().all(Option::is_none));
+        g.close_craft();
+        // Re-opening must NOT refill it.
+        g.open_storage((t, 51));
+        assert!(g.inv_ui.store.as_ref().unwrap().slots.iter().all(Option::is_none));
+        // Saving and reloading must ALSO keep it empty.
+        g.write_place().unwrap();
+        let mut back = game();
+        back.realm.world.set_raw(t, 51, world::CRATE);
+        back.realm.world.region_mut(Grid::region_of(t)).unwrap().loot_crates.push((t, 51, crate::defs::loot::LootTable::Mine));
+        back.open_place(Place::at(dir.clone()).unwrap());
+        back.open_storage((t, 51));
+        assert!(back.inv_ui.store.as_ref().unwrap().slots.iter().all(Option::is_none), "emptied loot crate must stay empty on reload");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

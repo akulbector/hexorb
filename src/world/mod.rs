@@ -523,4 +523,13 @@ impl World {
             None => self.spec().layers - 1,
         }
     }
+
+    /// Loot table of a generated structure crate at `(t, k)`, if the crate is still intact.
+    pub fn loot_table_at(&self, t: u32, k: i32) -> Option<crate::defs::loot::LootTable> {
+        let reg = self.region(Grid::region_of(t))?;
+        if self.get(t, k).def().storage == 0 {
+            return None;
+        }
+        reg.loot_crates.iter().find(|&&(ct, ck, _)| ct == t && ck == k).map(|&(_, _, table)| table)
+    }
 }

@@ -13,6 +13,8 @@ pub struct Region {
     pub ruins: Vec<(u32, i32)>,
     /// the ember hearth's centre and braziers that are in this region
     pub hearth: Vec<(u32, i32)>,
+    /// generated structure loot crates in this region and their loot tables
+    pub loot_crates: Vec<(u32, i32, crate::defs::loot::LootTable)>,
     /// `SLOTS * layers` cells, packed into 8-layer sections
     pub cells: CellStore,
     /// generated surface layer per slot
@@ -41,6 +43,7 @@ impl Region {
             sites:Vec::new(),
             ruins: Vec::new(),
             hearth: Vec::new(),
+            loot_crates: Vec::new(),
             cells: CellStore::filled(layers, AIR.into()),
             heights: vec![0; SLOTS],
             biomes: vec![biomes::MEADOW.0; SLOTS],

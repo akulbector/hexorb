@@ -45,6 +45,7 @@ pub mod creatures;
 pub mod icons;
 pub mod items;
 pub mod looks;
+pub mod loot;
 pub mod ores;
 pub mod recipes;
 pub mod shots;
@@ -64,7 +65,8 @@ pub fn check_tables() -> Result<(), String> {
     creatures::check()?;
     shots::check()?;
     realms::check()?;
-    recipes::check()
+    recipes::check()?;
+    loot::check()
 }
 
 #[cfg(test)]
