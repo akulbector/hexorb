@@ -62,6 +62,7 @@ impl Game {
         };
         let block = self.realm.world.get(cell.0, cell.1).def();
         let field_use = block.gate
+            || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
             || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
             || self.held().def().bucket.is_some()
@@ -84,6 +85,10 @@ impl Game {
             cell,
         ) {
             self.audio.play(Sfx::Place);
+            let v = self.realm.world.voxel(cell.0, cell.1);
+            if v.block() == world::CHIME {
+                self.hear_chime(self.realm.world.cell_index(cell.0, cell.1), v.state() & 7);
+            }
             if self.held().def().compost {
                 let pos = self.realm.world.grid.center(cell.0) * self.realm.world.spec().radius(cell.1 as f32 + 0.65);
                 self.particles.emit(
@@ -158,6 +163,9 @@ pub(super) fn use_cell(
     }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
+    }
+    if signal::clicks(soil) {
+        return signal::click(w, (t, k));
     }
     if soil.def().marker
         && let Some(color) = item.def().dye

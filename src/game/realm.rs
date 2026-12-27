@@ -15,6 +15,7 @@ pub struct Realm {
     pub rafts: raft::Rafts,
     pub courts: court::Courts,
     pub storage: storage::Storage,
+    pub signals: super::signal::Signals,
     /// weather of this realm (host-authoritative on LAN)
     pub weather: world::weather::Weather,
     /// region generation near the players, on spheres too big to hold whole
@@ -98,6 +99,7 @@ impl Realm {
             rafts: raft::Rafts::default(),
             courts: Default::default(),
             storage: storage::Storage::default(),
+            signals: Default::default(),
             weather: world::weather::Weather::new(seed),
             stream: None,
             coarse: None,

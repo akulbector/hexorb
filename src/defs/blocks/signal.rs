@@ -1,0 +1,50 @@
+//! The kinds of signal part and the defaults of their rows in the table.
+use super::*;
+
+/// Highest strength a signal wire carries (`game::signal::RANGE`).
+pub const SIGNAL_RANGE: u8 = 12;
+
+/// What a block does in a signal circuit. Parts that are not solid stand
+/// on the block below and go when it goes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Signal {
+    /// carries a strength, its state, that drops by one each column
+    Wire,
+    /// on while its state is 1; a click flips it
+    Lever,
+    /// on for a moment after a click
+    Button,
+    /// on while a player, creature or dropped item is on it
+    Plate,
+    /// on in daylight, or in the dark when `night`; a click swaps them
+    Sensor { night: bool },
+    /// on while the side its state names is off
+    Torch { lit: bool },
+    /// passes a signal one way at full strength after a delay
+    Repeater,
+    /// lit while powered
+    Lamp { lit: bool },
+    /// pushes the blocks in front of it one cell while powered; a puller
+    /// brings the first one back when the power stops
+    Pusher { pull: bool },
+    /// the head of a pusher that is out
+    Arm,
+    /// throws out one stored item each time it is powered
+    Dropper,
+    /// rings each time it is powered; a click changes the note
+    Chime,
+}
+
+// Signal parts that stand on a block, taken by hand at once.
+const PART: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.05, spawn_on: false, dim: 0, sound: Sound::Stone, ..SOLID };
+pub(super) const COPPER: [f32; 3] = [0.62, 0.34, 0.18];
+pub(super) const SIGNAL_GLOW: [f32; 3] = [1.0, 0.36, 0.20];
+pub(super) const DARK_STONE: [f32; 3] = [0.34, 0.34, 0.37];
+
+pub(super) const fn part(name: &'static str, drop: Item, signal: Signal, look: Look) -> BlockDef {
+    BlockDef { name, drop: Some(drop), signal: Some(signal), colour: look.a, look, ..PART }
+}
+
+pub(super) const fn machine(name: &'static str, drop: Item, signal: Signal, look: Look) -> BlockDef {
+    BlockDef { name, drop: Some(drop), signal: Some(signal), colour: look.a, look, hardness: 1.5, tool: ToolClass::Pick, sound: Sound::Stone, ..SOLID }
+}

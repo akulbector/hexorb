@@ -62,6 +62,8 @@ pub enum Sfx {
     ShellChime(f32),
     /// Cindermite: a dry crackling hiss
     MiteHiss(f32),
+    /// a signal chime struck: loudness, and its note 0..8 up a scale
+    Chime(f32, u8),
 }
 
 struct Shared {
@@ -372,6 +374,17 @@ impl Synth {
                 Self::night_voice(v, s)
             }
             Sfx::WaderHoot(_) | Sfx::RamSnort(_) | Sfx::RamStamp(_) | Sfx::ShellChime(_) | Sfx::MiteHiss(_) => Self::deep_voice(v, s),
+            Sfx::Chime(g, note) => {
+                // a struck metal tube: the note and a quiet partial a bit
+                // over two octaves up that dies away sooner
+                const SCALE: [f32; 8] = [523.3, 587.3, 659.3, 784.0, 880.0, 1046.5, 1174.7, 1318.5];
+                let f = SCALE[note as usize % SCALE.len()];
+                for (mul, dur, gain) in [(1.0, 0.9, 0.16), (4.2, 0.35, 0.05)] {
+                    let mut c = Self::voice(Wave::Sine, f * mul, f * mul, dur, gain * g);
+                    c.attack = 0.002;
+                    v.push(c);
+                }
+            }
         }
     }
 
@@ -683,6 +696,8 @@ mod tests {
             Sfx::RamStamp(1.0),
             Sfx::ShellChime(1.0),
             Sfx::MiteHiss(1.0),
+            Sfx::Chime(1.0, 0),
+            Sfx::Chime(1.0, 7),
         ];
         for s in all {
             let (tx, rx) = channel();

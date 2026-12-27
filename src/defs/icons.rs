@@ -43,7 +43,7 @@ fn draw(item: Item) -> Option<Pixels> {
 pub fn draws_as_column(b: Block) -> bool {
     let d = b.def();
     d.look.pattern != Pattern::Plant && d.fixture.is_none() && d.climb.is_none() && !d.marker
-        && !d.rail && d.tray.is_none() && d.shape != Shape::Hatch
+        && !d.rail && d.tray.is_none() && d.shape != Shape::Hatch && (d.signal.is_none() || d.solid)
 }
 
 // The column is a hexagon of corner radius 1 with a corner toward the eye,

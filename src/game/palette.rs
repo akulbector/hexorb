@@ -5,6 +5,7 @@ use craft::Group::{self, *};
 const TABS: &[(Group, Item)] = &[
     (Blocks, craft::BRICK), (Tools, craft::IRON_PICK), (Armour, craft::GLIMMER_CUIRASS),
     (Food, craft::LOAF), (Farm, craft::SEEDS), (Creatures, craft::CALL_MOSSBACK), (Folk, craft::PLACE_LOOM), (Realm, craft::HEARTSTONE),
+    (Signals, craft::REPEATER),
 ];
 const COLS: usize = 9;
 const PAGE: usize = COLS * 5;
@@ -151,8 +152,12 @@ mod tests {
             }
         }
         assert!(seen[1..].iter().all(|&v| v));
+        // A lit or switched form is placed as its other form, and a
+        // pusher makes its own arm.
         for i in 1..crate::defs::blocks::BLOCKS.len() {
-            assert!(Item::placing(world::Block(i as u16)).is_some());
+            let b = world::Block(i as u16);
+            let other = b.def().flip.and_then(Item::placing);
+            assert!(Item::placing(b).or(other).is_some() || b == world::PUSH_ARM, "{}", b.name());
         }
     }
 }

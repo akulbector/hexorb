@@ -343,3 +343,26 @@ fn pause_menu_keeps_lan_running_closes_on_hit_and_host_shutdown_disconnects_gues
     settle(&mut [&mut h, &mut g]);
     assert!(g.lost_reason().is_some(), "guest sees disconnected screen when host leaves");
 }
+
+#[test]
+fn a_guest_flips_a_lever_and_both_see_the_door_it_is_wired_to_open() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Wren", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let start = g.realm.world.grid.locate(g.ahead(2.0, 0.0));
+    let l = crate::game::signal::tests::line(&h.realm.world, start, 6);
+    h.realm.world.set_edit(l[0], 101, world::LEVER);
+    for &t in &l[1..5] {
+        h.realm.world.set_edit(t, 101, world::WIRE);
+    }
+    h.realm.world.set_edit(l[5], 101, world::GATE);
+    settle(&mut [&mut h, &mut g]);
+    g.target = Some(((l[0], 101), None));
+    assert!(g.use_field());
+    step_all(&mut [&mut h, &mut g], 10);
+    settle(&mut [&mut h, &mut g]);
+    let open = world::Voxel::new(world::GATE, 1);
+    assert_eq!((h.realm.world.voxel(l[5], 101), g.realm.world.voxel(l[5], 101)), (open, open));
+    assert_eq!(g.realm.world.voxel(l[0], 101), world::Voxel::new(world::LEVER, 1));
+}

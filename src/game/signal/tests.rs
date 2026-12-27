@@ -1,0 +1,366 @@
+use super::parts::*;
+use super::*;
+use crate::game::drops::Drops;
+use crate::game::storage::Storage;
+use crate::planet::{Grid, PlanetSpec};
+use crate::world::*;
+
+/// The layer parts stand in, on the flat ground below it.
+const K: i32 = 51;
+
+/// `n` columns in a straight line from `start`.
+pub(crate) fn line(w: &World, start: u32, n: usize) -> Vec<u32> {
+    let mut out = vec![start, w.grid.neighbors(start)[0]];
+    while out.len() < n {
+        let (p, c) = (out[out.len() - 2], out[out.len() - 1]);
+        let ahead = opposite(w, c, side_to(w, c, p).unwrap()).unwrap();
+        out.push(side_tile(w, c, ahead).unwrap());
+    }
+    out.truncate(n);
+    out
+}
+
+/// A column beside both `a` and `b` that is none of `not`.
+fn beside(w: &World, a: u32, b: u32, not: &[u32]) -> u32 {
+    let nb = w.grid.neighbors(b);
+    *w.grid.neighbors(a).iter().find(|n| nb.contains(n) && !not.contains(n)).unwrap()
+}
+
+struct Rig {
+    w: World,
+    s: Signals,
+    storage: Storage,
+    drops: Drops,
+    sun: Option<Vec3>,
+}
+
+impl Rig {
+    fn new() -> Rig {
+        let w = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+        Rig { w, s: Signals::default(), storage: Storage::default(), drops: Drops::default(), sun: None }
+    }
+    fn put(&mut self, t: u32, v: impl Into<Voxel>) {
+        assert!(self.w.set_edit(t, K, v));
+    }
+    fn at(&self, t: u32) -> Voxel {
+        self.w.voxel(t, K)
+    }
+    fn run(&mut self, ticks: usize) {
+        for _ in 0..ticks {
+            let mut a = Around { storage: &mut self.storage, drops: &mut self.drops, sun: self.sun };
+            self.s.tick(&mut self.w, &mut a);
+        }
+    }
+    fn line(&self, n: usize) -> Vec<u32> {
+        line(&self.w, 100, n)
+    }
+    fn flip(&mut self, t: u32) {
+        assert!(click(&mut self.w, (t, K)));
+    }
+    /// The ticks over `ticks` at which the cell at `t` turned into `b`.
+    fn turns(&mut self, t: u32, b: Block, ticks: usize) -> Vec<u64> {
+        let mut out = Vec::new();
+        for _ in 0..ticks {
+            let was = self.at(t).block();
+            self.run(1);
+            if was != b && self.at(t).block() == b {
+                out.push(self.s.now);
+            }
+        }
+        out
+    }
+}
+
+fn gaps(at: &[u64]) -> Vec<u64> {
+    at.windows(2).map(|p| p[1] - p[0]).collect()
+}
+
+#[test]
+fn wire_carries_a_signal_twelve_columns_losing_one_a_column() {
+    let mut r = Rig::new();
+    let l = r.line(15);
+    r.put(l[0], Voxel::new(LEVER, 1));
+    for &t in &l[1..] {
+        r.put(t, WIRE);
+    }
+    r.run(3);
+    for (i, &t) in l.iter().enumerate().skip(1) {
+        let want = RANGE.saturating_sub(i as u8 - 1);
+        assert_eq!(r.at(t), Voxel::new(if want > 0 { WIRE_LIT } else { WIRE }, want), "column {i}");
+    }
+    r.flip(l[0]);
+    r.run(30);
+    assert!(l[1..].iter().all(|&t| r.at(t) == WIRE.into()), "the line goes dark");
+}
+
+#[test]
+fn wire_climbs_and_drops_one_layer_unless_a_block_is_over_it() {
+    let mut r = Rig::new();
+    let l = r.line(4);
+    r.put(l[0], Voxel::new(LEVER, 1));
+    r.put(l[1], WIRE);
+    r.put(l[2], STONE);
+    r.w.set_edit(l[2], K + 1, WIRE);
+    r.put(l[3], WIRE);
+    r.run(3);
+    let strengths = |r: &Rig| [r.at(l[1]).state(), r.w.voxel(l[2], K + 1).state(), r.at(l[3]).state()];
+    assert_eq!(strengths(&r), [12, 11, 10]);
+    r.w.set_edit(l[1], K + 1, STONE);
+    r.run(30);
+    assert_eq!(strengths(&r), [12, 0, 0]);
+}
+
+#[test]
+fn a_button_gives_a_short_pulse_and_a_plate_stays_on_while_stood_on() {
+    let mut r = Rig::new();
+    let l = r.line(4);
+    r.put(l[0], BUTTON);
+    r.put(l[1], SIGNAL_LAMP);
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!(r.at(l[1]).block(), SIGNAL_LAMP_LIT);
+    assert!(!click(&mut r.w, (l[0], K)), "a pressed button cannot be pressed again");
+    r.run(BUTTON_TICKS as usize);
+    assert_eq!((r.at(l[0]).state(), r.at(l[1]).block()), (0, SIGNAL_LAMP));
+    r.put(l[3], PLATE);
+    r.w.set_edit(l[2], K, SIGNAL_LAMP);
+    r.s.standing = vec![(l[3], K)];
+    r.run(PLATE_TICKS as usize * 3);
+    assert_eq!(r.at(l[2]).block(), SIGNAL_LAMP_LIT, "still on while someone stands there");
+    r.s.standing.clear();
+    r.run(PLATE_TICKS as usize + 1);
+    assert_eq!(r.at(l[2]).block(), SIGNAL_LAMP);
+}
+
+#[test]
+fn a_light_sensor_is_on_by_day_and_a_click_makes_it_a_night_sensor() {
+    let mut r = Rig::new();
+    let l = r.line(2);
+    let overhead = r.w.grid.center(l[0]);
+    r.sun = Some(overhead);
+    r.put(l[0], SENSOR);
+    r.put(l[1], SIGNAL_LAMP);
+    r.run(2);
+    assert_eq!(r.at(l[1]).block(), SIGNAL_LAMP_LIT);
+    r.sun = Some(-overhead);
+    r.run(SENSOR_TICKS as usize + 1);
+    assert_eq!(r.at(l[1]).block(), SIGNAL_LAMP);
+    r.flip(l[0]);
+    r.run(2);
+    assert_eq!((r.at(l[0]).block(), r.at(l[1]).block()), (NIGHT_SENSOR, SIGNAL_LAMP_LIT));
+}
+
+#[test]
+fn a_signal_torch_gives_the_opposite_of_its_input() {
+    let mut r = Rig::new();
+    let l = r.line(4);
+    r.put(l[0], LEVER);
+    r.put(l[1], WIRE);
+    r.put(l[2], Voxel::new(SIGNAL_TORCH, side_to(&r.w, l[2], l[1]).unwrap()));
+    r.put(l[3], SIGNAL_LAMP);
+    r.run(3);
+    assert_eq!(r.at(l[3]).block(), SIGNAL_LAMP_LIT, "off in, on out");
+    r.flip(l[0]);
+    r.run(3);
+    assert_eq!((r.at(l[2]).block(), r.at(l[3]).block()), (SIGNAL_TORCH_OFF, SIGNAL_LAMP), "on in, off out");
+}
+
+/// A torch whose output comes back to it through wire and a repeater:
+/// a clock. Returns the torch's column.
+fn clock(r: &mut Rig) -> u32 {
+    let a = 100;
+    let l = line(&r.w, a, 3);
+    let (rep, d) = (l[1], l[2]);
+    let c = beside(&r.w, a, rep, &[]);
+    let e = beside(&r.w, c, d, &[rep]);
+    r.put(a, Voxel::new(SIGNAL_TORCH, side_to(&r.w, a, rep).unwrap()));
+    r.put(rep, Voxel::new(REPEATER, side_to(&r.w, rep, a).unwrap()));
+    for t in [c, e, d] {
+        r.put(t, WIRE);
+    }
+    a
+}
+
+#[test]
+fn a_torch_and_repeater_in_a_loop_tick_at_a_rate_the_repeater_sets() {
+    let mut r = Rig::new();
+    let torch = clock(&mut r);
+    r.run(10);
+    let lit = r.turns(torch, SIGNAL_TORCH, 60);
+    assert!(lit.len() >= 8 && gaps(&lit).iter().all(|&g| g == 2 * (DELAYS[0] + TORCH_DELAY)), "{lit:?}");
+    let rep = r.w.grid.neighbors(torch)[0];
+    for _ in 0..3 {
+        r.flip(rep);
+    }
+    r.run(30);
+    let lit = r.turns(torch, SIGNAL_TORCH, 120);
+    assert!(lit.len() >= 5 && gaps(&lit).iter().all(|&g| g == 2 * (DELAYS[3] + TORCH_DELAY)), "{lit:?}");
+}
+
+#[test]
+fn a_running_clock_carries_on_after_saving_and_loading() {
+    let mut r = Rig::new();
+    let torch = clock(&mut r);
+    r.run(23);
+    let bytes = r.s.encode(&r.w);
+    let queued = r.s.queued();
+    r.s = Signals::decode(&bytes, &r.w).unwrap();
+    assert_eq!(r.s.queued(), queued);
+    let lit = r.turns(torch, SIGNAL_TORCH, 60);
+    assert!(lit.len() >= 8 && gaps(&lit).iter().all(|&g| g == 6), "{lit:?}");
+    // without the saved jobs the clock would stop
+    r.s = Signals::default();
+    assert!(r.turns(torch, SIGNAL_TORCH, 60).len() <= 1);
+}
+
+#[test]
+fn damaged_signal_files_are_refused() {
+    let mut r = Rig::new();
+    clock(&mut r);
+    r.run(5);
+    r.s.look(r.w.cell_index(100, K), 5);
+    let good = r.s.encode(&r.w);
+    assert!(Signals::decode(&good, &r.w).is_ok());
+    // magic, tick (8..16), job count (16..20), then the first job: tile
+    // (20..24), layer, kind (26), voxel, ticks left (29..33)
+    let spoil = |at: usize, bytes: &[u8]| {
+        let mut b = good.clone();
+        b[at..at + bytes.len()].copy_from_slice(bytes);
+        b
+    };
+    let bad = [
+        good[..good.len() - 1].to_vec(),
+        [good.clone(), vec![0]].concat(),
+        spoil(0, b"HEXZ0001"),
+        spoil(16, &u32::MAX.to_le_bytes()),
+        spoil(20, &u32::MAX.to_le_bytes()),
+        spoil(26, &[9]),
+        spoil(29, &u32::MAX.to_le_bytes()),
+    ];
+    for b in &bad {
+        assert!(Signals::decode(b, &r.w).is_err());
+    }
+    let dir = std::env::temp_dir().join(format!("hexorb_signals_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("signals.bin"), &bad[0]).unwrap();
+    assert!(Signals::read_file(&dir.join("signals.bin"), &r.w).is_idle());
+    assert!(Signals::read_file(&dir.join("none.bin"), &r.w).is_idle());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_lever_opens_a_door_six_columns_away_and_closes_it_again() {
+    let mut r = Rig::new();
+    let l = r.line(8);
+    r.put(l[0], LEVER);
+    for &t in &l[1..7] {
+        r.put(t, WIRE);
+    }
+    r.put(l[7], GATE);
+    r.flip(l[0]);
+    r.run(3);
+    assert_eq!(r.at(l[7]), Voxel::new(GATE, 1));
+    r.flip(l[0]);
+    r.run(30);
+    assert_eq!(r.at(l[7]), Voxel::new(GATE, 0));
+}
+
+/// A pusher or puller at the start of a line of `n` stones, with a lever
+/// beside it. Returns the line.
+fn press(r: &mut Rig, b: Block, n: usize) -> Vec<u32> {
+    let l = r.line(n + 3);
+    r.put(l[0], Voxel::new(b, side_to(&r.w, l[0], l[1]).unwrap()));
+    for &t in &l[1..=n] {
+        r.put(t, STONE);
+    }
+    let lever = *r.w.grid.neighbors(l[0]).iter().find(|&&t| !l.contains(&t) && !r.w.grid.neighbors(l[1]).contains(&t)).unwrap();
+    r.put(lever, LEVER);
+    r.flip(lever);
+    r.run(2);
+    let mut l = l;
+    l.push(lever);
+    l
+}
+
+#[test]
+fn a_pusher_moves_a_row_and_refuses_one_past_its_limit() {
+    let mut r = Rig::new();
+    let l = press(&mut r, PUSHER, PUSH_LIMIT);
+    assert_eq!(r.at(l[1]).block(), PUSH_ARM);
+    assert!(l[2..=PUSH_LIMIT + 1].iter().all(|&t| r.at(t) == STONE.into()));
+    let lever = *l.last().unwrap();
+    r.flip(lever);
+    r.run(2);
+    assert_eq!(r.at(l[1]), AIR.into(), "the arm goes back, the row stays");
+    assert!(l[2..=PUSH_LIMIT + 1].iter().all(|&t| r.at(t) == STONE.into()));
+    let mut r = Rig::new();
+    let l = press(&mut r, PUSHER, PUSH_LIMIT + 1);
+    assert!(l[1..=PUSH_LIMIT + 1].iter().all(|&t| r.at(t) == STONE.into()), "too many to move");
+    assert_eq!(r.at(l[PUSH_LIMIT + 2]), AIR.into());
+}
+
+#[test]
+fn a_puller_brings_the_first_block_back() {
+    let mut r = Rig::new();
+    let l = press(&mut r, PULLER, 2);
+    assert_eq!([r.at(l[1]).block(), r.at(l[2]).block(), r.at(l[3]).block()], [PUSH_ARM, STONE, STONE]);
+    let lever = *l.last().unwrap();
+    r.flip(lever);
+    r.run(2);
+    assert_eq!([r.at(l[1]).block(), r.at(l[2]).block(), r.at(l[3]).block()], [STONE, AIR, STONE]);
+}
+
+#[test]
+fn a_dropper_throws_one_item_a_pulse_and_a_chime_rings_once_a_pulse() {
+    let mut r = Rig::new();
+    let l = r.line(3);
+    r.put(l[0], Voxel::new(DROPPER, side_to(&r.w, l[0], l[1]).unwrap()));
+    r.storage.ensure((l[0], K), 9).slots[0] = crate::craft::Stack::new(crate::craft::LOG, 2);
+    r.put(l[2], LEVER);
+    r.put(l[1], WIRE);
+    for _ in 0..3 {
+        r.flip(l[2]);
+        r.run(2);
+        r.flip(l[2]);
+        r.run(2);
+    }
+    assert_eq!(r.drops.list.len(), 2);
+    assert!(r.storage.boxes.is_empty());
+    let mut r = Rig::new();
+    let l = r.line(2);
+    r.put(l[0], LEVER);
+    r.put(l[1], Voxel::new(CHIME, 3));
+    r.flip(l[0]);
+    r.run(1);
+    assert_eq!(r.s.rang, vec![(r.w.cell_index(l[1], K), 3)]);
+    r.run(5);
+    assert!(r.s.rang.is_empty(), "it rings once while held on");
+}
+
+#[test]
+fn a_tick_runs_at_most_its_share_of_jobs_and_the_rest_wait() {
+    let mut r = Rig::new();
+    let cells: Vec<Cell> = r.w.tiles().take(TICK_WORK * 3).map(|t| r.w.cell_index(t, K)).collect();
+    for &c in &cells {
+        r.s.look(c, 0);
+    }
+    r.run(1);
+    assert_eq!((r.s.work, r.s.queued()), (TICK_WORK, TICK_WORK * 2));
+    r.run(2);
+    assert_eq!(r.s.queued(), 0);
+}
+
+#[test]
+fn a_clock_waits_while_its_region_is_away_and_runs_when_it_is_back() {
+    let mut r = Rig::new();
+    let torch = clock(&mut r);
+    r.run(10);
+    let region = Grid::region_of(torch);
+    r.w.unload_region(region);
+    r.run(100);
+    assert!(r.s.queued() > 0 && r.s.work == 0, "the jobs wait");
+    let geo = std::sync::Arc::new(crate::planet::RegionGeo::build(&r.w.grid.lat, region));
+    r.w.install_region(region, Region::blank(r.w.spec().layers as usize), geo);
+    let lit = r.turns(torch, SIGNAL_TORCH, 60);
+    assert!(lit.len() >= 8 && gaps(&lit).iter().all(|&g| g == 6), "{lit:?}");
+}

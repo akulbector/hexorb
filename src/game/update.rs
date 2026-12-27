@@ -243,7 +243,10 @@ impl Game {
         };
         self.time += dt * speed;
         self.realm_weather(guest, dt * speed.min(6.0));
-        if !guest {
+        if guest {
+            // the host runs the signals and sends the cells they change
+            self.realm.world.signal_dirty.clear();
+        } else {
             let tf = self.smoke.then(Instant::now);
             self.tick_realm(dt);
             if let Some(tf) = tf {
@@ -288,6 +291,7 @@ impl Game {
         }
         self.realm.world.tick_fluids(dt);
         self.step_hearth();
+        self.step_signals();
     }
 
     /// Sparkles on the crops near the player that grew this step.

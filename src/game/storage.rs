@@ -381,6 +381,13 @@ impl Game {
         }
     }
 
+    /// Show whoever has `cell` open what it holds now.
+    pub(super) fn store_changed(&mut self, cell: Cell) {
+        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+        let latest = self.realm.storage.slots_at(cell, cap);
+        self.broadcast_store(cell, &latest);
+    }
+
     fn broadcast_store(&mut self, cell: Cell, slots: &[Option<Stack>]) {
         if self.here() {
             self.inv_ui.refresh_store(cell, slots);

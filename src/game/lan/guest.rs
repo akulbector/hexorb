@@ -209,7 +209,9 @@ impl Game {
         match m {
             Msg::Cells { cells } => {
                 for (i, b) in cells {
-                    self.realm.world.set_synced(i, b);
+                    if self.realm.world.set_synced(i, b) && b.block() == world::CHIME {
+                        self.hear_chime(i, b.state() & 7);
+                    }
                 }
             }
             Msg::RegionData { region, cells } => self.guest_region_data(region, &cells),

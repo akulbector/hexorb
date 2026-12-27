@@ -30,6 +30,7 @@ mod inv_ui;
 mod lan;
 mod overlays;
 mod save;
+mod signal;
 mod storage;
 mod smoke;
 mod smoke_build;

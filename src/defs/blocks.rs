@@ -4,6 +4,10 @@
 use super::looks::{Look, Material, Pattern, FIGURE_MATERIAL_BASE};
 use super::items::{self, Item};
 
+mod signal;
+pub use signal::{Signal, SIGNAL_RANGE};
+use signal::{machine, part, COPPER, DARK_STONE, SIGNAL_GLOW};
+
 /// A block id. Ids are saved in world files, so a block keeps its id
 /// forever; new blocks take the next free id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable)]
@@ -139,6 +143,11 @@ pub struct BlockDef {
     pub shape: Shape,
     /// dyeable base marker post shown on the wayglass
     pub marker: bool,
+    /// what it does in a signal circuit (`game::signal`)
+    pub signal: Option<Signal>,
+    /// the block it turns into when its signal changes, such as a lamp
+    /// and the same lamp lit
+    pub flip: Option<Block>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -201,6 +210,8 @@ const SOLID: BlockDef = BlockDef {
     climb: None,
     shape: Shape::Full,
     marker: false,
+    signal: None,
+    flip: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -855,6 +866,24 @@ blocks! {
         sound: Sound::Wood,
         ..FIXTURE
     };
+    // Signal parts (game/signal). Lit forms drop the item of the unlit one.
+    100 WIRE BlockDef { flip: Some(WIRE_LIT), ..part("Signal wire", items::WIRE, Signal::Wire, Look::speckle(COPPER, 0.85, 0.2)) };
+    101 WIRE_LIT BlockDef { flip: Some(WIRE), ..part("Lit signal wire", items::WIRE, Signal::Wire, Look::flat(SIGNAL_GLOW).glowing()) };
+    102 LEVER part("Lever", items::LEVER, Signal::Lever, Look::speckle(DARK_STONE, 0.85, 0.2));
+    103 BUTTON part("Push button", items::BUTTON, Signal::Button, Look::speckle([0.62, 0.60, 0.58], 0.85, 0.2));
+    104 PLATE part("Pressure plate", items::PLATE, Signal::Plate, Look::speckle([0.64, 0.50, 0.32], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]));
+    105 SENSOR BlockDef { flip: Some(NIGHT_SENSOR), ..machine("Light sensor", items::SENSOR, Signal::Sensor { night: false }, Look::speckle([0.92, 0.80, 0.42], 0.9, 0.1).with(Pattern::Capped, [0.98, 0.86, 0.40], DARK_STONE)) };
+    106 NIGHT_SENSOR BlockDef { flip: Some(SENSOR), ..machine("Night sensor", items::SENSOR, Signal::Sensor { night: true }, Look::speckle([0.24, 0.30, 0.56], 0.9, 0.1).with(Pattern::Capped, [0.26, 0.32, 0.62], DARK_STONE)) };
+    107 SIGNAL_TORCH BlockDef { flip: Some(SIGNAL_TORCH_OFF), light: 7, ..part("Signal torch", items::SIGNAL_TORCH, Signal::Torch { lit: true }, Look::flat(SIGNAL_GLOW).glowing()) };
+    108 SIGNAL_TORCH_OFF BlockDef { flip: Some(SIGNAL_TORCH), ..part("Unlit signal torch", items::SIGNAL_TORCH, Signal::Torch { lit: false }, Look::speckle([0.36, 0.16, 0.12], 0.85, 0.2)) };
+    109 REPEATER part("Repeater", items::REPEATER, Signal::Repeater, Look::speckle([0.70, 0.70, 0.72], 0.88, 0.16));
+    110 SIGNAL_LAMP BlockDef { flip: Some(SIGNAL_LAMP_LIT), ..machine("Signal lamp", items::SIGNAL_LAMP, Signal::Lamp { lit: false }, Look::speckle([0.46, 0.34, 0.22], 0.85, 0.2).with(Pattern::Pane, [0.30, 0.20, 0.12], [0.16, 0.0, 0.0])) };
+    111 SIGNAL_LAMP_LIT BlockDef { flip: Some(SIGNAL_LAMP), light: 15, ..machine("Lit signal lamp", items::SIGNAL_LAMP, Signal::Lamp { lit: true }, Look::speckle([1.0, 0.78, 0.40], 0.92, 0.1).with(Pattern::Bricks, [0.60, 0.36, 0.16], [0.0; 3]).glowing()) };
+    112 PUSHER machine("Pusher", items::PUSHER, Signal::Pusher { pull: false }, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Capped, [0.74, 0.58, 0.36], DARK_STONE));
+    113 PULLER machine("Puller", items::PULLER, Signal::Pusher { pull: true }, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Capped, [0.40, 0.70, 0.36], DARK_STONE));
+    114 PUSH_ARM BlockDef { name: "Pusher arm", hardness: UNBREAKABLE, opaque: false, dim: 0, spawn_on: false, signal: Some(Signal::Arm), look: Look::speckle([0.74, 0.58, 0.36], 0.9, 0.15).with(Pattern::Boards, [0.0; 3], [0.0; 3]), colour: [0.74, 0.58, 0.36], sound: Sound::Wood, ..SOLID };
+    115 DROPPER BlockDef { storage: 9, ..machine("Dropper", items::DROPPER, Signal::Dropper, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Bricks, [0.20, 0.20, 0.22], [0.0; 3])) };
+    116 CHIME machine("Chime", items::CHIME, Signal::Chime, Look::speckle([0.78, 0.80, 0.84], 0.9, 0.12).with(Pattern::Rings, [0.86, 0.66, 0.30], [0.60, 0.62, 0.66]));
 }
 
 impl Block {
@@ -928,6 +957,12 @@ pub fn check() -> Result<(), String> {
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
         ensure!(d.shape == Shape::Full || (d.solid && !d.opaque && d.dim < BLOCKS_LIGHT), "{n}: half-height slabs and steps are solid non-opaque blocks");
         ensure!(!d.marker || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: marker posts are walk-through and let light pass");
+        ensure!(d.signal.is_some() || d.flip.is_none(), "{n}: only signal parts flip");
+        if let Some(other) = d.flip {
+            let o = BLOCKS.get(other.0 as usize).ok_or(format!("{n}: flips to an unknown block"))?;
+            ensure!(o.flip == Some(Block(i as u16)) && o.drop == d.drop && o.solid == d.solid, "{n}: a block and its flipped form turn into each other and drop the same item");
+        }
+        ensure!(d.signal.is_none() || (d.fixture.is_none() && d.climb.is_none() && !d.marker && d.shape == Shape::Full), "{n}: signal parts are drawn by the signal mesher");
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

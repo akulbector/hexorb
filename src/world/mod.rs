@@ -88,6 +88,9 @@ impl Voxel {
         if d.marker && self.state() >= MARKER_COLORS.len() as u8 {
             return None;
         }
+        if d.signal == Some(crate::defs::blocks::Signal::Wire) && self.state() > crate::defs::blocks::SIGNAL_RANGE {
+            return None;
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
@@ -149,6 +152,9 @@ pub struct World {
     pub net_dirty: Option<Vec<Cell>>,
     /// Placed dyeable marker posts in this realm: `(tile, layer) -> dye colour 0..6`.
     pub markers: HashMap<(u32, i32), u8>,
+    /// cells where a signal part or a gate came or went, for
+    /// `game::signal` to look at around them; guests clear it unread
+    pub signal_dirty: Vec<Cell>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -185,6 +191,7 @@ impl World {
             kept_sections: Vec::new(),
             net_dirty: None,
             markers: HashMap::new(),
+            signal_dirty: Vec::new(),
         }
     }
 
@@ -391,6 +398,13 @@ impl World {
             return false;
         };
         let old = r.cells.set(slot(t), k as usize, v);
+        let wired = |b: Block| b.def().signal.is_some() || b.def().gate;
+        // a block over a wire decides whether the wire climbs past it
+        let roof = old.block().is_solid() != v.block().is_solid() && self.get(t, k - 1).def().signal.is_some();
+        if old != v && (wired(old.block()) || wired(v.block()) || roof) {
+            let i = self.cell_index(t, k);
+            self.signal_dirty.push(i);
+        }
         if v.block().def().marker {
             self.markers.insert((t, k), v.state());
         } else if old.block().def().marker {

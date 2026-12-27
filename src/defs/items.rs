@@ -79,7 +79,7 @@ pub enum Model {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Group {
     #[default]
-    Blocks, Tools, Armour, Food, Farm, Creatures, Folk, Realm,
+    Blocks, Tools, Armour, Food, Farm, Creatures, Folk, Realm, Signals,
 }
 
 const fn call(name: &'static str, kind: Kind) -> ItemDef {
@@ -91,6 +91,11 @@ const fn call(name: &'static str, kind: Kind) -> ItemDef {
 /// A placeable item, or a piece of armour, pictured by its own sprite.
 const fn pictured(item: ItemDef, sprite: Sprite) -> ItemDef {
     ItemDef { sprite: Some(sprite), ..item }
+}
+
+/// A signal part with its own sprite.
+const fn signal(name: &'static str, b: Block, grid: &'static sp::Grid) -> ItemDef {
+    pictured(grouped(Group::Signals, block_item(name, b)), sp::drawn(grid, sp::SIGNAL_PAL))
 }
 
 const fn builder(group: Group, item: ItemDef) -> ItemDef {
@@ -479,6 +484,18 @@ items! {
     225 ROSE_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[3])), name: "Rose dye", dye: Some(3), model: Model::Seed(blocks::MARKER_COLORS[3]), ..PLAIN };
     226 MINT_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[4])), name: "Mint dye", dye: Some(4), model: Model::Seed(blocks::MARKER_COLORS[4]), ..PLAIN };
     227 EMBER_DYE ItemDef { sprite: Some(sp::sprite(&sp::DYE, sp::BOWL_PAL, blocks::MARKER_COLORS[5])), name: "Ember dye", dye: Some(5), model: Model::Seed(blocks::MARKER_COLORS[5]), ..PLAIN };
+    228 WIRE signal("Signal wire", blocks::WIRE, &sp::WIRE);
+    229 LEVER signal("Lever", blocks::LEVER, &sp::LEVER);
+    230 BUTTON signal("Push button", blocks::BUTTON, &sp::BUTTON);
+    231 PLATE signal("Pressure plate", blocks::PLATE, &sp::PLATE);
+    232 SENSOR signal("Light sensor", blocks::SENSOR, &sp::SENSOR);
+    233 SIGNAL_TORCH signal("Signal torch", blocks::SIGNAL_TORCH, &sp::SIGNAL_TORCH);
+    234 REPEATER signal("Repeater", blocks::REPEATER, &sp::REPEATER);
+    235 SIGNAL_LAMP signal("Signal lamp", blocks::SIGNAL_LAMP, &sp::SIGNAL_LAMP);
+    236 PUSHER signal("Pusher", blocks::PUSHER, &sp::PUSHER);
+    237 PULLER signal("Puller", blocks::PULLER, &sp::PULLER);
+    238 DROPPER signal("Dropper", blocks::DROPPER, &sp::DROPPER);
+    239 CHIME signal("Chime", blocks::CHIME, &sp::CHIME);
 }
 
 pub const GOODS: [(Item, Item); 6] = [

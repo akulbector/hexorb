@@ -171,6 +171,19 @@ pub const RECIPES: &[Recipe] = &[
     mix([ROOT,E,E,E,E,E,E],(ROSE_DYE,2)),
     mix([POD,E,E,E,E,E,E],(MINT_DYE,2)),
     mix([MELON,E,E,E,E,E,E],(EMBER_DYE,2)),
+    // signal parts (game/signal)
+    mix([COPPER_BAR,E,E,E,E,E,E],(WIRE,8)),
+    pattern([STICK,E,E,E,STONE,E,E],LEVER),
+    mix([STONE,E,E,E,E,E,E],(BUTTON,2)),
+    mix([PLANKS,STONE,E,E,E,E,E],(PLATE,1)),
+    mix([GLASS,COPPER_BAR,STONE,E,E,E,E],(SENSOR,1)),
+    mix([COPPER_BAR,STICK,E,E,E,E,E],(SIGNAL_TORCH,2)),
+    pattern([COPPER_BAR,STONE,E,E,STONE,E,E],REPEATER),
+    mix([LAMP,COPPER_BAR,E,E,E,E,E],(SIGNAL_LAMP,1)),
+    pattern([COPPER_BAR,PLANKS,PLANKS,STONE,STONE,STONE,PLANKS],PUSHER),
+    mix([PUSHER,WOOL,E,E,E,E,E],(PULLER,1)),
+    pattern([COPPER_BAR,STONE,STONE,STONE,E,STONE,STONE],DROPPER),
+    mix([IRON_BAR,COPPER_BAR,STICK,E,E,E,E],(CHIME,1)),
 ];
 
 impl Recipe {

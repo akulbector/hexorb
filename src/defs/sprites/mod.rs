@@ -13,12 +13,14 @@
 mod blocks;
 mod food;
 mod gear;
+mod signals;
 mod terrain;
 mod things;
 
 pub use blocks::*;
 pub use food::*;
 pub use gear::*;
+pub use signals::*;
 pub use terrain::*;
 pub use things::*;
 

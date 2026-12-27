@@ -355,6 +355,9 @@ impl Game {
             Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
         } else if block.def().marker {
             self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, 0)).then_some(0)
+        } else if block.def().signal.is_some() {
+            let s = signal::place_state(&self.realm.world, block, cell, self.player.body.dir, self.player.look_dir());
+            self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, s)).then_some(s)
         } else {
             Some(0)
         };

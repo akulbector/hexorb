@@ -1,0 +1,51 @@
+//! Running the signals of the realm in place, and hearing its chimes.
+use super::super::*;
+use super::Around;
+
+/// Chimes are heard this far away, in blocks.
+const CHIME_REACH: f32 = 32.0;
+
+impl Game {
+    /// One step of the signals of the realm in place, on a host or alone.
+    pub(in crate::game) fn step_signals(&mut self) {
+        let here = self.here();
+        let realm = &mut self.realm;
+        let standing = &mut realm.signals.standing;
+        standing.clear();
+        let feet = |b: &crate::player::Body| (b.tile, b.y.floor() as i32);
+        if here {
+            standing.push(feet(&self.player.body));
+        }
+        if let Role::Host(h) = &self.role {
+            standing.extend(h.clients.iter().filter(|c| c.realm == realm.id).filter_map(|c| c.body.as_ref()).map(feet));
+        }
+        standing.extend(realm.mobs.list.iter().map(|m| feet(&m.body)));
+        standing.extend(realm.drops.list.iter().map(|d| feet(&d.body)));
+        let sun = (realm.id.def().sky != crate::defs::realms::Sky::Vault).then(|| rest::sun_at(self.time));
+        let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, sun };
+        realm.signals.step(&mut realm.world, &mut around);
+        for i in 0..self.realm.signals.rang.len() {
+            let (c, note) = self.realm.signals.rang[i];
+            self.hear_chime(c, note);
+        }
+        for i in 0..self.realm.signals.emptied.len() {
+            let c = self.realm.world.cell_of(self.realm.signals.emptied[i]);
+            self.store_changed(c);
+        }
+    }
+
+    /// The chime in cell `c` rang `note`; play it if it is near enough.
+    pub(in crate::game) fn hear_chime(&mut self, c: world::Cell, note: u8) {
+        if !self.here() {
+            return;
+        }
+        let w = &self.realm.world;
+        let (t, k) = w.cell_of(c);
+        let pos = w.grid.center(t) * w.spec().radius(k as f32 + 0.5);
+        let far = w.spec().blocks_between(pos.normalize(), self.player.body.dir) + (k as f32 - self.player.body.y).abs();
+        let gain = 1.0 - far / CHIME_REACH;
+        if gain > 0.0 {
+            self.audio.play(Sfx::Chime(gain, note));
+        }
+    }
+}
