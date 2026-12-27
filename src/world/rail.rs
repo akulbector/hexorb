@@ -269,10 +269,10 @@ pub fn join_neighbors(w: &mut World, t: u32, k: i32) {
         if k > 0 && k < layers && !w.get(nt, k).is_solid() {
             let vd = w.voxel(nt, k - 1);
             if is_rail(vd.block()) {
-                let (_, _, slope) = base_edges(w, nt, vd.state());
+                let (a, b, slope) = base_edges(w, nt, vd.state());
                 if slope.is_none() {
                     let (conn_n, _) = connected_endpoints(w, nt, k - 1, vd.state());
-                    if conn_n <= 1 {
+                    if conn_n <= 1 || back_e == a || back_e == b {
                         let new_shape = slope_shape(back_e);
                         w.set_edit(nt, k - 1, Voxel::new(vd.block(), new_shape));
                     }

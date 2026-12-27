@@ -109,7 +109,7 @@ impl Game {
             } else if let Some(ci) = self.realm.carts.rider_cart(r.id) {
                 let c = &self.realm.carts.list[ci];
                 let spec = self.realm.world.spec();
-                let feet = c.body.world_at(spec, 0.22);
+                let feet = c.body.world_at(spec, -0.10);
                 let pose = mobs::Posture { feet, up: c.body.dir, heading: c.heading, pitch: r.pitch, walk: 0., swim: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else if r.sleeping {
