@@ -16,6 +16,8 @@ use crate::world::climate::ClimateGen;
 use crate::world::region::slot;
 use crate::world::{regiongen::GenCtx, Block, Region, Voxel};
 
+mod wreck;
+
 /// Which generated structure sits at a site.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum PlaceKind {
@@ -38,6 +40,17 @@ impl PlaceKind {
     pub fn spec(self) -> &'static PlaceSpec {
         &PLACES[self as usize]
     }
+
+    /// How far from its centre a place of this kind reaches in worlds made
+    /// by `gen_version`. Wrecks before version 8 were a shorter hull.
+    pub fn reach(self, gen_version: u32) -> i32 {
+        if self == PlaceKind::Wreck && gen_version < 8 { 3 } else { self.spec().reach }
+    }
+}
+
+/// The farthest any surface place reaches in worlds made by `gen_version`.
+fn surface_reach(gen_version: u32) -> i32 {
+    [PlaceKind::Wreck, PlaceKind::Tower, PlaceKind::SunSpire].iter().map(|k| k.reach(gen_version)).max().unwrap_or(3)
 }
 
 /// How an above-ground place is marked in coarse far-terrain rendering.
@@ -79,7 +92,7 @@ pub static PLACES: &[PlaceSpec] = &[
     },
     PlaceSpec {
         name: "Saltwreck",
-        reach: 3,
+        reach: 4,
         odds: 8,
         biomes: &[],
         loot: LootTable::Wreck,
@@ -118,11 +131,17 @@ impl PlaceSite {
     pub fn tile(self, lat: &Lattice, offset: Hex) -> u32 {
         self.site.tile(lat, offset)
     }
+
+    /// Every tile this place may build on in worlds made by `gen_version`.
+    #[cfg(test)]
+    pub fn footprint(self, lat: &Lattice, gen_version: u32) -> impl Iterator<Item = u32> + '_ {
+        disk(self.kind.reach(gen_version)).map(move |off| self.tile(lat, off))
+    }
 }
 
 /// Disjoint sub-grid offsets inside each `STEP x STEP` face cell.
 /// Pairwise hex distance between any two points of `S1`, `S2`, and `U` is >= 10,
-/// strictly larger than `max_reach(surface) + max_reach(underground) = 3 + 5 = 8`.
+/// strictly larger than `max_reach(surface) + max_reach(underground) = 4 + 5 = 9`.
 const SURFACE_SHIFTS: [(i32, i32); 2] = [(6, 18), (18, 6)];
 const UNDERGROUND_SHIFT: (i32, i32) = (16, 16);
 
@@ -188,7 +207,7 @@ fn clear_of_courts_and_wells(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
 }
 
 /// Survey one surface sub-grid point for a Wreck, Sun Spire, or Watchcairn.
-pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed: u64, origin: Pt) -> Option<PlaceSite> {
+pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec, seed: u64, origin: Pt, gen_version: u32) -> Option<PlaceSite> {
     if !in_face_bounds(lat, origin, 3) {
         return None;
     }
@@ -230,7 +249,8 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
     if (in_sea || on_shore) && h.is_multiple_of(wreck.odds) {
         let site = Site { origin, turn, floor: c.height, biome: c.biome };
         let mut touches_water = in_sea;
-        let ok = disk(wreck.reach).all(|off| {
+        let reach = PlaceKind::Wreck.reach(gen_version);
+        let ok = disk(reach).all(|off| {
             lat.point_of_tile(site.tile(lat, off))
                 .is_some_and(|p| {
                     let sh = sample(p).height;
@@ -240,7 +260,7 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
                     (sh - c.height).abs() <= 3
                 })
         });
-        if ok && touches_water && clear_of_courts_and_wells(lat, clim, spec, seed, origin, wreck.reach) {
+        if ok && touches_water && clear_of_courts_and_wells(lat, clim, spec, seed, origin, reach) {
             return Some(PlaceSite { kind: PlaceKind::Wreck, site });
         }
     }
@@ -333,8 +353,8 @@ pub fn places(ctx: &GenCtx, region: usize, mut visit: impl FnMut(PlaceSite)) {
     }
     let (lat, clim, spec, seed) = (&ctx.lat, &ctx.terrain.clim, &ctx.spec, ctx.seed);
     for shift in SURFACE_SHIFTS {
-        subgrid_points(lat, region, shift, 3, |p| {
-            if let Some(ps) = survey_surface(lat, clim, spec, seed, p) {
+        subgrid_points(lat, region, shift, surface_reach(ctx.gen_version), |p| {
+            if let Some(ps) = survey_surface(lat, clim, spec, seed, p, ctx.gen_version) {
                 visit(ps);
             }
         });
@@ -406,7 +426,7 @@ pub fn landmarks_in_box(
     }
     for (oi, oj) in SURFACE_SHIFTS {
         visit_grid(oi, oj, 4, &mut |pt| {
-            if let Some(ps) = survey_surface(lat, clim, spec, seed, pt)
+            if let Some(ps) = survey_surface(lat, clim, spec, seed, pt, q.gen_version)
                 && let Some(kind) = ps.kind.spec().landmark
                 && (kind != LandmarkKind::Wreck || ps.site.floor >= spec.sea_level - 3)
             {
@@ -501,6 +521,7 @@ impl PlaceBuilder<'_> {
         match self.ps.kind {
             PlaceKind::Mine => self.build_mine(),
             PlaceKind::Vault => self.build_vault(),
+            PlaceKind::Wreck if self.ctx.gen_version < 8 => self.build_wreck_v7(),
             PlaceKind::Wreck => self.build_wreck(),
             PlaceKind::Tower => self.build_tower(),
             PlaceKind::SunSpire => self.build_sun_spire(),
@@ -620,8 +641,9 @@ impl PlaceBuilder<'_> {
         self.put_crate(rotate((2, 0), 5), k + 1);
     }
 
-    /// Broken plank ship hull on the sea floor or a sandy beach, with snapped mast and 1-2 crates.
-    fn build_wreck(&mut self) {
+    /// The short plank hull of generator version 7, kept so those worlds
+    /// generate unchanged.
+    fn build_wreck_v7(&mut self) {
         let k = self.ps.site.floor;
         let sea = self.ctx.spec.sea_level;
         let under = k < sea;

@@ -522,7 +522,7 @@ mod tests {
                 if !spec.biomes.is_empty() {
                     assert!(spec.biomes.contains(&ps.site.biome), "{} in wrong biome {:?}", spec.name, ps.site.biome);
                 }
-                for off in disk(spec.reach) {
+                for off in disk(ps.kind.reach(ctx.gen_version)) {
                     let t = ps.tile(&ctx.lat, off);
                     assert!(!w.grid.is_pentagon(t), "{} touched pentagon", spec.name);
                     assert!(occupied.insert(t), "{} overlapped another structure at tile {t}", spec.name);
@@ -540,8 +540,16 @@ mod tests {
                         assert_eq!(crate_n, 2, "vault must hold two crates");
                     }
                     PlaceKind::Wreck => {
-                        assert!((sea - 11..=sea + 2).contains(&ps.site.floor), "wreck floor {}", ps.site.floor);
-                        assert_eq!(w.get(c, ps.site.floor), PLANKS);
+                        let k = ps.site.floor;
+                        assert!((sea - 11..=sea + 2).contains(&k), "wreck floor {k}");
+                        assert_eq!(w.get(c, k), PLANKS);
+                        let at = |off: Hex, dy: i32| w.get(ps.tile(&ctx.lat, off), k + dy);
+                        assert!((-4..=4).all(|q| at((q, 0), -1) == PLANKS), "a keel runs the length of the hull");
+                        assert_eq!(at((4, 0), 5), PLANKS, "a tall stem makes the bow");
+                        assert!(at((-2, 2), 3) == AIR || at((-2, 2), 3) == WATER, "a plank is missing from the high port side");
+                        assert_eq!(at((-1, 2), 3), FENCE, "rib ends stick out above the port planking");
+                        assert!(at((-4, 2), 4) == PLANKS && at((-1, 2), 2) == PLANKS, "the sides sweep up toward the stern");
+                        assert_eq!(at((1, -2), 6), PINE_LOG, "the mast leans over to starboard");
                     }
                     PlaceKind::Tower => {
                         assert!(ps.site.floor >= sea + 5, "tower on low ground {}", ps.site.floor);
@@ -577,7 +585,7 @@ mod tests {
             for f in 0..20 {
                 places(&ctx, f * ctx.lat.per_face, |ps| {
                     found += 1;
-                    for off in disk(ps.kind.spec().reach) {
+                    for off in disk(ps.kind.reach(ctx.gen_version)) {
                         let t = ps.tile(&ctx.lat, off);
                         assert!(!grid.is_pentagon(t));
                     }

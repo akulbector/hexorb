@@ -292,7 +292,17 @@ mod tests {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
         let mut tree_kinds = [false; 4]; // LOG, PINE_LOG, SCRUB_LOG, PRISM_CRYSTAL
         let mut plant_kinds = [false; 7];
-        for t in w.tiles() {
+        // A wreck's fallen mast lies on the sand like a log, but no tree grew there.
+        let ctx = crate::world::regiongen::GenCtx::of(&w);
+        let mut wrecks = std::collections::HashSet::new();
+        for r in w.loaded_regions() {
+            crate::world::structures::places(&ctx, r, |ps| {
+                if ps.kind == crate::world::structures::PlaceKind::Wreck {
+                    wrecks.extend(ps.footprint(&ctx.lat, ctx.gen_version));
+                }
+            });
+        }
+        for t in w.tiles().filter(|t| !wrecks.contains(t)) {
             let h = w.height(t) as i32;
             let above = w.get(t, h + 1);
             if matches!(above, LOG | PINE_LOG | SCRUB_LOG) {

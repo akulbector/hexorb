@@ -83,15 +83,18 @@ impl Game {
         let lat = &self.realm.world.grid.lat;
         let centre = ps.centre(lat);
         let dir = self.realm.world.grid.center(centre);
-        let starboard = self.realm.world.grid.center(ps.tile(lat, (0, -2)));
-        let side_dir = (starboard - dir).normalize_or(self.open_view_dir(centre, 10));
+        // From high off the starboard beam the whole hull shows, stern to
+        // bow. Neighbours lie 60 degrees apart, so the walk takes turns
+        // between the two on either side of the beam.
+        let side = |off| self.realm.world.grid.center(ps.tile(lat, off)) - dir;
+        let (fore, aft) = (side((1, -1)), side((0, -1)));
         let k = ps.site.floor as f32;
         self.inv = Inventory::new();
         self.hotbar = 0;
         self.time = noon_at(dir) - DAY_LENGTH * 0.06;
-        let stand = self.tiles_toward(centre, side_dir, 10);
+        let stand = self.tiles_toward(self.tiles_toward(centre, fore, 6), aft, 6);
         let ground = self.realm.world.surface_height(stand) as f32;
-        self.stand_looking(stand, (k + 4.5).max(ground + 2.5), self.cell_point(centre, k + 2.0));
+        self.stand_looking(stand, (k + 7.).max(ground + 2.5), self.cell_point(centre, k + 1.5));
         self.sync_viewpoint_chunks(r, self.player.up(), self.player.body.y, true);
         self.render_shot(r, "smoke_place_wreck.png", false, false);
     }

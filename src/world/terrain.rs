@@ -111,11 +111,11 @@ mod tests {
     }
 
     /// The default world must not change by accident: saved edits are
-    /// stored against it, and LAN guests check it. Pinned for generator 7.
+    /// stored against it, and LAN guests check it. Pinned for generator 8.
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
-        assert_eq!(world_hash(&w), 9205248492381662713);
+        assert_eq!(world_hash(&w), 10127720925337272021);
     }
 
     /// Worlds created with generator 6 keep their exact old terrain unchanged.
@@ -127,6 +127,14 @@ mod tests {
             let reg = w.region(r).unwrap();
             reg.loot_crates.is_empty() && reg.nests.is_empty() && reg.mine_zones.is_empty()
         }));
+    }
+
+    /// Worlds created with generator 7 keep their short wrecks and the rest
+    /// of their terrain unchanged.
+    #[test]
+    fn old_generator_seven_world_loads_unchanged() {
+        let w = World::generate_version(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4, 7);
+        assert_eq!(world_hash(&w), 9205248492381662713);
     }
 
     #[test]
