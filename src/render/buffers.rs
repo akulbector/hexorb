@@ -276,6 +276,7 @@ impl Renderer {
             // only near chunks are ever sorted; far ones draw from the GPU copy alone
             water_cpu: if has_pane || mesh.near { mesh.water.into_boxed_slice().into_vec() } else { Vec::new() },
             has_pane,
+            casts_shadow: mesh.casts_shadow,
             center: mesh.center,
             radius: mesh.radius,
             dir,

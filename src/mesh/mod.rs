@@ -108,6 +108,9 @@ pub struct MeshData {
     /// meshed in full detail, so near enough to the camera that its
     /// see-through quads may need sorting
     pub near: bool,
+    /// whether any opaque vertex receives sky light (underground-only chunks
+    /// with zero sky light cannot cast sun or moon shadows)
+    pub casts_shadow: bool,
     pub center: Vec3,
     pub radius: f32,
     pub max_r: f32,

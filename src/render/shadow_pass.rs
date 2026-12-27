@@ -31,6 +31,9 @@ impl Renderer {
             let slice = shadows::cascade_slice_planes(&view, frame.shadow.eye, frame.shadow.forward, frame.shadow.fov_y, frame.shadow.aspect, c);
             self.shadow_runs.clear();
             for (_, ch) in &self.chunks {
+                if !ch.casts_shadow {
+                    continue;
+                }
                 let Some(a) = ch.opaque else { continue };
                 let (ctr, rad) = (ch.center, ch.radius);
                 if ctr.distance_squared(fit.centers[c]) > (max_d + rad) * (max_d + rad) {

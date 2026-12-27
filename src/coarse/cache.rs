@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// `954 * 411 verts * 24 B = 9.4 MB` hard cap on GPU vertex memory (6 x 159-slot u16 slabs).
 pub const MAX_CACHED_PATCHES: usize = 954;
 /// Maximum GPU uploads applied in one frame so streaming never hitches.
-const MAX_UPLOADS_PER_FRAME: usize = 24;
+const MAX_UPLOADS_PER_FRAME: usize = 6;
 /// Maximum jobs queued to the background worker at once so camera turns stay responsive.
 const MAX_IN_FLIGHT: usize = 64;
 

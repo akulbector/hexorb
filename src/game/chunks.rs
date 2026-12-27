@@ -24,17 +24,17 @@ impl Game {
         }
     }
 
-    /// Up to `LIGHT_REMESH_PER_FRAME` chunks whose light changed, nearest first.
-    fn light_jobs(&mut self, jobs: &mut Vec<(ChunkKey, MeshMode)>) {
-        if self.remesh_light.is_empty() {
+    /// Up to `limit` chunks whose light changed, nearest first.
+    fn light_jobs(&mut self, jobs: &mut Vec<(ChunkKey, MeshMode)>, limit: usize) {
+        if self.remesh_light.is_empty() || limit == 0 {
             return;
         }
         let (pdir, py) = (self.player.up(), self.player.body.y);
         let grid = &self.realm.world.grid;
         let mut keys: Vec<ChunkKey> = self.remesh_light.iter().copied().collect();
-        if keys.len() > LIGHT_REMESH_PER_FRAME {
+        if keys.len() > limit {
             keys.sort_by(|a, b| grid.group_dir(b.group).dot(pdir).total_cmp(&grid.group_dir(a.group).dot(pdir)));
-            keys.truncate(LIGHT_REMESH_PER_FRAME);
+            keys.truncate(limit);
         }
         for key in keys {
             self.remesh_light.remove(&key);
@@ -188,8 +188,12 @@ impl Game {
                 }
             }
         }
+        let urgent = !jobs.is_empty();
         if jobs.is_empty() {
             jobs = self.new_region_jobs(renderer, NEW_REMESH_PER_FRAME);
+            for &(key, _) in &jobs {
+                self.remesh_light.remove(&key);
+            }
         }
         if jobs.is_empty() && !self.remesh_lazy.is_empty() {
             let lazy_keys: Vec<ChunkKey> = self.remesh_lazy.iter().take(LAZY_REMESH_PER_FRAME).copied().collect();
@@ -203,22 +207,34 @@ impl Game {
                 }
             }
         }
-        self.light_jobs(&mut jobs);
+        let light_room = LIGHT_REMESH_PER_FRAME.min(NEW_REMESH_PER_FRAME.saturating_sub(jobs.len()));
+        self.light_jobs(&mut jobs, light_room);
         let threads = self.mesh_threads();
-        if jobs.len() >= 3 && threads >= 2 {
+        if urgent && jobs.len() >= 3 && threads >= 2 {
             let meshes = mesh::mesh_many_modes(&self.realm.world, &jobs, threads.min(jobs.len()));
             for ((key, m), &(_, mode)) in meshes.into_iter().zip(jobs.iter()) {
                 renderer.upload_chunk(key, m);
                 self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
                 self.note_region_chunk_done(key);
             }
-        } else {
-            for (key, mode) in jobs {
-                let m = mesh::mesh_chunk_mode(&self.realm.world, key, mode);
-                renderer.upload_chunk(key, m);
-                self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
-                self.note_region_chunk_done(key);
+            return;
+        }
+        let t0 = Instant::now();
+        for (idx, &(key, mode)) in jobs.iter().enumerate() {
+            if !urgent && idx > 0 && t0.elapsed() >= BG_REMESH_BUDGET {
+                for &(rem_key, _) in jobs[idx..].iter().rev() {
+                    if self.region_pending.contains_key(&(rem_key.group as usize / planet::GROUPS_PER_REGION)) {
+                        self.remesh_new.push_front(rem_key);
+                    } else {
+                        self.remesh_light.insert(rem_key);
+                    }
+                }
+                break;
             }
+            let m = mesh::mesh_chunk_mode(&self.realm.world, key, mode);
+            renderer.upload_chunk(key, m);
+            self.chunk_mode[key.id()] = if mode == MeshMode::Full { 2 } else { 1 };
+            self.note_region_chunk_done(key);
         }
     }
 

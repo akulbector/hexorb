@@ -186,8 +186,10 @@ impl Game {
         self.update_ambience(dt);
         self.message.1 -= dt;
         self.step_deal(dt);
-        // last, so light from this step's edits is ready for this frame's meshes
-        self.realm.world.update_light(world::light::STEP_BUDGET);
+        // last, so light from this step's edits is ready for this frame's meshes;
+        // streaming worlds cap per-step light spread so region border joins never hitch
+        let light_budget = if self.realm.stream.is_some() { 2_500 } else { world::light::STEP_BUDGET };
+        self.realm.world.update_light(light_budget);
         if !guest {
             self.step_guest_journeys();
             self.step_away(dt);

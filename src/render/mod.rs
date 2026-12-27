@@ -65,6 +65,7 @@ struct GpuChunk {
     water_cpu: Vec<Vertex>,
     /// True if any quad in `water_cpu` is a non-water see-through block (glass/window).
     has_pane: bool,
+    casts_shadow: bool,
     center: Vec3,
     radius: f32,
     dir: Vec3,
