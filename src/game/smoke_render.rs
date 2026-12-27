@@ -64,6 +64,11 @@ impl Game {
         if draw_hud {
             self.hud(w as f32, h as f32);
         }
+        if draw_hand {
+            self.upload_held_map(r);
+        } else {
+            r.set_held_map(None);
+        }
         let draw_chunks = self.draw_full_chunks(eye);
         let hand: &[mesh::Vertex] = if draw_hand { &self.hand_buf } else { &[] };
         let hud: &[render::HudVertex] = if draw_hud { &self.hud_buf } else { &[] };
@@ -551,7 +556,45 @@ impl Game {
         self.particles.update(&self.realm.world, STEP * 2.0, ParticleAmount::Full);
         self.render_shot(r, "render_hand_food_eat.png", true, true);
 
+        // Held regional chart: bind at spawn, then fly a loop so far-terrain colours fill
+        // in around the centre, with dyed marker posts, a known court, bed and player arrow.
+        set_held(self, craft::WIDE_CHART);
+        let saved_spawn = self.spawn;
+        let saved_courts = self.known_courts.clone();
+        let (meast, mnorth) = world::maps::tangent_en(dir);
+        self.spawn = (dir, y);
+        self.player.body.dir = dir;
+        self.step_held_maps();
+        let m1_t = self.tiles_toward(c, meast, 26);
+        let m2_t = self.tiles_toward(c, mnorth, 28);
+        let court_t = self.tiles_toward(c, (-meast + mnorth).normalize(), 34);
+        let m1_h = self.realm.world.surface_height(m1_t);
+        let m2_h = self.realm.world.surface_height(m2_t);
+        self.realm.world.set_edit(m1_t, m1_h + 1, world::Voxel::new(world::MARKER, 0));
+        self.realm.world.set_edit(m2_t, m2_h + 1, world::Voxel::new(world::MARKER, 3));
+        self.known_courts.insert(court_t);
+        let r_sea = self.realm.world.spec().r_sea;
+        for step in 0..48 {
+            let a = step as f32 / 48.0 * std::f32::consts::TAU;
+            let rad = (30.0 + 36.0 * (a * 2.0).cos()) / r_sea;
+            let offset = (meast * a.cos() + mnorth * a.sin()) * rad;
+            self.player.body.dir = (dir + offset).normalize();
+            self.step_held_maps();
+            self.step_held_maps();
+        }
+        let end_dir = (dir + (meast * 22.0 - mnorth * 18.0) / r_sea).normalize();
+        self.player = Player::new(&self.realm.world, end_dir, y + 8.0);
+        self.player.flying = true;
+        self.player.heading = (-meast * 0.6 + mnorth * 0.8).normalize();
+        self.player.fix_heading();
+        self.player.pitch = -0.14;
+        self.sync_viewpoint_chunks(r, end_dir, y + 8.0, true);
+        self.render_shot(r, "render_held_map.png", true, true);
+        self.spawn = saved_spawn;
+        self.known_courts = saved_courts;
+
         set_held(self, NOTHING);
+        r.set_held_map(None);
     }
 
     /// In-game settings overlay at 1280x720 and 800x600.

@@ -388,9 +388,9 @@ fn held_map_frame(eye: Vec3, right: Vec3, cam_up: Vec3, fwd: Vec3, st: &HandStat
     let bob_y = if st.view_bob && st.bob_amp > 1e-4 { -(st.bob_phase * 2.0).sin().abs() * 0.012 * st.bob_amp } else { 0.0 };
     let breath = (st.time * 1.6).sin() * 0.004;
     let (ox, oy, oz, yaw, pitch) = if in_main {
-        (0.24 + bob_x, -0.11 + bob_y + breath, 0.54, -0.16, -0.10)
+        (0.24 + bob_x, -0.075 + bob_y + breath, 0.54, -0.16, -0.10)
     } else {
-        (-0.30 + bob_x, -0.14 + bob_y + breath, 0.58, 0.22, -0.08)
+        (-0.30 + bob_x, -0.10 + bob_y + breath, 0.58, 0.22, -0.08)
     };
     let center = eye + right * ox + cam_up * oy + fwd * oz;
     let q = Quat::from_axis_angle(cam_up, yaw) * Quat::from_axis_angle(right, pitch);
