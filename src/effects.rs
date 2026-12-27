@@ -50,8 +50,8 @@ impl Effects {
             *jump *= 1. + 0.22 * self.level(Spring);
         }
         let drift = self.level(Drift);
-        if drift > 0. && vy < 0. && motion.vy_override.is_none() {
-            motion.vy_override = Some(vy.max(-5. / drift));
+        if drift > 0. && vy <= -5. / drift && motion.jump_vy.is_none() && motion.vy_override.is_none() {
+            motion.vy_override = Some(-5. / drift);
         }
     }
 
@@ -157,6 +157,11 @@ mod tests {
         e.motion(&mut m, -12.);
         assert_eq!(m.wish_vel.x, 1.44);
         assert!((m.jump_vy.unwrap() - 14.4).abs() < 0.001);
+        assert_eq!(m.vy_override, None);
+        m.jump_vy = None;
+        e.motion(&mut m, -0.1);
+        assert_eq!(m.vy_override, None, "gravity still acts near the top of a jump");
+        e.motion(&mut m, -12.);
         assert_eq!(m.vy_override, Some(-2.5));
         assert_eq!(e.attack(), 1.6);
         assert_eq!(e.damage(), 0.5);

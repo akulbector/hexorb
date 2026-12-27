@@ -158,6 +158,7 @@ impl Game {
             self.draw_store_screen(hud, open);
             return;
         }
+        self.draw_effects(hud);
         let lay = inv_layout(hud.w, hud.h);
         let (x, y) = lay.xy(1060., 388.);
         hud.rect(lay.left, lay.top, x, y, [0.025, 0.04, 0.07, 0.96]);

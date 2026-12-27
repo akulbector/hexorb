@@ -85,6 +85,10 @@ impl Game {
         self.needs.vitals.effects.apply(Drift, 1, true);
         self.needs.vitals.effects.tick(12.);
         self.ui_pair(r, "effects");
+        self.open_inventory(inv_ui::InvFocus::Slots);
+        self.cursor = (21., 46.);
+        self.ui_pair(r, "effect_hover");
+        self.close_craft();
         let eye = self.player.eye_world(self.realm.world.spec());
         let at = eye + self.player.look_dir() * (eye.length() * (self.realm.world.spec().q - 1.) * 3.);
         self.burst_tonic(craft::tonics::Tonic { kind: Gills, rank: 0, thrown: true }, at);

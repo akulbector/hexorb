@@ -86,6 +86,13 @@ impl Game {
             Self::draw_item_icon(hud, x, 36.*s, 23.*s, item);
             hud.rect(x, 60.*s, x + 23.*s, 63.*s, [0.06, 0.08, 0.11, 0.9]);
             hud.rect(x, 60.*s, x + 23.*s * dose.left / dose.duration(), 63.*s, [0.7, 1., 0.9, 1.]);
+            let (cx, cy) = self.cursor;
+            if self.craft_open && (x..x+23.*s).contains(&cx) && (36.*s..63.*s).contains(&cy) {
+                let label = format!("{}  {}s", item.name(), dose.left.ceil() as u32);
+                let end = x + Hud::text_width(&label, 2.*s);
+                hud.rect(x-4.*s, 67.*s, end+4.*s, 89.*s, [0.03, 0.05, 0.08, 0.95]);
+                hud.text(x, 71.*s, &label, 2.*s, [1.; 4]);
+            }
             x += 27.*s;
         }
     }
