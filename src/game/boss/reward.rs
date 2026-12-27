@@ -19,6 +19,8 @@ use std::collections::HashSet;
 pub(in crate::game) const SECTION: &str = "ending";
 /// Seconds the ending lasts unless skipped.
 pub(in crate::game) const ENDING_SECS: f32 = 16.0;
+/// How far up the view turns during the ending, in radians.
+const ENDING_LOOK: f32 = 1.2;
 /// Longest player name kept in the section.
 const NAME_MAX: usize = 64;
 
@@ -84,12 +86,19 @@ impl Game {
     }
 
     /// Start the ending for everyone on the keep's floor who has not seen it.
+    /// Whether a player at `dir` is in or by the keep, at any height, so
+    /// one thrown into the air by the last blow still sees the ending.
+    fn near_keep(&self, altar: (u32, i32), dir: Vec3) -> bool {
+        let w = &self.realm.world;
+        w.spec().blocks_between(dir, w.grid.center(altar.0)) < heart::KEEP_FLOOR as f32 + 6.0
+    }
+
     fn show_ending(&mut self, altar: (u32, i32)) {
-        if self.here() && self.on_floor(altar, self.player.body.dir, self.player.body.y) && self.seen_ending.insert(String::new()) {
+        if self.here() && self.near_keep(altar, self.player.body.dir) && self.seen_ending.insert(String::new()) {
             self.ending = Some(0.0);
         }
         let fighters = std::mem::take(&mut self.realm.boss.fighters);
-        let on: Vec<u16> = fighters.iter().filter(|f| f.id != 0 && self.on_floor(altar, f.dir, f.y)).map(|f| f.id).collect();
+        let on: Vec<u16> = fighters.iter().filter(|f| f.id != 0 && self.near_keep(altar, f.dir)).map(|f| f.id).collect();
         self.realm.boss.fighters = fighters;
         if let Role::Host(h) = &mut self.role {
             for c in h.clients.iter_mut().filter(|c| on.contains(&c.id)) {
@@ -101,10 +110,12 @@ impl Game {
     }
 
     /// Each frame of the ending; it ends by itself after `ENDING_SECS`.
+    /// The view turns slowly up to the Heartlight while it plays.
     pub(in crate::game) fn step_ending(&mut self, dt: f32) {
         let Some(t) = &mut self.ending else { return };
         *t += dt;
         self.safe = self.safe.max(0.5);
+        self.player.pitch += (ENDING_LOOK - self.player.pitch) * (dt * 0.5).min(1.0);
         if *t >= ENDING_SECS {
             self.ending = None;
         }
@@ -120,7 +131,7 @@ impl Game {
         let Some(t) = self.ending else { return };
         let (w, h) = (hud.w, hud.h);
         let fade = (t / 3.0).min(1.0).min(((ENDING_SECS - t) / 3.0).max(0.0));
-        hud.rect(0.0, 0.0, w, h, [1.0, 0.93, 0.78, fade * 0.88]);
+        hud.rect(0.0, 0.0, w, h, [1.0, 0.93, 0.78, fade * 0.4]);
         let (cx, cy) = (w * 0.5, h * 0.5);
         let reach = w.max(h) * 0.7;
         for j in 0..7 {

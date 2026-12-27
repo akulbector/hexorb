@@ -241,3 +241,14 @@ fn the_ending_section_round_trips_and_rejects_damage() {
     long.push(1);
     assert!(reward::decode(&long).is_err());
 }
+
+#[test]
+fn a_player_thrown_into_the_air_by_the_last_blow_still_sees_the_ending() {
+    let (mut g, altar, plan) = hollow_game();
+    hovering(&mut g);
+    g.hurt_keeper(g.realm.boss.k.max_health + 1.0, Hit::Shard);
+    // high over the floor as it falls; steps() keeps the player in place
+    stand(&mut g, plan.home, altar.1 + 20);
+    until(&mut g, "it never died", |g| g.realm.boss.k.phase == Phase::Dormant);
+    assert!(g.ending.is_some());
+}
