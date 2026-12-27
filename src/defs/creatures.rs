@@ -689,4 +689,19 @@ mod tests {
         let glows = |m: Material| FIGURE_LOOKS.iter().any(|(id, l)| *id == m && l.glow);
         assert!(d.model.iter().any(|p| p.swell > 0. && glows(p.look)), "the part that flares glows");
     }
+
+    #[test]
+    fn hollowheart_creatures_give_its_materials_and_the_hushhound_warns_before_it_bites() {
+        let gives = |k: Kind, item| k.def().drops.iter().any(|d| d.0 == item && d.2 >= 1.);
+        assert!(gives(Kind::Veilback, VEIL_SILK), "every veilback gives silk for the sailwing");
+        assert!(gives(Kind::Hushhound, CHIMESTONE));
+        assert!(Kind::Hushhound.def().drops.iter().any(|d| d.0 == SKYQUILL && d.2 < 0.5), "a rare skyquill too");
+        assert!(!Kind::Veilback.hostile() && Kind::Hushhound.hostile());
+        let h = Kind::Hushhound.def();
+        assert!(h.warn.is_some() && h.attack.windup >= 0.5, "time to raise a shield");
+        assert!(h.model.iter().any(|p| p.swell > 0.), "its plates spread as it winds up");
+        for k in [Kind::Veilback, Kind::Hushhound] {
+            assert!(k.def().biomes.iter().all(|b| b.def().realm == super::super::realms::RealmId::HOLLOW));
+        }
+    }
 }

@@ -312,6 +312,28 @@ mod tests {
     }
 
     #[test]
+    fn hollowheart_spawns_veilbacks_on_the_lawns_and_hushhounds_on_the_glass() {
+        use crate::defs::biomes::{GLASS_FLATS, GLOW_LAWNS};
+        use crate::defs::blocks::{LUMEN_MOSS, VEILGLASS};
+        let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
+        for (biome, ground, wanted, never) in [(GLOW_LAWNS, LUMEN_MOSS, [Kind::Veilback, Kind::Hushhound], None), (GLASS_FLATS, VEILGLASS, [Kind::Hushhound; 2], Some(Kind::Veilback))] {
+            let mut hollow = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+            hollow.realm = world::RealmId::HOLLOW;
+            for t in hollow.tiles().collect::<Vec<_>>() {
+                hollow.set_biome(t, biome);
+                hollow.set_raw(t, 50, ground);
+            }
+            let player = Body::new(&hollow, pd, 51.0001, 0.3, 1.8);
+            let seen = night_spawns(&hollow, &player, &Spawning::ALL, 40);
+            for k in wanted {
+                assert!(seen.iter().any(|s| s.0 == k), "expected {k:?} in {}", biome.def().name);
+            }
+            assert!(never.is_none_or(|n| seen.iter().all(|s| s.0 != n)), "no veilbacks graze on bare glass");
+            assert!(seen.iter().all(|s| s.0.def().biomes.contains(&biome)), "only Hollowheart creatures live here");
+        }
+    }
+
+    #[test]
     fn spawning_respects_biome_lists() {
         use crate::defs::biomes::{POLAR_CAP, SUN_DUNES};
         let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
