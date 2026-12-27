@@ -26,6 +26,7 @@ struct Plan {
     seed: u64,
     size: crate::planet::PlanetSize,
     start: Vec3,
+    gen_version: u32,
 }
 
 impl Plan {
@@ -35,19 +36,26 @@ impl Plan {
         let size = crate::planet::SIZES.iter().copied().find(|s| s.freq == wl.freq as usize)?;
         // a whole planet is the same wherever the player starts
         let start = if size.spec().fits_whole() { first_spawn_dir() } else { lan::welcome_dir(wl) };
-        Some(Plan { seed: wl.seed, size, start })
+        Some(Plan { seed: wl.seed, size, start, gen_version: world::GENERATOR_VERSION })
     }
 
     fn of(place: Option<&Place>, cli: &Cli) -> Plan {
         match place {
-            Some(p) => Plan { seed: p.about.seed, size: p.about.size(), start: p.start_dir().unwrap_or_else(first_spawn_dir) },
-            None => Plan { seed: SEED, size: cli.size, start: first_spawn_dir() },
+            Some(p) => {
+                let gen_version = if p.about.generator < world::OLDEST_KEPT_GENERATOR {
+                    world::GENERATOR_VERSION
+                } else {
+                    p.about.generator.min(world::GENERATOR_VERSION)
+                };
+                Plan { seed: p.about.seed, size: p.about.size(), start: p.start_dir().unwrap_or_else(first_spawn_dir), gen_version }
+            }
+            None => Plan { seed: SEED, size: cli.size, start: first_spawn_dir(), gen_version: world::GENERATOR_VERSION },
         }
     }
 }
 
 fn spawn_worldgen(plan: Plan) -> WorldJob {
-    let Plan { seed, size, start } = plan;
+    let Plan { seed, size, start, gen_version } = plan;
     std::thread::spawn(move || {
         let t = Instant::now();
         let mut grid = Grid::new(size.spec());
@@ -57,9 +65,9 @@ fn spawn_worldgen(plan: Plan) -> WorldJob {
         let grid_ms = t.elapsed().as_secs_f64() * 1000.0;
         let t = Instant::now();
         let world = if grid.spec.fits_whole() {
-            World::generate(grid, seed, THREADS)
+            World::generate_version(grid, seed, THREADS, gen_version)
         } else {
-            let mut world = World::unloaded(grid, seed);
+            let mut world = World::unloaded_version(grid, seed, gen_version);
             let map = world::stream::RegionMap::new(&world.grid);
             world.load_near(&map, &[start], world::stream::LOAD_BLOCKS, THREADS);
             world
@@ -175,7 +183,7 @@ impl App {
 
     /// The world a guest starts from: the host sends its seed when they differ.
     fn guest_plan() -> Plan {
-        Plan { seed: SEED, size: crate::planet::PlanetSize::STANDARD, start: first_spawn_dir() }
+        Plan { seed: SEED, size: crate::planet::PlanetSize::STANDARD, start: first_spawn_dir(), gen_version: world::GENERATOR_VERSION }
     }
 
     fn take_world_for(&mut self, plan: Plan) -> World {

@@ -141,7 +141,7 @@ impl Game {
     /// folder and is renamed so it is not listed twice.
     pub(super) fn write_place(&mut self) -> Result<(), String> {
         let Some(place) = self.place.clone() else { return Ok(()) };
-        let about = About { mode: u8::from(self.creative), generator: world::GENERATOR_VERSION, ..place.about.clone() };
+        let about = About { mode: u8::from(self.creative), generator: self.realm.world.gen_version, ..place.about.clone() };
         self.save_realms(&place.dir, &about).map_err(|e| e.to_string())?;
         if let Some(file) = &place.old_file {
             let mut done = file.as_os_str().to_owned();

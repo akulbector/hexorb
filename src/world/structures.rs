@@ -4,10 +4,18 @@
 use super::{regiongen::GenCtx, *};
 use crate::planet::{Lattice, Pt, REGION_STEPS};
 
+pub mod places;
+#[cfg(test)]
+pub use places::{places, PlaceKind};
+
 type Hex = (i32, i32);
 const STEP: i32 = 26;
 const MARGIN: i32 = 12;
 const REACH: i32 = 10;
+
+fn hex_dist((q, r): Hex) -> i32 {
+    q.abs().max(r.abs()).max((q + r).abs())
+}
 
 fn rotate((mut q, mut r): Hex, turns: u8) -> Hex {
     for _ in 0..turns % 6 {
@@ -56,34 +64,33 @@ impl Site {
     }
 
     fn survey(ctx: &GenCtx, origin: Pt) -> Option<Self> {
-        let lat = &ctx.lat;
-        let sample = |p| {
-            ctx.terrain
-                .clim
-                .sample(lat.legacy(p), lat.position(p).as_vec3())
-        };
-        let c = sample(origin);
-        if matches!(c.biome, biomes::POLAR_CAP | biomes::SUN_DUNES)
-            || c.height <= ctx.spec.sea_level
-            || c.height + 9 >= ctx.spec.layers
-        {
+        survey_court_raw(&ctx.lat, &ctx.terrain.clim, &ctx.spec, ctx.seed, origin)
+    }
+}
+
+pub(crate) fn survey_court_raw(lat: &Lattice, clim: &climate::ClimateGen, spec: &PlanetSpec, seed: u64, origin: Pt) -> Option<Site> {
+    let sample = |p| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
+    let c = sample(origin);
+    if matches!(c.biome, biomes::POLAR_CAP | biomes::SUN_DUNES)
+        || c.height <= spec.sea_level
+        || c.height + 9 >= spec.layers
+    {
+        return None;
+    }
+    let hash = crate::noise::splitmix(seed ^ lat.tile_id(origin) as u64);
+    let site = Site {
+        origin,
+        turn: (hash % 6) as u8,
+        floor: c.height,
+        biome: c.biome,
+    };
+    for offset in disk(REACH) {
+        let h = sample(lat.point_of_tile(site.tile(lat, offset))?).height;
+        if h < spec.sea_level || (h - c.height).abs() > 7 {
             return None;
         }
-        let hash = crate::noise::splitmix(ctx.seed ^ lat.tile_id(origin) as u64);
-        let site = Site {
-            origin,
-            turn: (hash % 6) as u8,
-            floor: c.height,
-            biome: c.biome,
-        };
-        for offset in disk(REACH) {
-            let h = sample(lat.point_of_tile(site.tile(lat, offset))?).height;
-            if h < ctx.spec.sea_level || (h - c.height).abs() > 7 {
-                return None;
-            }
-        }
-        Some(site)
     }
+    Some(site)
 }
 
 /// Every point of the site grid shifted by `shift` steps whose plan, up to
@@ -128,20 +135,23 @@ const RUIN_ODDS: u64 = 5;
 /// A ruined well at grid point `origin`, if the ground there is dry, level
 /// and the point's hash picks it.
 fn ruin_at(ctx: &GenCtx, origin: Pt) -> Option<Site> {
-    let lat = &ctx.lat;
-    let hash = crate::noise::splitmix(ctx.seed ^ 0x3E11 ^ lat.tile_id(origin) as u64);
+    ruin_at_raw(&ctx.lat, &ctx.terrain.clim, &ctx.spec, ctx.seed, origin)
+}
+
+pub(crate) fn ruin_at_raw(lat: &Lattice, clim: &climate::ClimateGen, spec: &PlanetSpec, seed: u64, origin: Pt) -> Option<Site> {
+    let hash = crate::noise::splitmix(seed ^ 0x3E11 ^ lat.tile_id(origin) as u64);
     if !hash.is_multiple_of(RUIN_ODDS) {
         return None;
     }
-    let sample = |p: Pt| ctx.terrain.clim.sample(lat.legacy(p), lat.position(p).as_vec3());
+    let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
     let c = sample(origin);
-    if c.height <= ctx.spec.sea_level || c.height + 6 >= ctx.spec.layers {
+    if c.height <= spec.sea_level || c.height + 6 >= spec.layers {
         return None;
     }
     let site = Site { origin, turn: ((hash >> 8) % 6) as u8, floor: c.height, biome: c.biome };
     for offset in disk(RUIN_REACH) {
         let h = sample(lat.point_of_tile(site.tile(lat, offset))?).height;
-        if h <= ctx.spec.sea_level || (h - c.height).abs() > 2 {
+        if h <= spec.sea_level || (h - c.height).abs() > 2 {
             return None;
         }
     }
@@ -382,6 +392,20 @@ impl Builder<'_> {
             self.level(p, k, BRICK)
         }
         self.place(&POST, (0, 0), k, 0);
+        if self.ctx.gen_version >= 7 && k + 10 < self.ctx.spec.layers {
+            // Tall court banner mast and beacon lantern visible from far away.
+            let flag = match self.site.biome {
+                biomes::BOREAL | biomes::MIRE_FEN => TIDE_TILE,
+                _ => SUN_TILE,
+            };
+            for dy in 4..=7 {
+                self.put((0, 0), k + dy, FENCE);
+            }
+            self.put((0, 0), k + 8, LAMP);
+            self.put((0, 0), k + 9, LANTERN);
+            self.put((1, 0), k + 6, flag);
+            self.put((1, 0), k + 7, flag);
+        }
     }
 }
 
@@ -398,6 +422,7 @@ pub(super) fn stamp(ctx: &GenCtx, region: usize, out: &mut Region, cells: &mut [
         .village()
     });
     ruins(ctx, region, |site| Builder { site, ctx, region, out, cells }.ruined_well());
+    places::stamp_places(ctx, region, out, cells);
 }
 
 #[cfg(test)]
@@ -468,6 +493,96 @@ mod tests {
             let stones = w.grid.neighbors(t).into_iter().filter(|&n| w.get(n, k) == WELLSTONE).count();
             assert_eq!(stones, 4, "four stones left of six");
             assert!(k - 1 > w.spec().sea_level);
+        }
+    }
+
+    #[test]
+    fn places_fit_biomes_depths_and_never_overlap_courts_wells_or_each_other() {
+        // Check all 5 structure kinds exist, obey biome & depth rules, stay off
+        // pentagons, and never overlap courts, wells, or each other on Standard.
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let ctx = GenCtx::of(&w);
+        let sea = w.spec().sea_level;
+        let mut occupied = HashSet::new();
+        for r in w.loaded_regions() {
+            sites(&ctx, r, |s| occupied.extend(disk(REACH).map(|p| s.tile(&ctx.lat, p))));
+            ruins(&ctx, r, |s| occupied.extend(disk(RUIN_REACH).map(|p| s.tile(&ctx.lat, p))));
+        }
+        let mut seen_centres = HashSet::new();
+        let mut counts = [0usize; 5];
+        for r in w.loaded_regions() {
+            places(&ctx, r, |ps| {
+                let c = ps.centre(&ctx.lat);
+                if !seen_centres.insert(c) {
+                    return;
+                }
+                let spec = ps.kind.spec();
+                counts[ps.kind as usize] += 1;
+                if !spec.biomes.is_empty() {
+                    assert!(spec.biomes.contains(&ps.site.biome), "{} in wrong biome {:?}", spec.name, ps.site.biome);
+                }
+                for off in disk(spec.reach) {
+                    let t = ps.tile(&ctx.lat, off);
+                    assert!(!w.grid.is_pentagon(t), "{} touched pentagon", spec.name);
+                    assert!(occupied.insert(t), "{} overlapped another structure at tile {t}", spec.name);
+                }
+                let surf = w.height(c) as i32;
+                match ps.kind {
+                    PlaceKind::Mine => {
+                        assert!(ps.site.floor >= 10 && ps.site.floor + 8 <= surf, "mine depth {} vs surf {surf}", ps.site.floor);
+                        assert_eq!(w.get(c, ps.site.floor), PLANKS);
+                    }
+                    PlaceKind::Vault => {
+                        assert!(ps.site.floor >= 10 && ps.site.floor + 7 <= surf, "vault depth {} vs surf {surf}", ps.site.floor);
+                        assert_eq!(w.get(c, ps.site.floor + 1), NEST);
+                        let crate_n = disk(2).filter(|&off| w.get(ps.tile(&ctx.lat, off), ps.site.floor + 1) == CRATE).count();
+                        assert_eq!(crate_n, 2, "vault must hold two crates");
+                    }
+                    PlaceKind::Wreck => {
+                        assert!((sea - 11..=sea + 2).contains(&ps.site.floor), "wreck floor {}", ps.site.floor);
+                        assert_eq!(w.get(c, ps.site.floor), PLANKS);
+                    }
+                    PlaceKind::Tower => {
+                        assert!(ps.site.floor >= sea + 5, "tower on low ground {}", ps.site.floor);
+                        assert_eq!(w.get(c, ps.site.floor + 1), ROPE);
+                        let top_crate = disk(1).any(|off| w.get(ps.tile(&ctx.lat, off), ps.site.floor + 9) == CRATE);
+                        assert!(top_crate, "tower must have crate at top");
+                    }
+                    PlaceKind::SunSpire => {
+                        assert_eq!(ps.site.biome, biomes::SUN_DUNES);
+                        assert_eq!(w.get(c, ps.site.floor + 8), PRISM_CRYSTAL);
+                        assert_eq!(w.get(c, ps.site.floor + 10), LAMP);
+                    }
+                }
+            });
+        }
+        for kind in PlaceKind::ALL {
+            assert!(counts[*kind as usize] > 0, "expected at least one {} on Standard", kind.spec().name);
+        }
+        let total_crates: usize = w.loaded_regions().map(|r| w.region(r).unwrap().loot_crates.len()).sum();
+        let total_nests: usize = w.loaded_regions().map(|r| w.region(r).unwrap().nests.len()).sum();
+        let total_mines: usize = w.loaded_regions().map(|r| w.region(r).unwrap().mine_zones.len()).sum();
+        assert!(total_crates >= counts.iter().sum::<usize>());
+        assert_eq!(total_nests, counts[PlaceKind::Vault as usize]);
+        assert_eq!(total_mines, counts[PlaceKind::Mine as usize]);
+    }
+
+    #[test]
+    fn places_survey_cleanly_on_all_four_world_sizes() {
+        for size in planet::SIZES {
+            let grid = Grid::new(size.spec());
+            let ctx = GenCtx::new(&grid, 20261225);
+            let mut found = 0usize;
+            for f in 0..20 {
+                places(&ctx, f * ctx.lat.per_face, |ps| {
+                    found += 1;
+                    for off in disk(ps.kind.spec().reach) {
+                        let t = ps.tile(&ctx.lat, off);
+                        assert!(!grid.is_pentagon(t));
+                    }
+                });
+            }
+            assert!(found > 0, "expected places on {}", size.name);
         }
     }
 }

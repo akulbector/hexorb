@@ -44,9 +44,10 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Terrain generator version stored in saves. Bumped when world generation
 /// changes so older saves keep player state while dropping mismatched edits.
 /// Version 3 makes trees and ore veins depend only on nearby tiles, so whole
-/// regions can be made on their own. Version 5 adds ruined wells and
-/// version 6 the ember hearth in Cinderdeep.
-pub const GENERATOR_VERSION: u32 = 6;
+/// regions can be made on their own. Version 5 adds ruined wells, version 6
+/// adds the ember hearth in Cinderdeep, and version 7 adds mines, vaults,
+/// wrecks, watchcairns, sun spires and court banner spires.
+pub const GENERATOR_VERSION: u32 = 7;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// version 6 changes only the core, so edits from version 2 are kept.
@@ -233,7 +234,7 @@ impl World {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
         out.0.extend_from_slice(MAGIC_V7);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
-        put_section(&mut out, section::GENERATOR, |w| w.u32(GENERATOR_VERSION));
+        put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
             put_legacy_state(w, state);
             w.f32(state.pitch);

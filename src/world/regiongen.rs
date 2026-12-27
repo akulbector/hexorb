@@ -20,23 +20,30 @@ pub struct GenCtx {
     pub lat: Arc<Lattice>,
     pub spec: PlanetSpec,
     pub seed: u64,
+    pub gen_version: u32,
     pub realm: RealmId,
     pub(super) terrain: Terrain,
 }
 
 impl GenCtx {
     /// Generation of the surface realm of `grid` from `seed`.
+    #[cfg(test)]
     pub fn new(grid: &Grid, seed: u64) -> GenCtx {
         GenCtx::in_realm(RealmId::SURFACE, grid, seed)
     }
 
+    #[cfg(test)]
     pub fn in_realm(realm: RealmId, grid: &Grid, seed: u64) -> GenCtx {
-        GenCtx { lat: grid.lat.clone(), spec: grid.spec.clone(), seed, realm, terrain: Terrain::new(seed, &grid.spec) }
+        GenCtx::with_version(realm, grid, seed, GENERATOR_VERSION)
+    }
+
+    pub fn with_version(realm: RealmId, grid: &Grid, seed: u64, gen_version: u32) -> GenCtx {
+        GenCtx { lat: grid.lat.clone(), spec: grid.spec.clone(), seed, gen_version, realm, terrain: Terrain::new(seed, &grid.spec) }
     }
 
     /// Generation of `world`'s own realm.
     pub fn of(world: &World) -> GenCtx {
-        GenCtx::in_realm(world.realm, &world.grid, world.seed)
+        GenCtx::with_version(world.realm, &world.grid, world.seed, world.gen_version)
     }
 }
 
@@ -334,7 +341,7 @@ fn finish_region(s: &mut Scratch<'_>, region: &mut Region, flat: &mut [Voxel]) {
 /// `threads` threads. Each region comes out the same as from
 /// `generate_region`, but every column is worked out once.
 pub fn generate_all(world: &mut World, threads: usize) {
-    let ctx = GenCtx::new(&world.grid, world.seed);
+    let ctx = GenCtx::of(world);
     world.grid.build_all_geometry(threads);
     let count = world.grid.region_count();
     let grid = &world.grid;

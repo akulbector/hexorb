@@ -136,6 +136,8 @@ pub struct World {
     /// region file groups with edits not yet saved
     pub(super) dirty_groups: std::collections::BTreeSet<usize>,
     pub seed: u64,
+    /// terrain generator version used for this world (preserved when opening older saves)
+    pub gen_version: u32,
     /// which realm of its world this is, which picks its generator
     pub realm: RealmId,
     /// cells whose look changed and need remeshing
@@ -170,12 +172,22 @@ pub const MAX_FLUID_UPDATES: usize = 2000;
 
 impl World {
     /// Surface realm with no regions loaded.
+    #[cfg(test)]
     pub fn unloaded(grid: Grid, seed: u64) -> World {
-        World::unloaded_in(RealmId::SURFACE, grid, seed)
+        World::unloaded_in_version(RealmId::SURFACE, grid, seed, GENERATOR_VERSION)
+    }
+
+    /// Surface realm with no regions loaded, using a specific generator version.
+    pub fn unloaded_version(grid: Grid, seed: u64, gen_version: u32) -> World {
+        World::unloaded_in_version(RealmId::SURFACE, grid, seed, gen_version)
     }
 
     /// Realm `realm` with no regions loaded, its terrain made from `seed`.
     pub fn unloaded_in(realm: RealmId, grid: Grid, seed: u64) -> World {
+        World::unloaded_in_version(realm, grid, seed, GENERATOR_VERSION)
+    }
+
+    pub fn unloaded_in_version(realm: RealmId, grid: Grid, seed: u64, gen_version: u32) -> World {
         let regions = (0..grid.region_count()).map(|_| None).collect();
         World {
             ticks: ticks::Queue::default(),
@@ -187,6 +199,7 @@ impl World {
             parked: HashMap::new(),
             dirty_groups: std::collections::BTreeSet::new(),
             seed,
+            gen_version,
             realm,
             changed: Vec::new(),
             water_active: HashSet::new(),

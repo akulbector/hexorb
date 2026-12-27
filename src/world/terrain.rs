@@ -69,7 +69,12 @@ impl Terrain {
 impl World {
     /// Generate every region of a planet that fits in memory whole.
     pub fn generate(grid: Grid, seed: u64, threads: usize) -> World {
-        let mut w = World::unloaded(grid, seed);
+        World::generate_version(grid, seed, threads, GENERATOR_VERSION)
+    }
+
+    /// Generate every region using a specific generator version (so old saves keep their terrain).
+    pub fn generate_version(grid: Grid, seed: u64, threads: usize, gen_version: u32) -> World {
+        let mut w = World::unloaded_version(grid, seed, gen_version);
         regiongen::generate_all(&mut w, threads);
         w
     }
@@ -106,11 +111,22 @@ mod tests {
     }
 
     /// The default world must not change by accident: saved edits are
-    /// stored against it, and LAN guests check it. Pinned for generator 6, which changed only the core.
+    /// stored against it, and LAN guests check it. Pinned for generator 7.
     #[test]
     fn default_world_is_unchanged() {
         let w = World::generate(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4);
+        assert_eq!(world_hash(&w), 16353910113992873985);
+    }
+
+    /// Worlds created with generator 6 keep their exact old terrain unchanged.
+    #[test]
+    fn old_generator_six_world_loads_unchanged() {
+        let w = World::generate_version(Grid::new(crate::planet::PlanetSpec::default_size()), 20261225, 4, 6);
         assert_eq!(world_hash(&w), 9611063918393996187);
+        assert!(w.loaded_regions().all(|r| {
+            let reg = w.region(r).unwrap();
+            reg.loot_crates.is_empty() && reg.nests.is_empty() && reg.mine_zones.is_empty()
+        }));
     }
 
     #[test]
