@@ -71,22 +71,22 @@ pub const FISH: Grid = [
 ];
 
 pub const SHEAF: Grid = [
-    "...........kk...",
-    "..........kAAk..",
-    "......kk.kAaaAk.",
-    ".....kAAkkAaaAk.",
-    "....kAaaAkAaaAAk",
-    "....kAaaAkkAaAaA",
-    ".....kAaAkksAaaA",
-    "......ksAkAskAAk",
-    ".......ksAsskkk.",
-    "......kttttk....",
-    ".....kssstk.....",
-    "....kssksk......",
-    "...kssk.k.......",
-    "..kssk..........",
-    ".kskk...........",
-    "..k.............",
+    "....k.k.k.k.....",
+    "...kAkAkAkAk....",
+    "..kAaAaAaAaAk...",
+    "..kaAaAaAaAak...",
+    ".kAaAaAaAaAaAk..",
+    ".kaAaAaAaAaAak..",
+    "..kaAaAaAaAak...",
+    "...ksAsAsAsk....",
+    "....ksssssk.....",
+    "....ktttttk.....",
+    "....ksssssk.....",
+    "...ksssssssk....",
+    "..ksskssskssk...",
+    ".ksskkskskkssk..",
+    "..kk..k.k..kk...",
+    "................",
 ];
 
 pub const SEEDS: Grid = [

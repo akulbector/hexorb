@@ -87,12 +87,13 @@ pub const SWORD: Grid = [
 
 pub const HOE: Grid = [
     "............kk..",
-    "..kkkkkkkk.kjHk.",
-    ".k44444444kjHk..",
-    ".k32222223jHk...",
-    ".k32kkkkkjHk....",
-    ".k2k...kjHk.....",
-    "..k...kjHk......",
+    "...kkkkkkkkkjHk.",
+    "..k44444444jHk..",
+    "..k3222222jHk...",
+    "..k32kkkkjHk....",
+    "..k32k.kjHk.....",
+    "..k2k.kjHk......",
+    "...k..kjHk......",
     ".....kjHk.......",
     "....kjHk........",
     "...kjHk.........",
@@ -101,7 +102,6 @@ pub const HOE: Grid = [
     "kjHk............",
     "hjk.............",
     "kk..............",
-    "................",
 ];
 
 pub const STICK: Grid = [

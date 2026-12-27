@@ -259,7 +259,7 @@ items! {
     8 PLANKS block_item("Planks", blocks::PLANKS);
     9 BRICK block_item("Brick", blocks::BRICK);
     10 LAMP block_item("Lamp", blocks::LAMP);
-    11 LAVA block_item("Lava", blocks::LAVA);
+    11 LAVA pictured(block_item("Lava", blocks::LAVA), sp::drawn(&sp::LAVA, sp::LAVA_PAL));
     12 STICK ItemDef { sprite: Some(sp::tinted(&sp::STICK, WOOD_COLOUR)), name: "Stick", model: Model::Stick, ..PLAIN };
     13 WOOD_PICK tool("Wood pick", Model::Pick(WOOD_COLOUR), ToolClass::Pick, 1, &[(ToolClass::Pick, 2.0)], 3.0, 60);
     14 STONE_PICK tool("Stone pick", Model::Pick(STONE_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 3.5)], 3.5, 130);
@@ -314,7 +314,7 @@ items! {
     63 REEDS pictured(block_item("Reeds", blocks::REEDS), sp::drawn(&sp::REEDS, sp::REEDS_PAL));
     64 PITCHCOAL ItemDef { sprite: Some(sp::drawn(&sp::COAL, sp::COAL_PAL)), name: "Pitchcoal", model: Model::Chunk([0.16, 0.16, 0.19]), ..PLAIN };
     65 RAW_COPPER ItemDef { sprite: Some(sp::sprite(&sp::RAW, sp::RAW_PAL, [0.84, 0.46, 0.24])), name: "Raw copper", model: Model::Chunk([0.84, 0.46, 0.24]), ..PLAIN };
-    66 COPPER_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, [0.95, 0.56, 0.38])), name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
+    66 COPPER_BAR ItemDef { sprite: Some(sp::tinted(&sp::INGOT, [0.78, 0.42, 0.22])), name: "Copper bar", model: Model::Ingot(COPPER_COLOUR), ..PLAIN };
     67 COPPER_PICK tool("Copper pick", Model::Pick(COPPER_COLOUR), ToolClass::Pick, 2, &[(ToolClass::Pick, 4.5)], 3.75, 190);
     68 COPPER_SHOVEL tool("Copper shovel", Model::Shovel(COPPER_COLOUR), ToolClass::Shovel, 2, &[(ToolClass::Shovel, 5.0)], 3.25, 190);
     69 COPPER_AXE tool("Copper axe", Model::Axe(COPPER_COLOUR), ToolClass::Axe, 2, &[(ToolClass::Axe, 5.0)], 5.5, 190);
@@ -421,7 +421,7 @@ items! {
     167 PLACE_SHUTTER pictured(builder(Group::Folk, block_item("Fold door", blocks::SHUTTER)), sp::drawn(&sp::DOOR, sp::DOOR_PAL));
     168 PLACE_SUN_TILE builder(Group::Folk, block_item("Sun tile", blocks::SUN_TILE));
     169 PLACE_TIDE_TILE builder(Group::Folk, block_item("Tide tile", blocks::TIDE_TILE));
-    170 PLACE_CACHE builder(Group::Folk, block_item("Food bin", blocks::CACHE));
+    170 PLACE_CACHE pictured(builder(Group::Folk, block_item("Food bin", blocks::CACHE)), sp::drawn(&sp::FOOD_BIN, sp::BIN_PAL));
     171 PLACE_LOOM pictured(builder(Group::Folk, block_item("Cord wheel", blocks::LOOM)), sp::drawn(&sp::WHEEL, sp::WHEEL_PAL));
     172 PLACE_PRESS pictured(builder(Group::Folk, block_item("Oil press", blocks::PRESS)), sp::drawn(&sp::PRESS, sp::PRESS_PAL));
     173 PLACE_LENS pictured(builder(Group::Folk, block_item("Lens table", blocks::LENS)), sp::drawn(&sp::LENS, sp::LENS_PAL));
