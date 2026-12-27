@@ -352,6 +352,8 @@ pub struct Particles {
     list: Vec<LiveParticle>,
     rng: u64,
     pub gpu: Vec<ParticleInstance>,
+    /// Ordinary particles that can make room for a heart or note this frame.
+    replaceable: usize,
 }
 
 impl Particles {
@@ -360,6 +362,7 @@ impl Particles {
             list: Vec::with_capacity(MAX_PARTICLES),
             rng: seed ^ 0x9E37_79B9_7F4A_7C15,
             gpu: Vec::with_capacity(MAX_PARTICLES),
+            replaceable: 0,
         }
     }
 
@@ -599,7 +602,11 @@ impl Particles {
 
     /// Feedback survives even when ambient particles are off or the buffer is full.
     pub fn sign(&mut self, pos: Vec3, size: f32, rgb: [f32; 3], shape: ParticleShape) {
-        if self.gpu.len() == MAX_PARTICLES { self.gpu.pop(); }
+        if self.gpu.len() == MAX_PARTICLES {
+            if self.replaceable == 0 { return; }
+            self.replaceable -= 1;
+            self.gpu.swap_remove(self.replaceable);
+        }
         let flags = 0xffff | ((shape as u32) << 16) | (1 << 20);
         self.gpu.push(ParticleInstance {
             pos_size: [pos.x, pos.y, pos.z, size],
@@ -611,6 +618,7 @@ impl Particles {
     /// Pack live particles into `self.gpu` for one instanced draw call (zero alloc).
     pub fn build_instances(&mut self, world: &World) {
         self.gpu.clear();
+        self.replaceable = self.list.len();
         let spec = world.spec();
         for p in &mut self.list {
             let row = p.kind.spec();
@@ -738,4 +746,16 @@ mod tests {
         ps.update(&world, 1.0 / 60.0, ParticleAmount::Full);
         assert!(ps.len() > 0, "rain under open sky should continue falling");
     }
+}
+
+#[test]
+fn three_hearts_make_room_at_the_particle_limit() {
+    let mut p = Particles::new(42);
+    p.gpu.resize(MAX_PARTICLES, ParticleInstance::zeroed());
+    p.replaceable = MAX_PARTICLES;
+    for _ in 0..3 {
+        p.sign(Vec3::Y, 0.1, [1., 0., 0.], ParticleShape::Heart);
+    }
+    assert_eq!(p.gpu.len(), MAX_PARTICLES);
+    assert_eq!(p.gpu.iter().filter(|v| v.color_alpha[0] == 1.).count(), 3);
 }
