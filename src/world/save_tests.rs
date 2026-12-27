@@ -11,6 +11,7 @@ fn sample_world() -> (World, SaveState) {
     w.set_edit(2000, 41, water_flow(5));
     let mut slots = [None; SLOTS];
     slots[0] = Stack::new(craft::PLANKS, 12);
+    slots[craft::OFF_HAND] = Stack::new(craft::PITCH_TORCH, 7);
     slots[1] = Stack::with_durability(craft::IRON_PICK, 1, 117);
     slots[14] = Stack::new(craft::PLANKS, 5); // split stack in storage
     slots[29] = Stack::with_durability(craft::WOOD_SWORD, 1, 19);
@@ -47,7 +48,7 @@ fn save_and_load_round_trip() {
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V7);
+    assert_eq!(&data[..8], MAGIC_V8);
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);
     assert_eq!(f.state, state);
@@ -334,4 +335,24 @@ fn format_six_gear_keeps_wear_without_a_mark() {
     });
     let state = World::parse_save(&w.0).unwrap().state;
     assert_eq!(state.slots[0], Stack::with_durability(craft::IRON_PICK,1,42));
+}
+
+#[test]
+fn format_seven_keeps_boots_and_starts_with_an_empty_off_hand() {
+    let mut w = W(MAGIC_V7.to_vec());
+    put_section(&mut w, section::WORLD, |b| b.u64(72));
+    put_section(&mut w, section::PLAYER, |b| {
+        for _ in 0..8 { b.f32(0.); }
+        put_legacy_hotbar(b, &[NOTHING; HOTBAR_SLOTS]);
+        put_legacy_inventory(b, &[]);
+    });
+    put_section(&mut w, section::SLOTS, |b| {
+        b.u16(40);
+        for _ in 0..39 { b.0.extend_from_slice(&[0; 6]); }
+        Stack::with_durability(craft::IRON_BOOTS, 1, 35).unwrap().write(b);
+        b.u32(0);
+    });
+    let slots = World::parse_save(&w.0).unwrap().state.slots;
+    assert_eq!(slots[39], Stack::with_durability(craft::IRON_BOOTS, 1, 35));
+    assert_eq!(slots[craft::OFF_HAND], None);
 }

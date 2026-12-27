@@ -541,6 +541,7 @@ impl Game {
             let mut p = c.last.clone()?;
             p.vitals = c.needs.vitals;
             p.held = c.inv.hotbar_item(p.slot as usize).0;
+            p.off_hand = c.inv.off_hand().0;
             Some(p)
         }));
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };

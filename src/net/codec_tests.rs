@@ -38,11 +38,12 @@ fn bad_names_are_rejected() {
 #[test]
 fn invalid_player_input_and_vitals_are_rejected(){
     let mut w=W::default();
-    let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4],held:0};
+    let valid=NetPlayer{slot:0,id:2,pos:[0.;3],heading:[0.;3],pitch:0.,health:10.,flags:0,activity:0,vitals:Default::default(),armour:[0;4],held:0,off_hand:0,draw:0};
     for bad in [
         NetPlayer{activity:16,..valid.clone()},
         NetPlayer{slot:9,..valid.clone()},
         NetPlayer{health:f32::NAN,..valid.clone()},
+        NetPlayer{off_hand:9999,..valid.clone()},
         NetPlayer{held:9999,..valid.clone()},
         NetPlayer{vitals:crate::world::Vitals{xp:0,air:17.,food:5.},..valid.clone()},
         NetPlayer{vitals:crate::world::Vitals{xp:0,air:5.,food:f32::INFINITY},..valid.clone()}
@@ -56,7 +57,7 @@ fn invalid_player_input_and_vitals_are_rejected(){
 }
 
 fn every_message() -> Vec<Msg> {
-    let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54], held: 30 };
+    let p = NetPlayer { vitals:Default::default(),activity:0,slot:2,id: 3, pos: [1.5, -2.25, 133.0], heading: [0.0, 1.0, 0.0], pitch: -0.4, health: 17.5, flags: 5, armour: [0, 47, 0, 54], held: 30, off_hand: craft::PITCH_TORCH.0, draw: 210 };
     let mut slots = [None; SLOTS];
     slots[0] = Stack::new(craft::DIRT, 7);
     slots[1] = Stack::with_durability(craft::WOOD_PICK, 1, 42);

@@ -73,6 +73,10 @@ impl Layout {
         let (row, col) = grid_of_slot(i);
         // the armour column stands a little apart from the storage
         let gap = if col == ARMOUR_COLUMN { 18. } else { 0. };
+        if i == craft::OFF_HAND {
+            let (x, y) = self.xy(987., 46.);
+            return (x, y, x + 48. * self.s, y + 48. * self.s);
+        }
         let (x, y) = self.xy(492. + 53. * col as f32 + gap, 105. + 53. * row as f32 + if row == 3 { 12. } else { 0. });
         (x, y, x + 48. * self.s, y + 48. * self.s)
     }
@@ -123,6 +127,7 @@ impl Layout {
 /// The first armour item worn in armour slot `a`, drawn faintly in an
 /// empty slot to show what goes there.
 fn armour_outline(a: usize) -> Option<Item> {
+    if a == craft::ARMOUR_SLOTS { return Some(craft::PITCH_TORCH); }
     let i = craft::ITEMS.iter().position(|d| d.wear.is_some_and(|w| w.slot as usize == a))?;
     Some(Item(i as u16))
 }

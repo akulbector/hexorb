@@ -58,7 +58,7 @@ impl Inventory {
         self.slot(slot).and_then(|s| s.mark).filter(|m| m.boon == boon).map_or(0.,|m| m.rank as f32)
     }
     pub fn worn_rank(&self, boon: Boon) -> f32 {
-        (INV_SLOTS..SLOTS).map(|i| self.rank(i,boon)).sum()
+        (INV_SLOTS..OFF_HAND).map(|i| self.rank(i,boon)).sum()
     }
     pub fn air_time(&self, dt: f32) -> f32 { dt / (1.+self.worn_rank(Boon::Air)*0.25) }
     pub fn cooldown(&self, slot: usize) -> f32 {

@@ -118,6 +118,8 @@ fn put_player(w: &mut W, p: &NetPlayer) {
         w.u16(a);
     }
     w.u16(p.held);
+    w.u16(p.off_hand);
+    w.u8(p.draw);
 }
 
 fn hotbar(r:&mut R)->Result<u8,String>{
@@ -139,7 +141,12 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         vitals:crate::world::Vitals::read(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
         held: r.u16()?,
+        off_hand: r.u16()?,
+        draw: r.u8()?,
     };
+    if p.off_hand != 0 && !crate::craft::Item::known(p.off_hand).is_some_and(|i| i.def().off_hand) {
+        return Err("Invalid off hand".into());
+    }
     if !p.health.is_finite() || !p.pitch.is_finite() || !p.pos.iter().chain(&p.heading).all(|x|x.is_finite()) || crate::craft::Item::known(p.held).is_none() {
         return Err("Invalid player pose".into());
     }

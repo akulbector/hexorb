@@ -88,6 +88,8 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
             rider: (rider != NO_RIDER).then_some(rider),
             armour: [NOTHING; craft::ARMOUR_SLOTS],
             held: NOTHING,
+            off_hand: NOTHING,
+            draw: 0.,
         },
     ))
 }

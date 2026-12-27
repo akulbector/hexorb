@@ -63,6 +63,7 @@ impl App {
                 self.set_grab(false);
             }
             key if game.creative_key(key) => {}
+            KeyCode::KeyZ => { game.inv_swap(game.hotbar, craft::OFF_HAND); }
             KeyCode::KeyF => game.player.flying = !game.player.flying,
             KeyCode::KeyO => game.orbit = !game.orbit,
             KeyCode::KeyQ => game.drop_held(game.keys.contains(&KeyCode::ShiftLeft) || game.keys.contains(&KeyCode::ShiftRight)),
@@ -314,6 +315,22 @@ mod tests {
         g.grabbed = true;
         app.game = Some(g);
         app
+    }
+
+    #[test]
+    fn z_swaps_the_selected_stack_with_the_off_hand() {
+        let mut app = test_app();
+        let g = app.game.as_mut().unwrap();
+        g.inv = Inventory::new();
+        g.hotbar = 0;
+        g.inv.add(craft::PITCH_TORCH, 4);
+        app.key(KeyCode::KeyZ);
+        let g = app.game.as_ref().unwrap();
+        assert_eq!(g.inv.off_hand(), craft::PITCH_TORCH);
+        assert!(g.held_light() > 0.);
+        assert_eq!(g.net_player(0).off_hand, craft::PITCH_TORCH.0);
+        app.key(KeyCode::KeyZ);
+        assert_eq!(app.game.as_ref().unwrap().inv.count(craft::PITCH_TORCH), 4);
     }
 
     #[test]

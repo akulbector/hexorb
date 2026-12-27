@@ -100,6 +100,7 @@ impl Inventory {
     /// Whether `stack` may go in slot `idx`: anything goes in the hotbar
     /// and storage, only matching armour in an armour slot.
     pub fn fits(&self, idx: usize, stack: Option<Stack>) -> bool {
+        if idx == OFF_HAND { return stack.is_none_or(|s| s.item.def().off_hand); }
         match (idx.checked_sub(INV_SLOTS), stack) {
             (None, _) | (Some(_), None) => true,
             (Some(a), Some(s)) => s.item.def().wear.is_some_and(|w| w.slot as usize == a),
@@ -107,6 +108,10 @@ impl Inventory {
     }
 
     /// What is worn in each armour slot, in `ArmourSlot` order.
+    pub fn off_hand(&self) -> Item {
+        self.slot(OFF_HAND).map_or(NOTHING, |s| s.item)
+    }
+
     pub fn worn(&self) -> [Item; ARMOUR_SLOTS] {
         std::array::from_fn(|i| self.slot(INV_SLOTS + i).map_or(NOTHING, |s| s.item))
     }

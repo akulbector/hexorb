@@ -18,7 +18,8 @@ pub const INV_SLOTS: usize = HOTBAR_SLOTS + STORAGE_ROWS * HOTBAR_SLOTS;
 /// Armour slots come after them, one per `ArmourSlot` in its order.
 pub const ARMOUR_SLOTS: usize = 4;
 /// Every slot of a player inventory.
-pub const SLOTS: usize = INV_SLOTS + ARMOUR_SLOTS;
+pub const OFF_HAND: usize = INV_SLOTS + ARMOUR_SLOTS;
+pub const SLOTS: usize = OFF_HAND + 1;
 
 /// The inventory slot for armour worn at `slot`.
 pub fn armour_slot(slot: ArmourSlot) -> usize {

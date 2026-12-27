@@ -36,6 +36,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V8:&[u8;8]=b"HEXW0008";
 const MAGIC_V7:&[u8;8]=b"HEXW0007";
 const MAGIC_V6:&[u8;8]=b"HEXW0006";
 const MAGIC_V5:&[u8;8]=b"HEXW0005";
@@ -232,7 +233,7 @@ impl World {
     /// A save in format 5; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V7);
+        out.0.extend_from_slice(MAGIC_V8);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -314,7 +315,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 => parse_v3(body, m == MAGIC_V6 || m == MAGIC_V7),
+            m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8),
             _ => None,
         }
     }

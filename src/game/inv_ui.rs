@@ -291,9 +291,9 @@ impl Game {
                     Slots => {
                         let (row, col) = grid_of_slot(self.inv_ui.slot_cursor);
                         self.inv_ui.slot_cursor = if matches!(code, ArrowUp | KeyW | ArrowDown | KeyS) {
-                            slot_of_grid(cycle(row, STORAGE_ROWS + 1), col)
+                            slot_of_grid(cycle(row, STORAGE_ROWS + 1 + usize::from(col == ARMOUR_COLUMN)), col)
                         } else {
-                            slot_of_grid(row, cycle(col, ARMOUR_COLUMN + 1))
+                            slot_of_grid(row.min(STORAGE_ROWS), cycle(col, ARMOUR_COLUMN + 1))
                         };
                     }
                     Craft => self.inv_ui.cursor = cycle(self.inv_ui.cursor, self.inv_ui.count() + 1),
@@ -525,6 +525,8 @@ mod tests {
                 seen[idx] = true;
             }
         }
+        assert_eq!(grid_of_slot(craft::OFF_HAND), (4, ARMOUR_COLUMN));
+        seen[slot_of_grid(4, ARMOUR_COLUMN)] = true;
         assert!(seen.iter().all(|&v| v));
     }
 

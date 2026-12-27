@@ -148,6 +148,7 @@ pub struct ItemDef {
     pub sprite: Option<Sprite>,
     /// seconds to draw it fully when it is a launcher, 0 otherwise
     pub draw: f32,
+    pub off_hand: bool,
     /// what it flies as when a launcher throws it
     pub ammo: Option<Shot>,
     /// where it is worn when it is armour
@@ -175,6 +176,7 @@ const PLAIN: ItemDef = ItemDef {
     model: Model::Block,
     sprite: None,
     draw: 0.0,
+    off_hand: false,
     ammo: None,
     wear: None,
     dye: None,
@@ -378,7 +380,7 @@ items! {
     107 DART ItemDef { sprite: Some(sp::tinted(&sp::FISH, [0.47, 0.76, 0.3])), name:"Reed dart",nutrition:16,model:Model::Chunk([0.47,0.76,0.3]),..PLAIN};
     108 CHAR ItemDef { sprite: Some(sp::tinted(&sp::FISH, [0.95, 0.57, 0.53])), name:"Snow char",nutrition:23,model:Model::Chunk([0.95,0.57,0.53]),..PLAIN};
     109 COMPOST ItemDef { sprite: Some(sp::drawn(&sp::COMPOST, sp::COMPOST_PAL)), name:"Leaf compost",compost:true,model:Model::Seed([0.47,0.31,0.17]),..PLAIN};
-    110 PITCH_TORCH pictured(block_item("Pitch torch", blocks::PITCH_TORCH), sp::drawn(&sp::TORCH, sp::TORCH_PAL));
+    110 PITCH_TORCH pictured(ItemDef { off_hand: true, ..block_item("Pitch torch", blocks::PITCH_TORCH) }, sp::drawn(&sp::TORCH, sp::TORCH_PAL));
     111 LANTERN pictured(block_item("Lantern", blocks::LANTERN), sp::drawn(&sp::LANTERN, sp::LANTERN_PAL));
     112 GLASS pictured(block_item("Glass", blocks::GLASS), sp::drawn(&sp::GLASS, sp::GLASS_PAL));
     113 WINDOW pictured(block_item("Window", blocks::WINDOW), sp::drawn(&sp::WINDOW, sp::WINDOW_PAL));

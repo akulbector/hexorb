@@ -101,6 +101,8 @@ pub struct NetPlayer {
     pub armour: [u16; crate::craft::ARMOUR_SLOTS],
     /// item id currently held in the player's selected hotbar slot (0 for empty hand)
     pub held: u16,
+    pub off_hand: u16,
+    pub draw: u8,
 }
 
 /// One moving thing in the world, as the host sends it in snapshots.

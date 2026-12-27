@@ -248,8 +248,9 @@ impl Game {
 
     /// Light given off by the block the player holds, which lights the
     /// player's surroundings a little.
-    fn held_light(&self) -> f32 {
-        self.held().def().places.map_or(0, |b| b.def().light) as f32
+    pub(super) fn held_light(&self) -> f32 {
+        let light = |item: Item| item.def().places.map_or(0, |b| b.def().light);
+        light(self.held()).max(light(self.inv.off_hand())) as f32
     }
 
     /// Update the coarse distant terrain cache and draw list for `(vp, eye)`.
