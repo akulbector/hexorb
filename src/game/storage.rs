@@ -55,6 +55,10 @@ impl Storage {
         }
     }
 
+    pub fn loaded_pack(&self, id: u32) -> bool {
+        self.boxes.get(&StoreKey::Creature(id)).is_some_and(|c| !c.is_empty())
+    }
+
     pub fn slots_at(&self, key: impl Into<StoreKey>, cap: usize) -> Vec<Option<Stack>> {
         let cell = key.into();
         let cap = cap.min(MAX_STORE_SLOTS);

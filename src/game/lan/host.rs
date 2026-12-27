@@ -355,8 +355,15 @@ impl Game {
             net::InvAction::Name { slot, id, name } => {
                 if let Some(body) = &c.body { self.realm.mobs.name(&self.realm.world, &mut c.inv, slot as usize, body, id, name); }
             }
-            net::InvAction::Tend{slot,id}=>{
-                if let Some(body)=&c.body {self.realm.tend(&mut c.inv,slot as usize,body,id,mobs::owner_key(&c.name));}
+            net::InvAction::Tend { slot, id: creature } => {
+                // Guests only learn the contents when the host opens the bags.
+                if c.inv.hotbar_item(slot as usize) == craft::NOTHING && self.realm.storage.loaded_pack(creature) {
+                    self.host_open_store(id, net::StoreKey::Creature(creature));
+                    return;
+                }
+                if let Some(body) = &c.body {
+                    self.realm.tend(&mut c.inv, slot as usize, body, creature, mobs::owner_key(&c.name));
+                }
             }
             net::InvAction::Use {slot,cell} => {
                 if let Some(body)=&c.body {

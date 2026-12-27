@@ -33,6 +33,10 @@ impl Mobs {
     /// off and gives it back. None when neither applies, so other uses may.
     pub(super) fn leash(&mut self, i: usize, inv: &mut Inventory, slot: usize, key: OwnerKey) -> Option<bool> {
         let m = &mut self.list[i];
+        if m.state.kind.def().mount.is_some() && (inv.hotbar_item(slot) == crate::craft::GRAIN
+            || matches!(inv.hotbar_item(slot).def().fitting, Some(Fitting::Bags | Fitting::Saddle))) {
+            return None;
+        }
         let lead = &mut m.state.bond.lead;
         match *lead {
             Lead::Loose if inv.hotbar_item(slot).def().fitting == Some(Fitting::Lead) && !m.state.kind.hostile() => {

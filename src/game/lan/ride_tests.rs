@@ -47,6 +47,30 @@ fn a_guest_boards_steers_and_leaves_its_mount_and_nobody_else_rides_it() {
 }
 
 #[test]
+fn empty_hand_opens_a_loaded_pack_on_the_host() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Pack", flat_world());
+    settle(&mut [&mut h, &mut g]);
+    let i = h.realm.mobs.spawn(&h.realm.world, Kind::Horse, g.ahead(1.5, 0.), 101.01);
+    let m = &mut h.realm.mobs.list[i];
+    m.state.bond = mobs::Bond { owner: Some(mobs::owner_key("Pack")), pack: true, ..Default::default() };
+    let id = m.id;
+    let key = net::StoreKey::Creature(id);
+    let bread = craft::Stack::new(craft::LOAF, 2);
+    h.realm.storage.ensure(key, 9).slots[8] = bread;
+    real_time(&mut h, &mut g, 18);
+    g.target_mob = g.realm.mobs.index_of(id);
+    g.keys.insert(winit::keyboard::KeyCode::ShiftLeft);
+    assert!(!g.board_mount());
+    assert!(g.use_field());
+    step_all(&mut [&mut h, &mut g], 15);
+    let open = g.inv_ui.store.as_ref().unwrap();
+    assert_eq!(open.cell, key);
+    assert_eq!(open.slots[8], bread);
+}
+
+#[test]
 fn guest_swaps_in_a_shield_then_draws_and_fires_a_bow() {
     let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();

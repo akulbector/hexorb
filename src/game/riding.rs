@@ -18,7 +18,7 @@ impl Game {
         if m.state.kind.def().mount.is_none() { return false; }
         let bond = m.state.bond;
         let sneak = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
-        if sneak && bond.pack && self.held() != craft::NOTHING {
+        if sneak && bond.pack && (self.held() != craft::NOTHING || self.realm.storage.loaded_pack(m.id)) {
             self.open_storage(crate::net::StoreKey::Creature(m.id));
             return true;
         }
@@ -248,7 +248,9 @@ fn removing_tack_healing_and_dropping_a_pack() {
     let loot = craft::Stack::new(craft::LOAF, 3);
     g.realm.storage.ensure(store, 9).slots[8] = loot;
     assert!(!tend(&mut g));
-    g.open_storage(store);
+    g.target_mob = Some(i);
+    g.keys.insert(KeyCode::ShiftLeft);
+    assert!(g.board_mount());
     assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[8], loot);
     g.realm.mobs.list[i].state.health = 0.;
     g.update_mobs(STEP, false);
