@@ -56,8 +56,14 @@ impl Client {
         }
         // Flight is an existing exploration control in either mode. A
         // grounded guest cannot gain flight speed by setting the flag.
-        let flying = flag_set(p.flags, FLY_BIT) && (creative || !prev.on_ground);
-        riding || flying || self.movement.spend(delta.length())
+        if riding { return true; }
+        if flag_set(p.flags, FLY_BIT) {
+            let y = world.spec().layer_of_radius(Vec3::from(p.pos).length());
+            let t = world.grid.locate(dir);
+            let grounded = world.is_loaded(t) && (y - y.round()).abs() < 0.03 && world.get(t, y.round() as i32 - 1).is_solid();
+            if creative || !grounded { return true; }
+        }
+        self.movement.spend(delta.length())
     }
 }
 
