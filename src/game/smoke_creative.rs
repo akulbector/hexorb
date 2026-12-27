@@ -41,7 +41,7 @@ impl Game {
         assert_eq!(self.inv.slot(0), before);
         self.open_inventory(inv_ui::InvFocus::Slots);
         self.inv_key(KeyCode::Digit2);
-        self.inv_click(515., 70., false);
+        self.inv_click(477., 70., false);
         self.cursor = (110., 153.);
         self.inv_click(self.cursor.0, self.cursor.1, false);
         assert_eq!(self.held(), craft::CALL_MOSSBACK);

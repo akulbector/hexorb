@@ -37,8 +37,8 @@ pub enum Signal {
 
 // Signal parts that stand on a block, taken by hand at once.
 const PART: BlockDef = BlockDef { solid: false, opaque: false, hardness: 0.05, spawn_on: false, dim: 0, sound: Sound::Stone, ..SOLID };
-pub(super) const COPPER: [f32; 3] = [0.62, 0.34, 0.18];
-pub(super) const SIGNAL_GLOW: [f32; 3] = [1.0, 0.36, 0.20];
+pub(super) const COPPER: [f32; 3] = [0.42, 0.22, 0.14];
+pub(super) const SIGNAL_GLOW: [f32; 3] = [1.0, 0.28, 0.10];
 pub(super) const DARK_STONE: [f32; 3] = [0.34, 0.34, 0.37];
 
 pub(super) const fn part(name: &'static str, drop: Item, signal: Signal, look: Look) -> BlockDef {
