@@ -66,29 +66,61 @@ struct Plane {
     offset: f32,
 }
 
-/// The convex pieces of a block's shape, at most two, each up to 9 planes.
-fn pieces(shape: Shape) -> Vec<Vec<Plane>> {
-    let prism = |y0: f32, y1: f32, cut: bool| {
-        let mut planes = vec![
-            Plane { normal: Vec3::Y, offset: y1 * HEIGHT },
-            Plane { normal: Vec3::NEG_Y, offset: -y0 * HEIGHT },
-        ];
-        for i in 0..6 {
-            let a = (60.0 * i as f32).to_radians();
-            planes.push(Plane { normal: Vec3::new(a.cos(), 0.0, a.sin()), offset: APOTHEM });
-        }
-        if cut {
-            // the upper half of a step stands at the back, its riser facing the eye
-            planes.push(Plane { normal: Vec3::Z, offset: 0.0 });
-        }
-        planes
-    };
-    match shape {
-        Shape::Half => vec![prism(0.0, 0.5, false)],
-        Shape::Step => vec![prism(0.0, 0.5, false), prism(0.5, 1.0, true)],
-        Shape::Full | Shape::Hatch => vec![prism(0.0, 1.0, false)],
+/// The convex pieces of a block's shape. Full blocks use a hexagonal column;
+/// slabs and steps use pixel-aligned isometric masks in `shaped_column`.
+fn pieces() -> Vec<Plane> {
+    let mut planes = vec![
+        Plane { normal: Vec3::Y, offset: HEIGHT },
+        Plane { normal: Vec3::NEG_Y, offset: 0.0 },
+    ];
+    for i in 0..6 {
+        let a = (60.0 * i as f32).to_radians();
+        planes.push(Plane { normal: Vec3::new(a.cos(), 0.0, a.sin()), offset: APOTHEM });
     }
+    planes
 }
+
+/// Pixel-aligned 16x16 half-height slab mask (rows 0..7 empty above):
+/// 1 top, 2 top rim, 3 front face, 4 right side.
+const SLAB_MASK: [&str; SIZE] = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "...11111111111..",
+    "..111111111114..",
+    ".2222222222244..",
+    ".3333333333344..",
+    ".3333333333344..",
+    ".3333333333344..",
+    ".333333333344...",
+    "................",
+];
+
+/// Pixel-aligned 16x16 two-tread stairs mask seen from side and above:
+/// 1 tread top, 2 tread rim, 3 front face, 4 right side, 5 step riser.
+const STEP_MASK: [&str; SIZE] = [
+    "................",
+    ".......1111111..",
+    "......11111114..",
+    ".....222222244..",
+    ".....555555544..",
+    ".....555555544..",
+    ".....555555544..",
+    "..111555555544..",
+    ".1111111111144..",
+    ".2222222222444..",
+    ".3333333333444..",
+    ".3333333333444..",
+    ".3333333333444..",
+    ".3333333333444..",
+    ".3333333333444..",
+    "................",
+];
 
 /// Where the ray from `origin` along `dir` enters the solid, and the index
 /// of the plane it enters through.
@@ -166,7 +198,8 @@ fn side_y(look: &Look, y: u32) -> u32 {
 
 /// Where `point` lies on a side face, from 0 to 1 across and down.
 fn side_uv(normal: Vec3, point: Vec3) -> (f32, f32) {
-    (Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5, 1.0 - point.y / HEIGHT)
+    let u = Vec3::new(-normal.z, 0.0, normal.x).dot(point) + 0.5;
+    (u.rem_euclid(1.0), 1.0 - point.y / HEIGHT)
 }
 
 /// The top of a block at pixel `x`, `y`: the end rings of a log, the turf
@@ -191,14 +224,64 @@ fn top_pixel(look: &Look, point: Vec3, x: u32, y: u32, seed: u32) -> Option<[f32
 
 /// How bright a face is: lit from the upper left.
 fn shade(normal: Vec3, glow: bool) -> f32 {
-    let s = if normal.y > 0.5 { 1.0 } else if normal.x < -0.3 { 0.82 } else if normal.x > 0.3 { 0.56 } else { 0.68 };
+    let s = if normal.y > 0.5 {
+        1.0
+    } else if normal.x < -0.9 {
+        // step riser: darker than treads so both horizontal steps stand out
+        0.58
+    } else if normal.x < -0.3 {
+        0.82
+    } else if normal.x > 0.3 {
+        0.54
+    } else {
+        0.68
+    };
     if glow { 1.0 - (1.0 - s) * 0.4 } else { s }
+}
+
+/// Draws a half-height slab or two-tread step from its pixel-aligned mask,
+/// textured with the block's own look so planks, stone and brick read cleanly.
+fn shaped_column(b: Block, mask: &[&str; SIZE]) -> Pixels {
+    let def = b.def();
+    let look = &def.look;
+    let seed = b.0 as u32;
+    let mut p: Pixels = [[None; SIZE]; SIZE];
+    for (y, row) in mask.iter().enumerate() {
+        for (x, ch) in row.chars().enumerate() {
+            let Some(sh) = (match ch {
+                '1' => Some(1.0f32),
+                '2' => Some(1.16),
+                '3' => Some(0.76),
+                '4' => Some(0.50),
+                '5' => Some(0.62),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let is_top = matches!(ch, '1' | '2');
+            let base = if is_top {
+                top_pixel(look, Vec3::ZERO, x as u32, y as u32, seed)
+            } else {
+                look.side_pixel(side_x(look, x as u32, y as u32), side_y(look, y as u32), seed)
+            };
+            let base = base.map(|c| if look.pattern == Pattern::Bricks && c == look.b { c.map(|v| v * 0.72) } else { c });
+            let s = if look.glow { 1.0 - (1.0 - sh.min(1.0)) * 0.4 } else { sh };
+            p[y][x] = base.map(|c| c.map(|v| (v * s).min(1.0)));
+        }
+    }
+    outline(&mut p, look.a.map(|v| v * 0.3));
+    p
 }
 
 /// Block `b` as a column, outlined in a dark shade of its own colour.
 fn column(b: Block) -> Pixels {
     let def = b.def();
-    let solids = pieces(def.shape);
+    match def.shape {
+        Shape::Half => return shaped_column(b, &SLAB_MASK),
+        Shape::Step => return shaped_column(b, &STEP_MASK),
+        Shape::Full | Shape::Hatch => {}
+    }
+    let solid = pieces();
     let (sin, cos) = PITCH.sin_cos();
     let (right, up, dir) = (Vec3::X, Vec3::new(0.0, cos, -sin), Vec3::new(0.0, -sin, -cos));
     // middle of the column on screen, between its lowest front and highest back point
@@ -210,9 +293,8 @@ fn column(b: Block) -> Pixels {
         for (x, px) in row.iter_mut().enumerate() {
             let (sx, sy) = ((x as f32 + 0.5 - 8.0) / SCALE, mid - (y as f32 + 0.5 - 8.0) / SCALE);
             let origin = right * sx + up * sy - dir * 10.0;
-            let hits = solids.iter().enumerate().filter_map(|(n, s)| enter(s, origin, dir).map(|(t, i)| (t, n, i)));
-            if let Some((t, n, i)) = hits.min_by(|a, b| a.0.total_cmp(&b.0)) {
-                let plane = solids[n][i];
+            if let Some((t, i)) = enter(&solid, origin, dir) {
+                let plane = solid[i];
                 let point = origin + dir * t;
                 let base = texel(def, plane.normal, point, b.0 as u32);
                 let (base, bright) = fitting_pixel(def, plane.normal, point, base).map_or((base, false), |(c, lit)| (Some(c), lit));
