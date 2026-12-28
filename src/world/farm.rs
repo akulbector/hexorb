@@ -1,6 +1,20 @@
 use super::*;
 use crate::defs::items::Item;
 
+/// Block ticks a bee's visit to a flower helps crops for: a minute.
+const BLOOM_TICKS: u64 = 3600;
+/// The most visited flowers kept; the oldest goes first.
+const BLOOMS: usize = 64;
+/// How far from a visited flower, in blocks, a crop grows faster.
+const BLOOM_REACH: f32 = 2.5;
+/// The growth chance a visited flower nearby adds.
+const BLOOM_BONUS: f32 = 0.25;
+
+/// Flowers bees visited lately, with the block tick each visit stops
+/// helping.
+#[derive(Default)]
+pub(super) struct Blooms(Vec<((u32, i32), u64)>);
+
 pub fn bonus(v: Voxel, roll: f32) -> Option<Item> {
     let d = v.block().def();
     if let Some((_, _, Tick::Grow { produce, .. })) = d.tick
@@ -49,6 +63,22 @@ impl World {
             self.set_edit(t, k, next);
         }
     }
+    /// Note that a bee visited the flower at (t, k).
+    pub fn pollinate(&mut self, t: u32, k: i32) {
+        let now = self.ticks.now;
+        let list = &mut self.blooms.0;
+        list.retain(|&(c, end)| end > now && c != (t, k));
+        if list.len() == BLOOMS {
+            list.remove(0);
+        }
+        list.push(((t, k), now + BLOOM_TICKS));
+    }
+    /// True if a bee visited a flower near cell (t, k) lately.
+    fn near_bloom(&self, t: u32, k: i32) -> bool {
+        let at = self.grid.center(t);
+        let now = self.ticks.now;
+        self.blooms.0.iter().any(|&((f, fk), end)| end > now && (fk - k).abs() <= 1 && self.spec().blocks_between(self.grid.center(f), at) <= BLOOM_REACH)
+    }
     /// True if cell (t, k) has light enough for a plant to grow there.
     pub fn lit(&self, t: u32, k: i32) -> bool {
         light::grows(self.light(t, k))
@@ -59,7 +89,7 @@ impl World {
         }
         let soil = self.get(t, k - 1);
         let wet = soil == WET;
-        let chance = 0.27 + if wet { 0.42 } else { 0. } + if self.biome(t) == home { 0.31 } else { 0. };
+        let chance = 0.27 + if wet { 0.42 } else { 0. } + if self.biome(t) == home { 0.31 } else { 0. } + if self.near_bloom(t, k) { BLOOM_BONUS } else { 0. };
         let roll = crate::noise::hash01(t.into(), k.into(), self.ticks.now as i64, self.seed);
         if (wet || (!aquatic && soil == TILLED)) && self.lit(t, k) && roll < chance {
             self.set_edit(t, k, Voxel::new(v.block(), v.state() + 1));
@@ -141,6 +171,33 @@ mod tests {
             w.tick_blocks(&[]);
         }
         assert_eq!(w.get(0, 40), DIRT);
+    }
+    #[test]
+    fn crops_near_a_flower_bees_visited_grow_faster() {
+        let mut w = World::empty(Grid::new(crate::planet::PlanetSpec::default_size()), 6);
+        let far = *w.grid.ring(0, 12).last().unwrap();
+        let flower = w.grid.neighbors(0)[0];
+        let (home, other) = (biomes::MEADOW, biomes::POLAR_CAP);
+        for t in [0, far] {
+            w.set_biome(t, other);
+            w.set_edit(t, 40, TILLED);
+        }
+        w.set_edit(flower, 41, SUNPETAL);
+        w.relight();
+        w.settle_light();
+        w.pollinate(flower, 41);
+        let (mut near, mut away) = (0, 0);
+        for _ in 0..400 {
+            w.ticks.now += 1;
+            for (t, count) in [(0, &mut near), (far, &mut away)] {
+                w.set_edit(t, 41, GRAIN);
+                w.grow(t, 41, GRAIN.into(), home, false);
+                *count += w.voxel(t, 41).state() as i32;
+            }
+        }
+        assert!(near > away + 60, "near {near}, away {away}");
+        w.ticks.now += BLOOM_TICKS;
+        assert!(!w.near_bloom(0, 41), "a visit stops helping after a while");
     }
     #[test]
     fn crowns_match_the_parent_tree() {

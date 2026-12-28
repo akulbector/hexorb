@@ -456,7 +456,7 @@ impl Game {
                         self.realm.world.set_edit(tile, layer, world::TURTLE_EGG);
                     }
                 }
-                MobEvent::Pollinate { .. } => {}
+                MobEvent::Pollinate { tile, layer } => self.realm.world.pollinate(tile, layer),
                 MobEvent::Home { hive, pollen } => self.realm.bee_home(hive, pollen),
                 MobEvent::Died { kind, pos, id, saddle, pack } => {
                     if pack || saddle { self.drop_tack(id, pos, saddle, pack); }

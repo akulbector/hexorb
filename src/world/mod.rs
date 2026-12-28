@@ -185,6 +185,8 @@ pub struct World {
     pub signal_plates: HashSet<Cell>,
     /// creature nests placed via edits (generated nests live in each loaded Region::nests)
     pub extra_nests: HashSet<(u32, i32)>,
+    /// flowers bees visited lately, which help crops near them grow; not saved
+    blooms: farm::Blooms,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -235,6 +237,7 @@ impl World {
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
             extra_nests: HashSet::new(),
+            blooms: farm::Blooms::default(),
         }
     }
 
