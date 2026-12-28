@@ -95,11 +95,15 @@ fn eye(out: &mut Vec<mesh::Vertex>, front: Vec3, facing: Vec3, up: Vec3, r: f32,
     }
 }
 
-/// The plates round the gem at `core`: close when it is guarded, spread
-/// when it is open, and while it sheds, the two it lost fall away. Once
-/// beaten they fold flat round it.
-fn plates(out: &mut Vec<mesh::Vertex>, k: &Keeper, core: Vec3, up: Vec3, spin: f32, gaze: Vec3, s: f32, spent: bool) {
-    let (gaze, e1) = if spent { (up, planet::tangent_frame(up).0) } else { (gaze, gaze.cross(up).normalize_or(planet::tangent_frame(up).0)) };
+/// The plates round the gem at `core`, facing `gaze`: close when it is
+/// guarded, spread when it is open, and while it sheds, the two it lost
+/// fall away. Once beaten it has no gaze and they fold flat round it.
+fn plates(out: &mut Vec<mesh::Vertex>, k: &Keeper, core: Vec3, up: Vec3, spin: f32, gaze: Option<Vec3>, s: f32) {
+    let spent = gaze.is_none();
+    let (gaze, e1) = match gaze {
+        Some(g) => (g, g.cross(up).normalize_or(planet::tangent_frame(up).0)),
+        None => (up, planet::tangent_frame(up).0),
+    };
     let e2 = e1.cross(gaze);
     let open = k.open() || k.phase == Phase::Dying;
     let reach = if spent { 1.5 } else if open { 3.4 } else if k.phase == Phase::Tell(Attack::Slam) { 1.65 } else { 2.05 };
@@ -167,7 +171,7 @@ impl Game {
         if lid > 0.0 {
             eye(out, core + facing * r, facing, up, r, s, lid);
         }
-        plates(out, k, core, up, spin, look.normalize_or(facing), s, spent);
+        plates(out, k, core, up, spin, (!spent).then(|| look.normalize_or(facing)), s);
         // a chain of light to each tether stone that still holds it
         if k.awake() && k.phase != Phase::Dying {
             for to in tethers.into_iter().flatten() {
