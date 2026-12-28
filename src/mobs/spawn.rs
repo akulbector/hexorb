@@ -119,8 +119,8 @@ impl Mobs {
         let local = underground.then(|| cave_floor(world, t, player.y as i32))
             .flatten().and_then(|y| world::caverns::resident(world.get(t, y as i32 - 1)))
             .filter(|_| self.rand() < 0.62);
-        let local=local.or_else(|| if deep { None } else {
-            wildlife::choose(world.biome(t),underground,dir.dot(sun)< -0.05,self.sleepless.iter().any(|v| *v),self.rand())
+        let local=local.or_else(|| if deep || safe || rules.homes.iter().any(|&h| world.spec().blocks_between(h,dir)<HOME_CLEAR) { None } else {
+            wildlife::choose(world.biome(t),underground,dir.dot(sun)< -0.05,self.sleepless.iter().any(|v| *v),crate::noise::hash01(t as i64,0,0,world.seed))
         });
         let hostile = if let Some(kind) = local { kind.hostile() } else if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
@@ -431,7 +431,7 @@ mod tests {
 
         let night = night_spawns(&dunes, &player, &Spawning::ALL, 30);
         assert!(night.iter().any(|(k, _)| *k == Kind::Cinderstilt));
-        assert!(night.iter().all(|(k, _)| matches!(k, Kind::Gloomstalker | Kind::Cinderstilt)));
+        assert!(night.iter().all(|(k, _)| matches!(k, Kind::Gloomstalker | Kind::Cinderstilt | Kind::Sandfin)));
     }
 
     #[test]

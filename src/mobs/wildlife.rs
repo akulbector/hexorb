@@ -9,7 +9,7 @@ pub(super) fn choose(b:Biome,cave:bool,dark:bool,tired:bool,r:f32)->Option<Kind>
         _ if dark && tired && r<0.3 => Kind::Veilhook,
         _ if b==SUN_DUNES && dark && r<0.63 => Kind::Sandfin,
         _ if b==MIRE_FEN && r<0.42 => Kind::Reedfrog,
-        _ if matches!(b,MIRE_FEN|MEADOW|BOREAL) && dark && r<0.58 => Kind::Wickfly,
+        _ if matches!(b,MIRE_FEN|MEADOW|BOREAL) && dark && r<0.18 => Kind::Wickfly,
         _ if b==MEADOW && !dark && r<0.22 => Kind::Petalwing,
         _ => return None,
     })
@@ -20,9 +20,9 @@ pub(super) fn motion(m:&mut Mob,w:&World,dist:f32,speed:f32,vy:Option<f32>,dt:f3
     let k=m.body.y.floor() as i32;
     match m.state.kind {
         Kind::Cragclasp if dist>3. && w.get(t,k+1).is_solid() => return (0.,Some(0.)),
-        Kind::Sandfin if m.state.burrow>0. || (w.get(t,k-1)==world::SAND && dist>2.5) => {
+        Kind::Sandfin if m.state.burrow>0. || (matches!(w.get(t,k-1),world::SAND|world::RED_SAND) && dist>2.5) => {
             m.state.burrow=(m.state.burrow+dt)%4.;
-            if m.state.burrow<2.5 && dist>2.5 && w.get(t,w.surface_height(t))==world::SAND {
+            if m.state.burrow<2.5 && dist>2.5 && matches!(w.get(t,w.surface_height(t)),world::SAND|world::RED_SAND) {
                 let q=m.body.translate(w,m.state.heading*speed*dt);
                 m.state.heading=q*m.state.heading;
                 m.body.y=w.surface_height(m.body.tile) as f32+0.55;

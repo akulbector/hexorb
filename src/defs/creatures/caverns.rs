@@ -15,7 +15,7 @@ pub(super) const POOLSKIP: CreatureDef = denizen("Poolskip", &[
     pair([0.15,0.35,0.23],[0.055,0.055,0.06],GOLD),
     pair([0.15,0.36,0.29],[0.025,0.04,0.01],EYE),
     limb([0.2,0.08,-0.13],[0.09,0.08,0.15],MOSS,1.),
-    limb([0.17,0.055,0.19],[0.04,0.05,0.08],LICHEN,-1.),
+    limb([0.17,0.05,0.19],[0.04,0.05,0.08],LICHEN,-1.),
 ], &[(POD,1,0.5)]);
 
 pub(super) const LIMECRAWLER: CreatureDef = denizen("Limecrawler", &[
