@@ -1,7 +1,10 @@
 //! Hives. Every few seconds the host looks for hives near each player and
 //! lets a bee out of each one by day in fair weather, up to `BEES_OUT` at
 //! a time (`mobs::bee` flies them). A bee that comes back with pollen adds
-//! honey to its hive, which is kept in the hive block's state.
+//! honey to its hive, which is kept in the hive block's state. A player
+//! empties a full hive with the right button. Smoke from a held smoke pot
+//! or a fire just below keeps its bees calm; without it they and a few
+//! more that rush out get angry and sting.
 use super::*;
 use crate::defs::creatures::{HIVES, HONEY_FULL};
 
@@ -16,6 +19,12 @@ const ABOVE: i32 = 12;
 pub(super) const BEES_OUT: usize = 3;
 /// Bees stay in when the weather is wetter than this.
 const FOUL: f32 = 0.35;
+/// What a full hive gives.
+const TAKE: [(Item, u32); 2] = [(craft::HONEY, 2), (craft::HONEYCOMB, 1)];
+/// Bees that rush out of a hive emptied without smoke.
+const GUARDS: usize = 3;
+/// A fire this many cells below a hive or nearer calms its bees.
+const SMOKE_RISE: i32 = 3;
 
 #[derive(Default)]
 pub struct Hives {
@@ -24,6 +33,25 @@ pub struct Hives {
 
 pub(super) fn is_hive(b: world::Block) -> bool {
     HIVES.contains(&b)
+}
+
+/// True if `v` is a hive full of honey.
+pub(super) fn full_hive(v: world::Voxel) -> bool {
+    is_hive(v.block()) && v.state() >= HONEY_FULL
+}
+
+/// True if smoke from a fire below rises to the hive at `(t, k)` through
+/// open cells.
+fn smoked(w: &World, (t, k): Cell) -> bool {
+    for b in (1..=SMOKE_RISE).map(|d| w.get(t, k - d)) {
+        if b.def().smokes {
+            return true;
+        }
+        if b.is_solid() {
+            return false;
+        }
+    }
+    false
 }
 
 /// The air cell that bees of the hive at `(t, k)` use as a door: the cell
@@ -68,6 +96,35 @@ impl realm::Realm {
                 self.mobs.release_bee(&self.world, hive, door);
             }
         }
+    }
+
+    /// Empty the full hive at `cell` into `inv`, for the player at `body`
+    /// holding slot `slot`. Without smoke the hive's bees get angry.
+    pub(super) fn collect_hive(&mut self, creative: bool, inv: &mut Inventory, slot: usize, body: &player::Body, cell: Cell) -> bool {
+        let v = self.world.voxel(cell.0, cell.1);
+        if !full_hive(v) || slot >= craft::HOTBAR_SLOTS || !farm::in_reach(&self.world, body, cell) {
+            return false;
+        }
+        let fire = smoked(&self.world, cell);
+        let pot = inv.hotbar_item(slot).def().calms;
+        if pot && !fire && !creative {
+            inv.damage_slot(slot, 1);
+        }
+        for (item, n) in TAKE {
+            for _ in 0..inv.add(item, n) {
+                self.drops.mined(&self.world, cell, item, body.dir);
+            }
+        }
+        self.world.set_edit(cell.0, cell.1, world::Voxel::new(v.block(), 0));
+        if !(pot || fire) {
+            if let Some(door) = door(&self.world, cell) {
+                for _ in 0..GUARDS {
+                    self.mobs.release_bee(&self.world, cell, door);
+                }
+            }
+            self.mobs.anger_bees(&self.world, cell);
+        }
+        true
     }
 
     /// A bee went back into the hive at `(t, k)`; pollen adds honey.
@@ -132,5 +189,66 @@ mod tests {
             g.update_mobs(1.0 / 60.0, false);
         }
         assert_eq!(g.realm.world.voxel(hive.0, hive.1).state(), HONEY_FULL, "a hive fills up and no further");
+    }
+
+    /// The hive of `hive_game` full of honey and the player holding `item`.
+    fn full(item: Item) -> (Game, Cell) {
+        let (mut g, hive) = hive_game();
+        g.realm.world.set_edit(hive.0, hive.1, world::Voxel::new(world::WILD_HIVE, HONEY_FULL));
+        g.inv = Inventory::new();
+        g.inv.add(item, 1);
+        g.hotbar = 0;
+        (g, hive)
+    }
+
+    fn collect(g: &mut Game, hive: Cell) -> bool {
+        g.realm.collect_hive(false, &mut g.inv, 0, &g.player.body, hive)
+    }
+
+    /// Health the player loses in `secs` seconds of play.
+    fn stung(g: &mut Game, secs: f32) -> f32 {
+        let before = g.player.health;
+        for _ in 0..(secs * 60.0) as usize {
+            g.update_mobs(1.0 / 60.0, false);
+        }
+        before - g.player.health
+    }
+
+    fn took(g: &Game) -> (u32, u32) {
+        (g.inv.count(craft::HONEY), g.inv.count(craft::HONEYCOMB))
+    }
+
+    #[test]
+    fn a_smoke_pot_keeps_the_bees_calm_while_a_full_hive_is_emptied() {
+        let (mut g, hive) = full(craft::SMOKE_POT);
+        g.realm.world.set_edit(hive.0, hive.1, world::Voxel::new(world::WILD_HIVE, HONEY_FULL - 1));
+        assert!(!collect(&mut g, hive), "a hive that is not full gives nothing");
+        g.realm.world.set_edit(hive.0, hive.1, world::Voxel::new(world::WILD_HIVE, HONEY_FULL));
+        stung(&mut g, 4.0);
+        assert!(collect(&mut g, hive));
+        assert_eq!(took(&g), (2, 1));
+        assert_eq!(g.realm.world.voxel(hive.0, hive.1).state(), 0);
+        let pot = g.inv.slot(0).unwrap();
+        assert_eq!(pot.durability, craft::SMOKE_POT.def().durability - 1, "the pot wears");
+        assert_eq!(stung(&mut g, 8.0), 0.0, "calm bees do not sting");
+    }
+
+    #[test]
+    fn emptying_a_hive_without_smoke_makes_its_bees_sting() {
+        let (mut g, hive) = full(NOTHING);
+        assert!(collect(&mut g, hive));
+        assert_eq!(took(&g), (2, 1));
+        assert!(g.realm.mobs.bees_out(hive) >= GUARDS, "guards rush out");
+        assert!(stung(&mut g, 10.0) > 0.0, "angry bees sting");
+    }
+
+    #[test]
+    fn a_fire_below_the_hive_calms_the_bees() {
+        let (mut g, hive) = full(NOTHING);
+        g.realm.world.set_edit(hive.0, hive.1 - 3, world::PITCH_TORCH);
+        assert!(collect(&mut g, hive));
+        assert_eq!(took(&g), (2, 1));
+        assert_eq!(g.realm.mobs.bees_out(hive), 0, "no guards come out");
+        assert_eq!(stung(&mut g, 8.0), 0.0);
     }
 }

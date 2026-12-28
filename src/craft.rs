@@ -326,6 +326,8 @@ mod tests {
                 for b in crate::defs::biomes::BIOMES.iter().filter(|b| b.fish != NOTHING) {progress|=have.insert(b.fish);}
             }
             if have.contains(&FLASK_EMPTY) { progress |= have.insert(WATER_FLASK); }
+            // emptying a full wild hive gives honey as well as comb
+            if have.contains(&HONEYCOMB) { progress |= have.insert(HONEY); }
             if have.contains(&CORAL_ROSE) { progress |= have.insert(CORAL_DEAD); }
             if have.contains(&SEA_SPONGE) { progress |= have.insert(WET_SPONGE); }
             if have.contains(&BUCKET) {

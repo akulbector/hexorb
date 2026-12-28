@@ -53,6 +53,7 @@ pub(super) const ROW_LIGHTNING_ROD_LIT: BlockDef = BlockDef {
 pub(super) const ROW_SPARK_FIRE: BlockDef = BlockDef {
     name: "Storm fire",
     light: 13,
+    smokes: true,
     scalds: 3.0,
     tick: Some((90, 60, Tick::Burnout(AIR))),
     look: Look::flat([1.0, 0.56, 0.12]).with(Pattern::Plant, [1.0, 0.92, 0.42], [14.0, 0.0, 0.0]).glowing(),

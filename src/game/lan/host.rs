@@ -400,7 +400,7 @@ impl Game {
                     if self.realm.mobs.tie(&self.realm.world, body, mobs::owner_key(&c.name), at) { return; }
                     if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
-                    } else {
+                    } else if !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at) {
                         crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
                     }
                 }

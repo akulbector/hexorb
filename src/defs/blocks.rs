@@ -160,6 +160,8 @@ pub struct BlockDef {
     /// the light of a journey that leads to this realm, as a gate's does;
     /// well light leads wherever its realm's wells lead (`RealmDef::wells_to`)
     pub leads: Option<RealmId>,
+    /// a fire whose smoke calms the bees of a hive up to three cells above
+    pub smokes: bool,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -228,6 +230,7 @@ const SOLID: BlockDef = BlockDef {
     forge: None,
     submerged: false,
     leads: None,
+    smokes: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.

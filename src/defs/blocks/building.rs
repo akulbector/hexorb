@@ -67,6 +67,7 @@ pub(super) const ROW_PITCH_TORCH: BlockDef = BlockDef {
     name: "Pitch torch",
     drop: Some(items::PITCH_TORCH),
     light: 13,
+    smokes: true,
     fixture: Some(Fixture { stem: (0.05, 0.42), head: (0.08, 0.13), stem_look: LOG }),
     look: Look::flat([1.0, 0.66, 0.22]).with(Pattern::Molten, [1.0, 0.86, 0.45], [0.0; 3]).glowing(),
     colour: [1.0, 0.66, 0.22],

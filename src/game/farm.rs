@@ -70,7 +70,9 @@ impl Game {
         let block = self.realm.world.get(cell.0, cell.1).def();
         // a guest does not know its own key, so the host decides
         let tie = block.rail && (self.role.is_guest() || self.realm.mobs.leads(mobs::owner_key("")));
+        let hive = bees::full_hive(self.realm.world.voxel(cell.0, cell.1));
         let field_use = tie
+            || hive
             || block.gate
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
@@ -93,6 +95,10 @@ impl Game {
         } else if tie {
             self.realm.mobs.tie(&self.realm.world, &self.player.body, mobs::owner_key(""), cell);
             self.audio.play(Sfx::Place);
+        } else if hive {
+            if self.realm.collect_hive(self.creative, &mut self.inv, self.hotbar, &self.player.body, cell) {
+                self.audio.play(Sfx::Place);
+            }
         } else if use_in_mode(self.creative,
             &mut self.realm.world,
             &mut self.inv,
@@ -129,6 +135,12 @@ pub(super) fn use_in_mode(creative: bool, w: &mut World, inv: &mut Inventory, sl
     }
 }
 
+/// True if cell `(t, k)` is near enough to `body` to be used.
+pub(super) fn in_reach(w: &World, body: &player::Body, (t, k): Cell) -> bool {
+    let target = w.grid.center(t) * w.spec().radius(k as f32 + 0.5);
+    target.distance(body.world_at(w.spec(), 1.5)) <= 7. * (w.spec().radius(body.y + 1.) - w.spec().radius(body.y))
+}
+
 pub(super) fn use_cell(
     w: &mut World,
     inv: &mut Inventory,
@@ -142,10 +154,7 @@ pub(super) fn use_cell(
     {
         return false;
     }
-    let target = w.grid.center(t) * w.spec().radius(k as f32 + 0.5);
-    if target.distance(body.world_at(w.spec(), 1.5))
-        > 7. * (w.spec().radius(body.y + 1.) - w.spec().radius(body.y))
-    {
+    if !in_reach(w, body, (t, k)) {
         return false;
     }
     let item = inv.hotbar_item(slot);

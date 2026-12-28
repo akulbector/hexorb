@@ -18,6 +18,8 @@ const LOST: f32 = 30.0;
 const RAGE_SPEED: f32 = 1.5;
 /// An angry bee chases players up to this many blocks away.
 const CHASE: f32 = 16.0;
+/// Bees this many blocks from a robbed hive get angry too.
+const ANGER_RANGE: f32 = 8.0;
 /// How near a bee must come to a place to be there, across and up.
 const NEAR: f32 = 0.45;
 const NEAR_UP: f32 = 0.5;
@@ -140,6 +142,16 @@ impl Mobs {
         let i = self.spawn(w, Kind::Bee, w.grid.center(door.0), door.1 as f32 + LIFT);
         self.list[i].state.bee = Trip { home: Some(hive), door, ..Default::default() };
         i
+    }
+
+    /// Make the bees of the hive at `hive`, and every bee near it, angry.
+    pub fn anger_bees(&mut self, w: &World, hive: (u32, i32)) {
+        let at = w.grid.center(hive.0);
+        for m in self.list.iter_mut().filter(|m| m.state.kind == Kind::Bee) {
+            if m.state.bee.home == Some(hive) || w.spec().blocks_between(m.body.dir, at) <= ANGER_RANGE {
+                m.state.anger = deep::ANGER;
+            }
+        }
     }
 }
 

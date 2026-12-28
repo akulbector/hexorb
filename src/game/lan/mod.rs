@@ -34,6 +34,8 @@ mod movement;
 mod smoke;
 mod wells_net;
 #[cfg(test)]
+mod bee_tests;
+#[cfg(test)]
 mod big_tests;
 #[cfg(test)]
 mod boss_tests;

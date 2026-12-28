@@ -168,6 +168,8 @@ pub struct ItemDef {
     pub glides: bool,
     /// held, it points at the nearest heart gate or the keep (game::gates)
     pub seeks: bool,
+    /// held, it calms bees while their hive is emptied (game::bees)
+    pub calms: bool,
 }
 
 pub mod tonics;
@@ -201,6 +203,7 @@ const PLAIN: ItemDef = ItemDef {
     map_scale: None,
     glides: false,
     seeks: false,
+    calms: false,
 };
 
 const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
@@ -681,6 +684,8 @@ items! {
     402 HONEYCOMB bees::HONEYCOMB;
     403 PLACE_WILD_HIVE bees::PLACE_WILD_HIVE;
     404 CALL_BEE bees::CALL_BEE;
+    405 HONEY bees::HONEY;
+    406 SMOKE_POT bees::SMOKE_POT;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
@@ -765,7 +770,7 @@ pub fn check() -> Result<(), String> {
                     ensure!(t.speeds.iter().any(|(c, s)| *c == t.class && *s > 1.0), "{n}: a tool digs its own class faster");
                 }
             }
-            None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some() || d.shield, "{n}: unexpected durability"),
+            None => ensure!(d.durability == 0 || d.draw > 0.0 || d.wear.is_some() || d.shield || d.calms, "{n}: unexpected durability"),
         }
         if d.draw > 0.0 {
             ensure!(d.max_stack == 1 && (d.durability > 0 || d.tonic.is_some_and(|t| t.thrown)) && d.tool.is_none(), "{n}: a launcher does not stack and wears out");

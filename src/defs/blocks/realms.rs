@@ -33,13 +33,13 @@ pub(super) const ROW_WELL_LIGHT: BlockDef = BlockDef {name:"Well light",..WELL_L
 pub(super) const ROW_BRAZIER: BlockDef = BlockDef {name:"Brazier",hardness:UNBREAKABLE,light:5,kindle:Some((items::CINDER,BRAZIER_LIT)),look:Look::flat([0.20,0.07,0.04]).with(Pattern::Molten,[0.85,0.36,0.10],[0.;3]).glowing(),colour:[0.22,0.17,0.15],sound:Sound::Stone,..SOLID};
 
 // a lit brazier burns for 1200 steps, twenty seconds
-pub(super) const ROW_BRAZIER_LIT: BlockDef = BlockDef {name:"Lit brazier",hardness:UNBREAKABLE,light:14,tick:Some((1200,0,Tick::Burnout(BRAZIER))),look:Look::flat([0.95,0.40,0.10]).with(Pattern::Molten,[1.0,0.80,0.36],[0.;3]).glowing(),colour:[0.95,0.40,0.10],sound:Sound::Stone,..SOLID};
+pub(super) const ROW_BRAZIER_LIT: BlockDef = BlockDef {smokes:true,name:"Lit brazier",hardness:UNBREAKABLE,light:14,tick:Some((1200,0,Tick::Burnout(BRAZIER))),look:Look::flat([0.95,0.40,0.10]).with(Pattern::Molten,[1.0,0.80,0.36],[0.;3]).glowing(),colour:[0.95,0.40,0.10],sound:Sound::Stone,..SOLID};
 
-pub(super) const ROW_BRAZIER_KINDLED: BlockDef = BlockDef {name:"Kindled brazier",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.70,0.25]).with(Pattern::Molten,[1.0,0.93,0.62],[0.;3]).glowing(),colour:[1.0,0.70,0.25],sound:Sound::Stone,..SOLID};
+pub(super) const ROW_BRAZIER_KINDLED: BlockDef = BlockDef {smokes:true,name:"Kindled brazier",hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.70,0.25]).with(Pattern::Molten,[1.0,0.93,0.62],[0.;3]).glowing(),colour:[1.0,0.70,0.25],sound:Sound::Stone,..SOLID};
 
 pub(super) const ROW_HEARTH: BlockDef = BlockDef {name:"Cold hearth",hardness:UNBREAKABLE,look:Look::speckle([0.30,0.12,0.12],0.75,0.35).with(Pattern::Flecks,[0.62,0.24,0.16],[0.;3]),colour:[0.30,0.12,0.12],sound:Sound::Stone,..SOLID};
 
-pub(super) const ROW_HEARTH_LIT: BlockDef = BlockDef {name:"Kindled hearth",forge:Some((items::CINDER,items::HEARTH_EMBER)),hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.52,0.20]).with(Pattern::Molten,[1.0,0.95,0.70],[0.;3]).glowing(),colour:[1.0,0.52,0.20],sound:Sound::Stone,..SOLID};
+pub(super) const ROW_HEARTH_LIT: BlockDef = BlockDef {smokes:true,name:"Kindled hearth",forge:Some((items::CINDER,items::HEARTH_EMBER)),hardness:UNBREAKABLE,light:15,look:Look::flat([1.0,0.52,0.20]).with(Pattern::Molten,[1.0,0.95,0.70],[0.;3]).glowing(),colour:[1.0,0.52,0.20],sound:Sound::Stone,..SOLID};
 
 // Hollowheart (world/hollow.rs) and the heart gates of Cinderdeep.
 pub(super) const ROW_CHALKSTONE: BlockDef = BlockDef { name: "Chalkstone", drop: Some(items::CHALKSTONE), hardness: 2.2, tool: ToolClass::Pick, min_tier: 1,
