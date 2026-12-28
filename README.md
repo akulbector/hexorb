@@ -194,7 +194,7 @@ Hex rails auto-join across all six directions into straight runs, gentle curves,
 
 ## Playing on a LAN
 
-Both computers must be on the same local network and run the same version of the game.
+Both computers must be on the same local network and run the same version of the game (network protocol 31). New worlds use world generator 14 and save as HEXW0011.
 
 1. One player picks **Host LAN**. Open **H** for the address and player list.
 2. The other picks **Join LAN** and chooses the game from the list. If the list stays empty, type the host's address.
@@ -217,7 +217,7 @@ cargo run --release -- --join 192.168.1.20 --name Bob
 ## Testing
 
 ```sh
-cargo test                        # 516 tests
+cargo test                        # 578 tests
 cargo run -- --smoke-test         # scripted single-player run, no window, saves screenshots, exits
 cargo run -- --smoke-test-net     # a host and a guest on this machine over loopback; the guest ends in Cinderdeep; no window
 cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit each biome, walk, kindle the hearth, come back up, then save there, reload and die; then open a heart gate, visit Hollowheart's biomes and creatures, beat the Heartkeeper, watch the ending, glide, go home, save and reload (core_*.png); no window
