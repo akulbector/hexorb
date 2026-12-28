@@ -103,6 +103,7 @@ impl Game {
                 }
             }
         }
+        if self.creative { players.clear(); }
         players.retain(|p| spec.blocks_between(p.0, centre) <= LEASH + NOTICE);
         let residents: Vec<(Vec3, u32)> = self.realm.courts.records.get(&raid.court).map_or(Vec::new(), |town| {
             town.people
@@ -331,6 +332,30 @@ mod tests {
             g.move_player(&input, dt, false);
         }
         Err(0)
+    }
+
+    #[test]
+    fn watching_a_raid_costs_residents_and_earns_no_reward() {
+        for waves in [3, 4] {
+            let (mut g, t) = super::super::raid::tests::court_game();
+            let people = g.realm.courts.records[&t].people;
+            let initial = people.iter().filter(|&&id| id != 0).count();
+            g.creative = true;
+            g.inv = Inventory::new();
+            g.realm.courts.raid = Some(Raid::start(t, g.player.body.y.floor() as i32 - 1, waves));
+            for _ in 0..(180. / STEP) as usize {
+                let sun = g.sun_dir();
+                g.realm.courts.step(&mut g.realm.world, &mut g.realm.mobs, &mut g.realm.storage, &[&g.player.body], (sun, 0.), STEP);
+                g.update_mobs(STEP, false);
+                g.update_shots(STEP);
+                g.step_raids(STEP);
+                g.sim_steps += 1;
+                if g.realm.courts.raid.is_none() { break; }
+            }
+            let left = people.iter().filter(|&&id| id != 0 && g.realm.mobs.index_of(id).is_some()).count();
+            assert!(left < initial, "{left} of {initial} survived");
+            assert_eq!(g.inv.count(craft::GLIMMER), 0);
+        }
     }
 
     #[test]

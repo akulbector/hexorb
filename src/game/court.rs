@@ -354,18 +354,19 @@ impl Courts {
                 .entry(id)
                 .or_insert_with(|| Court::settle(w, m, storage, s));
             let light = w.grid.center(id).dot(sun);
+            // Raiders head for the nearest resident. Protect the resident
+            // in immediate reach even when someone else is closer to the bell.
+            let exposure = |i: usize| {
+                let dir = m.list[i].body.dir;
+                raiding.iter().filter_map(|id| self.indices.get(id))
+                    .map(|&j| dir.dot(m.list[j].body.dir))
+                    .reduce(f32::max).unwrap_or_else(|| dir.dot(w.grid.center(id)))
+            };
             let target = town
                 .people
                 .iter()
                 .filter_map(|id| self.indices.get(id).copied())
-                .max_by(|&a, &b| {
-                    let center = w.grid.center(id);
-                    m.list[a]
-                        .body
-                        .dir
-                        .dot(center)
-                        .total_cmp(&m.list[b].body.dir.dot(center))
-                });
+                .max_by(|&a, &b| exposure(a).total_cmp(&exposure(b)));
             let alarm = defend(w, m, s, target);
             town.alarm_timer = (town.alarm_timer - INTERVAL).max(0.0);
             town.favor_timer = (town.favor_timer - INTERVAL).max(0.0);
@@ -453,10 +454,17 @@ fn defend(w: &World, m: &mut Mobs, s: Site, target: Option<usize>) -> bool {
             }
         }
         if armed && (focused || d < 10.) {
-            // Raiders wear iron, so the lamp burns them a quarter as much and
-            // a raid still has to be fought.
-            let share = if intruder.state.kind.raider() { 0.25 } else { 1.0 };
-            intruder.state.health -= share * if focused { 3.2 } else { 1.6 };
+            // The ward scorches raid armour until the metal shields
+            // the wearer. A player can finish the fight.
+            let raider = intruder.state.kind.raider();
+            let damage = if focused { 3.2 } else { 1.6 };
+            if raider {
+                let remaining = (intruder.state.health - 4.).max(0.);
+                if remaining == 0. { continue; }
+                intruder.state.health -= remaining.min(damage * 0.25);
+            } else {
+                intruder.state.health -= damage;
+            }
             intruder.state.hurt_flash = 0.14;
         }
     }
