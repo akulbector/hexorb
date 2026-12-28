@@ -103,30 +103,51 @@ impl World {
             self.schedule(self.cell_index(t, k), v);
         }
     }
+    /// Trunk height used when a sapling grows into a tree: at least 5 when
+    /// the biome allows it so a player standing beside the sapling has two
+    /// layers of headroom under the crown.
+    fn sapling_height(spec: &crate::defs::biomes::TreeSpec) -> i32 {
+        spec.min_height.max(5).min(spec.max_height)
+    }
     /// True if growing the sapling at (t, k) would enclose `body` in its trunk
     /// or crown leaves.
     pub fn sapling_blocks_body(&self, t: u32, k: i32, body: &crate::player::Body) -> bool {
+        use crate::defs::biomes::CrownShape;
         let Some((_, _, Tick::Tree(home))) = self.get(t, k).def().tick else {
             return false;
         };
         let Some(spec) = home.def().trees.first() else {
             return false;
         };
-        let height = spec.min_height;
+        let height = Self::sapling_height(spec);
         let top = k - 1 + height;
         if (k..=top).any(|h| body.intersects_cell(self, t, h)) {
             return true;
         }
-        let lo = (top - 3).max(1);
-        let hi = (top + 2).min(self.spec().layers - 1);
-        for n in self.grid.ring(t, 2) {
-            for h in lo..=hi {
-                if self.get(n, h) == AIR && body.intersects_cell(self, n, h) {
-                    return true;
+        let r1 = self.grid.ring(t, 1);
+        let r2 = self.grid.ring(t, 2);
+        let layers = self.spec().layers;
+        let hits = |tiles: &[u32], dy_lo: i32, dy_hi: i32| -> bool {
+            for dy in dy_lo..=dy_hi {
+                let h = top + dy;
+                if h <= 0 || h >= layers {
+                    continue;
+                }
+                for &n in tiles {
+                    if self.get(n, h) == AIR && body.intersects_cell(self, n, h) {
+                        return true;
+                    }
                 }
             }
+            false
+        };
+        match spec.shape {
+            CrownShape::Broad => hits(&r2, -2, -1) || hits(&r1, 0, 1) || hits(&[t], 2, 2),
+            CrownShape::Spire => hits(&r2, -3, -2) || hits(&r1, -1, 0) || hits(&[t], 1, 2),
+            CrownShape::Umbrella => hits(&r2, 0, 0) || hits(&r1, 1, 1),
+            CrownShape::Droop => hits(&r2, -2, 0) || hits(&r1, 1, 1),
+            CrownShape::Prism => hits(&r2, -1, -1) || hits(&r1, 0, 0) || hits(&[t], 1, 2),
         }
-        false
     }
     /// Grow the sapling at (t, k) into a tree of its home biome now, if it
     /// stands on soil in light with room above. True if it grew.
@@ -137,7 +158,7 @@ impl World {
         let Some(spec) = home.def().trees.first() else {
             return false;
         };
-        let height = spec.min_height;
+        let height = Self::sapling_height(spec);
         if !(self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR)) {
             return false;
         }
