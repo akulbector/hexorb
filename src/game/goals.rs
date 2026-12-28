@@ -93,6 +93,11 @@ pub(super) fn decode(data: &[u8]) -> Result<HashMap<String, u64>, String> {
     Ok(out)
 }
 
+/// The tool tier of `item`, 0 for anything that is not a tool.
+fn tier(item: craft::Item) -> u8 {
+    item.def().tool.map_or(0, |t| t.tier)
+}
+
 /// Goal bits that can be inferred directly from items carried in `inv`.
 pub(super) fn inventory_bits(inv: &Inventory) -> u64 {
     let mut bits = 0u64;
@@ -103,12 +108,12 @@ pub(super) fn inventory_bits(inv: &Inventory) -> u64 {
         if matches!(item, craft::LOG | craft::PLANKS) {
             mark(gd::FIRST_LOG);
         }
-        if let Some(t) = def.tool {
+        if def.tool.is_some() {
             mark(gd::FIRST_TOOL);
-            if t.tier >= 1 {
+            if tier(item) >= tier(craft::STONE_PICK) {
                 mark(gd::STONE_AGE);
             }
-            if t.tier >= 3 {
+            if tier(item) >= tier(craft::GLIMMER_PICK) {
                 mark(gd::GLIMMER_TOOL);
             }
         }
@@ -403,6 +408,85 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What earns each goal: carrying an item, or an event elsewhere in the
+    /// game that no carried item stands in for.
+    enum Trigger {
+        Item(craft::Item),
+        Event,
+    }
+
+    fn trigger(goal: u8) -> Trigger {
+        use Trigger::*;
+        match goal {
+            gd::FIRST_LOG => Item(craft::LOG),
+            gd::FIRST_TOOL => Item(craft::WOOD_PICK),
+            gd::STONE_AGE => Item(craft::STONE_PICK),
+            gd::FIRST_FURNACE => Item(craft::FURNACE),
+            gd::COPPER_BAR => Item(craft::COPPER_BAR),
+            gd::IRON_BAR => Item(craft::IRON_BAR),
+            gd::IRON_ARMOUR => Item(craft::IRON_CUIRASS),
+            gd::GLIMMER_TOOL => Item(craft::GLIMMER_PICK),
+            gd::FIRST_CRATE => Item(craft::CRATE),
+            gd::FIRST_BED => Item(craft::BED),
+            gd::FIRST_CROP => Item(craft::GRAIN),
+            gd::COMPOST_BIN => Item(craft::COMPOST),
+            gd::HARVEST_HONEY => Item(craft::HONEY),
+            gd::FIRST_STEEPER => Item(craft::STEEPER),
+            gd::BREW_TONIC => Item(crate::defs::items::tonics::plain(crate::effects::Effect::Mend)),
+            gd::FIRST_CHART => Item(craft::CHART),
+            gd::DIVING_HELM => Item(craft::DIVING_HELM),
+            gd::SIGNAL_WIRE => Item(craft::WIRE),
+            gd::FIRST_FUNNEL => Item(craft::FUNNEL),
+            gd::FIRST_READER => Item(craft::READER),
+            gd::COURT_CROWN => Item(craft::DELVING_BELL),
+            gd::KINDLE_HEARTH => Item(craft::HEARTH_EMBER),
+            gd::HEARTSTONE_GEAR => Item(craft::HEARTSTONE),
+            gd::CRAFT_HEARTKEY => Item(craft::HEARTKEY),
+            gd::DEFEAT_KEEPER => Item(craft::KEEPER_TROPHY),
+            _ => Event,
+        }
+    }
+
+    fn bits_of(item: craft::Item) -> u64 {
+        let mut inv = Inventory::new();
+        inv.add(item, 1);
+        inventory_bits(&inv)
+    }
+
+    #[test]
+    fn every_goal_is_earned_by_its_own_trigger_and_nothing_earlier() {
+        let items: Vec<craft::Item> = (1..).map_while(craft::Item::known).collect();
+        for goal in &GOALS {
+            let bit = 1u64 << goal.id;
+            match trigger(goal.id) {
+                Trigger::Item(item) => {
+                    assert_ne!(bits_of(item) & bit, 0, "goal {} is not earned by {}", goal.id, item.name());
+                    // The triggers of the goals before it in its row do not earn it.
+                    for earlier in GOALS.iter().filter(|e| e.row == goal.row && e.col < goal.col) {
+                        if let Trigger::Item(e) = trigger(earlier.id) {
+                            assert_eq!(bits_of(e) & bit, 0, "{} earns goal {} early", e.name(), goal.id);
+                        }
+                    }
+                }
+                Trigger::Event => {
+                    for &item in &items {
+                        assert_eq!(bits_of(item) & bit, 0, "carrying {} earns event goal {}", item.name(), goal.id);
+                    }
+                }
+            }
+        }
+        // Tool tiers: wood earns no stone goal, and iron earns no glimmer goal.
+        let stone = 1u64 << gd::STONE_AGE;
+        let glimmer = 1u64 << gd::GLIMMER_TOOL;
+        assert_eq!(bits_of(craft::WOOD_PICK) & stone, 0);
+        assert_eq!(bits_of(craft::WOOD_SWORD) & stone, 0);
+        for iron in [craft::IRON_PICK, craft::IRON_SWORD, craft::COPPER_PICK] {
+            assert_eq!(bits_of(iron) & glimmer, 0, "{} earns the glimmer goal", iron.name());
+        }
+        assert_ne!(bits_of(craft::COPPER_PICK) & stone, 0);
+        assert_ne!(bits_of(craft::CORESTONE_PICK) & glimmer, 0);
+    }
 
     #[test]
     fn goals_earn_toast_save_and_sync_to_guests() {
