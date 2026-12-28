@@ -1,0 +1,66 @@
+//! Frames, stands and pots between a host and a guest.
+
+use super::tests::*;
+use super::*;
+use crate::defs::blocks::HEX_FRAME;
+
+/// A frame on a new stone wall in cell `at`, which must have a neighbour
+/// free for the wall.
+fn hang(h: &mut Game, at: (u32, i32)) {
+    let wall = h.realm.world.grid.neighbors(at.0)[0];
+    h.realm.world.set_edit(wall, at.1, world::STONE);
+    let state = h.realm.world.frame_state_at(at, (wall, at.1)).unwrap();
+    h.realm.world.set_edit(at.0, at.1, world::Voxel::new(HEX_FRAME, state));
+}
+
+#[test]
+fn a_guest_sees_frames_filled_by_the_host_and_fills_and_empties_them() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Shower", flat_world());
+    step_all(&mut [&mut h, &mut g], 120);
+    let ring = h.realm.world.grid.ring(g.player.body.tile, 2);
+    let (first, second) = ((ring[8], 101), (ring[14], 101));
+    hang(&mut h, first);
+    hang(&mut h, second);
+    h.player = crate::player::Player::new(&h.realm.world, g.player.up(), g.player.body.y);
+    h.inv.add(craft::IRON_SWORD, 1);
+    h.hotbar = 0;
+    h.target = Some((first, None));
+    assert!(h.use_display_block(false));
+    settle(&mut [&mut h, &mut g]);
+    let sword = g.realm.storage.slots_at(first, 1)[0];
+    assert_eq!(sword.map(|s| s.item), Some(craft::IRON_SWORD), "the guest sees the host's sword in the frame");
+    assert!(g.shows(first));
+
+    h.give_guest_item(1, craft::GLIMMER, 3);
+    settle(&mut [&mut h, &mut g]);
+    g.hotbar = g.inv.find_in_hotbar(craft::GLIMMER).unwrap();
+    g.target = Some((second, None));
+    assert!(g.use_display_block(false));
+    settle(&mut [&mut h, &mut g]);
+    for game in [&h, &g] {
+        assert_eq!(game.realm.storage.slots_at(second, 1)[0], craft::Stack::new(craft::GLIMMER, 1), "both see the guest's glimmer");
+    }
+    assert_eq!(g.inv.count(craft::GLIMMER), 2);
+
+    assert!(g.hit_display(first));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.count(craft::IRON_SWORD), 1, "the guest took the sword");
+    assert!(!h.shows(first) && !g.shows(first));
+}
+
+#[test]
+fn a_guest_that_joins_later_sees_what_frames_hold() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let ring = h.realm.world.grid.ring(h.player.body.tile, 2);
+    let at = (ring[8], 101);
+    hang(&mut h, at);
+    h.realm.storage.ensure(at, 1).slots[0] = craft::Stack::new(craft::HONEY, 1);
+    let mut g = join(&mut h, &addr, "Late", flat_world());
+    step_all(&mut [&mut h, &mut g], 120);
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.realm.world.get(at.0, at.1), HEX_FRAME);
+    assert_eq!(g.realm.storage.slots_at(at, 1)[0], craft::Stack::new(craft::HONEY, 1));
+}

@@ -122,6 +122,7 @@ impl Game {
         self.library_shot(r);
         self.ui_pair(r, "stand");
         self.close_craft();
+        self.display_shot(r);
     }
 
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {

@@ -162,6 +162,8 @@ pub struct BlockDef {
     pub leads: Option<RealmId>,
     /// a fire whose smoke calms the bees of a hive up to three cells above
     pub smokes: bool,
+    /// shows an item or gear it holds (`defs::blocks::display`)
+    pub display: Option<Display>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -231,6 +233,7 @@ const SOLID: BlockDef = BlockDef {
     submerged: false,
     leads: None,
     smokes: false,
+    display: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -289,6 +292,8 @@ use super::biomes;
 
 mod bees;
 mod building;
+mod display;
+pub use display::*;
 mod circuits;
 mod plants;
 mod realms;
@@ -464,6 +469,7 @@ blocks! {
     165 WILD_HIVE bees::ROW_WILD_HIVE;
     166 HIVE_BOX bees::ROW_HIVE_BOX;
     167 HONEY_BLOCK bees::ROW_HONEY_BLOCK;
+    168 HEX_FRAME display::ROW_HEX_FRAME;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -552,7 +558,10 @@ pub fn check() -> Result<(), String> {
         ensure!(d.fluid.is_none() || (!d.solid && d.drop.is_none()), "{n}: fluids are not solid and drop nothing");
         ensure!(d.breakable() || d.drop.is_none(), "{n}: unbreakable blocks drop nothing");
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
-        ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot");
+        match d.display {
+            Some(Display::Frame) => ensure!(d.storage == 1 && !d.solid && d.fixture.is_none(), "{n}: a frame holds one item and hangs on a wall without being a fixture"),
+            None => ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot"),
+        }
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
         ensure!(d.shape == Shape::Full || (d.solid && !d.opaque && d.dim < BLOCKS_LIGHT), "{n}: half-height slabs and steps are solid non-opaque blocks");
         ensure!(!d.marker || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: marker posts are walk-through and let light pass");

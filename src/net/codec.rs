@@ -164,6 +164,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
         InvAction::Name { slot, id, name } => { w.u8(11); w.u8(slot); w.u32(id); w.str(name.as_str()); }
         InvAction::Use {slot,cell} => { w.u8(6); w.u8(slot); w.u64(cell); }
+        InvAction::Take { cell } => { w.u8(13); w.u64(cell); }
         InvAction::Swap { a, b } => {
             w.u8(1);
             w.u8(a);
@@ -193,6 +194,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        13 => Ok(InvAction::Take { cell: r.u64()? }),
         12 => Ok(InvAction::WriteBook { slot: hotbar(r)?, book: crate::craft::book::Book::read(r)? }),
         11 => {
             let (slot, id) = (hotbar(r)?, r.u32()?);

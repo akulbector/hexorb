@@ -38,6 +38,8 @@ mod bee_tests;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
+mod display_tests;
+#[cfg(test)]
 mod boss_tests;
 #[cfg(test)]
 mod fishing_tests;

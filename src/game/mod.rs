@@ -2,6 +2,7 @@ mod bees;
 mod bench;
 mod books;
 mod companions;
+mod display;
 mod experience;
 mod signs;
 mod riding;
@@ -283,6 +284,8 @@ struct Game {
     pickup_near: Vec<(f32, u16, usize)>,
     pickup_dirty: Vec<usize>,
     map_scratch: maps::MapScratch,
+    /// display blocks near the player that hold something (display.rs)
+    shown: display::Shown,
 }
 
 /// How a game starts.
@@ -480,6 +483,7 @@ impl Game {
             pickup_near: Vec::with_capacity(8),
             pickup_dirty: Vec::with_capacity(8),
             map_scratch: maps::MapScratch::default(),
+            shown: display::Shown::default(),
         };
         g.start_streaming();
         g.realm.world.changed.clear();

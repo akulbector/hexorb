@@ -82,6 +82,7 @@ impl Voxel {
         if d.gate && self.state()>1 {return None;}
         if crate::defs::creatures::HIVES.contains(&self.block()) && self.state() > crate::defs::creatures::HONEY_FULL {return None;}
         if d.fixture.is_some() && self.state() > if self.block() == SIGN { 12 } else { 6 } {return None;}
+        if d.display.is_some_and(|d| !d.accepts(self.state())) {return None;}
         match d.climb {
             Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,
             Some(Climb::Hang) if self.state() > 6 => return None,

@@ -151,6 +151,8 @@ pub enum InvAction {
     /// name creature `id` with the name tag in hotbar `slot`
     Name { slot: u8, id: u32, name: crate::mobs::Name },
     Use { slot:u8, cell:u64 },
+    /// take what the display block in `cell` shows (game::display)
+    Take { cell: u64 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },
     MoveOrSwap { from: u8, to: u8 },

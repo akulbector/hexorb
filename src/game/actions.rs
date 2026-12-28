@@ -172,6 +172,15 @@ impl Game {
             self.break_cart(cid);
             return;
         }
+        if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
+            && let Some((cell, _)) = self.target && self.hit_display(cell)
+        {
+            // the next press digs; holding on does not break the emptied block
+            self.pending_attack = false;
+            self.mouse_left = false;
+            self.hand_swing = 0.01;
+            return;
+        }
         if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
             && let Some((cell, _)) = self.target
         {
@@ -245,7 +254,7 @@ impl Game {
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);
-                if !b.def().breakable() || self.keep_guarded(cell) {
+                if !b.def().breakable() || self.keep_guarded(cell) || self.shows(cell) {
                     self.dig = None;
                 } else {
                     let held = self.held();
@@ -332,9 +341,10 @@ impl Game {
             return true;
         }
         if !self.creative && self.held().def().creative_only { return false; }
+        let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+        if self.use_display_block(shift) { return true; }
         if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
-            let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);
             let bench = b == world::FACET_BENCH || craft::is_station(b);
             if !shift && bench && !craft::station_in_reach(&self.realm.world, self.player.body.tile, self.player.body.y, hit) {
@@ -421,6 +431,8 @@ impl Game {
             self.realm.world.fixture_state(cell, hit).map(|s| {
                 if block == world::SIGN && s == 0 { 7 + self.realm.world.facing_edge(cell.0, self.player.body.dir) } else { s }
             })
+        } else if block.def().display == Some(world::Display::Frame) {
+            self.realm.world.frame_state_at(cell, hit)
         } else if let Some(kind) = block.def().climb {
             self.realm.world.climb_state(cell, hit, kind)
         } else if block.def().shape == world::Shape::Half {

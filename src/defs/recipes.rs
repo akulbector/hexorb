@@ -270,6 +270,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([PLANKS, PLANKS, PLANKS, PLANKS, HONEYCOMB, E, E], (HIVE_BOX, 1)),
     mix([HONEY, HONEY, HONEY, HONEY, E, E, E], (HONEY_BLOCK, 1)),
     mix([HONEY_BLOCK, E, E, E, E, E, E], (HONEY, 4)),
+    // six sticks round a leather back
+    pattern([LEATHER, STICK, STICK, STICK, STICK, STICK, STICK], HEX_FRAME),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

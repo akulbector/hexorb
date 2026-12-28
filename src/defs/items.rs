@@ -174,6 +174,7 @@ pub struct ItemDef {
 
 pub mod tonics;
 mod bees;
+mod display;
 mod rules;
 pub use rules::check;
 
@@ -690,6 +691,7 @@ items! {
     406 SMOKE_POT bees::SMOKE_POT;
     407 HIVE_BOX bees::HIVE_BOX;
     408 HONEY_BLOCK block_item("Honey block", blocks::HONEY_BLOCK);
+    409 HEX_FRAME display::HEX_FRAME;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

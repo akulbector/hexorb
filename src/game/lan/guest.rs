@@ -303,7 +303,7 @@ impl Game {
                 self.receive_lightning(Vec3::from(pos), Vec3::from(top), rod);
             }
             Msg::Moved { realm, dir, y } => self.guest_moved(realm, dir, y),
-            Msg::StoreContents { cell, slots } => self.guest_store_contents(cell, slots),
+            Msg::StoreContents { cell, slots } => if !self.guest_shown(cell, &slots) { self.guest_store_contents(cell, slots) },
             Msg::Refuse { reason } => {
                 if let Role::Guest(g) = &mut self.role {
                     g.lost = Some(reason);

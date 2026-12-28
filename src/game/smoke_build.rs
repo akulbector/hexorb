@@ -79,6 +79,32 @@ impl Game {
         assert!(self.inv_ui.reader.is_some());
     }
 
+    /// Display blocks with what they show (`build_display.png`).
+    pub(super) fn display_shot(&mut self, r: &mut Renderer) {
+        let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
+        let t = self.realm.world.grid.locate(dir);
+        let (along, front) = planet::tangent_frame(dir);
+        let k = y as i32;
+        for tile in self.realm.world.grid.ring(t, 5) {
+            self.realm.world.set_edit(tile, k - 1, world::PLANKS);
+            for h in k..k + 5 { self.realm.world.set_edit(tile, h, AIR); }
+        }
+        let wall = self.tiles_toward(t, -front, 1);
+        for tile in [wall, self.tiles_toward(wall, along, 1), self.tiles_toward(wall, -along, 1)] {
+            for h in k..k + 3 { self.realm.world.set_edit(tile, h, world::BRICK); }
+        }
+        let state = self.realm.world.frame_state_at((t, k + 1), (wall, k + 1)).expect("a frame hangs on the wall");
+        self.realm.world.set_edit(t, k + 1, world::Voxel::new(world::HEX_FRAME, state));
+        self.realm.storage.ensure((t, k + 1), 1).slots[0] = craft::Stack::new(craft::IRON_SWORD, 1);
+        self.shown.stale();
+        let camera = self.tiles_toward(t, front, 3);
+        self.stand_looking(camera, y, self.cell_point(t, y + 1.0));
+        self.sync_viewpoint_chunks(r, dir, y, true);
+        self.time = noon_at(dir);
+        self.outline_buf.clear();
+        self.render_shot(r, "build_display.png", false, false);
+    }
+
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
         let coffer_t = self.tiles_toward(t, north, 2);
         self.realm.world.set_edit(t, k, world::CRATE);

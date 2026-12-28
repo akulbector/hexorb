@@ -55,6 +55,9 @@ impl World {
             (v.state() <= 6 || (v.block() == SIGN && v.state() as usize <= 6 + self.grid.sides(t))) && self.holds(t, k, v.state())
         } else if let Some(kind) = v.block().def().climb {
             self.holds_climb(t, k, kind, v.state())
+        } else if v.block().def().display == Some(Display::Frame) {
+            let side = frame_side(v.state());
+            v.state() == frame_state(side, 0) && (side as usize) <= self.grid.sides(t) && self.holds(t, k, side)
         } else if v.block().def().marker {
             v.state() < MARKER_COLORS.len() as u8 && k >= 1 && self.get(t, k - 1).is_solid()
         } else if v.block().def().signal.is_some() {
@@ -117,6 +120,14 @@ impl World {
                     .find(|&s| self.holds_climb(t, k, Climb::Hang, s))
             }
         }
+    }
+
+    /// The state of a frame put in cell `at` while looking at block `hit`:
+    /// on the side of `hit` if it is a solid block beside `at`.
+    pub fn frame_state_at(&self, at: (u32, i32), hit: (u32, i32)) -> Option<u8> {
+        let (t, k) = at;
+        let side = self.grid.neighbors(t).iter().position(|&n| (n, k) == hit)? as u8 + 1;
+        self.holds(t, k, side).then_some(frame_state(side, 0))
     }
 
     /// The state of a fixture put in cell `at` while looking at block

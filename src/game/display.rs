@@ -1,0 +1,323 @@
+//! Blocks that show things. A Hex frame on a wall shows one item; a
+//! right-click puts one item from the held stack in and then turns it a
+//! sixth of a circle, and a hit takes it out.
+//!
+//! What a frame holds is a one-slot container in the realm's storage, so
+//! it is saved in `storage.bin` and spills when the frame breaks
+//! (`storage::drop_storage`). How far it is turned is in the block state.
+//! On a LAN the host decides. A guest asks with the use request to put an
+//! item in or turn it and with `InvAction::Take` to take it out. The host
+//! sends a frame's contents with `Msg::StoreContents` after the cell
+//! itself, and the guest keeps them in its own copy of the storage to draw
+//! them.
+
+use super::*;
+use crate::craft::Stack;
+use crate::defs::blocks::{frame_side, frame_state, frame_turn, Display, FRAME_TURNS};
+use crate::net::{Msg, StoreKey};
+
+/// Display blocks this many blocks away or nearer are drawn with what
+/// they hold.
+const SHOW_REACH: f32 = 48.0;
+/// Simulation steps between two looks through the storage for display
+/// blocks near the player.
+const LOOK_EVERY: u64 = 30;
+/// How far a player may be from a display block to use it, in blocks.
+const USE_REACH: f32 = 7.0;
+
+/// The display blocks near the player that hold something. They are
+/// found in the realm's storage every half second, or sooner after a
+/// change, so drawing them does not search the storage every frame.
+#[derive(Default)]
+pub(super) struct Shown {
+    cells: Vec<Cell>,
+    /// the simulation step of the last look, None to look again now
+    at: Option<u64>,
+}
+
+impl Shown {
+    pub(super) fn stale(&mut self) {
+        self.at = None;
+    }
+}
+
+/// What display cell `at` shows in its storage slots, if it has any.
+fn slots(realm: &realm::Realm, at: Cell) -> Option<Vec<Option<Stack>>> {
+    let d = realm.world.get(at.0, at.1).def();
+    (d.display.is_some() && d.storage > 0).then(|| realm.storage.slots_at(at, d.storage as usize))
+}
+
+/// The message that tells a guest what display cell `i` holds, if it
+/// holds things in storage.
+pub(super) fn contents_message(realm: &realm::Realm, i: world::Cell) -> Option<Msg> {
+    let at = realm.world.cell_of(i);
+    slots(realm, at).map(|slots| Msg::StoreContents { cell: at.into(), slots })
+}
+
+/// The messages that tell a guest what the display cells of region `r`
+/// hold.
+pub(super) fn region_contents(realm: &realm::Realm, r: u32) -> Vec<Msg> {
+    let mut cells: Vec<Cell> = realm.storage.boxes.keys()
+        .filter_map(|k| match *k { StoreKey::Block(at) if Grid::region_of(at.0) as u32 == r => Some(at), _ => None })
+        .collect();
+    cells.sort_unstable();
+    cells.into_iter().filter_map(|at| slots(realm, at).map(|slots| Msg::StoreContents { cell: at.into(), slots })).collect()
+}
+
+impl realm::Realm {
+    /// Whether `body` is near enough to display cell `at` to use it.
+    fn can_use_display(&self, body: &player::Body, at: Cell) -> Option<Display> {
+        let w = &self.world;
+        if !storage::in_reach(w, body, at, USE_REACH) { return None; }
+        w.get(at.0, at.1).def().display
+    }
+
+    /// Tell the guests what display cell `at` holds now.
+    fn shown_changed(&mut self, at: Cell) {
+        let i = self.world.cell_index(at.0, at.1);
+        if let Some(d) = &mut self.world.net_dirty { d.push(i); }
+    }
+
+    /// Use hotbar `slot` of `inv` on display cell `at` for a player at
+    /// `body`: put one item into an empty frame or turn the item in a
+    /// full one. False if nothing happened. In Creative the item is not
+    /// taken from the stack.
+    pub(super) fn use_display(&mut self, creative: bool, inv: &mut Inventory, slot: usize, body: &player::Body, at: Cell) -> bool {
+        if slot >= craft::HOTBAR_SLOTS { return false; }
+        let Some(display) = self.can_use_display(body, at) else { return false };
+        let v = self.world.voxel(at.0, at.1);
+        match display {
+            Display::Frame => {
+                if self.storage.slots_at(at, 1)[0].is_some() {
+                    let turn = (frame_turn(v.state()) + 1) % FRAME_TURNS;
+                    return self.world.set_edit(at.0, at.1, world::Voxel::new(v.block(), frame_state(frame_side(v.state()), turn)));
+                }
+                let one = if creative { inv.slot(slot).map(|s| Stack { count: 1, ..s }) } else { inv.take_from_slot(slot, 1) };
+                let Some(one) = one else { return false };
+                self.storage.ensure(at, 1).slots[0] = Some(one);
+            }
+        }
+        self.shown_changed(at);
+        true
+    }
+
+    /// Take what display cell `at` shows into `inv`, or onto the ground
+    /// beside it if `inv` is full. False if it showed nothing or `body`
+    /// is too far away.
+    pub(super) fn take_shown(&mut self, inv: &mut Inventory, body: &player::Body, at: Cell) -> bool {
+        let Some(display) = self.can_use_display(body, at) else { return false };
+        let taken = match display {
+            Display::Frame => self.storage.remove(at).and_then(|c| c.slots[0]),
+        };
+        let Some(stack) = taken else { return false };
+        if let Some(left) = inv.add_stack(stack) {
+            let pos = self.world.grid.center(at.0) * self.world.spec().radius(at.1 as f32 + 0.5);
+            self.drops.spawn(&self.world, pos, left);
+        }
+        self.shown_changed(at);
+        true
+    }
+}
+
+impl Game {
+    /// True if display cell `at` shows something that a hit takes out.
+    pub(super) fn shows(&self, at: Cell) -> bool {
+        match self.realm.world.get(at.0, at.1).def().display {
+            Some(Display::Frame) => self.realm.storage.slots_at(at, 1)[0].is_some(),
+            None => false,
+        }
+    }
+
+    /// The right button on a display block. True if the click went to it.
+    pub(super) fn use_display_block(&mut self, shift: bool) -> bool {
+        let Some((at, _)) = self.target else { return false };
+        if shift || self.realm.world.get(at.0, at.1).def().display.is_none() { return false; }
+        if self.role.is_guest() {
+            let cell = self.realm.world.cell_index(at.0, at.1);
+            self.send_inv_action(crate::net::InvAction::Use { slot: self.hotbar as u8, cell });
+        } else if self.realm.use_display(self.creative, &mut self.inv, self.hotbar, &self.player.body, at) {
+            self.audio.play(Sfx::Place);
+            self.shown.stale();
+        }
+        true
+    }
+
+    /// A click of the left button on display cell `at`: take out what it
+    /// shows. True if it showed something.
+    pub(super) fn hit_display(&mut self, at: Cell) -> bool {
+        if !self.shows(at) { return false; }
+        if self.role.is_guest() {
+            let cell = self.realm.world.cell_index(at.0, at.1);
+            self.send_inv_action(crate::net::InvAction::Take { cell });
+        } else if self.realm.take_shown(&mut self.inv, &self.player.body, at) {
+            self.audio.play(Sfx::Place);
+            self.shown.stale();
+        }
+        true
+    }
+
+    /// Guest: keep what a display cell holds, as the host sent it. False
+    /// if `cell` is not a display cell, so the message is about an open
+    /// container.
+    pub(super) fn guest_shown(&mut self, cell: StoreKey, slots: &[Option<Stack>]) -> bool {
+        let StoreKey::Block(at) = cell else { return false };
+        let w = &self.realm.world;
+        if !w.grid.is_tile(at.0) || !w.is_loaded(at.0) || !(0..w.spec().layers).contains(&at.1) { return false; }
+        let d = w.get(at.0, at.1).def();
+        if d.display.is_none() || d.storage == 0 { return false; }
+        if slots.iter().all(Option::is_none) {
+            self.realm.storage.remove(at);
+        } else {
+            let mut held = storage::Container::empty(d.storage as usize);
+            for (to, from) in held.slots.iter_mut().zip(slots) { *to = *from; }
+            self.realm.storage.boxes.insert(cell, held);
+        }
+        self.shown.stale();
+        true
+    }
+
+    /// Find the display blocks near the player that hold something.
+    fn look_for_shown(&mut self) {
+        let w = &self.realm.world;
+        let (dir, y) = (self.player.body.dir, self.player.body.y);
+        self.shown.cells = self.realm.storage.boxes.keys().filter_map(|k| match *k {
+            StoreKey::Block(at) if w.grid.is_tile(at.0) && w.is_loaded(at.0) && w.get(at.0, at.1).def().display.is_some()
+                && w.spec().blocks_between(w.grid.center(at.0), dir) + (at.1 as f32 - y).abs() <= SHOW_REACH => Some(at),
+            _ => None,
+        }).collect();
+        self.shown.at = Some(self.sim_steps);
+    }
+
+    /// Draw what the display blocks near the player hold.
+    pub(super) fn mesh_shown(&mut self) {
+        if self.shown.at.is_none_or(|at| self.sim_steps >= at + LOOK_EVERY) {
+            self.look_for_shown();
+        }
+        let w = &self.realm.world;
+        for &(t, k) in &self.shown.cells {
+            let v = w.voxel(t, k);
+            if v.block().def().display != Some(Display::Frame) { continue; }
+            let Some(stack) = self.realm.storage.slots_at((t, k), 1)[0] else { continue };
+            let board = mesh::frame_board(w, t, k, frame_side(v.state()));
+            let (sin, cos) = (std::f32::consts::TAU * f32::from(frame_turn(v.state())) / f32::from(FRAME_TURNS)).sin_cos();
+            let size = board.front.length();
+            let front = board.front / size;
+            let right = (board.right * cos + board.up * sin) / size;
+            let up = (board.up * cos - board.right * sin) / size;
+            hand::push_item_3d(&mut self.mob_buf, board.mid + board.front * 0.07, [right, up, front], stack.item, size * 1.5, 0.);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defs::blocks::HEX_FRAME;
+
+    pub(in crate::game) fn game() -> Game {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        g
+    }
+
+    /// A frame hung on a stone wall beside the player, at the player's feet.
+    pub(in crate::game) fn hang_frame(g: &mut Game) -> Cell {
+        let t = g.player.body.tile;
+        let n = g.realm.world.grid.neighbors(t);
+        let (wall, at) = (n[0], n[1]);
+        g.realm.world.set_edit(wall, 51, world::STONE);
+        let side = g.realm.world.grid.neighbors(at).iter().position(|&x| x == wall).unwrap() as u8 + 1;
+        let state = g.realm.world.frame_state_at((at, 51), (wall, 51)).unwrap();
+        assert_eq!(frame_side(state), side);
+        assert!(g.realm.world.can_place(at, 51, world::Voxel::new(HEX_FRAME, state)));
+        g.realm.world.set_edit(at, 51, world::Voxel::new(HEX_FRAME, state));
+        (at, 51)
+    }
+
+    #[test]
+    fn a_frame_takes_one_item_turns_it_and_gives_it_back() {
+        let mut g = game();
+        let at = hang_frame(&mut g);
+        g.inv.add(craft::IRON_PICK, 1);
+        g.inv.add(craft::STONE, 5);
+        let pick = g.inv.slot(0).unwrap();
+        g.target = Some((at, None));
+        assert!(g.use_display_block(false));
+        assert_eq!(g.realm.storage.slots_at(at, 1)[0], Some(pick), "the pick goes in with its wear");
+        assert!(g.inv.slot(0).is_none());
+        for turn in 1..=FRAME_TURNS {
+            g.hotbar = 1;
+            assert!(g.use_display_block(false));
+            assert_eq!(frame_turn(g.realm.world.voxel(at.0, at.1).state()), turn % FRAME_TURNS);
+        }
+        assert_eq!(g.inv.count(craft::STONE), 5, "turning spends nothing");
+        assert!(g.shows(at));
+        g.pending_attack = true;
+        g.mouse_left = true;
+        g.attack(STEP);
+        assert_eq!(g.inv.count(craft::IRON_PICK), 1);
+        assert!(!g.shows(at) && !g.mouse_left, "the hit took it out and does not go on digging");
+        assert_eq!(g.realm.world.get(at.0, at.1), HEX_FRAME, "the frame stays");
+        g.hotbar = 1;
+        assert!(g.use_display_block(false));
+        assert_eq!(g.inv.count(craft::STONE), 4, "one item from a stack goes in");
+        assert_eq!(g.realm.storage.slots_at(at, 1)[0], Stack::new(craft::STONE, 1));
+    }
+
+    #[test]
+    fn a_frame_hangs_only_on_a_solid_side_and_spills_when_broken() {
+        let mut g = game();
+        let at = hang_frame(&mut g);
+        let below = (at.0, at.1 - 1);
+        assert_eq!(g.realm.world.frame_state_at(at, below), None, "a frame hangs on a wall, not the floor");
+        g.inv.add(craft::GLIMMER, 1);
+        g.target = Some((at, None));
+        assert!(g.use_display_block(false));
+        g.drop_storage(at, g.player.up());
+        g.realm.world.set_edit(at.0, at.1, AIR);
+        assert_eq!(g.realm.drops.list.len(), 1);
+        assert_eq!(g.realm.drops.list[0].state.stack.item, craft::GLIMMER);
+    }
+
+    #[test]
+    fn a_frame_is_not_opened_as_a_container() {
+        let mut g = game();
+        let at = hang_frame(&mut g);
+        g.open_storage(at);
+        assert!(g.inv_ui.store.is_none());
+    }
+
+    #[test]
+    fn a_frame_and_its_turned_item_survive_save_and_load() {
+        let dir = std::env::temp_dir().join(format!("hexorb-frame-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut g = game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Frame", 40, g.world_seed), old_file: None });
+        let at = hang_frame(&mut g);
+        g.inv.add(craft::HONEY, 3);
+        g.target = Some((at, None));
+        assert!(g.use_display_block(false) && g.use_display_block(false));
+        let state = g.realm.world.voxel(at.0, at.1).state();
+        g.write_place().unwrap();
+        let mut back = game();
+        back.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(back.realm.world.voxel(at.0, at.1), world::Voxel::new(HEX_FRAME, state));
+        assert_eq!(frame_turn(state), 1);
+        assert_eq!(back.realm.storage.slots_at(at, 1)[0], Stack::new(craft::HONEY, 1));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_frame_item_is_drawn_near_the_player() {
+        let mut g = game();
+        let at = hang_frame(&mut g);
+        g.inv.add(craft::STONE, 1);
+        g.target = Some((at, None));
+        g.mob_buf.clear();
+        g.mesh_shown();
+        let empty = g.mob_buf.len();
+        assert!(g.use_display_block(false));
+        g.mesh_shown();
+        assert!(g.mob_buf.len() > empty, "a frame with an item draws it");
+    }
+}

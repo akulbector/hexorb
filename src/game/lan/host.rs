@@ -400,9 +400,15 @@ impl Game {
                     if self.realm.mobs.tie(&self.realm.world, body, mobs::owner_key(&c.name), at) { return; }
                     if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
-                    } else if !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at) {
+                    } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)
+                        && !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at) {
                         crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
                     }
+                }
+            }
+            net::InvAction::Take { cell } => {
+                if let Some(body) = &c.body && self.realm.world.is_cell(cell) {
+                    self.realm.take_shown(&mut c.inv, body, self.realm.world.cell_of(cell));
                 }
             }
             net::InvAction::Drop { slot, all } => {
@@ -498,7 +504,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         if loaded {
-            send_region(&self.realm.world, c, region, hash);
+            send_region(&self.realm, c, region, hash);
         } else {
             c.waiting.retain(|w| w.0 != region);
             c.waiting.push((region, hash));
@@ -507,7 +513,8 @@ impl Game {
 
     /// Answer the region checks waiting on regions that have loaded since.
     fn host_answer_waiting(&mut self) {
-        let world = &self.realm.world;
+        let realm = &self.realm;
+        let world = &realm.world;
         let Role::Host(h) = &mut self.role else { return };
         for c in h.clients.iter_mut().filter(|c| c.realm == world.realm) {
             let mut i = 0;
@@ -515,7 +522,7 @@ impl Game {
                 let (r, hash) = c.waiting[i];
                 if world.region(r as usize).is_some() {
                     c.waiting.swap_remove(i);
-                    send_region(world, c, r, hash);
+                    send_region(realm, c, r, hash);
                 } else {
                     i += 1;
                 }
@@ -606,6 +613,8 @@ impl Game {
                         for (i,v) in cells {
                             if v.block() == world::SIGN {
                                 c.conn.send(&Msg::Sign(i, self.realm.world.signs.get(&i).cloned().unwrap_or_default()));
+                            } else if let Some(m) = crate::game::display::contents_message(&self.realm, i) {
+                                c.conn.send(&m);
                             }
                         }
                     }
@@ -707,9 +716,11 @@ pub(super) fn region_cell_count(world: &World) -> world::Cell {
 }
 
 /// Send guest `c` region `r`: all its cells if the guest generated it
-/// differently (`hash`), then every edit in it, then that it is done. From
-/// now on the guest gets the region's changes.
-fn send_region(world: &World, c: &mut Client, r: u32, hash: u64) {
+/// differently (`hash`), then every edit in it, its signs and what its
+/// display blocks hold, then that it is done. From now on the guest gets
+/// the region's changes.
+fn send_region(realm: &crate::game::realm::Realm, c: &mut Client, r: u32, hash: u64) {
+    let world = &realm.world;
     let Some(region) = world.region(r as usize) else { return };
     if region.gen_hash != hash {
         c.conn.send(&Msg::RegionData { region: r, cells: region.cells.to_flat() });
@@ -722,6 +733,9 @@ fn send_region(world: &World, c: &mut Client, r: u32, hash: u64) {
     }
     for (&cell, line) in world.signs.range(start..start + per) {
         c.conn.send(&Msg::Sign(cell, line.clone()));
+    }
+    for m in crate::game::display::region_contents(realm, r) {
+        c.conn.send(&m);
     }
     c.conn.send(&Msg::RegionDone { region: r });
     c.regions.insert(r);

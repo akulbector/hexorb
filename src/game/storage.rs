@@ -211,8 +211,8 @@ fn owns_pack(realm: &realm::Realm, id: u32, owner: mobs::OwnerKey) -> bool {
 fn capacity(realm: &realm::Realm, key: StoreKey) -> usize {
     let w = &realm.world;
     match key {
-        StoreKey::Block((t, k)) if w.grid.is_tile(t) && w.is_loaded(t) && (0..w.spec().layers).contains(&k) =>
-            w.get(t, k).def().storage as usize,
+        StoreKey::Block((t, k)) if w.grid.is_tile(t) && w.is_loaded(t) && (0..w.spec().layers).contains(&k)
+            && w.get(t, k).def().display.is_none() => w.get(t, k).def().storage as usize,
         StoreKey::Creature(id) if realm.carts.is_crate(id) => cart::CRATE_CART_SLOTS,
         StoreKey::Creature(id) if realm.mobs.index_of(id).is_some_and(|i| realm.mobs.list[i].state.bond.pack) => 9,
         _ => 0,

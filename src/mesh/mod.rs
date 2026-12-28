@@ -10,7 +10,7 @@ use crate::world::{fluid_surface, is_fluid, Block, World, AIR};
 
 mod chunk;
 pub mod light;
-pub use chunk::mesh_chunk_mode;
+pub use chunk::{frame_board, mesh_chunk_mode};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::sync::LazyLock;
