@@ -145,7 +145,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Sun Crypt",
         reach: 4,
-        odds: 7,
+        odds: 11,
         biomes: &[biomes::SUN_DUNES],
         loot: LootTable::Temple,
         landmark: Some(LandmarkKind::SunSpire),
@@ -153,7 +153,7 @@ pub static PLACES: &[PlaceSpec] = &[
     PlaceSpec {
         name: "Moss Vault",
         reach: 4,
-        odds: 7,
+        odds: 13,
         biomes: &[biomes::BOREAL, biomes::MEADOW, biomes::MIRE_FEN],
         loot: LootTable::Temple,
         landmark: Some(LandmarkKind::Tower),
