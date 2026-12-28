@@ -76,6 +76,12 @@ impl Game {
         }
     }
 
+    pub(super) fn effect_symbol(hud: &mut Hud, x: f32, y: f32, size: f32, kind: crate::effects::Effect) {
+        let mut pixels = [[None; 16]; 16];
+        crate::defs::sprites::effects::badge(kind, &mut pixels, 2);
+        super::hud::draw_pixels(hud, x, y, size, &pixels);
+    }
+
     pub(super) fn draw_effects(&self, hud: &mut Hud) {
         let s = hud.scale;
         let mut x = 14. * s;
@@ -83,7 +89,7 @@ impl Game {
             let dose = self.needs.vitals.effects.dose(kind);
             if dose.power == 0 { continue; }
             let item = Tonic { kind, rank: if dose.long { 2 } else { dose.power - 1 }, thrown: false }.item();
-            Self::draw_item_icon(hud, x, 36.*s, 23.*s, item);
+            Self::effect_symbol(hud, x, 36.*s, 23.*s, kind);
             hud.rect(x, 60.*s, x + 23.*s, 63.*s, [0.06, 0.08, 0.11, 0.9]);
             hud.rect(x, 60.*s, x + 23.*s * dose.left / dose.duration(), 63.*s, [0.7, 1., 0.9, 1.]);
             let (cx, cy) = self.cursor;

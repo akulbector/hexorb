@@ -38,7 +38,11 @@ fn draw(item: Item) -> Option<Pixels> {
         return None;
     }
     if let Some(s) = def.sprite {
-        return Some(sprite_pixels(&s));
+        let mut pixels = sprite_pixels(&s);
+        if let Some(tonic) = def.tonic {
+            super::sprites::effects::badge(tonic.kind, &mut pixels, 1);
+        }
+        return Some(pixels);
     }
     def.places.filter(|b| draws_as_column(*b)).map(column)
 }

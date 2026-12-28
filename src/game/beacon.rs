@@ -28,12 +28,6 @@ pub const BEACON_EFFECTS: [Effect; 6] = [
     Effect::Sight,
 ];
 
-/// Icon drawn on each effect picture button: the same tonic picture that
-/// shows under the health bar while the effect lasts.
-pub fn effect_icon(effect: Effect) -> Item {
-    craft::tonics::plain(effect)
-}
-
 /// Glowing block material used for the outer sleeve of a beacon's beam.
 fn effect_beam_material(effect: Option<Effect>) -> crate::defs::looks::Material {
     match effect {
@@ -494,7 +488,7 @@ impl Game {
         hud.rect(cx + 186.0 * s, cy - 188.0 * s, cx + 230.0 * s, cy - 144.0 * s, if active_effect.is_some() { gold } else { dim });
         hud.rect(cx + 189.0 * s, cy - 185.0 * s, cx + 227.0 * s, cy - 147.0 * s, [0.06, 0.08, 0.12, 0.98]);
         if let Some(ef) = active_effect {
-            Self::draw_item_icon(hud, cx + 193.0 * s, cy - 181.0 * s, 30.0 * s, effect_icon(ef));
+            Self::effect_symbol(hud, cx + 193.0 * s, cy - 181.0 * s, 30.0 * s, ef);
         }
 
         // Six effect picture buttons.
@@ -505,7 +499,7 @@ impl Game {
             let frame = if chosen { gold } else if active_effect == Some(ef) { cyan } else { [0.24, 0.28, 0.36, 1.0] };
             hud.rect(ux - 26.0 * s, uy - 26.0 * s, ux + 26.0 * s, uy + 26.0 * s, frame);
             hud.rect(ux - 23.0 * s, uy - 23.0 * s, ux + 23.0 * s, uy + 23.0 * s, dim);
-            Self::draw_item_icon(hud, ux - 18.0 * s, uy - 18.0 * s, 36.0 * s, effect_icon(ef));
+            Self::effect_symbol(hud, ux - 18.0 * s, uy - 18.0 * s, 36.0 * s, ef);
         }
 
         // Payment preview slot + geometric checkmark confirm button.
@@ -551,9 +545,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn effect_buttons_show_the_tonic_that_shows_under_the_health_bar() {
+    fn every_beacon_effect_has_a_matching_tonic() {
         for ef in BEACON_EFFECTS {
-            assert_eq!(effect_icon(ef).def().tonic.map(|t| (t.kind, t.thrown)), Some((ef, false)), "{ef:?}");
+            assert_eq!(craft::tonics::plain(ef).def().tonic.map(|t| (t.kind, t.thrown)), Some((ef, false)), "{ef:?}");
         }
     }
 

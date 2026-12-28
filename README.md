@@ -81,6 +81,8 @@ The strip above the grid shows available and previously made results. Click an i
 
 ### Tonics
 
+Each effect has its own symbol. Match the badge on a flask with the symbol under the health bar or on a Heartspire.
+
 Three glass make three flasks. Right-click water to fill one. Two copper bars, two bricks and a cinder make a Steeper. Its cinder bed stays hot. Open it with the right button from up to six blocks away, pick a picture and take the result to start a 2.5 second batch. Furnaces and the facet bench use the same six-block reach. Stay within it and keep the ingredients in the pack until the batch finishes.
 
 | Add to a water flask | Tonic | Effect |
