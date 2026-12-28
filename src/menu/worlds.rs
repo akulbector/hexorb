@@ -389,9 +389,17 @@ mod tests {
         m.activate(Btn::Size);
         m.worlds.seed = "77".into();
         m.activate(Btn::Mode);
+        m.activate(Btn::Rules);
+        assert!(m.worlds.page.open);
+        m.draw(&mut Hud::from_buf(Vec::new(),800.,600.));
+        m.click(290.,146.);
+        assert!(!m.worlds.rules.on(0));
+        m.key(KeyCode::Escape);
+        assert!(!m.worlds.page.open);
         match m.activate(Btn::CreateGo) {
             MenuAction::Play(p) => {
                 assert_eq!(p.about.mode, crate::world::CREATIVE);
+                assert!(!m.worlds.pending.unwrap().on(0));
                 assert_eq!((p.about.name.as_str(), p.about.seed, p.about.freq), ("Far", 77, 2560));
             }
             _ => panic!("create did not play"),

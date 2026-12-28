@@ -187,4 +187,33 @@ mod tests {
         g.respawn();
         assert!(g.inv.slots().iter().all(Option::is_none));
     }
+
+    #[test]
+    fn rules_grid_and_pause_pages_work_at_two_sizes() {
+        let mut g=Game::new(World::flat(Grid::new(PlanetSpec::new(40)),40),GameOpts{smoke:true});
+        for size in [(800.,600.),(1280.,720.)] {
+            g.screen=size;
+            g.open_pause();
+            g.pause_click(size.0-55.,25.);
+            assert!(g.rules_page.open);
+            let mut hud=Hud::from_buf(Vec::new(),size.0,size.1);
+            for i in 0..9 {
+                let [l,t,r,b]=cell(size,i);
+                let (x,y)=((l+r)/2.,(t+b)/2.);
+                let before=g.rules;
+                g.pause_hover(x,y);
+                g.draw_pause(&mut hud);
+                g.pause_click(x,y);
+                assert_ne!(g.rules,before);
+            }
+            g.pause_key(KeyCode::Escape);
+            assert!(!g.rules_page.open);
+            g.pause_click(50.,25.);
+            assert!(g.stats.open);
+            g.draw_pause(&mut hud);
+            g.pause_key(KeyCode::Escape);
+            assert!(g.pause_open && !g.stats.open);
+            g.close_pause();
+        }
+    }
 }
