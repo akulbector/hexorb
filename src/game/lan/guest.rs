@@ -324,7 +324,7 @@ impl Game {
 
     /// The host generated region `r` differently: take its cells.
     fn guest_region_data(&mut self, r: u32, cells: &[world::Voxel]) {
-        let per = host::region_cell_count(&self.realm.world);
+        let per = host_sync::region_cell_count(&self.realm.world);
         if cells.len() as world::Cell != per || self.realm.world.region(r as usize).is_none() {
             return;
         }
