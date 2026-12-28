@@ -376,6 +376,10 @@ impl Game {
             format!("XYZ  {:.1}  {:.1}  {:.1}", p.x, p.y, p.z),
             format!("Tile {}   Layer {:.1}   {}", b.tile, b.y, self.realm.world.biome(b.tile).name()),
             format!("Mobs {}   Drops {}   Particles {}", self.realm.mobs.list.len(), self.realm.drops.list.len(), self.particles.len()),
+            match self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) {
+                Some(m) => format!("Target {} {}", m.state.kind.name(), m.id),
+                None => "Target none".to_string(),
+            },
             format!(
                 "{}{}{}{}{}",
                 if self.is_night() { "Night" } else { "Day" },
@@ -425,6 +429,20 @@ mod tests {
         assert!(!g.help && g.craft_open);
         assert!(g.overlay_key(KeyCode::F3) && g.debug);
         assert!(g.overlay_key(KeyCode::F3) && !g.debug);
+    }
+
+    #[test]
+    fn the_debug_overlay_names_the_creature_under_the_crosshair() {
+        let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        let dir = g.player.body.dir;
+        let i = g.realm.mobs.spawn(&g.realm.world, Kind::Cow, dir, 51.0);
+        let id = g.realm.mobs.list[i].id;
+        g.target_mob = Some(i);
+        let mut hud = Hud::from_buf(Vec::new(), 1280., 720.);
+        hud.labels = Some(Vec::new());
+        g.draw_debug(&mut hud);
+        let want = format!("Target Cow {id}");
+        assert!(hud.labels.unwrap().iter().any(|(_, l)| *l == want), "no {want} line");
     }
 
     #[test]

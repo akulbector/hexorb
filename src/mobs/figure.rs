@@ -34,62 +34,79 @@ pub fn stance(world: &World, feet: Vec3, tile: u32, y: f32) -> Vec3 {
     up.lerp(support, (1. - 0.09 / d).clamp(0., 1.)).normalize() * feet.length()
 }
 
+/// Where figure boxes go: into a mesh, or into a ray test (see `pick`).
+pub(super) trait Sink {
+    /// One box with centre `c`, half axes `a` and material `look`.
+    fn add(&mut self, c: Vec3, a: [Vec3; 3], look: Material);
+}
+
+impl Sink for Vec<Vertex> {
+    fn add(&mut self, c: Vec3, a: [Vec3; 3], look: Material) {
+        crate::mesh::push_box(self, c, a, look, true);
+    }
+}
+
 impl Mobs {
     /// Triangles (as quads) for all mobs, written into `out`.
     pub fn mesh_into(&self, world: &World, time: f32, out: &mut Vec<Vertex>) {
         out.clear();
         for m in &self.list {
-            let up = m.body.dir;
-            let heading = m.state.heading;
-            let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
-            let right = fwd.cross(up).normalize();
-            let feet = m.body.feet_world(world.spec());
-            let s = feet.length() * (world.spec().q - 1.0) * m.state.herd.scale();
-            let base = stance(world, feet, m.body.tile, m.body.y);
-            let flash = m.state.hurt_flash > 0.0;
-            let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
-            let bond = m.state.bond;
-            let (base,up,fwd)=if m.asleep() {
-                (base+up*s*0.31-fwd*s*0.74,fwd,-up)
-            } else if bond.sitting {
-                // sitting: the hind end lowered, so the body tips back a little
-                let tip = Quat::from_axis_angle(right, -0.35);
-                (base - up * s * 0.08, tip * up, tip * fwd)
-            }else{(base,up,fwd)};
-            let rig = Rig {
-                base,
-                right,
-                up,
-                fwd,
-                s,
-                flash,
-                carved: false,
-            };
-            let charge = m.state.charge;
-            for part in m.state.kind.def().model {
-                let clipped=part.look==FLEECE && m.state.herd.graze>0.;
-                let grow = if clipped {0.81} else {1. + part.swell * charge};
-                let half = part.half.map(|h| h * grow);
-                for sign in [1., -1.].into_iter().take(if part.pair { 2 } else { 1 }) {
-                    let mut c = part.center;
-                    c[0] *= sign;
-                    rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
-                }
-            }
-            if bond.pack {
-                for side in [-1., 1.] {
-                    rig.draw(out, [side * 0.32, 1., -0.44], [0.12, 0.21, 0.23], LEATHER_WORN, 0., 0.);
-                    rig.draw(out, [side * 0.45, 1.04, -0.44], [0.02, 0.045, 0.05], GOLD, 0., 0.);
-                }
-            }
-            if let (true, Some(mount)) = (bond.saddle, &m.state.kind.def().mount) {
-                let (c, half) = mount.saddle;
-                rig.draw(out, c, half, LEATHER_WORN, 0., half[1]);
-            }
-            if let (Some(_), Some(t)) = (bond.owner, &m.state.kind.def().tame) {
-                rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5) as Material, 0., t.collar.1[1]);
-            }
+            mob_boxes(world, time, m, out);
         }
+    }
+}
+
+/// The boxes of creature `m` at game time `time`, in the pose it is drawn in.
+pub(super) fn mob_boxes(world: &World, time: f32, m: &Mob, out: &mut impl Sink) {
+    let up = m.body.dir;
+    let heading = m.state.heading;
+    let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
+    let right = fwd.cross(up).normalize();
+    let feet = m.body.feet_world(world.spec());
+    let s = feet.length() * (world.spec().q - 1.0) * m.state.herd.scale();
+    let base = stance(world, feet, m.body.tile, m.body.y);
+    let flash = m.state.hurt_flash > 0.0;
+    let walk = (time * 9.0).sin() * m.body.vel.length().min(3.0) * 0.115;
+    let bond = m.state.bond;
+    let (base,up,fwd)=if m.asleep() {
+        (base+up*s*0.31-fwd*s*0.74,fwd,-up)
+    } else if bond.sitting {
+        // sitting: the hind end lowered, so the body tips back a little
+        let tip = Quat::from_axis_angle(right, -0.35);
+        (base - up * s * 0.08, tip * up, tip * fwd)
+    }else{(base,up,fwd)};
+    let rig = Rig {
+        base,
+        right,
+        up,
+        fwd,
+        s,
+        flash,
+        carved: false,
+    };
+    let charge = m.state.charge;
+    for part in m.state.kind.def().model {
+        let clipped=part.look==FLEECE && m.state.herd.graze>0.;
+        let grow = if clipped {0.81} else {1. + part.swell * charge};
+        let half = part.half.map(|h| h * grow);
+        for sign in [1., -1.].into_iter().take(if part.pair { 2 } else { 1 }) {
+            let mut c = part.center;
+            c[0] *= sign;
+            rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
+        }
+    }
+    if bond.pack {
+        for side in [-1., 1.] {
+            rig.draw(out, [side * 0.32, 1., -0.44], [0.12, 0.21, 0.23], LEATHER_WORN, 0., 0.);
+            rig.draw(out, [side * 0.45, 1.04, -0.44], [0.02, 0.045, 0.05], GOLD, 0., 0.);
+        }
+    }
+    if let (true, Some(mount)) = (bond.saddle, &m.state.kind.def().mount) {
+        let (c, half) = mount.saddle;
+        rig.draw(out, c, half, LEATHER_WORN, 0., half[1]);
+    }
+    if let (Some(_), Some(t)) = (bond.owner, &m.state.kind.def().tame) {
+        rig.draw(out, t.collar.0, t.collar.1, COLLAR + bond.collar.min(5) as Material, 0., t.collar.1[1]);
     }
 }
 
@@ -107,7 +124,7 @@ struct Rig {
 impl Rig {
     // Pivot offsets are relative to the part centre, so rear legs rotate
     // around the rear hip rather than orbiting the middle of the torso.
-    fn draw(&self, out: &mut Vec<Vertex>, c: [f32; 3], mut h: [f32; 3], look: Material, angle: f32, pivot: f32) {
+    fn draw(&self, out: &mut impl Sink, c: [f32; 3], mut h: [f32; 3], look: Material, angle: f32, pivot: f32) {
         let Self {
             base,
             right,
@@ -136,7 +153,7 @@ impl Rig {
         } else {
             look
         };
-        crate::mesh::push_box(out, center, [right * h[0] * s, u * h[1] * s, f * h[2] * s], id, true);
+        out.add(center, [right * h[0] * s, u * h[1] * s, f * h[2] * s], id);
     }
 }
 

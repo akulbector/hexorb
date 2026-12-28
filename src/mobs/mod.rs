@@ -557,26 +557,9 @@ impl Mobs {
         events
     }
 
-    /// Index of the creature hit by a ray, with its distance. When creatures
-    /// overlap at similar depth, the one whose body is nearest the crosshair
-    /// ray wins.
-    pub fn ray_hit(&self, spec: &PlanetSpec, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
-        let mut hits: Vec<(usize, f32, f32, f32)> = Vec::new();
-        for i in 0..self.list.len() {
-            if let Some((t, perp, scale)) = self.ray_measure(spec, i, origin, dir, max) {
-                hits.push((i, t, perp, scale));
-            }
-        }
-        let min_t = hits.iter().map(|h| h.1).reduce(f32::min)?;
-        hits.into_iter()
-            .filter(|&(_, t, _, scale)| t <= min_t + 1.2 * scale)
-            .min_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.1.total_cmp(&b.1)))
-            .map(|(i, t, _, _)| (i, t))
-    }
-
     /// Distance along the ray and perpendicular distance from the ray to mob
     /// i's vertical body axis, if the ray passes through its hit capsule.
-    fn ray_measure(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<(f32, f32, f32)> {
+    pub(super) fn ray_measure(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<(f32, f32, f32)> {
         let m = &self.list[i];
         let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);
         let h = if m.asleep() { 0.62 } else { m.body.height };
@@ -644,6 +627,7 @@ mod mount;
 pub use mount::Ride;
 mod tack;
 mod figure;
+mod pick;
 mod ambush;
 mod bee;
 pub use bee::Trip;

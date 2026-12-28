@@ -96,7 +96,7 @@ impl Game {
             None
         } else {
             self.realm.mobs
-                .ray_hit(self.realm.world.spec(), eye, look, hit_reach)
+                .ray_hit(&self.realm.world, self.time, eye, look, hit_reach)
                 .filter(|(_, d)| in_front(*d))
                 .map(|(i, d)| {
                     nearest = nearest.min(d);

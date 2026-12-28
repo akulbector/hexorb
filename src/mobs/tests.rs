@@ -200,10 +200,10 @@ fn overlapping_animals_select_the_body_nearest_the_crosshair_ray() {
     // Aiming at the horse's body picks the horse even though the cow is closer along the ray.
     let horse_mid = mobs.list[horse].body.world_at(spec, 1.1);
     let aim_horse = (horse_mid - eye).normalize();
-    assert_eq!(mobs.ray_hit(spec, eye, aim_horse, 6.0).map(|(i, _)| i), Some(horse));
+    assert_eq!(mobs.ray_hit(&world, 0.0, eye, aim_horse, 6.0).map(|(i, _)| i), Some(horse));
 
     // Aiming at the cow's body picks the cow.
     let cow_mid = mobs.list[cow].body.world_at(spec, 0.7);
     let aim_cow = (cow_mid - eye).normalize();
-    assert_eq!(mobs.ray_hit(spec, eye, aim_cow, 6.0).map(|(i, _)| i), Some(cow));
+    assert_eq!(mobs.ray_hit(&world, 0.0, eye, aim_cow, 6.0).map(|(i, _)| i), Some(cow));
 }
