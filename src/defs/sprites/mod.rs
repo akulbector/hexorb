@@ -25,6 +25,7 @@ mod signals;
 /// Corner signs; named through the module because some names match items.
 pub mod signs;
 pub mod effects;
+pub mod portraits;
 mod tack;
 mod terrain;
 mod heart;

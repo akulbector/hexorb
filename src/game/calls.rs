@@ -65,6 +65,10 @@ pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
     let (cx, cy) = (x + size * 0.5, y + size * 0.5);
     hud.hex(cx, cy, size * 0.50, [0.36, 0.39, 0.44, 1.]);
     hud.hex(cx, cy, size * 0.46, [0.17, 0.19, 0.23, 1.]);
+    if let Some(face) = crate::defs::sprites::portraits::portrait(kind) {
+        super::hud::draw_sprite(hud, x, y, size, &face);
+        return;
+    }
     let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
     let n = picture_faces(kind, &mut faces);
     let (lo, hi) = window(kind, &faces[..n]);
@@ -88,12 +92,14 @@ fn window(kind: Kind, faces: &[Face]) -> ([f32; 2], [f32; 2]) {
     }
     let width = hi[0] - lo[0];
     let height = hi[1] - lo[1];
+    if kind == Kind::Wayfarer { hi[1] = 1.58; }
+    if kind == Kind::Murkbrewer { hi[1] = 1.02; }
     if kind == Kind::RaidCaptain {
-        hi[1] = hi[1].min(2.04);
+        hi[1] = hi[1].min(1.84);
     }
     let span = match kind {
         Kind::Gloomstalker | Kind::Hexreaver | Kind::Slingraider => width * 0.75,
-        Kind::Cow | Kind::Horse | Kind::Sheep | Kind::Pig | Kind::Dog | Kind::Cat => width * 0.84,
+        Kind::Wayfarer | Kind::Haulhorn | Kind::Murkbrewer => width * 0.78,
         _ => (height * 0.73).min(width).max(width * 0.66),
     };
     let left = (width - span) * if height > width * 1.2 { 0.5 } else { 0.25 };
@@ -205,6 +211,7 @@ mod tests {
         let t = g.realm.world.grid.locate(g.ahead(2.5, 0.));
         g.target = Some(((t,50),Some((t,51))));
         for &kind in Kind::ALL {
+            if let Some(sprite) = crate::defs::sprites::portraits::portrait(kind) { sprite.check().unwrap(); }
             let i = craft::ITEMS.iter().position(|d| d.summons == Some(kind)).unwrap();
             g.inv.stock(0, Item(i as u16));
             g.creative = false;
