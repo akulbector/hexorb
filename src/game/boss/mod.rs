@@ -214,11 +214,12 @@ impl Game {
         self.realm.boss.fighters = list;
     }
 
-    /// Whether a player at `dir` on layer `y` stands on the keep's floor.
+    /// Whether a player at `dir` on layer `y` is inside the keep's wall,
+    /// on any tile of its floor or in the air above it.
     fn on_floor(&self, altar: (u32, i32), dir: Vec3, y: f32) -> bool {
         let w = &self.realm.world;
-        let near = w.spec().blocks_between(dir, w.grid.center(altar.0)) < heart::KEEP_FLOOR as f32 + 0.5;
-        near && (altar.1 as f32 - 1.5..altar.1 as f32 + 14.0).contains(&y)
+        let tile = w.grid.locate_from(dir, altar.0);
+        heart::keep_holds(&w.grid.lat, w.seed, tile) && (altar.1 as f32 - 1.5..altar.1 as f32 + 14.0).contains(&y)
     }
 
     /// Each step in Hollowheart, on a host or alone: run the keeper.

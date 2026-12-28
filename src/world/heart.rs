@@ -7,7 +7,7 @@
 //! keep is a wide brick floor inside a low wall, with three tether stones
 //! and the heart altar in the middle.
 
-use super::structures::{Hex, disk, rotate};
+use super::structures::{Hex, disk, hex_dist, rotate};
 use crate::planet::{Lattice, Pt};
 
 /// Heart gates in each world's Cinderdeep.
@@ -92,6 +92,14 @@ pub fn keep_tethers(lat: &Lattice, seed: u64) -> [u32; 3] {
     [1, 3, 5].map(|arm| on_face(lat, keep_face(seed), rotate((TETHER_REACH, 0), arm)))
 }
 
+/// Whether `tile` is part of the keep's floor, the area inside its wall.
+/// It matches the floor `keep_plan` builds, corners included.
+pub fn keep_holds(lat: &Lattice, seed: u64, tile: u32) -> bool {
+    let Some(p) = lat.point_of_tile(tile) else { return false };
+    let third = lat.n as i32 / 3;
+    p.f == keep_face(seed) && hex_dist((p.i as i32 - third, p.j as i32 - third)) <= KEEP_FLOOR
+}
+
 /// The keep of a Hollowheart made from `seed`.
 pub fn keep_plan(lat: &Lattice, seed: u64) -> KeepPlan {
     let f = keep_face(seed);
@@ -145,6 +153,8 @@ mod tests {
         assert_eq!(all.len(), n, "no tile is both floor and wall");
         assert_eq!(k.wall.len(), 6 * (KEEP_FLOOR as usize + 1));
         assert!(k.tethers.iter().chain([&k.home, &k.centre]).all(|t| k.floor.contains(t)));
+        assert!(k.floor.iter().all(|&t| keep_holds(&grid.lat, RealmId::HOLLOW.seed(9), t)), "every floor tile, corners too, is inside");
+        assert!(k.wall.iter().all(|&t| !keep_holds(&grid.lat, RealmId::HOLLOW.seed(9), t)), "the wall is not floor");
         // a hex floor that crossed a face edge would bunch its tiles up
         let c = grid.center(k.centre);
         for &w in &k.wall {

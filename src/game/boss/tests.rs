@@ -252,3 +252,40 @@ fn a_player_thrown_into_the_air_by_the_last_blow_still_sees_the_ending() {
     until(&mut g, "it never died", |g| g.realm.boss.k.phase == Phase::Dormant);
     assert!(g.ending.is_some());
 }
+
+#[test]
+fn every_floor_tile_is_in_the_fight_and_the_wall_is_not() {
+    let (mut g, altar, plan) = hollow_game();
+    for &t in &plan.floor {
+        let dir = g.realm.world.grid.center(t);
+        assert!(g.on_floor(altar, dir, altar.1 as f32 + 1.0), "floor tile {t} counts as out of the keep");
+    }
+    for &t in &plan.wall {
+        let dir = g.realm.world.grid.center(t);
+        assert!(!g.on_floor(altar, dir, altar.1 as f32 + 1.0), "wall tile {t} counts as in the keep");
+    }
+    // backed into a corner by the inner wall for longer than the reset takes
+    hovering(&mut g);
+    g.hurt_keeper(20.0, Hit::Shard);
+    let corner = plan.floor.iter().copied().max_by(|&a, &b| {
+        let c = g.realm.world.grid.center(plan.centre);
+        let d = |t| g.realm.world.spec().blocks_between(c, g.realm.world.grid.center(t));
+        d(a).total_cmp(&d(b))
+    }).unwrap();
+    stand(&mut g, corner, altar.1 + 1);
+    steps(&mut g, 60 * 15);
+    assert_ne!(g.realm.boss.k.phase, Phase::Dormant, "it rested with a player in the corner");
+    assert!(g.realm.boss.k.health < g.realm.boss.k.max_health);
+}
+
+#[test]
+fn it_still_rests_once_everyone_has_left_the_keep() {
+    let (mut g, altar, plan) = hollow_game();
+    hovering(&mut g);
+    g.hurt_keeper(20.0, Hit::Shard);
+    let outside = plan.wall[0];
+    let out = g.realm.world.grid.tile(outside).nbr.iter().copied().find(|&n| !plan.floor.contains(&n) && !plan.wall.contains(&n)).unwrap();
+    stand(&mut g, out, altar.1 + 1);
+    until(&mut g, "it never rested", |g| g.realm.boss.k.phase == Phase::Dormant);
+    assert_eq!(g.realm.boss.k.health, g.realm.boss.k.max_health);
+}

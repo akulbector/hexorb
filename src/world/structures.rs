@@ -12,7 +12,7 @@ const STEP: i32 = 26;
 const MARGIN: i32 = 12;
 const REACH: i32 = 10;
 
-fn hex_dist((q, r): Hex) -> i32 {
+pub(super) fn hex_dist((q, r): Hex) -> i32 {
     q.abs().max(r.abs()).max((q + r).abs())
 }
 
