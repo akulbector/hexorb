@@ -39,7 +39,7 @@ impl World {
         Some(self.cell_index(t, k))
     }
 
-    fn holds(&self, t: u32, k: i32, state: u8) -> bool {
+    pub(super) fn holds(&self, t: u32, k: i32, state: u8) -> bool {
         if state == HANG {
             return self.hangs_under(t, k);
         }
@@ -78,6 +78,10 @@ impl World {
                     side_solid(state) || above
                 }
             }
+            Climb::Pole => state == 0 && {
+                let below = self.get(t, k - 1);
+                below.is_solid() || below.def().climb == Some(Climb::Pole)
+            },
         }
     }
 
@@ -96,6 +100,10 @@ impl World {
             }
         } else if let Some(kind) = v.block().def().climb {
             self.holds_climb(t, k, kind, v.state())
+        } else if v.block().def().walkway {
+            v.state() >= 1 && self.walk_reach(t, k) == Some(v.state())
+        } else if v.block().def().canvas > 0 {
+            self.canvas_fits(t, k, v)
         } else if v.block().def().display == Some(Display::Frame) {
             let side = frame_side(v.state());
             v.state() == frame_state(side, 0) && (side as usize) <= self.grid.sides(t) && self.holds(t, k, side)
@@ -164,6 +172,7 @@ impl World {
                     .chain(1..=nb.len() as u8)
                     .find(|&s| self.holds_climb(t, k, Climb::Hang, s))
             }
+            Climb::Pole => self.holds_climb(t, k, Climb::Pole, 0).then_some(0),
         }
     }
 
@@ -213,13 +222,15 @@ impl World {
             let v = self.voxel(u, j);
             let drop_fix = v.block().def().fixture.is_some() && self.fixture_holder(u, j, v.state()) == Some(held);
             let drop_frame = v.block().def().display == Some(Display::Frame) && self.fixture_holder(u, j, frame_side(v.state())) == Some(held);
-            let drop_climb = v.block().def().climb.is_some_and(|c| !self.holds_climb(u, j, c, v.state()));
+            // rigpoles fall on their own tick instead (`world::rig`)
+            let drop_climb = v.block().def().climb.is_some_and(|c| c != Climb::Pole && !self.holds_climb(u, j, c, v.state()));
+            let drop_canvas = v.block().def().canvas > 0 && self.fixture_holder(u, j, canvas_side(v.state())) == Some(held);
             let stands = v.block().def().marker
                 || v.block().def().decor.is_some_and(Decor::stands)
                 || v.block().def().display == Some(Display::Pot)
                 || (v.block().def().signal.is_some() && !v.block().is_solid());
             let drop_marker = stands && (u, j) == (t, k + 1);
-            if drop_fix || drop_frame || drop_climb || drop_marker {
+            if drop_fix || drop_frame || drop_climb || drop_canvas || drop_marker {
                 *slot = Some((u, j, v));
             }
         }
@@ -227,6 +238,7 @@ impl World {
             if self.set_raw(u, j, AIR) {
                 self.record_change(self.cell_index(u, j), AIR.into());
                 self.detached.push((u, j, v));
+                self.match_canvas_half(u, j, v, AIR.into());
             }
         }
         // Hangchains and lanterns hanging below go, and whatever hangs from them.

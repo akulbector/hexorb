@@ -50,7 +50,7 @@ impl Shown {
 /// What display cell `at` shows in its storage slots, if it has any.
 fn slots(realm: &realm::Realm, at: Cell) -> Option<Vec<Option<Stack>>> {
     let d = realm.world.get(at.0, at.1).def();
-    (d.display.is_some() && d.storage > 0).then(|| realm.storage.slots_at(at, d.storage as usize))
+    ((d.display.is_some() || d.cooks) && d.storage > 0).then(|| realm.storage.slots_at(at, d.storage as usize))
 }
 
 /// The message that tells a guest what display cell `i` holds, if it
@@ -79,7 +79,7 @@ impl realm::Realm {
     }
 
     /// Tell the guests what display cell `at` holds now.
-    fn shown_changed(&mut self, at: Cell) {
+    pub(super) fn shown_changed(&mut self, at: Cell) {
         let i = self.world.cell_index(at.0, at.1);
         if let Some(d) = &mut self.world.net_dirty { d.push(i); }
     }
@@ -273,7 +273,7 @@ impl Game {
         let w = &self.realm.world;
         if !w.grid.is_tile(at.0) || !w.is_loaded(at.0) || !(0..w.spec().layers).contains(&at.1) { return false; }
         let d = w.get(at.0, at.1).def();
-        if d.display.is_none() || d.storage == 0 { return false; }
+        if (d.display.is_none() && !d.cooks) || d.storage == 0 { return false; }
         if slots.iter().all(Option::is_none) {
             self.realm.storage.remove(at);
         } else {
@@ -290,7 +290,7 @@ impl Game {
         let w = &self.realm.world;
         let (dir, y) = (self.player.body.dir, self.player.body.y);
         self.shown.cells = self.realm.storage.boxes.keys().filter_map(|k| match *k {
-            StoreKey::Block(at) if w.grid.is_tile(at.0) && w.is_loaded(at.0) && w.get(at.0, at.1).def().display.is_some()
+            StoreKey::Block(at) if w.grid.is_tile(at.0) && w.is_loaded(at.0) && { let d = w.get(at.0, at.1).def(); d.display.is_some() || d.cooks }
                 && w.spec().blocks_between(w.grid.center(at.0), dir) + (at.1 as f32 - y).abs() <= SHOW_REACH => Some(at),
             _ => None,
         }).collect();
@@ -310,6 +310,19 @@ impl Game {
                 let item = |i: usize| gear[i].map_or(NOTHING, |s| s.item);
                 let at = mobs::stand_posture(w, t, k, v.state() & 7);
                 mobs::mesh_stand_into(w.spec(), &mut self.mob_buf, at, [item(0), item(1), item(2), item(3)], item(STAND_HAND));
+                continue;
+            }
+            if v.block().def().cooks {
+                // the food lies round the middle of the fire
+                let up = w.grid.center(t);
+                let (x, z) = planet::tangent_frame(up);
+                let (rb, s) = (w.spec().layer_radius(k), w.spec().layer_radius(k + 1) - w.spec().layer_radius(k));
+                for (i, food) in self.realm.storage.slots_at((t, k), crate::defs::blocks::FIRE_SLOTS as usize).iter().enumerate() {
+                    let Some(food) = food else { continue };
+                    let (sin, cos) = (std::f32::consts::TAU * (i as f32 + 0.5) / 4.).sin_cos();
+                    let dir = x * cos + z * sin;
+                    hand::push_item_3d(&mut self.mob_buf, up * (rb + 0.3 * s) + dir * (0.17 * s), [dir.cross(up), dir, up], food.item, s * 0.8, 0.);
+                }
                 continue;
             }
             if v.block().def().display != Some(Display::Frame) { continue; }

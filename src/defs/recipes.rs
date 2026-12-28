@@ -339,6 +339,16 @@ const DECOR: &[Recipe] = &[
     // a honeycomb and wool make two combwicks, and three iron bars in a line six hangchains
     mix([HONEYCOMB, WOOL, E, E, E, E, E], (COMBWICK, 2)),
     Recipe { output: (HANGCHAIN, 6), ..pattern([IRON_BAR, IRON_BAR, E, E, IRON_BAR, E, E], HANGCHAIN) },
+    // three sticks in a line make four rigpoles, and three plank slabs in a line six rigplanks
+    Recipe { output: (RIGPOLE, 4), ..pattern([STICK, STICK, E, E, STICK, E, E], RIGPOLE) },
+    Recipe { output: (RIGPLANK, 6), ..pattern([PLANK_SLAB, PLANK_SLAB, E, E, PLANK_SLAB, E, E], RIGPLANK) },
+    // wool in a ring of sticks makes a hexcanvas
+    pattern([WOOL, STICK, STICK, STICK, STICK, STICK, STICK], HEXCANVAS),
+    // a log in a ring of stones and sticks makes a firering
+    pattern([LOG, STONE, STICK, STONE, STICK, STONE, STICK], FIRERING),
+    // seven amber sheaves make a sheaf bale, and a bale gives them back
+    pattern([GRAIN, GRAIN, GRAIN, GRAIN, GRAIN, GRAIN, GRAIN], SHEAF_BALE),
+    mix([SHEAF_BALE, E, E, E, E, E, E], (GRAIN, 7)),
 ];
 
 const COUNT: usize = HAND_AND_KILN.len() + 6 * tonics::BREWS.len() + DECOR.len();
@@ -477,6 +487,12 @@ mod tests {
         assert_eq!(made([E, BED, E, E, INK, E, E]), Some((BLACK_BED, 1)));
         assert_eq!(made([E, E, WOOL, HONEYCOMB, E, E, E]), Some((COMBWICK, 2)));
         assert_eq!(made([IRON_BAR, E, IRON_BAR, E, E, IRON_BAR, E]), Some((HANGCHAIN, 6)));
+        assert_eq!(made([STICK, E, STICK, E, E, STICK, E]), Some((RIGPOLE, 4)));
+        assert_eq!(made([PLANK_SLAB, E, E, PLANK_SLAB, E, E, PLANK_SLAB]), Some((RIGPLANK, 6)));
+        assert_eq!(made([WOOL, STICK, STICK, STICK, STICK, STICK, STICK]), Some((HEXCANVAS, 1)));
+        assert_eq!(made([LOG, STICK, STONE, STICK, STONE, STICK, STONE]), Some((FIRERING, 1)));
+        assert_eq!(made([GRAIN; 7]), Some((SHEAF_BALE, 1)));
+        assert_eq!(made([E, E, E, SHEAF_BALE, E, E, E]), Some((GRAIN, 7)));
         // each dye makes its own colour of every dyed block
         let dyes = [GOLD_DYE, SKY_DYE, ROSE_DYE, MINT_DYE, EMBER_DYE, INK];
         let beds = [GOLD_BED, SKY_BED, ROSE_BED, MINT_BED, EMBER_BED, BLACK_BED];

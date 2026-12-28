@@ -373,7 +373,7 @@ impl Game {
         let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
         self.fly_shift.placing |= shift;
         if self.use_display_block(shift) { return true; }
-        if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
+        if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_firering() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let v = self.realm.world.voxel(hit.0, hit.1);
             let b = v.block();
@@ -405,7 +405,7 @@ impl Game {
                 self.use_bed(hit);
                 return true;
             }
-            if !shift && b.def().storage > 0 {
+            if !shift && b.def().storage > 0 && !b.def().cooks {
                 self.open_storage(hit);
                 return true;
             }
@@ -455,6 +455,11 @@ impl Game {
                 return true;
             }
         }
+        // Clicking a rigpole with another puts it on top of the column.
+        if let Some(top) = self.realm.world.pole_top(hit, block) {
+            self.place_at(top, world::Voxel::new(block, 0), item);
+            return true;
+        }
         // Another combwick on a tile of fewer than four joins them.
         if let Some(more) = world::candle_added(self.realm.world.voxel(hit.0, hit.1), block) {
             self.place_at(hit, more, item);
@@ -474,6 +479,14 @@ impl Game {
             self.smoke_note(|| "place: no target".into());
             return false;
         };
+        if block.def().canvas > 0 {
+            let roll = (self.sim_steps as u32).wrapping_mul(0x9e37_79b9) ^ self.realm.world.cell_index(cell.0, cell.1) as u32;
+            match self.realm.world.canvas_for(cell, hit, roll) {
+                Some(v) => self.place_at(cell, v, item),
+                None => self.say_failed("Cannot place here"),
+            }
+            return true;
+        }
         let state = if let Some(f) = block.def().fixture {
             self.realm.world.fixture_state(cell, hit, f.hangs).map(|s| {
                 if block == world::SIGN && s == 0 { 7 + self.realm.world.facing_edge(cell.0, self.player.body.dir) } else { s }
@@ -494,6 +507,8 @@ impl Game {
             Some(u8::from(upper))
         } else if block.def().shape == world::Shape::Step || block.def().display == Some(world::Display::Stand) {
             Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
+        } else if block.def().walkway {
+            self.realm.world.walk_reach(cell.0, cell.1)
         } else if block.def().marker || block.def().decor.is_some() {
             self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, 0)).then_some(0)
         } else if block.def().shape == world::Shape::Pane {

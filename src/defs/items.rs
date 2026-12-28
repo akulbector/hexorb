@@ -176,6 +176,7 @@ pub mod tonics;
 mod bees;
 mod decor;
 mod display;
+mod rig;
 mod rules;
 pub use rules::check;
 
@@ -749,6 +750,11 @@ items! {
     463 BLACK_BED decor::dyed("Black bed", blocks::BLACK_BED, &sp::DYED_BED, 5);
     464 COMBWICK decor::COMBWICK;
     465 HANGCHAIN decor::HANGCHAIN;
+    466 RIGPOLE rig::RIGPOLE;
+    467 RIGPLANK rig::RIGPLANK;
+    468 HEXCANVAS rig::HEXCANVAS;
+    469 FIRERING rig::FIRERING;
+    470 SHEAF_BALE block_item("Sheaf bale", blocks::SHEAF_BALE);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

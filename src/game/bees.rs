@@ -23,8 +23,9 @@ const FOUL: f32 = 0.35;
 const TAKE: [(Item, u32); 2] = [(craft::HONEY, 2), (craft::HONEYCOMB, 1)];
 /// Bees that rush out of a hive emptied without smoke.
 const GUARDS: usize = 3;
-/// A fire this many cells below a hive or nearer calms its bees.
-const SMOKE_RISE: i32 = 3;
+/// A fire this many cells below a hive or nearer calms its bees; the
+/// smoke of a firering on a sheaf bale rises further (`firering::smoke_rise`).
+pub(super) const SMOKE_RISE: i32 = 3;
 
 #[derive(Default)]
 pub struct Hives {
@@ -42,10 +43,11 @@ pub(super) fn full_hive(v: world::Voxel) -> bool {
 
 /// True if smoke from a fire below rises to the hive at `(t, k)` through
 /// open cells.
-fn smoked(w: &World, (t, k): Cell) -> bool {
-    for b in (1..=SMOKE_RISE).map(|d| w.get(t, k - d)) {
+pub(super) fn smoked(w: &World, (t, k): Cell) -> bool {
+    for d in 1..=firering::SIGNAL_RISE {
+        let b = w.get(t, k - d);
         if b.def().smokes {
-            return true;
+            return d <= firering::smoke_rise(w, (t, k - d));
         }
         if b.is_solid() {
             return false;
@@ -250,6 +252,27 @@ mod tests {
         assert_eq!(took(&g), (2, 1));
         assert_eq!(g.realm.mobs.bees_out(hive), 0, "no guards come out");
         assert_eq!(stung(&mut g, 8.0), 0.0);
+    }
+
+    #[test]
+    fn firering_smoke_calms_the_bees_and_rises_far_from_a_sheaf_bale() {
+        let (mut g, hive) = full(NOTHING);
+        let fire = (hive.0, hive.1 - 3);
+        g.realm.world.set_edit(fire.0, fire.1, world::FIRERING);
+        assert!(smoked(&g.realm.world, hive));
+        assert!(collect(&mut g, hive));
+        assert_eq!(g.realm.mobs.bees_out(hive), 0, "no guards come out");
+        assert_eq!(stung(&mut g, 8.0), 0.0, "calm bees do not sting");
+        // ten cells below, only a firering on a sheaf bale reaches the hive
+        g.realm.world.set_edit(fire.0, fire.1, AIR);
+        let high = (hive.0, hive.1 + 10);
+        g.realm.world.set_edit(high.0, high.1, world::WILD_HIVE);
+        g.realm.world.set_edit(hive.0, hive.1, world::FIRERING);
+        assert!(!smoked(&g.realm.world, high));
+        g.realm.world.set_edit(hive.0, hive.1 - 1, world::SHEAF_BALE);
+        assert!(smoked(&g.realm.world, high));
+        g.realm.world.set_edit(hive.0, hive.1, world::FIRERING_COLD);
+        assert!(!smoked(&g.realm.world, high), "a cold firering gives no smoke");
     }
 
     #[test]

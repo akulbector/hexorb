@@ -68,6 +68,8 @@ pub enum Tick {
     CoralDry(Block),
     /// a full compost bin turns ready (`compost::BIN_READY`)
     Compost,
+    /// a rigpole or rigplank checks what holds it up (`world::rig`)
+    Rig,
 }
 
 /// How a block can be climbed when the player touches its cell.
@@ -77,6 +79,9 @@ pub enum Climb {
     Wall,
     /// Hangs down from a ceiling, wall lip or another hanging rope (state 0..=sides).
     Hang,
+    /// A post up the middle of the column that stands on a solid block or
+    /// another post (state 0).
+    Pole,
 }
 
 /// Geometric shape of a solid block within its prism cell.
@@ -175,6 +180,14 @@ pub struct BlockDef {
     pub hardens: Option<Block>,
     /// drawn as a thin decoration (`defs::blocks::decor`)
     pub decor: Option<Decor>,
+    /// a thin floor held up by rigpoles; its state is how many tiles it is
+    /// from one (`defs::blocks::rig`)
+    pub walkway: bool,
+    /// a picture on a wall this many cells tall, 0 for other blocks
+    /// (`defs::blocks::canvas`)
+    pub canvas: u8,
+    /// a fire that cooks the food put on it (`game::firering`)
+    pub cooks: bool,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
@@ -254,6 +267,9 @@ const SOLID: BlockDef = BlockDef {
     bed: false,
     hardens: None,
     decor: None,
+    walkway: false,
+    canvas: 0,
+    cooks: false,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -316,6 +332,10 @@ mod compost;
 pub use compost::*;
 mod decor;
 pub use decor::*;
+mod canvas;
+pub use canvas::*;
+mod rig;
+pub use rig::*;
 mod display;
 pub use display::*;
 mod circuits;
@@ -547,6 +567,13 @@ blocks! {
     219 COMBWICK decor::ROW_COMBWICK;
     220 COMBWICK_LIT decor::ROW_COMBWICK_LIT;
     221 HANGCHAIN decor::ROW_HANGCHAIN;
+    222 RIGPOLE rig::ROW_RIGPOLE;
+    223 RIGPLANK rig::ROW_RIGPLANK;
+    224 HEXCANVAS canvas::ROW_HEXCANVAS;
+    225 TALL_HEXCANVAS canvas::ROW_TALL_HEXCANVAS;
+    226 FIRERING rig::ROW_FIRERING;
+    227 FIRERING_COLD rig::ROW_FIRERING_COLD;
+    228 SHEAF_BALE rig::ROW_SHEAF_BALE;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -639,6 +666,7 @@ pub fn check() -> Result<(), String> {
             Some(Display::Frame) => ensure!(d.storage == 1 && !d.solid && d.fixture.is_none(), "{n}: a frame holds one item and hangs on a wall without being a fixture"),
             Some(Display::Stand) => ensure!(d.storage as usize == STAND_SLOTS && d.solid && !d.opaque, "{n}: a gear stand is a solid see-through block with a slot for each armour piece and the hand"),
             Some(Display::Pot) => ensure!(d.storage == 0 && !d.solid && d.fixture.is_none(), "{n}: a bloom pot keeps its plant in its state and stands on the ground"),
+            None if d.cooks => ensure!(d.storage == FIRE_SLOTS && d.solid, "{n}: a firering is solid with a slot for each food"),
             None => ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot"),
         }
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
@@ -652,6 +680,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.signal.is_none() || (d.fixture.is_none() && d.climb.is_none() && !d.marker && d.shape == Shape::Full), "{n}: signal parts are drawn by the signal mesher");
         ensure!(d.leads.is_none() || (!d.solid && !d.breakable()), "{n}: a travel light can be walked into and not dug");
         decor::check(d)?;
+        rig::check(d)?;
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

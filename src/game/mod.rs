@@ -15,6 +15,7 @@ mod calls;
 mod creative;
 mod actions;
 mod farm;
+mod firering;
 mod court;
 mod court_save;
 mod barter;
@@ -76,6 +77,8 @@ mod stream;
 mod worlds;
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod build_tests;
 pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
 pub(crate) use app::{run, set_thread_qos};

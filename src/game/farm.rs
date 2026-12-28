@@ -92,6 +92,7 @@ impl Game {
             || hive
             || bin
             || block.gate
+            || block.canvas > 0
             || world::candle_lit_by(self.realm.world.voxel(cell.0, cell.1), held).is_some()
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
@@ -228,6 +229,9 @@ pub(super) fn use_cell(
     }
     if let Some(lit) = world::candle_lit_by(w.voxel(t, k), item) {
         return w.set_edit(t, k, lit);
+    }
+    if let Some(next) = w.canvas_cycled(t, k) {
+        return w.set_edit(t, k, next);
     }
     if signal::clicks(soil) {
         return signal::click(w, (t, k));

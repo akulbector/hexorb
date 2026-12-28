@@ -51,13 +51,16 @@ fn storage_save_roundtrips_and_rejects_bad_input() {
     let bytes = s.encode();
     let back = Storage::decode(&bytes, &grid).unwrap();
     assert_eq!(back, s);
-    let mut older = bytes.clone();
-    older[..8].copy_from_slice(b"HEXS0004");
-    assert_eq!(Storage::decode(&older, &grid).unwrap(), s, "format 4 still loads");
+    // formats 4 and 5 end before the firering cooking times
+    let mut older = bytes[..bytes.len() - 4].to_vec();
+    for magic in [b"HEXS0004", b"HEXS0005"] {
+        older[..8].copy_from_slice(magic);
+        assert_eq!(Storage::decode(&older, &grid).unwrap(), s, "format {} still loads", magic[7] - b'0');
+    }
     // Legacy HEXS0002 payload without rolled count still loads cleanly.
     let mut legacy = b"HEXS0002".to_vec();
     legacy.extend_from_slice(&bytes[8..12]);
-    legacy.extend_from_slice(&bytes[13..bytes.len() - 4]);
+    legacy.extend_from_slice(&bytes[13..bytes.len() - 8]);
     assert_eq!(Storage::decode(&legacy, &grid).unwrap(), s);
     legacy[..8].copy_from_slice(b"HEXS0003");
     legacy.extend_from_slice(&[0; 4]);
@@ -68,6 +71,10 @@ fn storage_save_roundtrips_and_rejects_bad_input() {
     assert_eq!(Storage::decode(&encoded, &grid).unwrap(), s);
     encoded[12] = 2;
     assert!(Storage::decode(&encoded, &grid).is_err());
+    // Cooking times on a firering survive a round trip.
+    s.cooked.insert((5, 51), [0, 12, 0, 299]);
+    assert_eq!(Storage::decode(&s.encode(), &grid).unwrap(), s);
+    s.cooked.clear();
     // Rolled crates survive round-trip even when emptied.
     s.rolled.insert((5, 51));
     s.boxes.clear();

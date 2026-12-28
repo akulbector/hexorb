@@ -6,6 +6,7 @@
 //! - 0 to 255: blocks, by block id (so block ids must stay below 256);
 //! - 256 to 399: creature, player, armour and projectile parts, from
 //!   `FIGURE_LOOKS`;
+//! - 340 to 363: hexcanvas paints, from `sprites::canvas::PAINT`;
 //! - 400 to 405: companion collars, one per dye colour;
 //! - 406 to 479: shared item icon colours, for loose items;
 //! - 480 to 489: dig damage stages, drawn by their own shader entry point;
@@ -373,6 +374,15 @@ impl GpuLook {
     }
 }
 
+/// The look of the first hexcanvas paint; the others follow in the order
+/// of `sprites::canvas::PAINT`.
+pub const PAINT_BASE: usize = 340;
+
+/// The material of paint `n` of `sprites::canvas::PAINT`.
+pub fn paint_material(n: usize) -> Material {
+    (PAINT_BASE + n) as Material
+}
+
 /// The first of six collar looks, one per dye colour in `MARKER_COLORS`.
 pub const COLLAR: Material = 400;
 // Loose items share a palette entry whenever their icon colours match.
@@ -422,6 +432,10 @@ pub fn palette() -> Vec<GpuLook> {
     for (m, look) in FIGURE_LOOKS {
         p[*m as usize] = GpuLook::of(look);
     }
+    for (slot, &(_, c)) in p[PAINT_BASE..].iter_mut().zip(super::sprites::canvas::PAINT) {
+        let rgb = [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0];
+        *slot = GpuLook::of(&Look::speckle(rgb, 0.94, 0.08));
+    }
     for (i, colour) in super::blocks::MARKER_COLORS.iter().enumerate() {
         p[COLLAR as usize + i] = GpuLook::of(&Look::speckle(*colour, 0.85, 0.2));
     }
@@ -452,6 +466,8 @@ mod tests {
             assert!((FIGURE_MATERIAL_BASE..COLLAR as usize).contains(&m_at) || m_at >= LATE_FIGURE_BASE, "figure look {m} outside its range");
             assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");
         }
+        let paints = PAINT_BASE..PAINT_BASE + super::super::sprites::canvas::PAINT.len();
+        assert!(paints.end <= COLLAR as usize && FIGURE_LOOKS.iter().all(|(m, _)| !paints.contains(&(*m as usize))), "paints overlap figure looks");
         assert!(super::super::BLOCKS.len() <= FIGURE_MATERIAL_BASE);
     }
 

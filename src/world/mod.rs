@@ -36,6 +36,8 @@ mod residency;
 pub mod stream;
 pub mod weather;
 pub mod rail;
+mod rig;
+mod canvas;
 use region::slot;
 
 pub use fixture::{candle_added, candle_lit_by};
@@ -97,7 +99,14 @@ impl Voxel {
         match d.climb {
             Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,
             Some(Climb::Hang) if self.state() > 6 => return None,
+            Some(Climb::Pole) if self.state() != 0 => return None,
             _ => {}
+        }
+        if d.walkway && !(1..=WALK_REACH).contains(&self.state()) {
+            return None;
+        }
+        if d.canvas > 0 && !canvas_accepts(d.canvas, self.state()) {
+            return None;
         }
         match d.shape {
             Shape::Half if self.state() > 2 => return None,
@@ -211,6 +220,9 @@ pub struct World {
     blooms: farm::Blooms,
     /// blocks removed because their supporting cell vanished: `(tile, layer, old_voxel)`
     pub detached: Vec<(u32, i32, Voxel)>,
+    /// lit firerings placed in this realm, for their smoke; some may be in
+    /// regions that are not loaded
+    pub firerings: HashSet<(u32, i32)>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -266,6 +278,7 @@ impl World {
             extra_nests: HashSet::new(),
             blooms: farm::Blooms::default(),
             detached: Vec::new(),
+            firerings: HashSet::new(),
         }
     }
 
@@ -522,6 +535,11 @@ impl World {
         } else if matches!(old.block(), WATCHER | WATCHER_LIT) {
             self.signal_watchers.remove(&cell_i);
         }
+        if v.block() == FIRERING {
+            self.firerings.insert((t, k));
+        } else if old.block() == FIRERING {
+            self.firerings.remove(&(t, k));
+        }
         if v.block() == NEST {
             self.extra_nests.insert((t, k));
         } else if old.block() == NEST {
@@ -546,7 +564,8 @@ impl World {
     /// fluids around it are woken up.
     pub fn set_edit(&mut self, t: u32, k: i32, v: impl Into<Voxel>) -> bool {
         let v = v.into();
-        let prev = self.voxel(t, k).block();
+        let old = self.voxel(t, k);
+        let prev = old.block();
         if !self.set_raw(t, k, v) {
             return false;
         }
@@ -582,6 +601,7 @@ impl World {
         if (prev.is_solid() && !next.is_solid()) || held_chain {
             self.drop_held_fixtures(t, k);
         }
+        self.match_canvas_half(t, k, old, v);
         true
     }
 
@@ -604,6 +624,7 @@ impl World {
         let (t, k) = self.cell_of(i);
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
+        self.wake_rig(t, k);
         if is_water_like(v.block()) || v.block().def().hardens.is_some() {
             self.set_siltmix_near(t, k);
         }

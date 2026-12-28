@@ -402,6 +402,30 @@ fn survival_player_climbs_up_holds_and_descends_ladders_and_ropes() {
 }
 
 #[test]
+fn a_player_climbs_a_rigpole_and_stands_on_a_rigplank() {
+    use crate::world::{Voxel, RIGPLANK, RIGPOLE};
+    let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);
+    let t = w.grid.locate(Vec3::new(0.2, 0.8, 0.5).normalize());
+    for k in 51..=59 {
+        w.set_edit(t, k, RIGPOLE);
+    }
+    let mut p = Player::new(&w, w.grid.center(t), 51.01);
+    assert!(p.body.on_climb(&w), "a rigpole is climbed from inside its column");
+    run(&mut p, &w, &Input { jump: true, ..Input::none() }, 80);
+    assert!(p.body.y > 54.5, "did not climb the rigpole: y={}", p.body.y);
+    let held_y = p.body.y;
+    run(&mut p, &w, &Input::none(), 40);
+    assert!((p.body.y - held_y).abs() < 0.05, "slipped down the rigpole");
+    // a rigplank beside the top holds a player up
+    let side = w.grid.neighbors(t)[0];
+    assert!(w.can_place(side, 55, Voxel::new(RIGPLANK, 1)));
+    w.set_edit(side, 55, Voxel::new(RIGPLANK, 1));
+    let mut q = Player::new(&w, w.grid.center(side), 56.5);
+    run(&mut q, &w, &Input::none(), 90);
+    assert!(q.body.on_ground && (q.body.y - 56.0).abs() < 0.05, "stands on the rigplank: y={}", q.body.y);
+}
+
+#[test]
 fn shift_on_the_lip_of_a_shaft_takes_hold_of_the_rope_in_it() {
     use crate::world::{Voxel, AIR, ROPE};
     let mut w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 50);

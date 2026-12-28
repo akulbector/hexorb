@@ -43,6 +43,8 @@ mod compost_tests;
 #[cfg(test)]
 mod decor_tests;
 #[cfg(test)]
+mod build_tests;
+#[cfg(test)]
 mod display_tests;
 #[cfg(test)]
 mod boss_tests;

@@ -435,6 +435,7 @@ impl Game {
                     if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)
+                        && !self.realm.use_firering(self.creative, &mut c.inv, slot as usize, body, at)
                         && !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at)
                         && !self.realm.use_bin(self.creative, &mut c.inv, slot as usize, body, at)
                     {
@@ -591,7 +592,7 @@ impl Game {
                         let held = c.inv.hotbar_item(slot).def();
                         let fresh = (cb == world::AIR || world::is_fluid(cb) || (cb == bb && bb.def().shape == world::Shape::Half && cur.state() < 2 && block.state() == 2))
                             && self.realm.world.can_place(t, k, block)
-                            && held.places == Some(bb);
+                            && held.places.is_some_and(|p| world::places_as(p, bb));
                         let joined = held.places.and_then(|p| world::candle_added(cur, p)) == Some(block);
                         (fresh || joined) && (self.creative || !held.creative_only)
                     }

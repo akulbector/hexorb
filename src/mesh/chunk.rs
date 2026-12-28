@@ -5,6 +5,7 @@ use super::*;
 use crate::world::light::{Light, OPEN_SKY};
 use crate::world::Region;
 
+mod canvas;
 mod compost;
 mod decor;
 mod display;
@@ -367,6 +368,12 @@ fn emit_climb(c: &CellMeshCtx<'_>, kind: crate::defs::blocks::Climb, state: u8, 
                 push_cube(out, axis_dir * r, [x * (s * 0.105), up * (s * 0.055), z * (s * 0.105)], crate::world::LOG.material());
             }
         }
+        crate::defs::blocks::Climb::Pole => {
+            // a post up the middle with a rope lashing near its top
+            let (x, z) = planet::tangent_frame(up);
+            push_cube(out, up * mid_r, [x * (s * 0.11), up * (s * 0.5), z * (s * 0.11)], c.m);
+            push_cube(out, up * (c.rb + s * 0.8), [x * (s * 0.13), up * (s * 0.05), z * (s * 0.13)], crate::world::ROPE.material());
+        }
     }
     let light = c.own_light();
     for v in &mut out[first..] {
@@ -448,6 +455,9 @@ fn emit_hatch(c: &CellMeshCtx<'_>, state: u8, spec: &crate::planet::PlanetSpec, 
         emit_cap(&sub, &a, 2, target);
         emit_cap(&sub, &a, 0, target);
         emit_side_faces(&sub, &a, 56u32 << 20, target);
+        if !c.b.def().gate {
+            return;
+        }
         // Small latch handle on the closed lid.
         let (x, z) = planet::tangent_frame(up);
         let latch_pos = up * (c.rt + s * 0.025);
@@ -643,6 +653,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 display::emit_stand(&ctx, cell.state(), target);
             } else if b == crate::world::COMPOST_BIN {
                 compost::emit_bin(&ctx, cell.state(), target);
+            } else if b.def().canvas > 0 {
+                canvas::emit(&ctx, cell.state(), target);
+            } else if b.def().cooks {
+                canvas::emit_firering(&ctx, target);
             } else if let Some(d) = b.def().decor {
                 decor::emit(&ctx, d, cell.state(), spec, target);
             } else if b.def().shape == crate::defs::blocks::Shape::Pane {
@@ -670,7 +684,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             } else if b.def().shape == crate::defs::blocks::Shape::Step {
                 emit_step(&ctx, cell.state(), spec, target);
             } else if b.def().shape == crate::defs::blocks::Shape::Hatch {
-                emit_hatch(&ctx, cell.state(), spec, target);
+                // a rigplank is always a closed lid; its state is its reach
+                emit_hatch(&ctx, if b.def().gate { cell.state() } else { 0 }, spec, target);
             } else {
                 emit_prism(&ctx, fluid_top, target);
             }

@@ -11,8 +11,9 @@ use crate::craft::{Stack, INV_SLOTS, SLOTS};
 use crate::net::{Msg, StoreKey, StoreOp, MAX_STORE_SLOTS, R, W};
 use std::path::Path;
 
-/// Format 5 allows typed names on stacks.
-const MAGIC: &[u8; 8] = b"HEXS0005";
+/// Format 5 allows typed names on stacks; format 6 adds how long the
+/// food on each firering has cooked.
+const MAGIC: &[u8; 8] = b"HEXS0006";
 const OPEN_REACH: f32 = 7.5;
 const KEEP_REACH: f32 = 9.0;
 
@@ -35,6 +36,9 @@ pub struct Storage {
     pub boxes: HashMap<StoreKey, Container>,
     /// Generated loot crates whose contents have already been rolled once.
     pub rolled: HashSet<Cell>,
+    /// How long each food on a firering has cooked, in `firering::COOK_TICK`
+    /// steps, by slot.
+    pub cooked: HashMap<Cell, [u16; 4]>,
 }
 
 impl Storage {
@@ -113,6 +117,16 @@ impl Storage {
             w.u32(tile);
             w.u16(layer as u16);
         }
+        let mut cooked: Vec<(&Cell, &[u16; 4])> = self.cooked.iter().filter(|(_, t)| t.iter().any(|&n| n > 0)).collect();
+        cooked.sort_unstable();
+        w.u32(cooked.len() as u32);
+        for (&(tile, layer), times) in cooked {
+            w.u32(tile);
+            w.u16(layer as u16);
+            for &n in times {
+                w.u16(n);
+            }
+        }
         w.0
     }
 
@@ -120,14 +134,14 @@ impl Storage {
         let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
         let has_rolled = match magic {
             b"HEXS0001" | b"HEXS0002" => false,
-            b"HEXS0003" | b"HEXS0004" | b"HEXS0005" => true,
+            b"HEXS0003" | b"HEXS0004" | b"HEXS0005" | b"HEXS0006" => true,
             _ => return Err("Unknown storage format".into()),
         };
         let mut r = R::new(body);
         let count = r.count(7)?;
         let mut out = Storage::default();
         for _ in 0..count {
-            let key = if magic == MAGIC || magic == b"HEXS0004" { StoreKey::read(&mut r)? } else {
+            let key = if matches!(magic, b"HEXS0004" | b"HEXS0005" | b"HEXS0006") { StoreKey::read(&mut r)? } else {
                 StoreKey::Block((r.u32()?, i32::from(r.u16()?)))
             };
             let cap = r.u8()? as usize;
@@ -159,6 +173,15 @@ impl Storage {
                 let (tile, layer) = (r.u32()?, r.u16()? as i32);
                 if grid.is_tile(tile) && (0..grid.spec.layers).contains(&layer) {
                     out.rolled.insert((tile, layer));
+                }
+            }
+        }
+        if magic == MAGIC {
+            for _ in 0..r.count(14)? {
+                let (tile, layer) = (r.u32()?, r.u16()? as i32);
+                let times = [r.u16()?, r.u16()?, r.u16()?, r.u16()?];
+                if grid.is_tile(tile) && (0..grid.spec.layers).contains(&layer) {
+                    out.cooked.insert((tile, layer), times);
                 }
             }
         }

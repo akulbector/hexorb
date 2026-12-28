@@ -130,6 +130,7 @@ impl World {
                     }
                 }
                 Tick::Compost => self.ripen(t, k, v),
+                Tick::Rig => self.rig_tick(t, k, v),
                 Tick::Burnout(to) => {
                     self.set_edit(t, k, to);
                 }

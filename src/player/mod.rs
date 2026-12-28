@@ -188,7 +188,8 @@ impl Body {
                     }
                 }
                 Shape::Hatch => {
-                    if v.state() == 0 && y_hi > kf + 0.78 + 1e-4 && y_lo < kf + 1.0 - 1e-4 {
+                    // a rigplank is always closed; its state is its reach
+                    if (v.state() == 0 || !d.gate) && y_hi > kf + 0.78 + 1e-4 && y_lo < kf + 1.0 - 1e-4 {
                         return Some(full());
                     }
                 }
@@ -495,6 +496,7 @@ impl Body {
             let v = world.voxel(self.tile, k);
             v.block().def().climb.is_some()
                 || (v.block().def().shape == crate::defs::blocks::Shape::Hatch
+                    && v.block().def().gate
                     && v.state() == 1
                     && world.get(self.tile, k - 1).def().climb.is_some())
         })
