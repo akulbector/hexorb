@@ -416,3 +416,46 @@ fn overlapping_quake_pushes_sideways_and_passes_below_high_players() {
     assert!(!b.overlaps(&g.realm.world, b.dir, b.tile, b.y));
     assert_eq!(b.y, 51.01);
 }
+
+#[test]
+fn walking_quakeback_stops_at_stand_off_gap() {
+    let (mut g, _) = flat_game();
+    let me = g.player.body.dir;
+    let side = planet::tangent_frame(me).1;
+    walking_at(&mut g, me, side, 7.0);
+    // Walk toward the player for 2 seconds (stays in Walk phase).
+    for _ in 0..120 {
+        g.realm.quake.as_mut().unwrap().k.t = 0.0;
+        g.step_quake(STEP);
+    }
+    let q = g.realm.quake.as_ref().unwrap();
+    let dist = g.realm.world.spec().blocks_between(me, q.at);
+    assert!(dist >= STAND_OFF - 0.2, "quakeback pressed too close: dist={dist}");
+    assert!(dist <= STAND_OFF + 0.5, "quakeback failed to close to stand-off: dist={dist}");
+}
+
+#[test]
+fn boss_bars_draw_attack_symbol_and_timer_during_wind_up() {
+    let (mut g, _) = flat_game();
+    let me = g.player.body.dir;
+    walking_at(&mut g, me, planet::tangent_frame(me).1, 6.0);
+    let mut hud_walk = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+    g.draw_quake_bar(&mut hud_walk);
+    let base_verts = hud_walk.v.len();
+    assert!(base_verts > 0);
+    for a in [Attack::Charge, Attack::Stomp, Attack::Hurl] {
+        let q = g.realm.quake.as_mut().unwrap();
+        q.k.phase = Phase::Tell(a);
+        q.k.t = 0.2;
+        let mut hud_tell = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+        g.draw_quake_bar(&mut hud_tell);
+        assert!(hud_tell.v.len() > base_verts, "quake tell {a:?} draws cue above bar");
+    }
+    // Check all six shared cues (including Heartkeeper's Volley, Slam, Wave) draw cleanly.
+    use crate::game::boss::draw::{draw_boss_tell, BossTell};
+    for cue in [BossTell::Charge, BossTell::Stomp, BossTell::Hurl, BossTell::Volley, BossTell::Slam, BossTell::Wave] {
+        let mut h = Hud::from_buf(Vec::new(), 1280.0, 720.0);
+        draw_boss_tell(&mut h, 640.0, 60.0, cue, 0.75);
+        assert!(h.v.len() >= 30, "cue {cue:?} drew symbol and timer");
+    }
+}

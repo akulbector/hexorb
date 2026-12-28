@@ -13,7 +13,7 @@
 
 use super::*;
 use crate::defs::looks::{Material, QUAKE_CORE, QUAKE_HIDE, QUAKE_IVORY, QUAKE_MARK, QUAKE_SEAM, QUAKE_SHELL};
-use crate::game::boss::draw::ring;
+use crate::game::boss::draw::{draw_boss_tell, ring, BossTell};
 use mesh::push_box;
 use std::f32::consts::TAU;
 
@@ -226,7 +226,7 @@ impl Game {
         }
         let s = hud.scale;
         let half = (hud.w * 0.3).min(260.0 * s);
-        let (cx, top) = (hud.w * 0.5, travel::wayglass_top(hud.w, s) + 22.0 * s);
+        let (cx, top) = (hud.w * 0.5, travel::wayglass_top(hud.w, s) + 34.0 * s);
         let h = 7.0 * s;
         hud.rect(cx - half - 2.0 * s, top - 2.0 * s, cx + half + 2.0 * s, top + h + 2.0 * s, [0.08, 0.04, 0.03, 0.8]);
         let f = (q.k.health / q.k.max_health.max(1.0)).clamp(0.0, 1.0);
@@ -235,6 +235,15 @@ impl Game {
         for third in [1.0 / 3.0, 2.0 / 3.0] {
             let x = cx - half + 2.0 * half * third;
             hud.rect(x - 1.0 * s, top - 2.0 * s, x + 1.0 * s, top + h + 2.0 * s, [0.08, 0.04, 0.03, 0.9]);
+        }
+        if let Phase::Tell(a) = q.k.phase {
+            let rem = (1.0 - q.k.t / machine::tell(a, q.k.stage()).max(0.01)).clamp(0.0, 1.0);
+            let cue = match a {
+                Attack::Charge => BossTell::Charge,
+                Attack::Stomp => BossTell::Stomp,
+                Attack::Hurl => BossTell::Hurl,
+            };
+            draw_boss_tell(hud, cx, top, cue, rem);
         }
     }
 }

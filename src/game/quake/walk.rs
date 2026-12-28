@@ -107,7 +107,7 @@ impl Game {
         }
         let w = &self.realm.world;
         let spec = w.spec();
-        let radius = BODY_RADIUS + b.half_w + 0.25;
+        let radius = BODY_RADIUS + b.half_w + 0.45;
         let center = forward(spec, q.at, q.heading, 0.38);
         let d = spec.blocks_between(b.dir, center);
         if d >= radius { return; }

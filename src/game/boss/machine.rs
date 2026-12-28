@@ -128,6 +128,11 @@ impl Default for Keeper {
     }
 }
 
+/// Warning duration in seconds for attack `a`.
+pub fn tell(a: Attack) -> f32 {
+    length(Phase::Tell(a))
+}
+
 /// How long each phase lasts before the next.
 fn length(p: Phase) -> f32 {
     match p {

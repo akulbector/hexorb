@@ -29,6 +29,8 @@ pub(super) const QUAKE_KIND: u16 = 249;
 pub(super) const QUAKE_ID: u32 = 0x7FFF_FF01;
 /// Blocks from its middle that a blow reaches, and the ball that blows hit.
 const BODY_RADIUS: f32 = 2.0;
+/// Blocks from a player at which the Quakeback stops walking so it attacks from a clear gap.
+pub(super) const STAND_OFF: f32 = 4.2;
 /// Layers above its feet of the middle of that ball.
 const BODY_MIDDLE: f32 = 1.6;
 /// Blocks ahead of its middle where it feels for the way on.
@@ -327,10 +329,17 @@ impl Game {
         let phase = q.k.phase;
         match phase {
             Phase::Walk => {
-                if let Some(f) = target {
+                let spec = self.realm.world.spec().clone();
+                let dist = target.map(|f| {
                     q.turn_to(f.dir, TURN_RATE * dt);
-                }
-                if !self.quake_advance(q, q.speed() * dt) {
+                    spec.blocks_between(f.dir, q.at)
+                });
+                let step = match dist {
+                    Some(d) if d <= STAND_OFF => 0.0,
+                    Some(d) => (q.speed() * dt).min(d - STAND_OFF),
+                    None => q.speed() * dt,
+                };
+                if step > 1e-4 && !self.quake_advance(q, step) {
                     // turn aside from a wall it cannot pass
                     q.heading = flat(q.at, glam::Quat::from_axis_angle(q.at, q.dodge * 1.0) * q.heading, q.heading);
                     q.dodge = -q.dodge;

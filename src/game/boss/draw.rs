@@ -198,7 +198,7 @@ impl Game {
         }
         let s = hud.scale;
         let half = (hud.w * 0.3).min(260.0 * s);
-        let (cx, top) = (hud.w * 0.5, travel::wayglass_top(hud.w, s) + 22.0 * s);
+        let (cx, top) = (hud.w * 0.5, travel::wayglass_top(hud.w, s) + 34.0 * s);
         let h = 7.0 * s;
         hud.rect(cx - half - 2.0 * s, top - 2.0 * s, cx + half + 2.0 * s, top + h + 2.0 * s, [0.05, 0.03, 0.08, 0.8]);
         let f = (k.health / k.max_health.max(1.0)).clamp(0.0, 1.0);
@@ -208,5 +208,121 @@ impl Game {
             let x = cx - half + 2.0 * half * third;
             hud.rect(x - 1.0 * s, top - 2.0 * s, x + 1.0 * s, top + h + 2.0 * s, [0.05, 0.03, 0.08, 0.9]);
         }
+        if let Phase::Tell(a) = k.phase {
+            let rem = (1.0 - k.t / machine::tell(a).max(0.01)).clamp(0.0, 1.0);
+            let cue = match a {
+                Attack::Volley => BossTell::Volley,
+                Attack::Slam => BossTell::Slam,
+                Attack::Wave => BossTell::Wave,
+            };
+            draw_boss_tell(hud, cx, top, cue, rem);
+        }
+    }
+}
+
+/// Which boss attack is winding up, for the symbol above the boss bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::game) enum BossTell {
+    Charge,
+    Stomp,
+    Hurl,
+    Volley,
+    Slam,
+    Wave,
+}
+
+/// Draw a clear attack symbol and shrinking timer bar directly above a boss bar.
+pub(in crate::game) fn draw_boss_tell(hud: &mut Hud, cx: f32, bar_top: f32, cue: BossTell, remaining: f32) {
+    let s = hud.scale;
+    let rem = remaining.clamp(0.0, 1.0);
+    let bw = 96.0 * s;
+    let bh = 20.0 * s;
+    let left = cx - bw * 0.5;
+    let top = (bar_top - bh - 4.0 * s).max(2.0 * s);
+    let accent = match cue {
+        BossTell::Charge => [1.0, 0.34, 0.14, 0.98],
+        BossTell::Stomp => [1.0, 0.72, 0.16, 0.98],
+        BossTell::Hurl => [0.96, 0.52, 0.22, 0.98],
+        BossTell::Volley => [1.0, 0.84, 0.36, 0.98],
+        BossTell::Slam => [0.84, 0.54, 1.0, 0.98],
+        BossTell::Wave => [0.56, 0.86, 1.0, 0.98],
+    };
+    let urgent = if rem < 0.28 { [1.0, 0.24, 0.18, 0.98] } else { accent };
+    hud.rect(left - 2.0 * s, top - 2.0 * s, left + bw + 2.0 * s, top + bh + 2.0 * s, [0.05, 0.03, 0.04, 0.86]);
+    hud.rect(left, top, left + bw, top + bh, [0.12, 0.08, 0.09, 0.88]);
+    // 16x16 symbol on the left, drawn as crisp pixel blocks.
+    let ix = left + 4.0 * s;
+    let iy = top + 2.0 * s;
+    let p = s;
+    let px = |hud: &mut Hud, x0: f32, y0: f32, w: f32, h: f32, c: [f32; 4]| {
+        hud.rect(ix + x0 * p, iy + y0 * p, ix + (x0 + w) * p, iy + (y0 + h) * p, c);
+    };
+    let hi = [1.0, 0.96, 0.88, 0.98];
+    match cue {
+        BossTell::Charge => {
+            // Forward double chevron >> with speed streaks.
+            for off in [1.0, 7.0] {
+                px(hud, off, 2.0, 3.0, 2.0, urgent);
+                px(hud, off + 2.0, 4.0, 3.0, 2.0, urgent);
+                px(hud, off + 4.0, 6.0, 3.0, 4.0, hi);
+                px(hud, off + 2.0, 10.0, 3.0, 2.0, urgent);
+                px(hud, off, 12.0, 3.0, 2.0, urgent);
+            }
+        }
+        BossTell::Stomp => {
+            // Heavy downward hammer/arrow onto a ground shock line.
+            px(hud, 6.0, 1.0, 4.0, 6.0, urgent);
+            px(hud, 3.0, 6.0, 10.0, 2.0, hi);
+            px(hud, 5.0, 8.0, 6.0, 2.0, hi);
+            px(hud, 7.0, 10.0, 2.0, 2.0, hi);
+            px(hud, 1.0, 13.0, 14.0, 2.0, urgent);
+            px(hud, 1.0, 11.0, 2.0, 2.0, urgent);
+            px(hud, 13.0, 11.0, 2.0, 2.0, urgent);
+        }
+        BossTell::Hurl => {
+            // Parabolic boulder arc from left to a ground target on the right.
+            px(hud, 1.0, 11.0, 2.0, 3.0, urgent);
+            px(hud, 3.0, 7.0, 2.0, 4.0, urgent);
+            px(hud, 5.0, 3.0, 6.0, 5.0, hi);
+            px(hud, 6.0, 2.0, 4.0, 1.0, hi);
+            px(hud, 11.0, 7.0, 2.0, 4.0, urgent);
+            px(hud, 10.0, 12.0, 5.0, 3.0, urgent);
+        }
+        BossTell::Volley => {
+            // Three diverging shard bolts fanned out from the centre.
+            px(hud, 6.0, 6.0, 4.0, 4.0, hi);
+            px(hud, 1.0, 2.0, 4.0, 3.0, urgent);
+            px(hud, 11.0, 2.0, 4.0, 3.0, urgent);
+            px(hud, 6.0, 1.0, 4.0, 4.0, urgent);
+            px(hud, 2.0, 11.0, 3.0, 3.0, urgent);
+            px(hud, 11.0, 11.0, 3.0, 3.0, urgent);
+        }
+        BossTell::Slam => {
+            // Falling gem plunging into a horizontal floor ring.
+            px(hud, 6.0, 1.0, 4.0, 3.0, hi);
+            px(hud, 5.0, 4.0, 6.0, 4.0, urgent);
+            px(hud, 7.0, 8.0, 2.0, 3.0, hi);
+            px(hud, 2.0, 12.0, 12.0, 2.0, urgent);
+            px(hud, 1.0, 13.0, 14.0, 2.0, hi);
+        }
+        BossTell::Wave => {
+            // Concentric expanding shock rings.
+            px(hud, 6.0, 6.0, 4.0, 4.0, hi);
+            px(hud, 3.0, 4.0, 2.0, 8.0, urgent);
+            px(hud, 11.0, 4.0, 2.0, 8.0, urgent);
+            px(hud, 1.0, 2.0, 2.0, 12.0, urgent);
+            px(hud, 13.0, 2.0, 2.0, 12.0, urgent);
+            px(hud, 4.0, 2.0, 8.0, 2.0, urgent);
+            px(hud, 4.0, 12.0, 8.0, 2.0, urgent);
+        }
+    }
+    // Shrinking timer bar beside the symbol.
+    let tx = left + 25.0 * s;
+    let tw = bw - 30.0 * s;
+    let ty = top + 7.0 * s;
+    let th = 6.0 * s;
+    hud.rect(tx - 1.0 * s, ty - 1.0 * s, tx + tw + 1.0 * s, ty + th + 1.0 * s, [0.03, 0.02, 0.03, 0.92]);
+    if rem > 0.0 {
+        hud.rect(tx, ty, tx + tw * rem, ty + th, urgent);
     }
 }
