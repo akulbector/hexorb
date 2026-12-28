@@ -332,7 +332,7 @@ impl Game {
             return true;
         }
         if !self.creative && self.held().def().creative_only { return false; }
-        if self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
+        if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);

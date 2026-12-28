@@ -13,15 +13,27 @@ const GUEST_LEAVE_LOCK: f32 = 0.6;
 
 impl Game {
     /// Right-click on a mount with nothing it takes as a fitting: get on.
+    /// Shift and the right button on a horse with saddlebags open them,
+    /// whatever is held. With an empty hand and empty bags the click takes
+    /// the bags off instead (`board_mount` lets it through).
+    pub(super) fn open_saddlebags(&mut self) -> bool {
+        let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else { return false };
+        let sneak = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
+        if !sneak || m.state.kind.def().mount.is_none() || !m.state.bond.pack {
+            return false;
+        }
+        if self.held() == craft::NOTHING && !self.realm.storage.loaded_pack(m.id) {
+            return false;
+        }
+        self.open_storage(crate::net::StoreKey::Creature(m.id));
+        true
+    }
+
     pub(super) fn board_mount(&mut self) -> bool {
         let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else { return false };
         if m.state.kind.def().mount.is_none() { return false; }
         let bond = m.state.bond;
         let sneak = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
-        if sneak && bond.pack && (self.held() != craft::NOTHING || self.realm.storage.loaded_pack(m.id)) {
-            self.open_storage(crate::net::StoreKey::Creature(m.id));
-            return true;
-        }
         if self.held().def().fitting.is_some() || self.held() == craft::GRAIN
             || (sneak && (bond.saddle || bond.pack) && self.held() == craft::NOTHING) {
             return false;
@@ -250,8 +262,18 @@ fn removing_tack_healing_and_dropping_a_pack() {
     assert!(!tend(&mut g));
     g.target_mob = Some(i);
     g.keys.insert(KeyCode::ShiftLeft);
-    assert!(g.board_mount());
+    assert!(g.open_saddlebags());
     assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[8], loot);
+    // a callstone in hand does not take the click meant for the bags
+    g.close_store(store);
+    g.creative = true;
+    let stone = (0..crate::defs::items::ITEMS.len() as u16).filter_map(craft::Item::known).find(|i| i.def().summons == Some(Kind::Cow)).unwrap();
+    g.inv.add(stone, 1);
+    g.hotbar = (0..9).find(|&s| g.inv.hotbar_item(s) == stone).unwrap();
+    g.pending_place = true;
+    g.place_block();
+    assert!(g.inv_ui.store.is_some(), "the bags did not open with a callstone held");
+    g.creative = false;
     g.realm.mobs.list[i].state.health = 0.;
     g.update_mobs(STEP, false);
     assert!(!g.realm.storage.boxes.contains_key(&store));
