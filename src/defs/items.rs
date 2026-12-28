@@ -762,6 +762,8 @@ items! {
     474 CARRYSACK handy::CARRYSACK;
     475 HAUL_CRATE handy::HAUL_CRATE;
     476 KINCHEST handy::KINCHEST;
+    477 CALL_WAYFARER call("Wayfarer callstone", Kind::Wayfarer);
+    478 CALL_HAULHORN call("Haulhorn callstone", Kind::Haulhorn);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

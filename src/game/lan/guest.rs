@@ -276,6 +276,9 @@ impl Game {
                 self.apply_guest_goals(bits, initial);
             }
             Msg::Beacons(bytes) => self.apply_guest_beacons(&bytes),
+            Msg::Pedlar(bytes) => {
+                let _ = self.realm.pedlar.read_stall(&mut crate::net::R::new(&bytes));
+            }
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
             Msg::KnownCourts { courts } => {
                 self.known_courts = courts.into_iter().filter(|&t| self.realm.world.grid.is_tile(t)).collect();

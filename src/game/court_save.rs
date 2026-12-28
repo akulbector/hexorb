@@ -266,6 +266,7 @@ impl Courts {
 }
 impl Game {
     pub(super) fn save_courts(&mut self) {
+        self.save_pedlar();
         self.realm.world.kept_sections.retain(|(n, _)| n != SECTION && n != KNOWN_SECTION);
         self.realm.world
             .kept_sections
@@ -277,6 +278,7 @@ impl Game {
         }
     }
     pub(super) fn load_courts(&mut self) {
+        self.load_pedlar();
         if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n, _)| n == SECTION)
             && let Err(e) = self.realm.courts.decode(&self.realm.world, bytes)
         {

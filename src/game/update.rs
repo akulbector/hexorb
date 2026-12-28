@@ -480,6 +480,9 @@ impl Game {
                     if kind.def().behaviour == crate::defs::creatures::Behaviour::Resident {
                         self.realm.courts.resident_died(id);
                     }
+                    if kind == Kind::Wayfarer {
+                        self.realm.pedlar.killed(id, self.realm.world.seed, self.time);
+                    }
                     if kind.hostile() { self.realm.motes.give(pos, experience::Source::Hunt); }
                     for stack in self.death_loot(kind, id) {
                         self.realm.drops.spawn(&self.realm.world, pos, stack);
@@ -492,6 +495,7 @@ impl Game {
         }
         if !self.smoke {
             self.step_raids(dt);
+            self.step_pedlar();
         }
     }
 

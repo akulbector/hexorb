@@ -48,6 +48,8 @@ pub(super) struct Quote {
     pub need: u8,
     pub offer: Item,
     pub left: u8,
+    /// how many of `offer` one trade gives
+    pub count: u8,
 }
 impl Quote {
     pub fn fair(&self, n: u8) -> bool {
@@ -85,7 +87,7 @@ impl Court {
         let (material, offer) = wares(kind, d.id)?;
         // once the lens is built, the lens makers cast bells for wells
         if d.row == 3 && self.lenses >= 3 {
-            return Some(Quote { want: CORESTONE, need: 2, offer: DELVING_BELL, left: 1 });
+            return Some(Quote { want: CORESTONE, need: 2, offer: DELVING_BELL, left: 1, count: 1 });
         }
         if d.row == 3 {
             return Some(Quote {
@@ -93,6 +95,7 @@ impl Court {
                 need: 2,
                 offer: LANTERN,
                 left: 3 - self.lenses,
+                count: 1,
             });
         }
         let left = self.stock[house];
@@ -111,6 +114,7 @@ impl Court {
             need: cost.saturating_sub(discount).max(1),
             offer,
             left,
+            count: 1,
         })
     }
 
@@ -122,7 +126,7 @@ impl Court {
             return false;
         }
         let mut next = inv.clone();
-        if !next.remove(q.want, d.give.into()) || next.add(q.offer, 1) != 0 {
+        if !next.remove(q.want, d.give.into()) || next.add(q.offer, q.count.into()) != 0 {
             return false;
         }
         if q.offer == DELVING_BELL {
@@ -165,6 +169,11 @@ impl Courts {
 
 }
 
+/// Whether creatures of `kind` barter: Hexfolk residents and the wayfarer.
+pub(super) fn sells(kind: Kind) -> bool {
+    JOBS.contains(&kind) || kind == Kind::Wayfarer
+}
+
 impl realm::Realm {
     // A summoned seller has no village to restock it or build a lens.
     // Offer the job's goods at the starting price for creative practice.
@@ -179,6 +188,19 @@ impl realm::Realm {
         })
     }
 
+    /// The wayfarer's stall when `id` is the wayfarer visiting now, or a
+    /// practice stall for one called up in creative.
+    pub(super) fn wayfarer_stall(&self, creative: bool, id: u32) -> Option<pedlar::Visit> {
+        let actor = &self.mobs.list[self.mobs.index_of(id)?];
+        if actor.state.kind != Kind::Wayfarer {
+            None
+        } else if self.pedlar.visitor == id {
+            Some(pedlar::Visit { wares: self.pedlar.wares.clone(), visitor: id, ..Default::default() })
+        } else {
+            creative.then(|| pedlar::Visit::practice(self.world.seed, id, self.world.biome(actor.body.tile)))
+        }
+    }
+
     pub fn trade(
         &mut self,
         creative: bool,
@@ -191,7 +213,7 @@ impl realm::Realm {
             return false;
         };
         let actor = &self.mobs.list[i];
-        if !JOBS.contains(&actor.state.kind)
+        if !sells(actor.state.kind)
             || actor.state.herd.young > 0.
             || actor.asleep()
             || actor.state.health <= 0.
@@ -201,6 +223,13 @@ impl realm::Realm {
             return false;
         }
         let kind = actor.state.kind;
+        if kind == Kind::Wayfarer {
+            if self.pedlar.visitor == d.id && self.pedlar.exchange(inv, d) {
+                self.motes.give(p.world_at(self.world.spec(),0.7),experience::Source::Trade);
+                return true;
+            }
+            return creative && self.wayfarer_stall(true, d.id).is_some_and(|mut v| v.exchange(inv, d));
+        }
         let Some(t) = self.courts.merchant(d.id) else {
             return creative && self.practice_stall(d.id).is_some_and(|mut c| c.exchange(inv, d, kind, name));
         };
@@ -224,11 +253,11 @@ impl Game {
         let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i)) else {
             return false;
         };
-        if !JOBS.contains(&m.state.kind) || m.state.herd.young > 0. || m.asleep() {
+        if !sells(m.state.kind) || m.state.herd.young > 0. || m.asleep() {
             return false;
         }
         let id = m.id;
-        if !self.creative && self.realm.courts.merchant(id).is_none() {
+        if !self.creative && self.realm.courts.merchant(id).is_none() && self.realm.pedlar.visitor != id {
             return false;
         }
         self.ungrab = true;
@@ -242,10 +271,14 @@ impl Game {
         true
     }
 
-    /// The quote of deal `d` at its court, or at a practice stall in creative.
+    /// The quote of deal `d` at its court or the wayfarer's stall, or at a
+    /// practice stall in creative.
     pub(super) fn deal_quote(&self, d: Deal) -> Option<Quote> {
         let courts = &self.realm.courts;
         let kind = self.realm.mobs.list[self.realm.mobs.index_of(d.id)?].state.kind;
+        if kind == Kind::Wayfarer {
+            return self.realm.wayfarer_stall(self.creative, d.id)?.quote(d);
+        }
         match courts.merchant(d.id).and_then(|t| courts.records.get(&t)) {
             Some(c) => c.quote(d, kind, ""),
             None if self.creative => self.realm.practice_stall(d.id)?.quote(d, kind, ""),

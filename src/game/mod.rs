@@ -21,6 +21,7 @@ mod farm;
 mod firering;
 mod court;
 mod court_save;
+mod pedlar;
 mod barter;
 mod blast;
 mod realm;

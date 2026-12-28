@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 39;
+pub const PROTOCOL: u32 = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -297,4 +297,6 @@ pub enum Msg {
     Goals { bits: u64 },
     /// host -> guest: active Heartspire beacons in the guest's realm
     Beacons(Vec<u8>),
+    /// host -> guest: the visiting wayfarer's stall (`game::pedlar`)
+    Pedlar(Vec<u8>),
 }

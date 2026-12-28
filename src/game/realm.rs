@@ -30,6 +30,8 @@ pub struct Realm {
     pub boss: super::boss::Boss,
     pub hives: super::bees::Hives,
     pub beacons: super::beacon::Beacons,
+    /// the wayfarer's visits, on the surface
+    pub pedlar: super::pedlar::Visit,
 }
 
 /// Regions an away realm installs per frame at most.
@@ -115,6 +117,7 @@ impl Realm {
             boss: Default::default(),
             hives: Default::default(),
             beacons: Default::default(),
+            pedlar: Default::default(),
         }
     }
 

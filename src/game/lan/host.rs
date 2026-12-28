@@ -411,6 +411,7 @@ impl Game {
                         }
                     }
                     c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
+                    c.conn.send(&self.realm.pedlar.message());
                 }
             }
             net::InvAction::Name { slot, id, name } => {

@@ -97,6 +97,7 @@ impl Game {
         let entities = self.realm.entities(false);
         let time = self.time;
         let weather_msg = (self.sim_steps.is_multiple_of(180) && self.realm.id.def().weather).then_some(self.realm.weather.message());
+        let pedlar_msg = (self.sim_steps.is_multiple_of(30) && self.realm.id == crate::defs::realms::RealmId::SURFACE).then(|| self.realm.pedlar.message());
         let (here, realm) = (self.here(), self.realm.id);
         let Role::Host(h) = &mut self.role else { return };
         let mut players = Vec::new();
@@ -131,6 +132,9 @@ impl Game {
             }
             if let Some(ref wm) = weather_msg {
                 c.conn.send(wm);
+            }
+            if let Some(ref m) = pedlar_msg {
+                c.conn.send(m);
             }
             if self.sim_steps.is_multiple_of(30) && let Some(body)=&c.body && !self.realm.courts.records.is_empty(){
                 c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));

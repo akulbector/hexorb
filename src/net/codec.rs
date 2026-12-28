@@ -484,6 +484,7 @@ impl Msg {
             Msg::Reel => 47,
             Msg::Goals { .. } => 48,
             Msg::Beacons(_) => 49,
+            Msg::Pedlar(_) => 50,
         }
     }
 
@@ -616,7 +617,7 @@ impl Msg {
                 w.u8(*rod as u8);
             }
             Msg::Goals { bits } => w.u64(*bits),
-            Msg::Beacons(bytes) => w.bytes(bytes),
+            Msg::Beacons(bytes) | Msg::Pedlar(bytes) => w.bytes(bytes),
         }
     }
 
@@ -764,6 +765,13 @@ impl Msg {
                     return Err("Beacon data too large".into());
                 }
                 Msg::Beacons(data)
+            }
+            50 => {
+                let data = r.bytes()?;
+                if data.len() > 256 {
+                    return Err("Stall data too large".into());
+                }
+                Msg::Pedlar(data)
             }
             t => return Err(format!("unknown message type {t}")),
         };

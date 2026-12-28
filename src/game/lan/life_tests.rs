@@ -592,3 +592,28 @@ fn guests_can_publish_and_share_a_book_but_cannot_rewrite_it() {
         settle(&mut [&mut h, &mut g]);
     }
 }
+
+#[test]
+fn a_guest_sees_the_wayfarers_stall_and_trades_with_it() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Wren", flat_world());
+    let Role::Host(host) = &h.role else { unreachable!() };
+    let player = host.clients[0].id;
+    let p = &g.player.body;
+    let i = h.realm.mobs.spawn(&h.realm.world, Kind::Wayfarer, p.dir, p.y);
+    let id = h.realm.mobs.list[i].id;
+    let wares = crate::game::pedlar::wares(h.realm.world.seed, 0, world::biomes::MEADOW);
+    h.realm.pedlar = crate::game::pedlar::Visit { next: Some(h.time + 4000.), visitor: id, packs: Vec::new(), leave_at: h.time + 400., goal: p.tile, exit: p.tile, wares };
+    let ware = h.realm.pedlar.wares[0];
+    h.give_guest_item(player, craft::GLIMMER, 20);
+    step_all(&mut [&mut h, &mut g], 35);
+    assert_eq!((g.realm.pedlar.visitor, &g.realm.pedlar.wares), (id, &h.realm.pedlar.wares), "the guest gets the stall");
+    let d = crate::game::barter::Deal { id, row: 0, give: ware.price };
+    assert_eq!(g.deal_quote(d).map(|q| q.offer), Some(ware.item), "and can price a deal");
+    g.send_inv_action(net::InvAction::Barter { id, row: 0, give: ware.price });
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.count(ware.item), u32::from(ware.count));
+    assert_eq!(g.inv.count(craft::GLIMMER), 20 - u32::from(ware.price));
+    assert_eq!(g.realm.pedlar.wares[0].left, ware.left - 1, "the guest sees one fewer left");
+}

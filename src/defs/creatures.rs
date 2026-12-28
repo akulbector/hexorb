@@ -66,6 +66,8 @@ pub enum Habitat {
     Hive,
     /// appears only in court raids and roaming patrols
     Raid,
+    /// comes only on a wayfarer's visit (`game::pedlar`)
+    Visit,
 }
 
 /// What a `Trade` creature takes from a player's hand and gives back.
@@ -696,6 +698,8 @@ creatures! {
     35 Hexreaver raiders::HEXREAVER;
     36 Slingraider raiders::SLINGRAIDER;
     37 RaidCaptain raiders::RAID_CAPTAIN;
+    38 Wayfarer folk::WAYFARER;
+    39 Haulhorn folk::HAULHORN;
 }
 
 /// The burst tonic a murkbrewer throws.

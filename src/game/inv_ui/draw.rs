@@ -381,18 +381,10 @@ impl Game {
 
 impl Game {
     fn draw_deal(&self,hud:&mut Hud,d:barter::Deal){
+        let Some(q)=self.deal_quote(d) else{return};
         let courts = &self.realm.courts;
-        let stall;
-        let c = if let Some(c) = courts.merchant(d.id).and_then(|t| courts.records.get(&t)) {
-            c
-        } else if self.creative {
-            stall = self.realm.practice_stall(d.id);
-            let Some(c) = &stall else { return };
-            c
-        } else { return };
-        let Some(m)=self.realm.mobs.index_of(d.id) else{return};
-        let kind=self.realm.mobs.list[m].state.kind;
-        let Some(q)=c.quote(d,kind,"") else{return};
+        // the wayfarer's requests are all glimmer, so its rows show the goods
+        let pedlar=self.realm.mobs.index_of(d.id).is_some_and(|m| self.realm.mobs.list[m].state.kind==Kind::Wayfarer);
         let (x,y)=(hud.w*0.5,hud.h*0.5);
         let flash=self.inv_ui.deal_flash;
         let mood=barter::mood(&q,d.give,self.inv.count(q.want),flash);
@@ -403,11 +395,12 @@ impl Game {
         };
         hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
         for row in 0..4{
-            let Some(r)=c.quote(barter::Deal{row,..d},kind,"") else{continue};
+            let Some(r)=self.deal_quote(barter::Deal{row,..d}) else{continue};
             let a=x+100.*(row as f32-1.5);
             hud.hex(a,y-100.,40.,if d.row==row {GOLD}else{EDGE});
             hud.hex(a,y-100.,37.,BASE);
-            icon(hud,a,y-100.,38.,r.want,false);
+            icon(hud,a,y-100.,38.,if pedlar {r.offer}else{r.want},false);
+            if pedlar {icon(hud,a-30.,y-78.,16.,r.want,false);}
             count(hud,a+24.,y-81.,r.need.into(),1.);
         }
         // the goods just received glow and shrink back to their pile
@@ -415,14 +408,14 @@ impl Game {
             let f=flash/barter::DEAL_FLASH;
             hud.hex(x+130.,y+30.,63.+10.*f,[GOLD[0],GOLD[1],GOLD[2],f]);
         }
-        for (a,item,n) in [(x-130.,q.want,d.give),(x+130.,q.offer,1)]{
+        for (a,item,n) in [(x-130.,q.want,d.give),(x+130.,q.offer,q.count)]{
             hud.hex(a,y+30.,63.,tint);
             hud.hex(a,y+30.,59.,BASE);
             icon(hud,a,y+30.,64.,item,false);
             count(hud,a+34.,y+62.,n.into(),1.5);
         }
-        let score=c.score("");
-        for j in -2i8..=2 {
+        let score=courts.merchant(d.id).and_then(|t| courts.records.get(&t)).map_or(0,|c| c.score(""));
+        for j in (-2i8..=2).filter(|_| !pedlar) {
             let color=if j==score/6 {if score<0 {REFUSED}else{GOLD}}else{EDGE};
             hud.hex(x+j as f32*15.,y+110.,if j==score/6 {8.}else{5.},color);
         }
