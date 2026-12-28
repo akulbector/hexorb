@@ -176,6 +176,7 @@ pub mod tonics;
 mod bees;
 mod decor;
 mod display;
+mod handy;
 mod rig;
 mod rules;
 pub use rules::check;
@@ -755,6 +756,12 @@ items! {
     468 HEXCANVAS rig::HEXCANVAS;
     469 FIRERING rig::FIRERING;
     470 SHEAF_BALE block_item("Sheaf bale", blocks::SHEAF_BALE);
+    471 FARGLASS handy::FARGLASS;
+    472 DAYWHEEL handy::DAYWHEEL;
+    473 HOMENEEDLE handy::HOMENEEDLE;
+    474 CARRYSACK handy::CARRYSACK;
+    475 HAUL_CRATE handy::HAUL_CRATE;
+    476 KINCHEST handy::KINCHEST;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

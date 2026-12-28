@@ -42,12 +42,14 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 38;
+pub const PROTOCOL: u32 = 39;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
     Block((u32, i32)),
     Creature(u32),
+    /// the carrysack in this slot of the player's own pack
+    Sack(u8),
 }
 
 impl From<(u32, i32)> for StoreKey {
@@ -59,6 +61,7 @@ impl StoreKey {
         match self {
             Self::Block((t, k)) => { w.u8(0); w.u32(t); w.u16(k as u16); }
             Self::Creature(id) => { w.u8(1); w.u32(id); }
+            Self::Sack(slot) => { w.u8(2); w.u8(slot); }
         }
     }
 
@@ -66,6 +69,7 @@ impl StoreKey {
         match r.u8()? {
             0 => Ok(Self::Block((r.u32()?, i32::from(r.u16()?)))),
             1 => Ok(Self::Creature(r.u32()?)),
+            2 => Ok(Self::Sack(r.u8()?)),
             _ => Err("Unknown storage key".into()),
         }
     }

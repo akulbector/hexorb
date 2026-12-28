@@ -338,6 +338,8 @@ mod rig;
 pub use rig::*;
 mod display;
 pub use display::*;
+mod handy;
+pub use handy::*;
 mod circuits;
 mod plants;
 mod realms;
@@ -574,6 +576,14 @@ blocks! {
     226 FIRERING rig::ROW_FIRERING;
     227 FIRERING_COLD rig::ROW_FIRERING_COLD;
     228 SHEAF_BALE rig::ROW_SHEAF_BALE;
+    229 HAUL_CRATE handy::ROW_HAUL_CRATE;
+    230 KINCHEST handy::kinchest("Kinchest");
+    231 KINCHEST_GOLD handy::kinchest("Gold kinchest");
+    232 KINCHEST_SKY handy::kinchest("Sky kinchest");
+    233 KINCHEST_ROSE handy::kinchest("Rose kinchest");
+    234 KINCHEST_MINT handy::kinchest("Mint kinchest");
+    235 KINCHEST_EMBER handy::kinchest("Ember kinchest");
+    236 KINCHEST_BLACK handy::kinchest("Black kinchest");
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

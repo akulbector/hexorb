@@ -39,6 +39,7 @@ impl Game {
             bob_amp: self.bob_amp,
             view_bob: self.settings.view_bob,
             time: self.time,
+            dial: self.dial_turns(self.held()),
         }
     }
 

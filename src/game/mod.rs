@@ -5,6 +5,7 @@ mod bench;
 mod mending;
 mod books;
 mod companions;
+mod dials;
 mod display;
 mod experience;
 mod signs;
@@ -12,6 +13,8 @@ mod riding;
 mod chat;
 mod palette;
 mod calls;
+mod carried;
+mod kinchest;
 mod creative;
 mod actions;
 mod farm;
@@ -53,6 +56,7 @@ mod raid;
 mod raid_ai;
 mod save;
 mod signal;
+mod spyglass;
 mod storage;
 mod storm;
 mod smoke;
@@ -79,6 +83,8 @@ mod worlds;
 mod perf_tests;
 #[cfg(test)]
 mod build_tests;
+#[cfg(test)]
+mod carried_tests;
 pub use worlds::{delete_place, list_worlds, rename_place, Place};
 
 pub(crate) use app::{run, set_thread_qos};
@@ -212,6 +218,8 @@ struct Game {
     eye_fluid: Option<bool>,
     /// smoothed sprint FOV boost (0..1)
     fov_boost: f32,
+    /// how far the farglass has narrowed the view (0..1)
+    zoom: f32,
     /// view bob cycle phase (radians) and smoothed amplitude
     bob_phase: f32,
     bob_amp: f32,
@@ -442,6 +450,7 @@ impl Game {
             haze_tint: Vec3::new(0.5, 0.55, 0.52),
             eye_fluid: None,
             fov_boost: 0.0,
+            zoom: 0.0,
             bob_phase: 0.0,
             bob_amp: 0.0,
             hand_swing: 0.0,

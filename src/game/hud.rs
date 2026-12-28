@@ -3,7 +3,7 @@ use crate::defs::{icons, sprites};
 
 /// A 16 by 16 picture filling the square at (x, y) of side `size`. Each
 /// row is drawn as runs of one colour.
-fn draw_pixels(hud: &mut Hud, x: f32, y: f32, size: f32, pixels: &icons::Pixels) {
+pub(super) fn draw_pixels(hud: &mut Hud, x: f32, y: f32, size: f32, pixels: &icons::Pixels) {
     let u = size / sprites::SIZE as f32;
     for (row, line) in pixels.iter().enumerate() {
         let mut col = 0;
@@ -91,6 +91,7 @@ impl Game {
             return;
         }
         if !self.orbit {
+            self.draw_farglass(hud);
             self.draw_screen_tints_and_crosshair(hud);
             self.draw_wayglass(hud);
             self.draw_seeker(hud);

@@ -369,6 +369,7 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         let mut rung_bell: Option<(u32, i32)> = None;
+        let mut redyed: Option<(u32, i32)> = None;
         let mut beacon_updated = false;
         match action {
             net::InvAction::WriteBook { slot, book } => { c.inv.write_book(slot as usize, book); }
@@ -432,7 +433,10 @@ impl Game {
                     }
                     let at = self.realm.world.cell_of(cell);
                     if self.realm.mobs.tie(&self.realm.world, body, mobs::owner_key(&c.name), at) { return; }
-                    if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
+                    if let Some(done) = self.realm.use_kinchest(self.creative, &mut c.inv, slot as usize, body, at, mobs::owner_key(&c.name)) {
+                        if done == crate::game::kinchest::Kined::Dyed { redyed = Some(at); }
+                        notice = done.message().map(Into::into);
+                    } else if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)
                         && !self.realm.use_firering(self.creative, &mut c.inv, slot as usize, body, at)
@@ -498,6 +502,9 @@ impl Game {
             c.conn.send(&Msg::Notice { text });
         }
         c.sync_inventory();
+        if let Some(at) = redyed {
+            self.close_store(at.into());
+        }
         if let Some(bell) = rung_bell {
             self.ring_court_bell(bell);
         }
@@ -563,6 +570,7 @@ impl Game {
         // fluid may have flowed in or out since the guest looked
         let same = cur == expect || (world::is_fluid(cb) && world::is_fluid(eb)) || (cb == world::AIR && world::is_fluid(eb));
         let mut apply = false;
+        let mut placed = None;
         let guarded = !self.creative && bb == world::AIR && self.keep_guarded((t, k));
         {
             let Role::Host(h) = &mut self.role else { return };
@@ -596,7 +604,7 @@ impl Game {
                         let joined = held.places.and_then(|p| world::candle_added(cur, p)) == Some(block);
                         (fresh || joined) && (self.creative || !held.creative_only)
                     }
-                    && (self.creative || c.inv.take_from_slot(slot, 1).is_some())
+                    && { placed = c.inv.slot(slot); self.creative || c.inv.take_from_slot(slot, 1).is_some() }
                 {
                     apply = true;
                 }
@@ -611,6 +619,7 @@ impl Game {
                 if world::rail::is_rail(bb) {
                     world::rail::join_neighbors(&mut self.realm.world, t, k);
                 }
+                self.realm.unpack_crate((t, k), placed);
             }
             if bb == world::AIR {
                 self.guest_broke((t, k), cur);

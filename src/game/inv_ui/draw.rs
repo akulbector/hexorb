@@ -334,6 +334,13 @@ impl Game {
         hud.rect(lay.left, lay.top, rx, ry, [0.025, 0.04, 0.07, 0.96]);
         let div_y = lay.top + (29. + rows as f32 * 53.) * s;
         hud.rect(lay.left + 22. * s, div_y, rx - 22. * s, div_y + 2. * s, EDGE);
+        if let crate::net::StoreKey::Sack(_) = open.cell {
+            // how full the carrysack is, as a bar along the divider
+            let share = craft::packed::load(&open.slots) as f32 / craft::packed::SACK_ROOM as f32;
+            let (l, r) = (lay.left + 22. * s, rx - 22. * s);
+            hud.rect(l, div_y - 2. * s, r, div_y + 4. * s, BASE);
+            hud.rect(l, div_y - 2. * s, l + (r - l) * share.min(1.), div_y + 4. * s, GOLD);
+        }
         let ui = &self.inv_ui;
         for idx in (SLOTS..SLOTS + open.slots.len()).chain(0..INV_SLOTS) {
             let (l, t, r, b) = lay.slot_rect(idx);

@@ -10,6 +10,7 @@ pub mod boon;
 pub mod book;
 mod inventory;
 pub mod mend;
+pub mod packed;
 
 /// Hotbar slots (indices 0..HOTBAR_SLOTS).
 pub const HOTBAR_SLOTS: usize = 9;

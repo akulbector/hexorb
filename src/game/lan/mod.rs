@@ -40,6 +40,8 @@ mod bee_tests;
 #[cfg(test)]
 mod big_tests;
 #[cfg(test)]
+mod carry_tests;
+#[cfg(test)]
 mod compost_tests;
 #[cfg(test)]
 mod decor_tests;

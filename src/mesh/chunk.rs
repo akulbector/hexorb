@@ -9,6 +9,7 @@ mod canvas;
 mod compost;
 mod decor;
 mod display;
+mod kinchest;
 mod parts;
 mod rail;
 mod sign;
@@ -651,6 +652,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 display::emit_frame(&ctx, cell.state(), target);
             } else if b.def().display == Some(crate::defs::blocks::Display::Stand) {
                 display::emit_stand(&ctx, cell.state(), target);
+            } else if crate::defs::blocks::is_kinchest(b) {
+                kinchest::emit(&ctx, b, cell.state(), fluid_top, target);
             } else if b == crate::world::COMPOST_BIN {
                 compost::emit_bin(&ctx, cell.state(), target);
             } else if b.def().canvas > 0 {

@@ -51,8 +51,12 @@ fn storage_save_roundtrips_and_rejects_bad_input() {
     let bytes = s.encode();
     let back = Storage::decode(&bytes, &grid).unwrap();
     assert_eq!(back, s);
-    // formats 4 and 5 end before the firering cooking times
-    let mut older = bytes[..bytes.len() - 4].to_vec();
+    // format 6 ends before the kinchest stores, and formats 4 and 5 also
+    // before the firering cooking times
+    let mut six = bytes[..bytes.len() - 2].to_vec();
+    six[..8].copy_from_slice(b"HEXS0006");
+    assert_eq!(Storage::decode(&six, &grid).unwrap(), s, "format 6 still loads");
+    let mut older = bytes[..bytes.len() - 6].to_vec();
     for magic in [b"HEXS0004", b"HEXS0005"] {
         older[..8].copy_from_slice(magic);
         assert_eq!(Storage::decode(&older, &grid).unwrap(), s, "format {} still loads", magic[7] - b'0');
@@ -60,7 +64,7 @@ fn storage_save_roundtrips_and_rejects_bad_input() {
     // Legacy HEXS0002 payload without rolled count still loads cleanly.
     let mut legacy = b"HEXS0002".to_vec();
     legacy.extend_from_slice(&bytes[8..12]);
-    legacy.extend_from_slice(&bytes[13..bytes.len() - 8]);
+    legacy.extend_from_slice(&bytes[13..bytes.len() - 10]);
     assert_eq!(Storage::decode(&legacy, &grid).unwrap(), s);
     legacy[..8].copy_from_slice(b"HEXS0003");
     legacy.extend_from_slice(&[0; 4]);
@@ -120,7 +124,7 @@ fn breaking_a_container_drops_all_contents_and_closes_screen() {
     assert!(g.craft_open && g.inv_ui.store.is_some());
     assert!(g.store_op(StoreOp::QuickMove { slot: 0 }));
     assert_eq!(g.inv.count(craft::LOAF), 0);
-    g.drop_storage((t, 51), g.player.up());
+    g.drop_storage((t, 51), g.realm.world.get(t, 51), g.player.up());
     assert!(!g.craft_open && g.inv_ui.store.is_none());
     assert!(g.realm.storage.boxes.is_empty());
     assert_eq!(g.realm.drops.list.len(), 1);

@@ -26,6 +26,8 @@ pub struct HandState {
     pub bob_amp: f32,
     pub view_bob: bool,
     pub time: f32,
+    /// the two readings of a held daywheel or homeneedle (`game::dials`)
+    pub dial: Option<[f32; 2]>,
 }
 
 impl Default for HandState {
@@ -42,6 +44,7 @@ impl Default for HandState {
             bob_amp: 0.0,
             view_bob: true,
             time: 0.0,
+            dial: None,
         }
     }
 }
@@ -230,6 +233,35 @@ fn push_model(b: &mut ItemBoxer<'_>, model: Model, mat: Material, draw_frac: f32
     }
 }
 
+/// The rim and face of a held dial, and the looks of its two marks.
+fn dial_looks(item: Item) -> Option<(Material, Material)> {
+    match item {
+        crate::craft::DAYWHEEL => Some((looks::GOLD, looks::SLATE)),
+        crate::craft::HOMENEEDLE => Some((looks::IRON_WORN, looks::CREAM)),
+        _ => None,
+    }
+}
+
+/// The live reading on a held dial: the sun and moon of a daywheel, or a
+/// homeneedle's needle, at `turns` clockwise from the top of the face.
+fn push_dial_marks(out: &mut Vec<Vertex>, at: Vec3, [bx, by, bz]: [Vec3; 3], item: Item, turns: [f32; 2]) {
+    let dir = |t: f32| {
+        let a = t * std::f32::consts::TAU;
+        bx * a.sin() + by * a.cos()
+    };
+    let front = at - bz * 0.019;
+    if item == crate::craft::DAYWHEEL {
+        for (t, look) in [(turns[1], looks::CREAM), (turns[0], looks::GOLD)] {
+            mesh::push_box(out, front + dir(t) * 0.055, [bx * 0.02, by * 0.02, bz * 0.005], look, false);
+        }
+    } else {
+        for (t, look) in [(turns[0], looks::ROSE), (turns[1], looks::SLATE)] {
+            let d = dir(t);
+            mesh::push_box(out, front + d * 0.038, [d * 0.038, d.cross(bz) * 0.011, bz * 0.005], look, false);
+        }
+    }
+}
+
 /// Push a 3D item (small block, fixture, or extruded 3D icon with thickness)
 /// centered at `origin` with orthonormal right/up/forward basis scaled by `scale`.
 pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item: Item, scale: f32, draw_frac: f32) {
@@ -241,6 +273,11 @@ pub fn push_item_3d(out: &mut Vec<Vertex>, origin: Vec3, basis: [Vec3; 3], item:
         b.push([0., 0., 0.], [0.012, 0.22, 0.012], looks::LEATHER_WORN, false);
         b.push([0., 0.21, 0.], [0.03, 0.04, 0.03], shot.def().look, false);
         b.push([0., -0.18, 0.], [0.035, 0.04, 0.012], looks::CREAM, false);
+        return;
+    }
+    if let Some((rim, face)) = dial_looks(item) {
+        b.push([0.0, 0.0, 0.0], [0.11, 0.11, 0.014], rim, false);
+        b.push([0.0, 0.0, -0.008], [0.088, 0.088, 0.008], face, false);
         return;
     }
     if def.map_scale.is_some() {
@@ -351,6 +388,9 @@ pub fn mesh_first_person(
         );
         let first = out.len();
         push_item_3d(out, anchor, [bx, by, bz], st.item, 1.0, st.draw_frac);
+        if let Some(turns) = st.dial {
+            push_dial_marks(out, anchor, [bx, by, bz], st.item, turns);
+        }
         if st.marked {
             for v in &mut out[first..] { v.data |= 1 << 28; }
         }

@@ -58,7 +58,10 @@ impl Game {
 
     pub(super) fn gear_icon(&self, hud: &mut Hud, x: f32, y: f32, size: f32, st: craft::Stack) {
         let start = hud.v.len();
-        Self::draw_item_icon(hud,x-size/2.,y-size/2.,size,st.item);
+        match self.live_pixels(st.item) {
+            Some(p) => super::hud::draw_pixels(hud, x - size / 2., y - size / 2., size, &p),
+            None => Self::draw_item_icon(hud,x-size/2.,y-size/2.,size,st.item),
+        }
         if st.mark.is_some() {
             for v in &mut hud.v[start..] {
                 let phase = (v.pos[0]*hud.w-v.pos[1]*hud.h)*0.06-self.time*3.;

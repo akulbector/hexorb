@@ -1,6 +1,6 @@
-//! Each piece of gear carries at most one mark. The top four bits of the
-//! stored count flag a boon byte, a chart id, book text and a typed name.
-//! Old stacks keep their six bytes.
+//! Each piece of gear carries at most one mark. The top five bits of the
+//! stored count flag a boon byte, a chart id, book text, a typed name and
+//! packed contents. Old stacks keep their six bytes.
 use super::*;
 use crate::net::{R,W};
 
@@ -33,7 +33,8 @@ impl Stack {
         let flags = if self.book != book::Book::BLANK { 0x2000 } else { 0 }
             | if self.mark.is_some() { 0x8000 } else { 0 }
             | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 }
-            | if self.name.is_empty() { 0 } else { 0x1000 };
+            | if self.name.is_empty() { 0 } else { 0x1000 }
+            | if self.packed.is_empty() { 0 } else { 0x0800 };
         w.u16(self.count | flags);
         w.u16(self.durability);
         if let Some(m) = self.mark {
@@ -44,12 +45,13 @@ impl Stack {
         }
         if flags & 0x2000 != 0 { self.book.write(w); }
         if flags & 0x1000 != 0 { w.str(self.name.as_str()); }
+        if flags & 0x0800 != 0 { self.packed.write(w); }
     }
 
     pub fn read(r: &mut R) -> Result<Option<Self>, String> {
         use Boon::*;
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        let raw_count = count & 0x0fff;
+        let raw_count = count & 0x07ff;
         let mut stack = Item::known(id).and_then(|i| Self::with_durability(i, raw_count, dur));
         if count & 0x8000 != 0 {
             let code = r.u8()?;
@@ -82,6 +84,16 @@ impl Stack {
             let name = mend::ItemName::new(text).filter(|n| n.as_str() == text);
             if raw_count != 1 || !mend::nameable(st.item) { return Err("Invalid named stack".into()); }
             st.name = name.ok_or("Invalid item name")?;
+        }
+        if count & 0x0800 != 0 {
+            let st = stack.as_mut().ok_or("Missing packed item")?;
+            st.packed = packed::Packed::read(r)?;
+            let holds = match st.item {
+                CARRYSACK => packed::sack_holds(&st.packed.slots()),
+                HAUL_CRATE => true,
+                _ => false,
+            };
+            if raw_count != 1 || !holds { return Err("Invalid packed stack".into()); }
         }
         Ok(stack)
     }

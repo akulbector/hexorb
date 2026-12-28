@@ -12,8 +12,9 @@ use crate::net::{Msg, StoreKey, StoreOp, MAX_STORE_SLOTS, R, W};
 use std::path::Path;
 
 /// Format 5 allows typed names on stacks; format 6 adds how long the
-/// food on each firering has cooked.
-const MAGIC: &[u8; 8] = b"HEXS0006";
+/// food on each firering has cooked; format 7 allows packed contents on
+/// stacks.
+const MAGIC: &[u8; 8] = b"HEXS0007";
 const OPEN_REACH: f32 = 7.5;
 const KEEP_REACH: f32 = 9.0;
 
@@ -39,6 +40,8 @@ pub struct Storage {
     /// How long each food on a firering has cooked, in `firering::COOK_TICK`
     /// steps, by slot.
     pub cooked: HashMap<Cell, [u16; 4]>,
+    /// The shared stores of the realm's kinchests.
+    pub kin: kinchest::Kin,
 }
 
 impl Storage {
@@ -127,6 +130,7 @@ impl Storage {
                 w.u16(n);
             }
         }
+        self.kin.write(&mut w);
         w.0
     }
 
@@ -134,14 +138,14 @@ impl Storage {
         let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
         let has_rolled = match magic {
             b"HEXS0001" | b"HEXS0002" => false,
-            b"HEXS0003" | b"HEXS0004" | b"HEXS0005" | b"HEXS0006" => true,
+            b"HEXS0003" | b"HEXS0004" | b"HEXS0005" | b"HEXS0006" | b"HEXS0007" => true,
             _ => return Err("Unknown storage format".into()),
         };
         let mut r = R::new(body);
         let count = r.count(7)?;
         let mut out = Storage::default();
         for _ in 0..count {
-            let key = if matches!(magic, b"HEXS0004" | b"HEXS0005" | b"HEXS0006") { StoreKey::read(&mut r)? } else {
+            let key = if matches!(magic, b"HEXS0004" | b"HEXS0005" | b"HEXS0006" | b"HEXS0007") { StoreKey::read(&mut r)? } else {
                 StoreKey::Block((r.u32()?, i32::from(r.u16()?)))
             };
             let cap = r.u8()? as usize;
@@ -176,7 +180,7 @@ impl Storage {
                 }
             }
         }
-        if magic == MAGIC {
+        if matches!(magic, b"HEXS0006" | b"HEXS0007") {
             for _ in 0..r.count(14)? {
                 let (tile, layer) = (r.u32()?, r.u16()? as i32);
                 let times = [r.u16()?, r.u16()?, r.u16()?, r.u16()?];
@@ -185,6 +189,9 @@ impl Storage {
                 }
             }
         }
+        if magic == b"HEXS0007" {
+            out.kin = kinchest::Kin::read(&mut r)?;
+        }
         if !r.done() {
             return Err("Extra storage bytes".into());
         }
@@ -192,7 +199,7 @@ impl Storage {
     }
 
     pub fn write_file(&self, path: &Path) -> std::io::Result<()> {
-        if self.boxes.values().all(Container::is_empty) && self.rolled.is_empty() {
+        if self.boxes.values().all(Container::is_empty) && self.rolled.is_empty() && self.kin.is_empty() {
             match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => return Ok(()),
@@ -232,9 +239,13 @@ fn owns_pack(realm: &realm::Realm, id: u32, owner: mobs::OwnerKey) -> bool {
     })
 }
 
-fn capacity(realm: &realm::Realm, key: StoreKey) -> usize {
+/// The slots store `key` has for a player carrying `inv`, 0 if it is
+/// not there.
+fn capacity(realm: &realm::Realm, inv: &Inventory, key: StoreKey) -> usize {
     let w = &realm.world;
     match key {
+        StoreKey::Sack(slot) => carried::sack_slots(inv, slot),
+        StoreKey::Block(at) if w.is_loaded(at.0) && crate::defs::blocks::is_kinchest(w.get(at.0, at.1)) => kinchest::code_at(w, at).map_or(0, |_| crate::defs::blocks::KIN_SLOTS as usize),
         StoreKey::Block((t, k)) if w.grid.is_tile(t) && w.is_loaded(t) && (0..w.spec().layers).contains(&k)
             && w.get(t, k).def().display.is_none() => w.get(t, k).def().storage as usize,
         StoreKey::Creature(id) if realm.carts.is_crate(id) => cart::CRATE_CART_SLOTS,
@@ -245,6 +256,7 @@ fn capacity(realm: &realm::Realm, key: StoreKey) -> usize {
 
 fn near(realm: &realm::Realm, body: &player::Body, key: StoreKey, reach: f32) -> bool {
     let at = match key {
+        StoreKey::Sack(_) => return true,
         StoreKey::Block(cell) => cell,
         StoreKey::Creature(id) => {
             if let Some(c) = realm.carts.by_id(id) {
@@ -428,10 +440,42 @@ pub(super) fn apply_store_op(inv: &mut Inventory, box_slots: &mut [Option<Stack>
     }
 }
 
+/// True unless `key` is a kinchest whose code belongs to another player.
+/// An unowned code becomes `who`'s.
+fn may_open(realm: &mut realm::Realm, key: StoreKey, who: mobs::OwnerKey) -> bool {
+    let StoreKey::Block(at) = key else { return true };
+    kinchest::code_at(&realm.world, at).is_none_or(|code| realm.storage.kin.open_for(code, who))
+}
+
+/// The slots of store `key` as a player carrying `inv` sees them.
+fn view(realm: &realm::Realm, inv: &Inventory, key: StoreKey, cap: usize) -> Vec<Option<Stack>> {
+    match key {
+        StoreKey::Sack(slot) => carried::sack_contents(inv, slot),
+        StoreKey::Block(at) => match kinchest::code_at(&realm.world, at) {
+            Some(code) => realm.storage.kin.slots(code),
+            None => realm.storage.slots_at(key, cap),
+        },
+        _ => realm.storage.slots_at(key, cap),
+    }
+}
+
+/// Apply `op` between pack `inv` and store `key`. True when something moved.
+fn apply(realm: &mut realm::Realm, inv: &mut Inventory, key: StoreKey, cap: usize, op: StoreOp) -> bool {
+    if let StoreKey::Sack(slot) = key {
+        return carried::sack_op(inv, slot as usize, op);
+    }
+    if let StoreKey::Block(at) = key && let Some(code) = kinchest::code_at(&realm.world, at) {
+        return realm.storage.kin.slots_mut(code).is_some_and(|slots| apply_store_op(inv, slots, op));
+    }
+    let ok = allowed(&realm.world, key, inv, op) && apply_store_op(inv, &mut realm.storage.ensure(key, cap).slots, op);
+    realm.storage.prune(key);
+    ok
+}
+
 impl Game {
     pub(super) fn open_storage(&mut self, key: impl Into<StoreKey>) {
         let cell = key.into();
-        let cap = capacity(&self.realm, cell);
+        let cap = capacity(&self.realm, &self.inv, cell);
         if cap == 0 || !near(&self.realm, &self.player.body, cell, OPEN_REACH) {
             return;
         }
@@ -440,8 +484,12 @@ impl Game {
             return;
         }
         if let StoreKey::Creature(id) = cell && !owns_pack(&self.realm, id, mobs::owner_key("")) { return; }
+        if !may_open(&mut self.realm, cell, mobs::owner_key("")) {
+            self.say_failed("Not your chest");
+            return;
+        }
         if let StoreKey::Block(at) = cell { self.realm.storage.ensure_loot(&self.realm.world, at, cap); }
-        let slots = self.realm.storage.slots_at(cell, cap);
+        let slots = view(&self.realm, &self.inv, cell, cap);
         self.craft_open = true;
         self.inv_ui.clear();
         self.inv_ui.store = Some(inv_ui::OpenStore::new(cell, slots));
@@ -457,20 +505,22 @@ impl Game {
         if self.role.is_guest() {
             // The guest only asks: the host's answer moves the stack, so a
             // stack two players race for never shows in both packs.
-            let ok = apply_store_op(&mut self.inv.clone(), &mut open.slots.clone(), op);
+            let ok = match cell {
+                StoreKey::Sack(slot) => carried::sack_op(&mut self.inv.clone(), slot as usize, op),
+                _ => apply_store_op(&mut self.inv.clone(), &mut open.slots.clone(), op),
+            };
             if ok && let Role::Guest(g) = &mut self.role {
                 g.conn.send(&Msg::StoreAction { cell, op });
             }
             return ok;
         }
-        if capacity(&self.realm, cell) != cap {
+        if capacity(&self.realm, &self.inv, cell) != cap {
             self.close_craft();
             return false;
         }
-        let ok = apply_store_op(&mut self.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
-        self.realm.storage.prune(cell);
+        let ok = apply(&mut self.realm, &mut self.inv, cell, cap, op);
         if ok {
-            let latest = self.realm.storage.slots_at(cell, cap);
+            let latest = view(&self.realm, &self.inv, cell, cap);
             if let Some(open) = &mut self.inv_ui.store {
                 open.slots = latest.clone();
             }
@@ -480,18 +530,21 @@ impl Game {
         ok
     }
 
-    /// Drop every item stored in `cell` when its container block breaks, and
-    /// close any player currently viewing it.
-    pub(super) fn drop_storage(&mut self, cell: Cell, toward: Vec3) {
-        let cap = self.realm.world.get(cell.0, cell.1).def().storage as usize;
+    /// Drop every item stored in `cell` when its container block `was`
+    /// breaks, and close any player currently viewing it. A haul crate drops
+    /// as one item that keeps its plain stacks.
+    pub(super) fn drop_storage(&mut self, cell: Cell, was: world::Block, toward: Vec3) {
+        let cap = was.def().storage as usize;
         if cap > 0 {
             self.realm.storage.ensure_loot(&self.realm.world, cell, cap);
         }
-        if let Some(c) = self.realm.storage.remove(cell) {
+        let slots = self.realm.storage.remove(cell).map_or_else(Vec::new, |c| c.slots);
+        let stacks = if was == world::HAUL_CRATE { carried::packed_crate(&slots) } else { slots.into_iter().flatten().collect() };
+        if !stacks.is_empty() {
             let w = &self.realm.world;
             let base = w.grid.center(cell.0) * w.spec().radius(cell.1 as f32 + 0.6);
             let (e1, e2) = planet::tangent_frame(w.grid.center(cell.0));
-            for (i, st) in c.slots.into_iter().enumerate().filter_map(|(i, s)| s.map(|st| (i, st))) {
+            for (i, st) in stacks.into_iter().enumerate() {
                 let ang = i as f32 * 1.1;
                 let d = self.realm.drops.spawn(w, base, st);
                 d.body.vel = (e1 * ang.cos() + e2 * ang.sin()) * 2.2 + mobs::toward(d.body.dir, toward) * 1.5;
@@ -522,34 +575,46 @@ impl Game {
     }
 
     fn broadcast_store(&mut self, cell: StoreKey, slots: &[Option<Stack>]) {
+        if let StoreKey::Sack(_) = cell {
+            if self.inv_ui.refresh_store(cell, slots) { self.refresh_stand(); }
+            return;
+        }
         if let StoreKey::Block(at) = cell && self.realm.world.is_loaded(at.0) {
             let ci = self.realm.world.cell_index(at.0, at.1);
             self.realm.world.signal_dirty.push(ci);
         }
-        if self.here() && self.inv_ui.refresh_store(cell, slots) { self.refresh_stand(); }
+        // every kinchest with the same code shows the same store
+        let w = &self.realm.world;
+        let code = match cell { StoreKey::Block(at) => kinchest::code_at(w, at), _ => None };
+        let same = |key: StoreKey| key == cell || (code.is_some() && matches!(key, StoreKey::Block(at) if kinchest::code_at(w, at) == code));
+        let mine = self.inv_ui.store.as_ref().map(|s| s.cell).filter(|&key| same(key));
         let realm = self.realm.id;
         if let Role::Host(h) = &mut self.role {
-            for c in h.clients.iter_mut().filter(|c| c.realm == realm && c.open_store == Some(cell)) {
-                c.conn.send(&Msg::StoreContents { cell, slots: slots.to_vec() });
+            for c in h.clients.iter_mut().filter(|c| c.realm == realm) {
+                if let Some(key) = c.open_store.filter(|&key| same(key)) {
+                    c.conn.send(&Msg::StoreContents { cell: key, slots: slots.to_vec() });
+                }
             }
         }
+        if self.here() && let Some(key) = mine && self.inv_ui.refresh_store(key, slots) { self.refresh_stand(); }
     }
 
     pub(super) fn host_open_store(&mut self, id: u16, cell: StoreKey) {
-        let cap = capacity(&self.realm, cell);
-        if cap == 0 {
-            return;
-        }
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
-        if !c.body.as_ref().is_some_and(|b| near(&self.realm, b, cell, OPEN_REACH)) {
+        let cap = capacity(&self.realm, &c.inv, cell);
+        if cap == 0 || !c.body.as_ref().is_some_and(|b| near(&self.realm, b, cell, OPEN_REACH)) {
             return;
         }
         if let StoreKey::Creature(mid) = cell
             && !owns_pack(&self.realm, mid, mobs::owner_key(&c.name)) { return; }
+        if !may_open(&mut self.realm, cell, mobs::owner_key(&c.name)) {
+            c.conn.send(&Msg::Notice { text: "Not your chest".into() });
+            return;
+        }
         c.open_store = Some(cell);
         if let StoreKey::Block(at) = cell { self.realm.storage.ensure_loot(&self.realm.world, at, cap); }
-        let slots = self.realm.storage.slots_at(cell, cap);
+        let slots = view(&self.realm, &c.inv, cell, cap);
         c.conn.send(&Msg::StoreContents { cell, slots });
     }
 
@@ -562,11 +627,11 @@ impl Game {
     }
 
     pub(super) fn host_store_action(&mut self, id: u16, cell: StoreKey, op: StoreOp) {
-        let cap = capacity(&self.realm, cell);
         let mut updated = None;
         {
             let Role::Host(h) = &mut self.role else { return };
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
+            let cap = capacity(&self.realm, &c.inv, cell);
             let ok_open = cap > 0
                 && c.open_store == Some(cell)
                 && c.body.as_ref().is_some_and(|b| near(&self.realm, b, cell, KEEP_REACH));
@@ -576,14 +641,12 @@ impl Game {
                 c.sync_inventory();
                 return;
             }
-            let changed = allowed(&self.realm.world, cell, &c.inv, op)
-                && apply_store_op(&mut c.inv, &mut self.realm.storage.ensure(cell, cap).slots, op);
-            self.realm.storage.prune(cell);
+            let changed = apply(&mut self.realm, &mut c.inv, cell, cap, op);
             c.sync_inventory();
-            if changed {
-                updated = Some(self.realm.storage.slots_at(cell, cap));
+            if changed && !matches!(cell, StoreKey::Sack(_)) {
+                updated = Some(view(&self.realm, &c.inv, cell, cap));
             } else {
-                c.conn.send(&Msg::StoreContents { cell, slots: self.realm.storage.slots_at(cell, cap) });
+                c.conn.send(&Msg::StoreContents { cell, slots: view(&self.realm, &c.inv, cell, cap) });
             }
         }
         if let Some(slots) = updated {
@@ -613,7 +676,7 @@ impl Game {
     pub(super) fn check_open_stores(&mut self) {
         if self.here() && let Some(open) = &self.inv_ui.store {
             let cell = open.cell;
-            let gone = capacity(&self.realm, cell) != open.slots.len()
+            let gone = capacity(&self.realm, &self.inv, cell) != open.slots.len()
                 || !near(&self.realm, &self.player.body, cell, KEEP_REACH);
             if gone {
                 self.close_craft();
@@ -623,7 +686,7 @@ impl Game {
         if let Role::Host(h) = &mut self.role {
             for c in h.clients.iter_mut().filter(|c| c.realm == realm) {
                 let Some(cell) = c.open_store else { continue };
-                let gone = capacity(&self.realm, cell) == 0
+                let gone = capacity(&self.realm, &c.inv, cell) == 0
                     || !c.body.as_ref().is_some_and(|b| near(&self.realm, b, cell, KEEP_REACH));
                 if gone {
                     c.open_store = None;

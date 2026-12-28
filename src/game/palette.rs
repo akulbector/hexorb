@@ -154,12 +154,14 @@ mod tests {
         assert!(seen[1..].iter().all(|&v| v));
         // A lit or switched form is placed as its other form, a pusher
         // makes its own arm, an unlit combwick or a cold firering is a lit
-        // one put out, and a hexcanvas hangs tall where it fits.
+        // one put out, a hexcanvas hangs tall where it fits, and a
+        // kinchest's first mark is dyed on after it is placed.
         let made_otherwise = [world::PUSH_ARM, world::COMBWICK, world::FIRERING_COLD, world::TALL_HEXCANVAS];
         for i in 1..crate::defs::blocks::BLOCKS.len() {
             let b = world::Block(i as u16);
             let other = b.def().flip.and_then(Item::placing);
-            assert!(Item::placing(b).or(other).is_some() || made_otherwise.contains(&b), "{}", b.name());
+            let dyed = crate::defs::blocks::is_kinchest(b);
+            assert!(Item::placing(b).or(other).is_some() || made_otherwise.contains(&b) || dyed, "{}", b.name());
         }
     }
 }

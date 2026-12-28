@@ -9,7 +9,7 @@
 use super::parts::{ahead, opposite, power_in, side_tile, DOWN, UP};
 use super::*;
 use crate::craft::{Item, Stack, RECIPES};
-use crate::defs::blocks::{reader_side, reader_strength, BIN_READY};
+use crate::defs::blocks::{is_kinchest, reader_side, reader_strength, BIN_READY};
 use crate::defs::creatures::{HIVES, HONEY_FULL};
 use crate::game::cart::{CartKind, CRATE_CART_SLOTS};
 use crate::game::compost;
@@ -113,7 +113,7 @@ fn push_into(w: &mut World, around: &mut Around, target: (u32, i32), one: Stack)
         return Some(StoreKey::Block(target));
     }
     let d = b.def();
-    if d.storage > 0 && d.display.is_none() {
+    if d.storage > 0 && d.display.is_none() && !is_kinchest(b) {
         if d.books_only && one.item != crate::craft::BOOK {
             return None;
         }
@@ -180,7 +180,7 @@ fn pull_above(w: &mut World, around: &mut Around, at: (u32, i32), dst_cap: usize
         return None;
     }
     let d = b.def();
-    if d.storage > 0 && d.display.is_none() {
+    if d.storage > 0 && d.display.is_none() && !is_kinchest(b) {
         let cap = d.storage as usize;
         around.storage.ensure_loot(w, above, cap);
         if move_one(around.storage, StoreKey::Block(above), cap, 0..cap, at, dst_cap) {

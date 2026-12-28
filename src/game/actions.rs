@@ -244,7 +244,7 @@ impl Game {
         }
         if !self.role.is_guest() {
             if b.def().storage > 0 || matches!(b, world::FURNACE | world::STEEPER) {
-                self.drop_storage(cell, self.player.up());
+                self.drop_storage(cell, b, self.player.up());
             }
             self.realm.drop_block_contents(cell, old, self.player.up());
         }
@@ -263,7 +263,7 @@ impl Game {
         for (u, j, old) in detached {
             let up = self.realm.world.grid.center(u);
             if old.block().def().storage > 0 {
-                self.drop_storage((u, j), up);
+                self.drop_storage((u, j), old.block(), up);
             }
             self.realm.drop_block_contents((u, j), old, up);
             if let Some(item) = old.block().def().drop {
@@ -373,7 +373,7 @@ impl Game {
         let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
         self.fly_shift.placing |= shift;
         if self.use_display_block(shift) { return true; }
-        if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_firering() || self.use_field() { return true; }
+        if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_firering() || self.use_kinchest() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let v = self.realm.world.voxel(hit.0, hit.1);
             let b = v.block();
@@ -418,8 +418,9 @@ impl Game {
         }
         let item = self.held();
         if item == craft::BOOK { self.open_book(); return true; }
-        // food is eaten, a launcher drawn and a sword raised by holding the button
-        if item.def().nutrition > 0 || item.def().draw > 0.0 || item.is_sword() {
+        if self.open_sack() { return true; }
+        // food is eaten, a launcher drawn, a sword raised and a farglass looked through by holding the button
+        if item.def().nutrition > 0 || item.def().draw > 0.0 || item.is_sword() || item == craft::FARGLASS {
             return false;
         }
         // and armour is put on
@@ -531,6 +532,7 @@ impl Game {
     pub(super) fn place_at(&mut self, cell: (u32, i32), block: world::Voxel, item: craft::Item) {
         // thin blocks such as rails, wire and plates go under anyone standing there
         let solid = block.block().def().solid;
+        let held = self.inv.slot(self.hotbar);
         let w = &self.realm.world;
         if solid && self.player.body.intersects_cell(w, cell.0, cell.1) {
             self.say_failed("Cannot place here");
@@ -546,6 +548,9 @@ impl Game {
         } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {
             self.full_notice_shown = false;
             self.change_block(cell.0, cell.1, block);
+            if !self.role.is_guest() {
+                self.realm.unpack_crate(cell, held);
+            }
             if world::rail::is_rail(block.block()) && !self.role.is_guest() {
                 world::rail::join_neighbors(&mut self.realm.world, cell.0, cell.1);
             }

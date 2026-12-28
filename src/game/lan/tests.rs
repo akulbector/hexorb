@@ -699,7 +699,7 @@ fn shared_container_syncs_between_host_and_guest_checks_reach_and_drops_on_break
     assert_eq!(h.inv.count(craft::IRON_BAR), 3);
     assert_eq!(g.inv_ui.store.as_ref().unwrap().slots[0], craft::Stack::new(craft::IRON_BAR, 3));
     // Breaking the crate drops the remaining 3 iron bars and closes both UIs.
-    h.drop_storage((near, 101), h.player.up());
+    h.drop_storage((near, 101), world::CRATE, h.player.up());
     h.realm.world.set_edit(near, 101, world::AIR);
     settle(&mut [&mut h, &mut g]);
     assert!(h.inv_ui.store.is_none() && g.inv_ui.store.is_none());

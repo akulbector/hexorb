@@ -8,6 +8,7 @@
 //! any bytes after them, so later versions may add fields at the end.
 //!
 //! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 13 adds the packed contents of carrysacks and haul crates to stacks.
 //! Format 12 adds optional typed names to stacks.
 //! Format 10 adds optional book text to stacks.
 //! Format 9 adds timed effects to player vitals and creature records.
@@ -39,6 +40,7 @@ use crate::craft::{Inventory, Item, Stack, HOTBAR_SLOTS, NOTHING, SLOTS};
 use crate::net::{get_entity, put_entity, NetEntity, R, W};
 use std::io::{Read, Write};
 
+const MAGIC_V13: &[u8; 8] = b"HEXW0013";
 const MAGIC_V12: &[u8; 8] = b"HEXW0012";
 const MAGIC_V11: &[u8; 8] = b"HEXW0011";
 const MAGIC_V10: &[u8; 8] = b"HEXW0010";
@@ -252,7 +254,7 @@ impl World {
     /// A save in format 12; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V12);
+        out.0.extend_from_slice(MAGIC_V13);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -340,7 +342,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
+            m if m == MAGIC_V13 || m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
             m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, if m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 { Vitals::with_xp } else { Vitals::legacy }),
             _ => None,
         }

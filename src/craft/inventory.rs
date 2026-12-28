@@ -15,6 +15,8 @@ pub struct Stack {
     pub map_id: u16,
     /// a name typed at the mending bench, empty for most stacks
     pub name: mend::ItemName,
+    /// what a carrysack holds, or what a haul crate held when it was broken
+    pub packed: packed::Packed,
 }
 
 impl Stack {
@@ -42,7 +44,7 @@ impl Stack {
         } else {
             0
         };
-        Some(Stack { book: book::Book::BLANK, mark: None, map_id: 0, name: mend::ItemName::default(), item, count: count.min(d.max_stack), durability: dur })
+        Some(Stack { book: book::Book::BLANK, mark: None, map_id: 0, name: mend::ItemName::default(), packed: packed::Packed::EMPTY, item, count: count.min(d.max_stack), durability: dur })
     }
 
     pub fn with_map(item: Item, map_id: u16) -> Option<Stack> {

@@ -7,6 +7,7 @@ impl Game {
         let target_boost = if sprinting { 1.0 } else { 0.0 };
         let rate = (8.0 * dt).min(1.0);
         self.fov_boost += (target_boost - self.fov_boost) * rate;
+        self.update_zoom(dt);
 
         let walk_bob = self.settings.view_bob
             && !self.orbit
@@ -25,7 +26,7 @@ impl Game {
 
     pub(super) fn effective_fov_deg(&self) -> f32 {
         let boost = if self.orbit { 0.0 } else { self.fov_boost * 8.0 };
-        self.settings.fov_deg as f32 + boost
+        (self.settings.fov_deg as f32 + boost) * self.zoom_share()
     }
 
     pub(super) fn camera_bob_offset(&self) -> Vec3 {

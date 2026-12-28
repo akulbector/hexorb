@@ -403,7 +403,7 @@ mod tests {
         g.inv.add(craft::GLIMMER, 1);
         g.target = Some((at, None));
         assert!(g.use_display_block(false));
-        g.drop_storage(at, g.player.up());
+        g.drop_storage(at, g.realm.world.get(at.0, at.1), g.player.up());
         g.realm.world.set_edit(at.0, at.1, AIR);
         assert_eq!(g.realm.drops.list.len(), 1);
         assert_eq!(g.realm.drops.list[0].state.stack.item, craft::GLIMMER);
