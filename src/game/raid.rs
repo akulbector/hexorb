@@ -132,6 +132,42 @@ pub(super) fn spawn_spot(w: &World, origin: u32, min_d: usize, max_d: usize, see
     Some(cands[idx])
 }
 
+/// Find a dry, open ground spawn tile `min_d..=max_d` steps around `origin`,
+/// preferring ground near `floor` that is not a hollow house roof.
+pub(super) fn spawn_spot_floor(w: &World, origin: u32, floor: i32, min_d: usize, max_d: usize, seed: u64) -> Option<(u32, i32)> {
+    let ring = w.grid.ring(origin, max_d);
+    let inner: HashSet<u32> = w.grid.ring(origin, min_d.saturating_sub(1)).into_iter().collect();
+    let mut ground: Vec<(u32, i32)> = Vec::new();
+    let mut fallback: Vec<(u32, i32)> = Vec::new();
+    for t in ring {
+        if inner.contains(&t) || !w.is_loaded(t) {
+            continue;
+        }
+        let h = w.surface_height(t);
+        let top = w.get(t, h);
+        if top.def().spawn_on
+            && top.def().scalds == 0.0
+            && h + 3 < w.spec().layers
+            && !w.get(t, h + 1).is_solid()
+            && !w.get(t, h + 2).is_solid()
+            && !is_fluid(w.get(t, h + 1))
+        {
+            let roof = h >= 2 && !w.get(t, h - 1).is_solid();
+            if !roof && (h - floor).abs() <= 2 {
+                ground.push((t, h + 1));
+            } else {
+                fallback.push((t, h + 1));
+            }
+        }
+    }
+    let cands = if !ground.is_empty() { ground } else { fallback };
+    if cands.is_empty() {
+        return None;
+    }
+    let idx = (crate::noise::splitmix(seed) as usize) % cands.len();
+    Some(cands[idx])
+}
+
 /// Take one `RAID_BANNER` from `inv` if present.
 fn consume_banner(inv: &mut Inventory) -> bool {
     if inv.count(craft::RAID_BANNER) == 0 {

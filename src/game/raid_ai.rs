@@ -12,7 +12,7 @@
 //! every player's screen, and any that are far from the court or have not
 //! moved for a while are put back near it.
 
-use super::raid::{Raid, spawn_spot};
+use super::raid::{Raid, spawn_spot_floor};
 use super::*;
 use crate::defs::creatures::Behaviour;
 
@@ -34,6 +34,9 @@ const FAR: f32 = 26.0;
 /// A melee raider this close to a player fights instead of walking.
 const CLOSE: f32 = 2.2;
 
+/// Height above the court floor at which a raider is treated as perched on a roof or ledge.
+const ROOF_HEIGHT: f32 = 2.5;
+
 /// What the host remembers about one raider between steps. It is not saved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Steer {
@@ -41,6 +44,10 @@ pub(super) struct Steer {
     last: Vec3,
     /// seconds without headway while trying to walk
     still: f32,
+    /// seconds spent perched on a roof or unreachable ledge above the court
+    stranded: f32,
+    /// whether its last choice was to stand and fight
+    fighting: bool,
     /// seconds spent beating on the door in front of it
     bash: f32,
     /// seconds until it chooses its route again
@@ -120,17 +127,28 @@ impl Game {
                 (m.body.dir, m.body.tile, m.body.y, m.state.kind)
             };
             let st = raid.steer.entry(id).or_insert_with(|| Steer { last: dir, ..Default::default() });
-            let walking = self.realm.mobs.list[i].state.waypoint.is_some();
-            if spec.blocks_between(st.last, dir) > 0.6 || !walking {
+            if st.fighting || spec.blocks_between(st.last, dir) > 0.6 {
                 st.last = dir;
                 st.still = 0.0;
             } else {
                 st.still += dt;
             }
+            let high = y > raid.floor as f32 + ROOF_HEIGHT;
+            let on_roof = {
+                let fy = y.floor() as i32;
+                high && fy >= 3 && !self.realm.world.get(tile, fy - 2).is_solid()
+            };
             let from_centre = spec.blocks_between(dir, centre);
-            if (marked && from_centre > FAR) || st.still > STUCK_SECS {
+            if !st.fighting && on_roof {
+                st.stranded += dt;
+            } else {
+                st.stranded = 0.0;
+            }
+            if (marked && (from_centre > FAR || on_roof || high)) || st.still > STUCK_SECS || st.stranded > STUCK_SECS {
                 let seed = self.world_seed ^ u64::from(id).wrapping_mul(0x9E37) ^ self.sim_steps ^ n as u64;
-                if let Some((t, k)) = spawn_spot(&self.realm.world, raid.court, 5, 9, seed) {
+                if let Some((t, k)) = spawn_spot_floor(&self.realm.world, raid.court, raid.floor, 5, 9, seed)
+                    .or_else(|| spawn_spot_floor(&self.realm.world, raid.court, raid.floor, 3, 12, seed ^ 71))
+                {
                     let m = &mut self.realm.mobs.list[i];
                     m.body = player::Body::new(&self.realm.world, self.realm.world.grid.center(t), k as f32 + 0.05, m.body.half_w, m.body.height);
                     m.state.waypoint = Some(raid.court);
@@ -160,14 +178,15 @@ impl Game {
                 .min_by(|a, b| spec.blocks_between(dir, a.0).total_cmp(&spec.blocks_between(dir, b.0)))
                 .map(|r| r.1);
             let goal = choose(def.behaviour == Behaviour::Lob, def.attack.reach, from_centre, foe, resident, raid.court);
-            let next = match goal {
-                Goal::Fight => None,
+            let (next, fighting) = match goal {
+                Goal::Fight => (None, true),
                 Goal::Walk(t) => {
                     let step = self.realm.courts.route_step(&self.realm.world, tile, y.round() as i32, t);
                     // No route found: head straight for it and jump at walls.
-                    Some(step.unwrap_or(t)).filter(|&s| s != tile)
+                    (Some(step.unwrap_or(t)).filter(|&s| s != tile), false)
                 }
             };
+            st.fighting = fighting;
             self.realm.mobs.list[i].state.waypoint = next;
             st.bash = match next.and_then(|t| closed_door(&self.realm.world, tile, y.round() as i32, t)) {
                 Some(k) if st.bash + THINK_SECS >= BASH_SECS => {
@@ -402,5 +421,40 @@ mod tests {
         assert_eq!(closed_door(&w, from, 51, from), None);
         w.set_edit(to, 51, world::Voxel::new(world::SHUTTER, 1));
         assert_eq!(closed_door(&w, from, 51, to), None, "an open door needs no beating");
+    }
+
+    #[test]
+    fn a_raider_stuck_on_a_house_roof_recovers_to_the_court_ground() {
+        let (mut g, court) = super::super::raid::tests::court_game();
+        g.inv.add(craft::RAID_BANNER, 1);
+        g.step_raids(1.0);
+        g.step_raids(4.0);
+        let mut raid = g.realm.courts.raid.take().unwrap();
+        let id = raid.alive[0];
+        // Build a small house roof near the court (hollow inside, roof 4 blocks above floor).
+        let roof_t = g.realm.world.grid.ring(court, 6).into_iter().find(|&t| t != court).unwrap();
+        let floor = raid.floor;
+        for k in (floor + 1)..=(floor + 3) {
+            g.realm.world.set_edit(roof_t, k, world::AIR);
+        }
+        g.realm.world.set_edit(roof_t, floor + 4, world::PLANKS);
+        for k in (floor + 5)..=(floor + 7) {
+            g.realm.world.set_edit(roof_t, k, world::AIR);
+        }
+        let i = g.realm.mobs.index_of(id).unwrap();
+        let m = &mut g.realm.mobs.list[i];
+        m.body = player::Body::new(&g.realm.world, g.realm.world.grid.center(roof_t), (floor + 5) as f32 + 0.05, m.body.half_w, m.body.height);
+        // Step past STUCK_SECS even while the raider paces or sits directly on the roof.
+        for _ in 0..100 {
+            g.steer_raiders(&mut raid, 0.1);
+        }
+        let m = &g.realm.mobs.list[g.realm.mobs.index_of(id).unwrap()];
+        assert!(
+            m.body.y <= floor as f32 + 2.5,
+            "raider on roof (floor={floor}) must recover down to court ground, still at y={}",
+            m.body.y
+        );
+        let d = g.realm.world.spec().blocks_between(m.body.dir, g.realm.world.grid.center(court));
+        assert!(d <= 14.0, "recovered raider must be near the court edge, dist={d}");
     }
 }
