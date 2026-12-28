@@ -692,6 +692,7 @@ items! {
     407 HIVE_BOX bees::HIVE_BOX;
     408 HONEY_BLOCK block_item("Honey block", blocks::HONEY_BLOCK);
     409 HEX_FRAME display::HEX_FRAME;
+    410 GEAR_STAND display::GEAR_STAND;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

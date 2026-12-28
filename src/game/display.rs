@@ -1,19 +1,23 @@
 //! Blocks that show things. A Hex frame on a wall shows one item; a
 //! right-click puts one item from the held stack in and then turns it a
-//! sixth of a circle, and a hit takes it out.
+//! sixth of a circle, and a hit takes it out. A gear stand wears armour
+//! and holds a tool: a right-click with a piece of armour or a tool puts
+//! it on, and Shift with a right-click swaps the player's armour and held
+//! tool with the stand's.
 //!
-//! What a frame holds is a one-slot container in the realm's storage, so
-//! it is saved in `storage.bin` and spills when the frame breaks
-//! (`storage::drop_storage`). How far it is turned is in the block state.
-//! On a LAN the host decides. A guest asks with the use request to put an
-//! item in or turn it and with `InvAction::Take` to take it out. The host
-//! sends a frame's contents with `Msg::StoreContents` after the cell
-//! itself, and the guest keeps them in its own copy of the storage to draw
-//! them.
+//! What a frame or a stand holds is a container in the realm's storage,
+//! so it is saved in `storage.bin` and spills when the block breaks
+//! (`storage::drop_storage`). How far a frame is turned, and whether a
+//! stand is dressed, is in the block state.
+//! On a LAN the host decides. A guest asks with the use request to put
+//! something in or turn it, with `InvAction::Take` to take it out and
+//! with `InvAction::Dress` to swap gear. The host sends the contents with
+//! `Msg::StoreContents` after the cell itself, and the guest keeps them in
+//! its own copy of the storage to draw them.
 
 use super::*;
 use crate::craft::Stack;
-use crate::defs::blocks::{frame_side, frame_state, frame_turn, Display, FRAME_TURNS};
+use crate::defs::blocks::{frame_side, frame_state, frame_turn, Display, DRESSED, FRAME_TURNS, STAND_HAND, STAND_SLOTS};
 use crate::net::{Msg, StoreKey};
 
 /// Display blocks this many blocks away or nearer are drawn with what
@@ -96,9 +100,55 @@ impl realm::Realm {
                 let Some(one) = one else { return false };
                 self.storage.ensure(at, 1).slots[0] = Some(one);
             }
+            Display::Stand => {
+                let Some(held) = inv.slot(slot) else { return false };
+                let d = held.item.def();
+                let to = match d.wear {
+                    Some(w) => w.slot as usize,
+                    None if d.max_stack == 1 => STAND_HAND,
+                    None => return false,
+                };
+                let mut gear = self.storage.slots_at(at, STAND_SLOTS);
+                if gear[to].is_some() { return false; }
+                gear[to] = if creative { Some(held) } else { inv.take_from_slot(slot, 1) };
+                self.set_gear(at, gear);
+                return true;
+            }
         }
         self.shown_changed(at);
         true
+    }
+
+    /// Swap the armour worn in `inv` and the tool in hotbar `slot` with
+    /// what the gear stand at `at` wears and holds. A stack of more than
+    /// one is not swapped into the stand's hand. False if nothing moved.
+    pub(super) fn dress_stand(&mut self, inv: &mut Inventory, slot: usize, body: &player::Body, at: Cell) -> bool {
+        if slot >= craft::HOTBAR_SLOTS || self.can_use_display(body, at) != Some(Display::Stand) { return false; }
+        let mut gear = self.storage.slots_at(at, STAND_SLOTS);
+        let mut all = *inv.slots();
+        let held = all[slot];
+        let mut moved = false;
+        for (i, g) in gear.iter_mut().enumerate() {
+            let mine = if i == STAND_HAND { &mut all[slot] } else { &mut all[craft::INV_SLOTS + i] };
+            if i == STAND_HAND && held.is_some_and(|s| s.item.def().max_stack > 1) { continue; }
+            moved |= mine.is_some() || g.is_some();
+            std::mem::swap(mine, g);
+        }
+        if !moved { return false; }
+        inv.set_slots(all);
+        self.set_gear(at, gear);
+        true
+    }
+
+    /// Give the gear stand at `at` its new `gear`, and mark it dressed if
+    /// it holds anything.
+    fn set_gear(&mut self, at: Cell, gear: Vec<Option<Stack>>) {
+        let dressed = gear.iter().any(Option::is_some);
+        if dressed { self.storage.ensure(at, STAND_SLOTS).slots = gear; } else { self.storage.remove(at); }
+        let v = self.world.voxel(at.0, at.1);
+        let state = (v.state() & !DRESSED) | if dressed { DRESSED } else { 0 };
+        if state != v.state() { self.world.set_edit(at.0, at.1, world::Voxel::new(v.block(), state)); }
+        self.shown_changed(at);
     }
 
     /// Take what display cell `at` shows into `inv`, or onto the ground
@@ -108,6 +158,7 @@ impl realm::Realm {
         let Some(display) = self.can_use_display(body, at) else { return false };
         let taken = match display {
             Display::Frame => self.storage.remove(at).and_then(|c| c.slots[0]),
+            Display::Stand => None,
         };
         let Some(stack) = taken else { return false };
         if let Some(left) = inv.add_stack(stack) {
@@ -124,18 +175,28 @@ impl Game {
     pub(super) fn shows(&self, at: Cell) -> bool {
         match self.realm.world.get(at.0, at.1).def().display {
             Some(Display::Frame) => self.realm.storage.slots_at(at, 1)[0].is_some(),
-            None => false,
+            Some(Display::Stand) | None => false,
         }
     }
 
-    /// The right button on a display block. True if the click went to it.
+    /// The right button on a display block, with Shift held or not. True
+    /// if the click went to it.
     pub(super) fn use_display_block(&mut self, shift: bool) -> bool {
         let Some((at, _)) = self.target else { return false };
-        if shift || self.realm.world.get(at.0, at.1).def().display.is_none() { return false; }
-        if self.role.is_guest() {
-            let cell = self.realm.world.cell_index(at.0, at.1);
-            self.send_inv_action(crate::net::InvAction::Use { slot: self.hotbar as u8, cell });
-        } else if self.realm.use_display(self.creative, &mut self.inv, self.hotbar, &self.player.body, at) {
+        let Some(display) = self.realm.world.get(at.0, at.1).def().display else { return false };
+        let dress = shift && display == Display::Stand;
+        if shift && !dress { return false; }
+        let (slot, cell) = (self.hotbar, self.realm.world.cell_index(at.0, at.1));
+        let done = if self.role.is_guest() {
+            let action = if dress { crate::net::InvAction::Dress { slot: slot as u8, cell } } else { crate::net::InvAction::Use { slot: slot as u8, cell } };
+            self.send_inv_action(action);
+            false
+        } else if dress {
+            self.realm.dress_stand(&mut self.inv, slot, &self.player.body, at)
+        } else {
+            self.realm.use_display(self.creative, &mut self.inv, slot, &self.player.body, at)
+        };
+        if done {
             self.audio.play(Sfx::Place);
             self.shown.stale();
         }
@@ -196,6 +257,13 @@ impl Game {
         let w = &self.realm.world;
         for &(t, k) in &self.shown.cells {
             let v = w.voxel(t, k);
+            if v.block().def().display == Some(Display::Stand) {
+                let gear = self.realm.storage.slots_at((t, k), STAND_SLOTS);
+                let item = |i: usize| gear[i].map_or(NOTHING, |s| s.item);
+                let at = mobs::stand_posture(w, t, k, v.state() & 7);
+                mobs::mesh_stand_into(w.spec(), &mut self.mob_buf, at, [item(0), item(1), item(2), item(3)], item(STAND_HAND));
+                continue;
+            }
             if v.block().def().display != Some(Display::Frame) { continue; }
             let Some(stack) = self.realm.storage.slots_at((t, k), 1)[0] else { continue };
             let board = mesh::frame_board(w, t, k, frame_side(v.state()));
@@ -212,7 +280,8 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::defs::blocks::HEX_FRAME;
+    use crate::defs::blocks::{GEAR_STAND, HEX_FRAME};
+    use crate::defs::items::ArmourSlot;
 
     pub(in crate::game) fn game() -> Game {
         let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
@@ -319,5 +388,99 @@ mod tests {
         assert!(g.use_display_block(false));
         g.mesh_shown();
         assert!(g.mob_buf.len() > empty, "a frame with an item draws it");
+    }
+
+    /// A gear stand on the ground beside the player, facing the player.
+    fn set_stand(g: &mut Game) -> Cell {
+        let t = g.realm.world.grid.neighbors(g.player.body.tile)[2];
+        let facing = g.realm.world.facing_edge(t, g.player.body.dir);
+        assert!(g.realm.world.can_place(t, 51, world::Voxel::new(GEAR_STAND, facing)));
+        assert!(!g.realm.world.can_place(t, 51, world::Voxel::new(GEAR_STAND, facing | DRESSED)), "a stand is placed bare");
+        g.realm.world.set_edit(t, 51, world::Voxel::new(GEAR_STAND, facing));
+        g.target = Some(((t, 51), None));
+        (t, 51)
+    }
+
+    #[test]
+    fn shift_click_swaps_armour_and_the_tool_with_a_stand_both_ways() {
+        let mut g = game();
+        let at = set_stand(&mut g);
+        let iron = [craft::IRON_HELM, craft::IRON_CUIRASS, craft::IRON_GREAVES, craft::IRON_BOOTS];
+        let leather = [craft::LEATHER_HOOD, craft::LEATHER_JERKIN, craft::LEATHER_LEGGINGS, craft::LEATHER_BOOTS];
+        let mut all = *g.inv.slots();
+        for (i, item) in iron.into_iter().enumerate() { all[craft::INV_SLOTS + i] = Stack::new(item, 1); }
+        all[0] = Stack::with_durability(craft::IRON_PICK, 1, 99);
+        g.inv.set_slots(all);
+        for (i, item) in leather.into_iter().enumerate() {
+            g.realm.storage.ensure(at, STAND_SLOTS).slots[i] = Stack::new(item, 1);
+        }
+        g.realm.storage.ensure(at, STAND_SLOTS).slots[STAND_HAND] = Stack::new(craft::WOOD_SWORD, 1);
+        g.hotbar = 0;
+        assert!(g.use_display_block(true));
+        assert_eq!(g.inv.worn(), leather);
+        assert_eq!(g.inv.hotbar_item(0), craft::WOOD_SWORD);
+        let gear = g.realm.storage.slots_at(at, STAND_SLOTS);
+        assert_eq!(gear[..4].iter().map(|s| s.unwrap().item).collect::<Vec<_>>(), iron);
+        assert_eq!(gear[STAND_HAND], Stack::with_durability(craft::IRON_PICK, 1, 99), "the pick keeps its wear");
+        assert_ne!(g.realm.world.voxel(at.0, at.1).state() & DRESSED, 0);
+        assert!(g.use_display_block(true));
+        assert_eq!(g.inv.worn(), iron);
+        assert_eq!(g.inv.hotbar_item(0), craft::IRON_PICK);
+        // a player with nothing on takes everything off the stand
+        assert!(g.use_display_block(true));
+        g.inv.set_slots([None; craft::SLOTS]);
+        assert!(g.use_display_block(true));
+        assert_eq!(g.inv.worn(), iron);
+        assert!(g.realm.storage.boxes.is_empty());
+        assert_eq!(g.realm.world.voxel(at.0, at.1).state() & DRESSED, 0, "an empty stand is bare again");
+    }
+
+    #[test]
+    fn a_right_click_puts_armour_or_a_tool_on_a_stand_but_not_a_stack() {
+        let mut g = game();
+        let at = set_stand(&mut g);
+        g.inv.add(craft::GLIMMER_HELM, 1);
+        g.inv.add(craft::STONE_AXE, 1);
+        g.inv.add(craft::STONE, 9);
+        for slot in 0..3 {
+            g.hotbar = slot;
+            assert!(g.use_display_block(false));
+        }
+        let gear = g.realm.storage.slots_at(at, STAND_SLOTS);
+        assert_eq!(gear[ArmourSlot::Head as usize].map(|s| s.item), Some(craft::GLIMMER_HELM));
+        assert_eq!(gear[STAND_HAND].map(|s| s.item), Some(craft::STONE_AXE));
+        assert_eq!(g.inv.count(craft::STONE), 9);
+    }
+
+    #[test]
+    fn breaking_a_stand_drops_the_stand_and_its_gear() {
+        let mut g = game();
+        let at = set_stand(&mut g);
+        g.inv.add(craft::IRON_CUIRASS, 1);
+        g.inv.add(craft::IRON_SWORD, 1);
+        for slot in 0..2 {
+            g.hotbar = slot;
+            assert!(g.use_display_block(false));
+        }
+        g.inv = Inventory::new();
+        g.mouse_left = true;
+        g.dig_block(60.);
+        assert_eq!(g.realm.world.get(at.0, at.1), AIR);
+        let dropped: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        for item in [craft::IRON_SWORD, craft::IRON_CUIRASS, craft::GEAR_STAND] {
+            assert!(dropped.contains(&item), "{item:?} was not dropped");
+        }
+    }
+
+    #[test]
+    fn a_dressed_stand_is_drawn_with_its_gear() {
+        let mut g = game();
+        let at = set_stand(&mut g);
+        g.inv.add(craft::IRON_HELM, 1);
+        g.mob_buf.clear();
+        assert!(g.use_display_block(false));
+        g.mesh_shown();
+        assert!(g.mob_buf.iter().any(|v| crate::defs::looks::unpack_material(v.data) == crate::defs::looks::IRON_WORN));
+        assert_eq!(g.realm.storage.slots_at(at, STAND_SLOTS)[0].map(|s| s.item), Some(craft::IRON_HELM));
     }
 }

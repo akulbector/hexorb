@@ -617,6 +617,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 sign::emit(&ctx, cell.state(), target);
             } else if b.def().display == Some(crate::defs::blocks::Display::Frame) {
                 display::emit_frame(&ctx, cell.state(), target);
+            } else if b.def().display == Some(crate::defs::blocks::Display::Stand) {
+                display::emit_stand(&ctx, cell.state(), target);
             } else if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
             } else if b.def().marker {

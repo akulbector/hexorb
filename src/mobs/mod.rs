@@ -620,6 +620,6 @@ mod lob;
 mod plod;
 mod spawn;
 mod swim;
-pub use figure::{mesh_player_into, mesh_rider_into, ray_hits_figure, stance, Outfit, Posture};
+pub use figure::{mesh_player_into, mesh_rider_into, mesh_stand_into, ray_hits_figure, stance, stand_posture, Outfit, Posture, STAND_BASE};
 #[cfg(test)]
 mod tests;

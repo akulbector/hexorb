@@ -445,7 +445,7 @@ impl Game {
                     .is_some_and(|(_, _, d)| self.realm.world.spec().layer_of_radius((eye + look * d).length()).fract() >= 0.5)
             });
             Some(u8::from(upper))
-        } else if block.def().shape == world::Shape::Step {
+        } else if block.def().shape == world::Shape::Step || block.def().display == Some(world::Display::Stand) {
             Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
         } else if block.def().marker {
             self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, 0)).then_some(0)

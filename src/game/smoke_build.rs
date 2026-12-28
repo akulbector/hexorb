@@ -96,8 +96,16 @@ impl Game {
         let state = self.realm.world.frame_state_at((t, k + 1), (wall, k + 1)).expect("a frame hangs on the wall");
         self.realm.world.set_edit(t, k + 1, world::Voxel::new(world::HEX_FRAME, state));
         self.realm.storage.ensure((t, k + 1), 1).slots[0] = craft::Stack::new(craft::IRON_SWORD, 1);
-        self.shown.stale();
         let camera = self.tiles_toward(t, front, 3);
+        let (dressed, bare) = (self.tiles_toward(t, along, 1), self.tiles_toward(t, -along, 1));
+        for (tile, worn) in [(dressed, world::DRESSED), (bare, 0)] {
+            let facing = self.realm.world.facing_edge(tile, self.realm.world.grid.tile(camera).center);
+            self.realm.world.set_edit(tile, k, world::Voxel::new(world::GEAR_STAND, facing | worn));
+        }
+        let gear = [craft::IRON_HELM, craft::IRON_CUIRASS, craft::IRON_GREAVES, craft::IRON_BOOTS, craft::IRON_PICK];
+        let stand = self.realm.storage.ensure((dressed, k), world::STAND_SLOTS);
+        for (slot, item) in stand.slots.iter_mut().zip(gear) { *slot = craft::Stack::new(item, 1); }
+        self.shown.stale();
         self.stand_looking(camera, y, self.cell_point(t, y + 1.0));
         self.sync_viewpoint_chunks(r, dir, y, true);
         self.time = noon_at(dir);

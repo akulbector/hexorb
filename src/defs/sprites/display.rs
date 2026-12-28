@@ -22,3 +22,25 @@ pub const HEX_FRAME: Grid = [
     "......kkkk......",
     "................",
 ];
+
+pub const STAND_PAL: &Palette = &[('i', 0x8a96a4), ('I', 0xd4dce6), ('s', 0x707078), ('S', 0xa8a8b0)];
+
+/// A wooden figure on a stone foot, wearing an iron helm and cuirass.
+pub const GEAR_STAND: Grid = [
+    "......kkkk......",
+    ".....kIIIIk.....",
+    ".....kiIIik.....",
+    ".....kjHHjk.....",
+    "......kjjk......",
+    "..kkkkkkkkkkkk..",
+    ".kjkiIIIIIIkjk..",
+    ".kjkiIiiiIikjk..",
+    ".kHkiiiiiiikHk..",
+    ".kHkkiiiiikkHk..",
+    ".kkk.kjHjk.kkk..",
+    "......kHk.......",
+    "......kHk.......",
+    "....kkkhkkk.....",
+    "...kSSSSSSSk....",
+    "...kkkkkkkkk....",
+];

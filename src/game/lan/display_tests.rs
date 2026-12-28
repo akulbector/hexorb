@@ -2,7 +2,7 @@
 
 use super::tests::*;
 use super::*;
-use crate::defs::blocks::HEX_FRAME;
+use crate::defs::blocks::{DRESSED, GEAR_STAND, HEX_FRAME, STAND_HAND, STAND_SLOTS};
 
 /// A frame on a new stone wall in cell `at`, which must have a neighbour
 /// free for the wall.
@@ -63,4 +63,38 @@ fn a_guest_that_joins_later_sees_what_frames_hold() {
     settle(&mut [&mut h, &mut g]);
     assert_eq!(g.realm.world.get(at.0, at.1), HEX_FRAME);
     assert_eq!(g.realm.storage.slots_at(at, 1)[0], craft::Stack::new(craft::HONEY, 1));
+}
+
+#[test]
+fn a_guest_sees_a_dressed_stand_and_swaps_gear_with_it() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Dresser", flat_world());
+    step_all(&mut [&mut h, &mut g], 120);
+    let at = (h.realm.world.grid.ring(g.player.body.tile, 2)[8], 101);
+    h.realm.world.set_edit(at.0, at.1, world::Voxel::new(GEAR_STAND, 0));
+    h.player = crate::player::Player::new(&h.realm.world, g.player.up(), g.player.body.y);
+    h.inv.add(craft::IRON_HELM, 1);
+    h.inv.add(craft::STONE_AXE, 1);
+    h.target = Some((at, None));
+    for slot in 0..2 {
+        h.hotbar = slot;
+        assert!(h.use_display_block(false));
+    }
+    settle(&mut [&mut h, &mut g]);
+    let gear = g.realm.storage.slots_at(at, STAND_SLOTS);
+    assert_eq!(gear[0].map(|s| s.item), Some(craft::IRON_HELM), "the guest sees the helm");
+    assert_eq!(gear[STAND_HAND].map(|s| s.item), Some(craft::STONE_AXE), "the guest sees the axe");
+    assert_ne!(g.realm.world.voxel(at.0, at.1).state() & DRESSED, 0);
+
+    g.hotbar = 0;
+    g.target = Some((at, None));
+    assert!(g.use_display_block(true));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.worn()[0], craft::IRON_HELM, "the guest wears the helm");
+    assert_eq!(g.inv.hotbar_item(0), craft::STONE_AXE, "the guest holds the axe");
+    for game in [&h, &g] {
+        assert!(game.realm.storage.slots_at(at, STAND_SLOTS).iter().all(Option::is_none));
+        assert_eq!(game.realm.world.voxel(at.0, at.1).state() & DRESSED, 0);
+    }
 }

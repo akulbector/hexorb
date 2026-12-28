@@ -153,6 +153,8 @@ pub enum InvAction {
     Use { slot:u8, cell:u64 },
     /// take what the display block in `cell` shows (game::display)
     Take { cell: u64 },
+    /// swap worn armour and the tool in hotbar `slot` with the gear stand in `cell`
+    Dress { slot: u8, cell: u64 },
     Drop { slot: u8, all: bool },
     Swap { a: u8, b: u8 },
     MoveOrSwap { from: u8, to: u8 },

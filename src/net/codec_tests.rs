@@ -150,6 +150,7 @@ fn every_message() -> Vec<Msg> {
         Msg::InvAction { action: InvAction::Name { slot: 2, id: 9, name: crate::mobs::Name::new("Pip").unwrap() } },
         Msg::InvAction { action:InvAction::Use{slot:2,cell:1 << 40} },
         Msg::InvAction { action: InvAction::Take { cell: 1 << 33 | 7 } },
+        Msg::InvAction { action: InvAction::Dress { slot: 4, cell: 1 << 34 | 9 } },
         Msg::InvAction { action: InvAction::Swap { a: 0, b: 9 } },
         Msg::InvAction { action: InvAction::MoveOrSwap { from: 1, to: 10 } },
         Msg::InvAction { action: InvAction::Split { from: 2, to: 11 } },

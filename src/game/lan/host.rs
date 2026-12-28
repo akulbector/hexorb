@@ -406,6 +406,11 @@ impl Game {
                     }
                 }
             }
+            net::InvAction::Dress { slot, cell } => {
+                if let Some(body) = &c.body && self.realm.world.is_cell(cell) {
+                    self.realm.dress_stand(&mut c.inv, slot as usize, body, self.realm.world.cell_of(cell));
+                }
+            }
             net::InvAction::Take { cell } => {
                 if let Some(body) = &c.body && self.realm.world.is_cell(cell) {
                     self.realm.take_shown(&mut c.inv, body, self.realm.world.cell_of(cell));

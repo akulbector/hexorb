@@ -470,6 +470,7 @@ blocks! {
     166 HIVE_BOX bees::ROW_HIVE_BOX;
     167 HONEY_BLOCK bees::ROW_HONEY_BLOCK;
     168 HEX_FRAME display::ROW_HEX_FRAME;
+    169 GEAR_STAND display::ROW_GEAR_STAND;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -560,6 +561,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.min_tier == 0 || (d.tool != ToolClass::None && d.drop.is_some()), "{n}: min_tier needs a tool class and a drop");
         match d.display {
             Some(Display::Frame) => ensure!(d.storage == 1 && !d.solid && d.fixture.is_none(), "{n}: a frame holds one item and hangs on a wall without being a fixture"),
+            Some(Display::Stand) => ensure!(d.storage as usize == STAND_SLOTS && d.solid && !d.opaque, "{n}: a gear stand is a solid see-through block with a slot for each armour piece and the hand"),
             None => ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot"),
         }
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");

@@ -63,6 +63,7 @@ impl Mobs {
                 fwd,
                 s,
                 flash,
+                carved: false,
             };
             let charge = m.state.charge;
             for part in m.state.kind.def().model {
@@ -99,6 +100,8 @@ struct Rig {
     fwd: Vec3,
     s: f32,
     flash: bool,
+    /// drawn in wood where a player shows skin and clothes, as on a gear stand
+    carved: bool,
 }
 
 impl Rig {
@@ -112,6 +115,7 @@ impl Rig {
             fwd,
             s,
             flash,
+            carved,
         } = *self;
         let q = Quat::from_axis_angle(right, angle);
         let (u, f) = (q * up, q * fwd);
@@ -123,7 +127,15 @@ impl Rig {
             h[1] = (c[1] + pivot - h[2] * angle.sin().abs()) / (2. * angle.cos());
             center = joint - u * h[1] * s;
         }
-        let id = if flash && look != EYE && look != EMBER { FLASH } else { look };
+        let id = if flash && look != EYE && look != EMBER {
+            FLASH
+        } else if carved && matches!(look, EYE | GOLD) {
+            crate::world::LOG.material()
+        } else if carved && (matches!(look, SKIN | SHIRT | TROUSERS | BOOT_HIDE | PATCH) || (TUNIC..TUNIC + 4).contains(&look)) {
+            crate::world::PLANKS.material()
+        } else {
+            look
+        };
         crate::mesh::push_box(out, center, [right * h[0] * s, u * h[1] * s, f * h[2] * s], id, true);
     }
 }
@@ -264,14 +276,35 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 pub fn mesh_player_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
-    player_pose(spec, out, at, outfit, false);
+    player_pose(spec, out, at, outfit, false, false);
 }
 
 pub fn mesh_rider_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit) {
-    player_pose(spec, out, at, outfit, true);
+    player_pose(spec, out, at, outfit, true, false);
 }
 
-fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit, riding: bool) {
+/// A gear stand: a wooden player figure wearing `armour` and holding
+/// `held`, drawn with the same parts as a player.
+pub fn mesh_stand_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, armour: [Item; 4], held: Item) {
+    let outfit = Outfit { shirt: 0, hurt: false, armour, guard: false, held, off_hand: crate::craft::NOTHING, draw: 0. };
+    player_pose(spec, out, at, outfit, false, true);
+}
+
+/// Where the figure of the gear stand in cell (t, k) stands: on its base,
+/// facing edge `facing` of its tile.
+pub fn stand_posture(world: &World, t: u32, k: i32, facing: u8) -> Posture {
+    let geo = world.grid.tile(t);
+    let (up, n) = (geo.center, geo.sides as usize);
+    let i = facing as usize % n;
+    let heading = (geo.corners[i] + geo.corners[(i + 1) % n]) * 0.5 - up;
+    let (rb, rt) = (world.spec().layer_radius(k), world.spec().layer_radius(k + 1));
+    Posture { feet: up * (rb + STAND_BASE * (rt - rb)), up, heading, pitch: 0., walk: 0., swim: 0. }
+}
+
+/// Height of a gear stand's base, as a share of a block.
+pub const STAND_BASE: f32 = 0.08;
+
+fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit, riding: bool, carved: bool) {
     let Posture { feet, up, heading, pitch, walk, swim } = at;
     let Outfit { shirt, hurt, armour, guard, .. } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
@@ -301,6 +334,7 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         fwd,
         s,
         flash: hurt,
+        carved,
     };
     for sign in [-1., 1.] {
         if riding {
@@ -324,7 +358,7 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         fwd: q * fwd,
         ..rig
     };
-    face(&head, out, armour[0] != crate::craft::NOTHING);
+    face(&head, out, armour[0] != crate::craft::NOTHING || carved);
     if let Some(wear) = armour[0].def().wear {
         head.draw(out, [0., 0.3, 0.], [0.2, 0.07, 0.2], wear.look, 0., 0.);
         for sign in [-1., 1.] {
@@ -379,7 +413,7 @@ mod tests {
 
     #[test]
     fn hands_reach_forward_to_guard_and_the_leading_shoe_stays_level() {
-        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false };
+        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false, carved: false };
         let mut v = Vec::new();
         let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
         rig.arm(&mut v, 1., 1.25, outfit);
@@ -394,7 +428,7 @@ mod tests {
 
     #[test]
     fn a_held_tool_shows_its_outline_from_the_front_and_the_side() {
-        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false };
+        let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false, carved: false };
         let elbow = rig.joint(0.324, 1.37, 0.).joint(0., -0.23, 0.);
         for item in [crate::craft::WOOD_PICK, crate::craft::STONE_AXE, crate::craft::IRON_SWORD] {
             let mut v = Vec::new();
@@ -408,6 +442,20 @@ mod tests {
                 assert!(extent(axis) > 0.12, "{} spans only {} along {axis}", item.name(), extent(axis));
             }
         }
+    }
+
+    #[test]
+    fn a_stand_is_wooden_and_wears_the_armour_it_holds() {
+        let spec = PlanetSpec::default_size();
+        let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
+        let mut v = Vec::new();
+        mesh_stand_into(&spec, &mut v, pose, [crate::craft::NOTHING; 4], crate::craft::NOTHING);
+        let bare = |m| v.iter().any(|p| unpack_material(p.data) == m);
+        assert!(bare(crate::world::PLANKS.material()) && !bare(SKIN) && !bare(TUNIC) && !bare(EYE));
+        v.clear();
+        let iron = [crate::craft::IRON_HELM, crate::craft::IRON_CUIRASS, crate::craft::IRON_GREAVES, crate::craft::IRON_BOOTS];
+        mesh_stand_into(&spec, &mut v, pose, iron, crate::craft::IRON_PICK);
+        assert!(v.iter().any(|p| unpack_material(p.data) == IRON_WORN));
     }
 
     #[test]
