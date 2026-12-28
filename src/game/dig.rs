@@ -19,6 +19,9 @@ impl Game {
         let b = old.block();
         if !self.role.is_guest() {
             self.realm.courts.broken(&self.realm.world, cell, b, "");
+            if b != AIR {
+                self.stats.add("", 0, 1);
+            }
         }
         let fill = if b.def().submerged && self.realm.world.touches_water(t, k) { world::WATER } else { AIR };
         self.change_block(t, k, fill);
@@ -71,7 +74,6 @@ impl Game {
         let drop = craft::block_drop_rolled(b, self.held(), roll);
         if !self.role.is_guest() {
             self.realm.drops.bonus(&self.realm.world, cell, roll, self.player.up());
-            self.stats.add("",0,1);
         }
         self.break_cell(cell);
         if let Some(item) = drop
@@ -251,5 +253,25 @@ mod tests {
         g.dig_block(5.0);
         assert!(!g.full_notice_shown);
         assert_eq!(g.message.0, "");
+    }
+
+    #[test]
+    fn digging_counts_in_both_survival_and_creative() {
+        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let t = world.grid.locate(Vec3::new(0.3, 0.8, 0.5).normalize());
+        world.set_raw(t, 50, world::DIRT);
+        let mut g = Game::new(world, GameOpts { smoke: true });
+        g.target = Some(((t, 50), None));
+        g.mouse_left = true;
+        g.dig_block(5.0);
+        assert_eq!(g.stats.rows.get("").map_or(0, |r| r[0]), 1, "survival dig counts once");
+        g.apply_mode(true);
+        g.realm.world.set_edit(t, 50, world::STONE);
+        g.target = Some(((t, 50), None));
+        g.pending_attack = true;
+        g.mouse_left = true;
+        g.attack(STEP);
+        assert_eq!(g.realm.world.get(t, 50), AIR);
+        assert_eq!(g.stats.rows.get("").map_or(0, |r| r[0]), 2, "creative break counts too");
     }
 }
