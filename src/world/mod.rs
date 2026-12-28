@@ -131,6 +131,11 @@ impl Voxel {
         {
             return None;
         }
+        if d.signal == Some(crate::defs::blocks::Signal::ReelBox)
+            && self.state() as usize > crate::sound::music::PIECE_COUNT
+        {
+            return None;
+        }
         if let Some(sig) = d.signal
             && !crate::defs::blocks::valid_pipe_state(sig, self.state())
         {
@@ -555,7 +560,9 @@ impl World {
         }
         if v.block() == TUNE_BOX && v.state() & 8 != 0 {
             self.music_boxes.insert((t, k), v.state());
-        } else if old.block() == TUNE_BOX {
+        } else if v.block() == REEL_BOX && v.state() > 0 {
+            self.music_boxes.insert((t, k), ((v.state() - 1) & 7) | 16);
+        } else if old.block() == TUNE_BOX || old.block() == REEL_BOX {
             self.music_boxes.remove(&(t, k));
         }
         self.light_edit(t, k, old, v);

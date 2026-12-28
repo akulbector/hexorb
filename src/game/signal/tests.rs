@@ -699,3 +699,66 @@ fn a_powered_dropper_fires_one_loaded_tube() {
     assert_eq!(r.s.launches.len(),1);
     assert!(r.drops.list.is_empty());
 }
+
+#[test]
+fn reel_box_plays_each_reel_outputs_signal_and_ejects_or_drops() {
+    use crate::craft;
+    use crate::defs::items::{piece_reel, reel_piece, REELS};
+    use crate::game::{Game, GameOpts};
+    use crate::player::Player;
+    assert_eq!(REELS.len(), crate::sound::music::PIECE_COUNT);
+    for (idx, &reel) in REELS.iter().enumerate() {
+        assert_eq!(reel_piece(reel), Some(idx as u8));
+        assert_eq!(piece_reel(idx as u8), Some(reel));
+    }
+
+    // Signal output while playing and reader strength matching reel number.
+    let mut r = Rig::new();
+    let l = r.line(4);
+    let out_side = side_to(&r.w, l[2], l[3]).unwrap();
+    r.put(l[1], REEL_BOX);
+    r.put(l[0], WIRE);
+    r.put(l[2], Voxel::new(READER, out_side));
+    r.put(l[3], WIRE);
+    r.run(4);
+    assert_eq!(r.at(l[0]), Voxel::new(WIRE, 0), "empty reel box gives no signal");
+    assert_eq!(r.at(l[3]), Voxel::new(WIRE, 0), "reader reads 0 on empty reel box");
+    assert!(!r.w.music_boxes.contains_key(&(l[1], K)));
+
+    r.put(l[1], Voxel::new(REEL_BOX, 6)); // piece 5 (Lantern Court)
+    r.run(4);
+    assert_eq!(r.at(l[0]), Voxel::new(WIRE_LIT, RANGE), "playing reel box powers adjacent wire");
+    assert_eq!(r.at(l[3]), Voxel::new(WIRE_LIT, 6), "reader outputs reel index 1..=8");
+    assert_eq!(r.w.music_boxes.get(&(l[1], K)), Some(&(5 | 16)));
+
+    r.put(l[1], Voxel::new(REEL_BOX, 0));
+    r.run(4);
+    assert_eq!(r.at(l[0]), Voxel::new(WIRE, 0), "stopped reel box turns signal off");
+    assert!(!r.w.music_boxes.contains_key(&(l[1], K)));
+    assert!(Voxel::new(REEL_BOX, 9).known().is_none());
+
+    // Insert, play, eject, and break-drop through Game.
+    let mut g = Game::new(World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+    g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+    let t = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+    g.realm.world.set_edit(t, 51, REEL_BOX);
+    g.inv.add(craft::REEL_KEEPER, 1);
+    g.hotbar = 0;
+    g.target = Some(((t, 51), None));
+    assert!(g.use_reel_block(false));
+    assert_eq!(g.inv.count(craft::REEL_KEEPER), 0);
+    assert_eq!(g.realm.world.voxel(t, 51), Voxel::new(REEL_BOX, 8));
+    assert_eq!(g.nearest_music_box().0, Some(7));
+
+    // Right-click again ejects the reel back to inventory.
+    assert!(g.use_reel_block(false));
+    assert_eq!(g.inv.count(craft::REEL_KEEPER), 1);
+    assert_eq!(g.realm.world.voxel(t, 51), Voxel::new(REEL_BOX, 0));
+    assert_eq!(g.nearest_music_box().0, None);
+
+    // Re-insert and break the block: drops the reel item.
+    assert!(g.use_reel_block(false));
+    assert_eq!(g.inv.count(craft::REEL_KEEPER), 0);
+    g.break_cell((t, 51));
+    assert!(g.realm.drops.list.iter().any(|d| d.state.stack.item == craft::REEL_KEEPER));
+}

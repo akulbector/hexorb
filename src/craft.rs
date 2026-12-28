@@ -299,7 +299,16 @@ mod tests {
         for kind in crate::mobs::Kind::ALL {
             have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));
         }
-        for table in [crate::defs::loot::LootTable::Wreck, crate::defs::loot::LootTable::Vault] {
+        for table in [
+            crate::defs::loot::LootTable::Mine,
+            crate::defs::loot::LootTable::Vault,
+            crate::defs::loot::LootTable::Wreck,
+            crate::defs::loot::LootTable::Tower,
+            crate::defs::loot::LootTable::Shrine,
+            crate::defs::loot::LootTable::Trench,
+            crate::defs::loot::LootTable::Cache,
+            crate::defs::loot::LootTable::Temple,
+        ] {
             for entry in table.def().entries {
                 have.insert(entry.item);
             }

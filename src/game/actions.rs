@@ -254,7 +254,7 @@ impl Game {
         if !self.creative && self.held().def().creative_only { return false; }
         let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
         self.fly_shift.placing |= shift;
-        if self.use_display_block(shift) { return true; }
+        if self.use_display_block(shift) || self.use_reel_block(shift) { return true; }
         if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_firering() || self.use_kinchest() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
             let v = self.realm.world.voxel(hit.0, hit.1);

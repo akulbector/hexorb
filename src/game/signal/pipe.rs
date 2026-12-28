@@ -245,6 +245,9 @@ fn read_store_strength(w: &World, around: &Around, src: (u32, i32)) -> u8 {
     }
     let v = w.voxel(src.0, src.1);
     let b = v.block();
+    if b == world::REEL_BOX {
+        return v.state().min(RANGE);
+    }
     if b == world::COMPOST_BIN {
         let s = v.state();
         return if s == 0 { 0 } else { ((u16::from(s) * u16::from(RANGE)) / u16::from(BIN_READY)).clamp(1, u16::from(RANGE)) as u8 };

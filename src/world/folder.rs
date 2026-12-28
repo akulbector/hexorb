@@ -288,6 +288,8 @@ impl World {
         }
         if v.block() == TUNE_BOX && v.state() & 8 != 0 {
             self.music_boxes.insert((t, k), v.state());
+        } else if v.block() == REEL_BOX && v.state() > 0 {
+            self.music_boxes.insert((t, k), ((v.state() - 1) & 7) | 16);
         } else {
             self.music_boxes.remove(&(t, k));
         }

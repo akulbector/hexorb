@@ -101,6 +101,15 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             let m = if state & 8 != 0 { lights[(state & 7) as usize % lights.len()].material() } else { lamp(false) };
             push_cube(out, base + up * s * 1.02, [x * s * 0.24, up * s * 0.03, z * s * 0.24], m);
         }
+        Signal::ReelBox => {
+            let lights = crate::defs::blocks::TUNE_LIGHTS;
+            let rim = w::COPPER_BLOCK.material();
+            push_cube(out, base + up * s * 1.015, [x * s * 0.34, up * s * 0.02, z * s * 0.34], rim);
+            if state > 0 {
+                let m = lights[((state - 1) as usize) % lights.len()].material();
+                push_cube(out, base + up * s * 1.05, [x * s * 0.22, up * s * 0.03, z * s * 0.22], m);
+            }
+        }
         Signal::Rod { lit } => {
             let rod_m = w::LIGHTNING_ROD.material();
             let tip_m = if lit { w::LIGHTNING_ROD_LIT.material() } else { rod_m };

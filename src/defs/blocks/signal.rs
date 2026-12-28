@@ -78,6 +78,8 @@ pub enum Signal {
     Chime,
     /// plays one of the pieces when clicked or given a signal
     MusicBox,
+    /// plays an inserted collectible music reel and outputs a signal while playing
+    ReelBox,
     /// attracts nearby lightning strikes and emits a signal pulse when struck
     Rod { lit: bool },
     /// hex-column rail track (plain, powered booster, or cart detector)

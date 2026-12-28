@@ -213,7 +213,42 @@ impl realm::Realm {
             && let Some(plant) = pot_plant(s)
         {
             self.drops.mined(&self.world, cell, plant, toward);
+        } else if b == world::REEL_BOX
+            && s > 0
+            && let Some(reel) = crate::defs::items::piece_reel(s - 1)
+        {
+            self.drops.mined(&self.world, cell, reel, toward);
         }
+    }
+
+    /// Insert a held music reel into an empty Reel box, or eject the reel
+    /// currently playing inside it.
+    pub(super) fn use_reel_box(&mut self, creative: bool, inv: &mut Inventory, slot: usize, body: &player::Body, at: Cell) -> bool {
+        if slot >= craft::HOTBAR_SLOTS || !storage::in_reach(&self.world, body, at, USE_REACH) {
+            return false;
+        }
+        let v = self.world.voxel(at.0, at.1);
+        if v.block() != world::REEL_BOX {
+            return false;
+        }
+        if v.state() > 0 {
+            let piece = v.state() - 1;
+            self.world.set_edit(at.0, at.1, world::Voxel::new(world::REEL_BOX, 0));
+            if let Some(reel) = crate::defs::items::piece_reel(piece)
+                && !creative
+                && inv.add(reel, 1) > 0
+            {
+                self.drops.mined(&self.world, at, reel, body.dir);
+            }
+            return true;
+        }
+        let item = inv.hotbar_item(slot);
+        let Some(piece) = crate::defs::items::reel_piece(item) else { return false };
+        if !creative && inv.take_from_slot(slot, 1).is_none() {
+            return false;
+        }
+        self.world.set_edit(at.0, at.1, world::Voxel::new(world::REEL_BOX, piece + 1));
+        true
     }
 }
 
@@ -225,6 +260,21 @@ impl Game {
             Some(Display::Pot) => self.realm.world.voxel(at.0, at.1).state() != 0,
             Some(Display::Stand) | None => false,
         }
+    }
+
+    pub(super) fn use_reel_block(&mut self, shift: bool) -> bool {
+        if shift { return false; }
+        let Some((at, _)) = self.target else { return false };
+        if self.realm.world.get(at.0, at.1) != world::REEL_BOX { return false; }
+        let (slot, cell) = (self.hotbar, self.realm.world.cell_index(at.0, at.1));
+        if self.role.is_guest() {
+            self.send_inv_action(crate::net::InvAction::Use { slot: slot as u8, cell });
+            return true;
+        }
+        if self.realm.use_reel_box(self.creative, &mut self.inv, slot, &self.player.body, at) {
+            self.audio.play(Sfx::Place);
+        }
+        true
     }
 
     /// The right button on a display block, with Shift held or not. True

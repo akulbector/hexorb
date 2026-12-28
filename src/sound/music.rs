@@ -568,7 +568,7 @@ impl MusicPlayer {
 
     /// Update scheduler intent and synthesize one sample.
     pub fn next(&mut self, dt: f32, mood: Mood, box_piece: Option<u8>, target_box_gain: f32, rng: &mut Rng) -> f32 {
-        let want_box = box_piece.filter(|_| target_box_gain > 0.01).map(|p| 1 + (p as usize % BOX_PIECE_COUNT as usize));
+        let want_box = box_piece.filter(|_| target_box_gain > 0.01).map(|p| (p as usize) % PIECE_COUNT);
         let want_piece = want_box.unwrap_or_else(|| mood.piece_index());
         let want_from_box = want_box.is_some();
 

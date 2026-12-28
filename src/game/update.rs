@@ -664,8 +664,8 @@ impl Game {
         sound::SceneAudio { mood, ambience, box_piece, box_gain }
     }
 
-    /// Nearest playing Tune box within hearing radius (32 blocks), returning `(piece_index, attenuation)`.
-    fn nearest_music_box(&self) -> (Option<u8>, f32) {
+    /// Nearest playing Tune box or Reel box within hearing radius (32 blocks), returning `(piece_index, attenuation)`.
+    pub(super) fn nearest_music_box(&self) -> (Option<u8>, f32) {
         const REACH: f32 = 32.0;
         let w = &self.realm.world;
         if w.music_boxes.is_empty() {
@@ -676,13 +676,18 @@ impl Game {
         let py = self.player.body.y;
         let mut best: Option<(u8, f32)> = None;
         for (&(t, k), &state) in &w.music_boxes {
-            if !w.is_loaded(t) || state & 8 == 0 {
+            if !w.is_loaded(t) || state & 24 == 0 {
                 continue;
             }
+            let piece = if state & 16 != 0 {
+                state & 7
+            } else {
+                1 + ((state & 7) % crate::sound::music::BOX_PIECE_COUNT)
+            };
             let dist = spec.blocks_between(w.grid.center(t), pdir) + (k as f32 - py).abs();
             let gain = (1.0 - dist / REACH).clamp(0.0, 1.0);
             if gain > 0.0 && best.is_none_or(|(_, g)| gain > g) {
-                best = Some((state & 7, gain));
+                best = Some((piece, gain));
             }
         }
         match best {

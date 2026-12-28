@@ -27,6 +27,7 @@ pub mod signs;
 pub mod effects;
 mod folk_portraits;
 pub mod portraits;
+pub mod reels;
 pub mod caverns;
 pub mod festival;
 mod tack;

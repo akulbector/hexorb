@@ -390,3 +390,14 @@ pub(super) const ROW_TEMPER_BENCH: BlockDef = BlockDef {
     sound: Sound::Stone,
     ..SOLID
 };
+
+pub(super) const ROW_REEL_BOX: BlockDef = BlockDef {
+    sound: Sound::Wood,
+    tool: ToolClass::Axe,
+    ..machine(
+        "Reel box",
+        items::REEL_BOX,
+        Signal::ReelBox,
+        Look::speckle([0.42, 0.25, 0.14], 0.84, 0.18).with(Pattern::Capped, [0.84, 0.64, 0.28], [0.22, 0.14, 0.08]),
+    )
+};

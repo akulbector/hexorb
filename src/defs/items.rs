@@ -809,6 +809,48 @@ items! {
     541 EMBERSTEEL_CUIRASS fireproof(grouped(Group::Armour, armour("Embersteel mantle", Body, EMBER_COLOUR, looks::EMBER_WORN, 14.0, 950)));
     542 EMBERSTEEL_GREAVES fireproof(grouped(Group::Armour, armour("Embersteel greaves", Legs, EMBER_COLOUR, looks::EMBER_WORN, 8.0, 650)));
     543 EMBERSTEEL_BOOTS fireproof(grouped(Group::Armour, armour("Embersteel boots", Feet, EMBER_COLOUR, looks::EMBER_WORN, 4.5, 650)));
+    544 REEL_BOX pictured(grouped(Group::Signals, block_item("Reel box", blocks::REEL_BOX)), sp::reels::BOX_ICON);
+    545 REEL_HORIZON reel("Horizon reel", 0, [0.94, 0.78, 0.38]);
+    546 REEL_PLAINS reel("Sunlit plains reel", 1, [0.46, 0.82, 0.38]);
+    547 REEL_STARLIGHT reel("Starlight drift reel", 2, [0.36, 0.52, 0.88]);
+    548 REEL_HOLLOW reel("Hollow stone reel", 3, [0.48, 0.78, 0.86]);
+    549 REEL_EMBER reel("Ember vault reel", 4, [0.96, 0.52, 0.18]);
+    550 REEL_COURT reel("Lantern court reel", 5, [0.92, 0.76, 0.30]);
+    551 REEL_HEARTLIGHT reel("Heartlight reel", 6, [0.92, 0.50, 0.80]);
+    552 REEL_KEEPER reel("Keeper's round reel", 7, [0.84, 0.22, 0.30]);
+}
+
+const fn reel(name: &'static str, index: usize, colour: [f32; 3]) -> ItemDef {
+    ItemDef {
+        name,
+        group: Some(Group::Signals),
+        max_stack: 1,
+        model: Model::Chunk(colour),
+        sprite: Some(sp::reels::REEL_ICONS[index]),
+        ..PLAIN
+    }
+}
+
+/// Collectible music reels in exact piece-index order (`0..sound::music::PIECE_COUNT`).
+pub const REELS: [Item; 8] = [
+    REEL_HORIZON,
+    REEL_PLAINS,
+    REEL_STARLIGHT,
+    REEL_HOLLOW,
+    REEL_EMBER,
+    REEL_COURT,
+    REEL_HEARTLIGHT,
+    REEL_KEEPER,
+];
+
+/// Piece index (`0..8`) for a music reel item, or `None` for any other item.
+pub fn reel_piece(item: Item) -> Option<u8> {
+    REELS.iter().position(|&r| r == item).map(|i| i as u8)
+}
+
+/// The collectible reel item for piece index `0..8`.
+pub fn piece_reel(piece: u8) -> Option<Item> {
+    REELS.get(piece as usize).copied()
 }
 
 mod goods;

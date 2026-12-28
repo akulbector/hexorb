@@ -265,3 +265,32 @@ fn wav_encoding_and_audio_pack_round_trip() {
     let v = Volumes::from_pct(80, 60, 40, 100);
     assert_eq!(Volumes::unpack_u32(v.pack_u32()), v);
 }
+
+#[test]
+fn reel_box_plays_any_piece_and_muted_stays_silent() {
+    for piece in [0u8, 4, 7] {
+        let mut r = OfflineRenderer::new(22_050.0);
+        r.set_volumes(Volumes { master: 1.0, music: 1.0, ambience: 0.0, sfx: 0.0 });
+        r.set_scene(SceneAudio {
+            mood: Mood::SurfaceDay,
+            ambience: AmbienceLevels::default(),
+            box_piece: Some(piece),
+            box_gain: 1.0,
+        });
+        let buf = r.render_secs(2.0);
+        assert_eq!(r.active_piece(), Some(piece as usize));
+        let (peak, _, _) = peak_rms_jump(&buf);
+        assert!(peak > 0.02, "reel piece {piece} produced no audio (peak {peak})");
+
+        let mut muted = OfflineRenderer::new(22_050.0);
+        muted.set_muted(true);
+        muted.set_scene(SceneAudio {
+            mood: Mood::SurfaceDay,
+            ambience: AmbienceLevels::default(),
+            box_piece: Some(piece),
+            box_gain: 1.0,
+        });
+        let mbuf = muted.render_secs(1.0);
+        assert!(mbuf.iter().all(|&s| s == 0.0), "muted reel box must stay completely silent");
+    }
+}

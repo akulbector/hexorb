@@ -95,6 +95,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::STAR_GRIT, 1, 2, 6),
             gear(items::COPPER_PICK, 5, 15),
             gear(items::IRON_PICK, 3, 20),
+            row(items::REEL_HOLLOW, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -115,6 +116,8 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::IRON_HELM, 4, 18),
             gear(items::IRON_BOOTS, 4, 18),
             row(items::TREASURE_CHART, 1, 1, 9),
+            row(items::REEL_HOLLOW, 1, 1, 5),
+            row(items::REEL_EMBER, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -135,6 +138,8 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::IRON_AXE, 4, 16),
             gear(items::WAYGLASS, 4, 0),
             row(items::TREASURE_CHART, 1, 1, 12),
+            row(items::REEL_HORIZON, 1, 1, 5),
+            row(items::REEL_PLAINS, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -155,6 +160,8 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::SLING, 5, 0),
             gear(items::WAYGLASS, 5, 0),
             gear(items::IRON_SWORD, 3, 16),
+            row(items::REEL_HORIZON, 1, 1, 5),
+            row(items::REEL_STARLIGHT, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -173,6 +180,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::WIRE, 4, 10, 8),
             gear(items::IRON_PICK, 4, 22),
             gear(items::IRON_CUIRASS, 3, 20),
+            row(items::REEL_COURT, 1, 1, 6),
         ],
     },
     LootTableDef {
@@ -181,6 +189,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::LENS_DUST, 1, 3, 24), row(items::SKYQUILL, 1, 2, 12),
             row(items::BOOK, 1, 1, 16), row(items::VEILGLASS, 4, 8, 18),
             gear(items::HEARTSTONE_PICK, 5, 100), row(items::STAR_GRIT, 2, 4, 10),
+            row(items::REEL_HEARTLIGHT, 1, 1, 7), row(items::REEL_KEEPER, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -189,6 +198,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::DEW_SALT, 1, 3, 22), row(items::SKYQUILL, 1, 2, 12),
             row(items::BOOK, 1, 1, 28), row(items::REED_PAPER, 4, 8, 12),
             gear(items::HEARTSTONE_MANTLE, 5, 100), row(items::VEIL_SILK, 1, 2, 10),
+            row(items::REEL_HEARTLIGHT, 1, 1, 7), row(items::REEL_KEEPER, 1, 1, 5),
         ],
     },
     LootTableDef {
@@ -207,6 +217,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::IRON_BAR, 2, 5, 10),
             gear(items::DIVING_HELM, 6, 25),
             gear(items::GLIMMER_SWORD, 3, 25),
+            row(items::REEL_KEEPER, 1, 1, 6),
         ],
     },
     LootTableDef {
@@ -223,6 +234,8 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::GLIMMER_PICK, 5, 35),
             gear(items::GLIMMER_SWORD, 5, 35),
             gear(items::GLIMMER_CUIRASS, 4, 30),
+            row(items::REEL_PLAINS, 1, 1, 6),
+            row(items::REEL_COURT, 1, 1, 6),
         ],
     },
     LootTableDef {
@@ -240,6 +253,8 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::GLIMMER_SWORD, 5, 35),
             gear(items::CORESTONE_PICK, 4, 40),
             gear(items::GLIMMER_HELM, 4, 30),
+            row(items::REEL_STARLIGHT, 1, 1, 6),
+            row(items::REEL_EMBER, 1, 1, 6),
         ],
     },
     LootTableDef {

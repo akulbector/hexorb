@@ -72,6 +72,7 @@ fn gives(w: &World, from: (u32, i32), to: (u32, i32)) -> u8 {
             if level > 0 && to.1 == from.1 && side_tile(w, from.0, side) == Some(to.0) { level } else { 0 }
         }
         Some(Signal::Watcher { lit: true }) => on(pipe::opposite_dir(w, from, v.state() & 7) == Some(to)),
+        Some(Signal::ReelBox) => on(v.state() > 0),
         _ => 0,
     }
 }
@@ -222,6 +223,7 @@ impl Signals {
                     w.set_edit(at.0, at.1, Voxel::new(v.block(), next));
                 }
             }
+            Signal::ReelBox => {}
             Signal::Rod { lit } => {
                 if lit && !self.set_pending(c) {
                     self.set_later(c, Voxel::new(world::LIGHTNING_ROD, 0), ROD_TICKS);
