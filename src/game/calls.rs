@@ -5,7 +5,7 @@ use super::*;
 /// Most faces a callstone picture draws; every model has far fewer.
 const PICTURE_FACES: usize = 96;
 /// The turn of the three-quarter view, in radians.
-const PICTURE_TURN: f32 = 0.6;
+const PICTURE_TURN: f32 = 0.19;
 
 /// One face of a model box on a callstone picture: its depth toward the
 /// eye, its left, right, bottom and top in model units, and its colour.
@@ -68,7 +68,7 @@ pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
     let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
     let n = picture_faces(kind, &mut faces);
     let (lo, hi) = window(kind, &faces[..n]);
-    let scale = size * 0.82 / (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-3);
+    let scale = size * 0.77 / (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-3);
     let (mx, my) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5);
     for (_, [l, r, b, t], colour) in &faces[..n] {
         if *t <= lo[1] || *b >= hi[1] || *r <= lo[0] || *l >= hi[0] {
@@ -91,8 +91,12 @@ fn window(kind: Kind, faces: &[Face]) -> ([f32; 2], [f32; 2]) {
     if kind == Kind::RaidCaptain {
         hi[1] = hi[1].min(2.04);
     }
-    let span = (height * 0.68).min(width).max(width * 0.56);
-    let left = if height > width * 1.2 { (width - span) * 0.5 } else { 0. };
+    let span = match kind {
+        Kind::Gloomstalker | Kind::Hexreaver | Kind::Slingraider => width * 0.75,
+        Kind::Cow | Kind::Horse | Kind::Sheep | Kind::Pig | Kind::Dog | Kind::Cat => width * 0.84,
+        _ => (height * 0.73).min(width).max(width * 0.66),
+    };
+    let left = (width - span) * if height > width * 1.2 { 0.5 } else { 0.25 };
     lo[0] += left;
     hi[0] = lo[0] + span;
     lo[1] = lo[1].max(hi[1] - span * CROP);
