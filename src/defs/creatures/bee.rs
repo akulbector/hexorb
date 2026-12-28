@@ -4,7 +4,7 @@ use super::*;
 use crate::defs::blocks::{self, Block};
 
 /// Blocks bees live in. A hive's state is the honey it holds.
-pub const HIVES: [Block; 1] = [blocks::WILD_HIVE];
+pub const HIVES: [Block; 2] = [blocks::WILD_HIVE, blocks::HIVE_BOX];
 /// The honey of a full hive, which can be collected.
 pub const HONEY_FULL: u8 = 4;
 /// Blocks bees fly to for pollen.

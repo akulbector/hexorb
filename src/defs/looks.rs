@@ -250,6 +250,8 @@ pub const MAW_FIN: Material = 317;
 pub const BEE_WING: Material = 318;
 /// A wild hive full of honey is drawn with this look.
 pub const HIVE_FULL: Material = 319;
+/// A hive box full of honey is drawn with this look.
+pub const BOX_FULL: Material = 320;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -331,6 +333,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (MAW_FIN, Look::speckle([0.18, 0.44, 0.52], 0.82, 0.22)),     // trench maw fins
     (BEE_WING, Look::speckle([0.86, 0.92, 0.96], 0.92, 0.08)),    // bee wings
     (HIVE_FULL, Look::speckle([0.98, 0.70, 0.14], 0.85, 0.22).with(Pattern::Bricks, [0.62, 0.34, 0.06], [0.0; 3])), // a full wild hive
+    (BOX_FULL, Look::speckle([0.96, 0.72, 0.30], 0.9, 0.18).with(Pattern::Boards, [0.0; 3], [0.0; 3])), // a full hive box
 ];
 
 /// One palette entry as the shader reads it.

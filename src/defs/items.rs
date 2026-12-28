@@ -686,6 +686,8 @@ items! {
     404 CALL_BEE bees::CALL_BEE;
     405 HONEY bees::HONEY;
     406 SMOKE_POT bees::SMOKE_POT;
+    407 HIVE_BOX bees::HIVE_BOX;
+    408 HONEY_BLOCK block_item("Honey block", blocks::HONEY_BLOCK);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

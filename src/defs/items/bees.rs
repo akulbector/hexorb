@@ -29,3 +29,4 @@ pub(super) const SMOKE_POT: ItemDef = ItemDef {
     sprite: Some(sp::drawn(&sp::SMOKE_POT, sp::SMOKE_POT_PAL)),
     ..PLAIN
 };
+pub(super) const HIVE_BOX: ItemDef = pictured(block_item("Hive box", blocks::HIVE_BOX), sp::drawn(&sp::HIVE_BOX, sp::HIVE_BOX_PAL));

@@ -267,6 +267,9 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([RIDE_CART, CRATE, E, E, E, E, E], (CRATE_CART, 1)),
     mix([RIDE_CART, FURNACE, E, E, E, E, E], (FUEL_CART, 1)),
     mix([COPPER_BAR, PITCHCOAL, LEAVES, E, E, E, E], (SMOKE_POT, 1)),
+    mix([PLANKS, PLANKS, PLANKS, PLANKS, HONEYCOMB, E, E], (HIVE_BOX, 1)),
+    mix([HONEY, HONEY, HONEY, HONEY, E, E, E], (HONEY_BLOCK, 1)),
+    mix([HONEY_BLOCK, E, E, E, E, E, E], (HONEY, 4)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

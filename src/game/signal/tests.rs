@@ -292,6 +292,47 @@ fn a_pusher_moves_a_row_and_refuses_one_past_its_limit() {
     assert_eq!(r.at(l[PUSH_LIMIT + 2]), AIR.into());
 }
 
+/// A pusher or puller `b` at the start of a line, with honey in front
+/// of it and `stack` on the honey, then the lever beside it pulled.
+/// Returns the line and the lever.
+fn press_honey(r: &mut Rig, b: Block, stack: &[Block]) -> (Vec<u32>, u32) {
+    let l = r.line(4);
+    r.put(l[0], Voxel::new(b, side_to(&r.w, l[0], l[1]).unwrap()));
+    r.put(l[1], HONEY_BLOCK);
+    for (i, &s) in stack.iter().enumerate() {
+        assert!(r.w.set_edit(l[1], K + 1 + i as i32, s));
+    }
+    let lever = *r.w.grid.neighbors(l[0]).iter().find(|&&t| !l.contains(&t) && !r.w.grid.neighbors(l[1]).contains(&t)).unwrap();
+    r.put(lever, LEVER);
+    r.flip(lever);
+    r.run(2);
+    (l, lever)
+}
+
+fn column(r: &Rig, t: u32) -> [Block; 4] {
+    [0, 1, 2, 3].map(|i| r.w.get(t, K + i))
+}
+
+#[test]
+fn a_honey_block_carries_the_stack_on_it() {
+    let mut r = Rig::new();
+    let (l, _) = press_honey(&mut r, PUSHER, &[HONEY_BLOCK, PLANKS, GLASS]);
+    assert_eq!(column(&r, l[2]), [HONEY_BLOCK, HONEY_BLOCK, PLANKS, AIR], "the stack goes up through honey and stops after the planks");
+    assert_eq!(column(&r, l[1]), [PUSH_ARM, AIR, AIR, GLASS]);
+    let mut r = Rig::new();
+    let l = r.line(4);
+    assert!(r.w.set_edit(l[2], K + 1, GLASS));
+    let (l, _) = press_honey(&mut r, PUSHER, &[STONE]);
+    assert_eq!(column(&r, l[1])[..2], [HONEY_BLOCK, STONE], "no room for the stack, so nothing moves");
+    let mut r = Rig::new();
+    let (l, lever) = press_honey(&mut r, PULLER, &[STONE]);
+    assert_eq!(column(&r, l[2])[..2], [HONEY_BLOCK, STONE]);
+    r.flip(lever);
+    r.run(2);
+    assert_eq!(column(&r, l[1])[..2], [HONEY_BLOCK, STONE], "a puller brings the stack back too");
+    assert_eq!(column(&r, l[2])[..2], [AIR, AIR]);
+}
+
 #[test]
 fn a_puller_brings_the_first_block_back() {
     let mut r = Rig::new();

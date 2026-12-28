@@ -251,4 +251,20 @@ mod tests {
         assert_eq!(g.realm.mobs.bees_out(hive), 0, "no guards come out");
         assert_eq!(stung(&mut g, 8.0), 0.0);
     }
+
+    #[test]
+    fn a_hive_box_works_like_a_wild_hive() {
+        let (mut g, hive) = hive_game();
+        g.realm.world.set_edit(hive.0, hive.1, world::HIVE_BOX);
+        for _ in 0..60 * 180 {
+            g.update_mobs(1.0 / 60.0, false);
+        }
+        assert_eq!(g.realm.world.voxel(hive.0, hive.1), world::Voxel::new(world::HIVE_BOX, HONEY_FULL), "its bees fill it");
+        g.inv = Inventory::new();
+        g.inv.add(craft::SMOKE_POT, 1);
+        g.hotbar = 0;
+        assert!(collect(&mut g, hive));
+        assert_eq!(took(&g), (2, 1));
+        assert_eq!(g.realm.world.voxel(hive.0, hive.1), world::HIVE_BOX.into(), "the box stays, empty");
+    }
 }

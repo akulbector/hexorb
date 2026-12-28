@@ -256,6 +256,16 @@ fn lamp_on(post: Block) -> Material {
     }
 }
 
+/// A full hive is drawn golden; any other block keeps its own look.
+fn hive_look(b: Block, state: u8) -> Material {
+    use crate::defs::{creatures, looks};
+    match b {
+        crate::world::WILD_HIVE if state >= creatures::HONEY_FULL => looks::HIVE_FULL,
+        crate::world::HIVE_BOX if state >= creatures::HONEY_FULL => looks::BOX_FULL,
+        _ => b.material(),
+    }
+}
+
 #[test]
 fn beacon_posts_give_three_distinct_lights() {
     use crate::world::*;
@@ -595,10 +605,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             };
             let m = if b == crate::world::LAMP && k > 0 {
                 lamp_on(reg.cells.get(tslot, k as usize - 1).block())
-            } else if crate::defs::creatures::HIVES.contains(&b) && cell.state() >= crate::defs::creatures::HONEY_FULL {
-                crate::defs::looks::HIVE_FULL
             } else {
-                b.material()
+                hive_look(b, cell.state())
             };
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m, rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(sig) = b.def().signal {
