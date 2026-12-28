@@ -14,21 +14,14 @@ use glam::Quat;
 use mesh::push_box;
 use std::f32::consts::{FRAC_PI_3, TAU};
 
-/// A point `blocks` from `centre` along the ground towards angle `a`.
-fn along(spec: &PlanetSpec, centre: Vec3, a: f32, blocks: f32) -> Vec3 {
-    let (e1, e2) = planet::tangent_frame(centre);
-    let ang = blocks / spec.r_sea;
-    (centre * ang.cos() + (e1 * a.cos() + e2 * a.sin()) * ang.sin()).normalize()
-}
-
 /// A ring of `n` short flat bars of light round `centre` at `radius`
 /// blocks, on the ground at layer `k`.
 fn ring(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, centre: Vec3, radius: f32, k: f32, n: usize, tall: f32) {
     let s = spec.radius(k + 1.0) - spec.radius(k);
     for i in 0..n {
         let a = i as f32 / n as f32 * TAU;
-        let d = along(spec, centre, a, radius);
-        let next = along(spec, centre, a + TAU / n as f32, radius);
+        let d = spec.along(centre, a, radius);
+        let next = spec.along(centre, a + TAU / n as f32, radius);
         let p = d * spec.radius(k + tall * 0.5);
         let run = (next - d).normalize_or(planet::tangent_frame(d).0);
         let side = d.cross(run).normalize_or(planet::tangent_frame(d).1);

@@ -218,6 +218,14 @@ impl PlanetSpec {
     pub fn angle(&self, blocks: f32) -> f32 {
         blocks / self.r_sea
     }
+
+    /// A direction `blocks` from `centre` along the ground towards angle `a`
+    /// in `centre`'s tangent frame.
+    pub fn along(&self, centre: Vec3, a: f32, blocks: f32) -> Vec3 {
+        let (e1, e2) = tangent_frame(centre);
+        let ang = self.angle(blocks);
+        (centre * ang.cos() + (e1 * a.cos() + e2 * a.sin()) * ang.sin()).normalize()
+    }
 }
 
 pub const NONE: u32 = u32::MAX;
