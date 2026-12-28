@@ -71,8 +71,10 @@ impl Game {
         // a guest does not know its own key, so the host decides
         let tie = block.rail && (self.role.is_guest() || self.realm.mobs.leads(mobs::owner_key("")));
         let hive = bees::full_hive(self.realm.world.voxel(cell.0, cell.1));
+        let bin = compost::takes(self.realm.world.voxel(cell.0, cell.1), held);
         let field_use = tie
             || hive
+            || bin
             || block.gate
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
@@ -97,6 +99,10 @@ impl Game {
             self.audio.play(Sfx::Place);
         } else if hive {
             if self.realm.collect_hive(self.creative, &mut self.inv, self.hotbar, &self.player.body, cell) {
+                self.audio.play(Sfx::Place);
+            }
+        } else if bin {
+            if self.realm.use_bin(self.creative, &mut self.inv, self.hotbar, &self.player.body, cell) {
                 self.audio.play(Sfx::Place);
             }
         } else if use_in_mode(self.creative,

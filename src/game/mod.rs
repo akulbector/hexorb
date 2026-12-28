@@ -1,4 +1,5 @@
 mod bees;
+mod compost;
 mod bench;
 mod books;
 mod companions;

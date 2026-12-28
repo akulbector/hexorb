@@ -5,6 +5,7 @@ use super::*;
 use crate::world::light::{Light, OPEN_SKY};
 use crate::world::Region;
 
+mod compost;
 mod display;
 mod parts;
 mod rail;
@@ -628,6 +629,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 display::emit_frame(&ctx, cell.state(), target);
             } else if b.def().display == Some(crate::defs::blocks::Display::Stand) {
                 display::emit_stand(&ctx, cell.state(), target);
+            } else if b == crate::world::COMPOST_BIN {
+                compost::emit_bin(&ctx, cell.state(), target);
             } else if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
             } else if b.def().marker {

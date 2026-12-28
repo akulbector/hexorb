@@ -12,6 +12,7 @@
 
 mod bees;
 mod blocks;
+mod compost;
 mod display;
 mod food;
 mod gear;
@@ -24,6 +25,7 @@ mod things;
 
 pub use bees::*;
 pub use blocks::*;
+pub use compost::*;
 pub use display::*;
 pub use food::*;
 pub use gear::*;

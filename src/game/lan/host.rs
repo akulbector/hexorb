@@ -401,7 +401,8 @@ impl Game {
                     if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)
-                        && !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at) {
+                        && !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at)
+                        && !self.realm.use_bin(self.creative, &mut c.inv, slot as usize, body, at) {
                         crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
                     }
                 }

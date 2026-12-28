@@ -79,7 +79,8 @@ impl Game {
         assert!(self.inv_ui.reader.is_some());
     }
 
-    /// Display blocks with what they show (`build_display.png`).
+    /// Display blocks with what they show, and two compost bins
+    /// (`build_display.png`).
     pub(super) fn display_shot(&mut self, r: &mut Renderer) {
         let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
         let t = self.realm.world.grid.locate(dir);
@@ -108,6 +109,9 @@ impl Game {
         for (tile, plant) in [(dressed, craft::SUNPETAL), (bare, craft::PINE_SAPLING)] {
             let state = world::pot_state(plant).expect("a pot takes it");
             self.realm.world.set_edit(self.tiles_toward(tile, front, 1), k, world::Voxel::new(world::BLOOM_POT, state));
+        }
+        for (tile, fill) in [(self.tiles_toward(dressed, along, 1), world::BIN_FULL / 2), (self.tiles_toward(bare, -along, 1), world::BIN_READY)] {
+            self.realm.world.set_edit(tile, k, world::Voxel::new(world::COMPOST_BIN, fill));
         }
         self.shown.stale();
         self.stand_looking(camera, y, self.cell_point(t, y + 1.0));

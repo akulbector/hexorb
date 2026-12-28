@@ -113,6 +113,7 @@ impl Voxel {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
             Some((_,_,Tick::Tree(_))) if self.state()!=0 => None,
+            Some((_,_,Tick::Compost)) if self.state()>crate::defs::blocks::BIN_READY => None,
             _ => Some(self),
         }
     }

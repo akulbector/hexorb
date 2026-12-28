@@ -118,6 +118,7 @@ impl World {
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
                 Tick::Tree(_) => self.sapling(t, k, v),
+                Tick::Compost => self.ripen(t, k, v),
                 Tick::Burnout(to) => {
                     self.set_edit(t, k, to);
                 }

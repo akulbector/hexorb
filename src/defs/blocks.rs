@@ -66,6 +66,8 @@ pub enum Tick {
     Burnout(Block),
     /// living coral turns to dead coral when not touching water
     CoralDry(Block),
+    /// a full compost bin turns ready (`compost::BIN_READY`)
+    Compost,
 }
 
 /// How a block can be climbed when the player touches its cell.
@@ -292,6 +294,8 @@ use super::biomes;
 
 mod bees;
 mod building;
+mod compost;
+pub use compost::*;
 mod display;
 pub use display::*;
 mod circuits;
@@ -472,6 +476,7 @@ blocks! {
     168 HEX_FRAME display::ROW_HEX_FRAME;
     169 GEAR_STAND display::ROW_GEAR_STAND;
     170 BLOOM_POT display::ROW_BLOOM_POT;
+    171 COMPOST_BIN compost::ROW_COMPOST_BIN;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -582,6 +587,9 @@ pub fn check() -> Result<(), String> {
     }
     for state in 1..=POT_PLANTS.len() as u8 {
         ensure!(pot_block(state).is_some_and(Block::is_plant), "pot plant {state}: places no plant block");
+    }
+    for (n, &(item, fill)) in BIN_MATTER.iter().enumerate() {
+        ensure!(fill > 0 && fill <= BIN_FULL && BIN_MATTER[..n].iter().all(|o| o.0 != item), "compost matter {n}: adds nothing or is listed twice");
     }
     Ok(())
 }

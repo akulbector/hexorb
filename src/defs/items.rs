@@ -694,6 +694,7 @@ items! {
     409 HEX_FRAME display::HEX_FRAME;
     410 GEAR_STAND display::GEAR_STAND;
     411 BLOOM_POT display::BLOOM_POT;
+    412 COMPOST_BIN pictured(block_item("Compost bin", blocks::COMPOST_BIN), sp::drawn(&sp::COMPOST_BIN, sp::COMPOST_BIN_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

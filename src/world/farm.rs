@@ -1,4 +1,5 @@
 use super::*;
+use crate::defs::blocks::{BIN_FULL, BIN_READY};
 use crate::defs::items::Item;
 
 /// Block ticks a bee's visit to a flower helps crops for: a minute.
@@ -118,6 +119,12 @@ impl World {
         let seed = self.seed;
         flora::place_tree(self, t, k - 1, height, spec, seed);
         true
+    }
+    /// A full compost bin turns ready.
+    pub(super) fn ripen(&mut self, t: u32, k: i32, v: Voxel) {
+        if v.state() == BIN_FULL {
+            self.set_edit(t, k, Voxel::new(v.block(), BIN_READY));
+        }
     }
 }
 

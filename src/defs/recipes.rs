@@ -276,6 +276,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     pattern([STICK, PLANKS, STICK, E, STONE_SLAB, E, STICK], GEAR_STAND),
     // three bricks in a bowl
     pattern([E, E, E, BRICK, BRICK, BRICK, E], BLOOM_POT),
+    // five plank slabs in a ring open on one side
+    pattern([E, E, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB], COMPOST_BIN),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {
