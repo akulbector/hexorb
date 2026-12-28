@@ -79,6 +79,37 @@ impl Game {
     }
 }
 
+/// Seconds Shift must be held alone before it lowers a flying player.
+const FLY_SHIFT_DELAY: f32 = 0.2;
+
+/// Shift both lowers a flying player and, with a right-click, places
+/// against a block that a right-click would open. `held` is how long Shift
+/// has been down; `placing` is set by a right-click made with Shift down.
+#[derive(Default)]
+pub(super) struct FlyShift {
+    held: f32,
+    pub placing: bool,
+}
+
+impl Game {
+    /// In flight, Shift lowers the player only once it has been held for a
+    /// moment with no right-click. A right-click with Shift down stops the
+    /// lowering until Shift is let go, so placing against a usable block
+    /// keeps the player's height.
+    pub(super) fn flight_input(&mut self, mut input: Input, dt: f32) -> Input {
+        if !input.down {
+            self.fly_shift = FlyShift::default();
+            return input;
+        }
+        self.fly_shift.held += dt;
+        self.fly_shift.placing |= self.mouse_right;
+        if self.player.flying && (self.fly_shift.placing || self.fly_shift.held < FLY_SHIFT_DELAY) {
+            input.down = false;
+        }
+        input
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +155,36 @@ mod tests {
         g.needs.vitals.food = 0.;
         g.creative = true;
         assert!(tick(&mut g));
+    }
+
+    #[test]
+    fn shift_lowers_a_flyer_after_a_moment_unless_it_places() {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::default_size()), 50), GameOpts { smoke: false });
+        g.grabbed = true;
+        g.player.flying = true;
+        g.keys.insert(KeyCode::ShiftLeft);
+        let down = |g: &mut Game| g.flight_input(g.input(), STEP).down;
+        assert!(!down(&mut g), "a fresh Shift press does not lower the flyer");
+        let steps = (FLY_SHIFT_DELAY / STEP).ceil() as usize;
+        assert!((0..steps).any(|_| down(&mut g)), "a held Shift lowers the flyer");
+        // a Shift right-click stops the lowering until Shift is let go
+        g.mouse_right = true;
+        assert!(!down(&mut g));
+        g.mouse_right = false;
+        assert!((0..steps * 3).all(|_| !down(&mut g)));
+        g.keys.remove(&KeyCode::ShiftLeft);
+        down(&mut g);
+        g.keys.insert(KeyCode::ShiftLeft);
+        assert!((0..steps).any(|_| down(&mut g)));
+        // the placement itself counts as a right-click with Shift down
+        g.fly_shift.placing = true;
+        assert!(!down(&mut g));
+        // walking and climbing are not delayed
+        g.player.flying = false;
+        g.keys.remove(&KeyCode::ShiftLeft);
+        down(&mut g);
+        g.keys.insert(KeyCode::ShiftLeft);
+        assert!(down(&mut g));
     }
 }
 

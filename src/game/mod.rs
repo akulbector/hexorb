@@ -146,6 +146,7 @@ struct Game {
     audio: Audio,
     keys: HashSet<KeyCode>,
     sprint: input::Sprint,
+    fly_shift: input::FlyShift,
     grabbed: bool,
     hotbar: usize,
     time: f32,
@@ -391,6 +392,7 @@ impl Game {
             audio: Audio::silent(),
             keys: HashSet::new(),
             sprint: input::Sprint::default(),
+            fly_shift: input::FlyShift::default(),
             grabbed: false,
             hotbar: 0,
             time,
@@ -584,6 +586,7 @@ impl Game {
         self.mouse_right = false;
         self.drawn = 0.0;
         self.sprint = Default::default();
+        self.fly_shift = Default::default();
     }
 
     pub(super) fn close_pause(&mut self) {

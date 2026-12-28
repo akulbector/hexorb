@@ -136,6 +136,7 @@ impl Game {
         let input = if self.travel.is_some() || self.ending.is_some() { Input::none() } else { self.input() };
         let input = self.update_sleep(input, dt);
         let input = self.sprint_input(input, dt);
+        let input = self.flight_input(input, dt);
         self.step_glide(dt);
         self.move_player(&input, dt, guest);
         self.check_well();

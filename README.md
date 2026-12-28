@@ -33,7 +33,7 @@ The start screen offers **Single player**, **Host LAN**, **Join LAN**, **Setting
 | Mouse | Look |
 | W A S D | Move |
 | Space | Jump (one-block ledges need a jump), swim up, climb ladders and ropes, climb out of water onto a bank (hold forward too), or rise when flying |
-| Shift | Descend when flying or climbing |
+| Shift | Descend when climbing, or when flying after holding it for a moment. A right-click with Shift held places against a block that would open, and stops a flying descent until you let go of Shift |
 | Double-tap W or hold Left Ctrl or R with W | Sprint on land, in water or in flight. Survival needs more than 70 food. |
 | Hold left mouse | Dig. Cracks spread over the block, and a bar under the crosshair shows progress |
 | Left click | Hit a creature |
