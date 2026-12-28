@@ -285,6 +285,10 @@ mod tests {
             crate::defs::blocks::KELP, crate::defs::blocks::CORAL_ROSE, crate::defs::blocks::CORAL_AMBER, crate::defs::blocks::CORAL_TEAL,
             crate::defs::blocks::ABYSS_STONE, crate::defs::blocks::BRINE_BULB, crate::defs::blocks::SEA_SPONGE, crate::defs::blocks::TURTLE_EGG,
             crate::defs::blocks::WILD_HIVE,
+            crate::world::RAINMOSS, crate::world::LANTERN_VINE, crate::world::LIME_SHELF,
+            crate::world::ROOF_FANG, crate::world::FLOOR_FANG, crate::world::CHOIR_SEED,
+            crate::world::CHOIR_CRYSTAL, crate::world::HUSH_FELT, crate::world::HUSH_FROND,
+            crate::world::PITSTONE,
         ];
         // Hollowheart's ground, open once a gate can be opened
         let hollow_blocks = {
@@ -337,6 +341,7 @@ mod tests {
             if have.contains(&CORAL_ROSE) { progress |= have.insert(CORAL_DEAD); }
             if have.contains(&SEA_SPONGE) { progress |= have.insert(WET_SPONGE); }
             if have.contains(&BUCKET) {
+                progress |= have.insert(POOLSKIP_PAIL);
                 for (i,d) in ITEMS.iter().enumerate() {
                     if d.bucket.is_some_and(crate::world::is_fluid) {progress |= have.insert(Item(i as u16));}
                 }

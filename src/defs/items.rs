@@ -723,7 +723,7 @@ items! {
     481 QUAKEPICK quake::QUAKEPICK;
     482 PLACE_QUAKESTONE_LIT quake::PLACE_QUAKESTONE_LIT;
     483 RAINMOSS block_item("Rainmoss", blocks::RAINMOSS);
-    484 LANTERN_VINE pictured(block_item("Lantern vine", blocks::LANTERN_VINE), sp::caverns::LANTERN_VINE);
+    484 LANTERN_VINE builder(Group::Farm, pictured(block_item("Lantern vine", blocks::LANTERN_VINE), sp::caverns::LANTERN_VINE));
     485 LIME_SHELF block_item("Lime shelf", blocks::LIME_SHELF);
     486 ROOF_FANG pictured(block_item("Roof fang", blocks::ROOF_FANG), sp::caverns::ROOF_FANG);
     487 FLOOR_FANG pictured(block_item("Floor fang", blocks::FLOOR_FANG), sp::caverns::FLOOR_FANG);
@@ -752,7 +752,7 @@ items! {
     510 REED_JELLY wildlife::part("Reed jelly", &sp::DROP, [0.46,0.92,0.33]);
     511 WICK_DROP wildlife::part("Wick drop", &sp::GLOW, [1.,0.89,0.17]);
     512 PETAL_DUST wildlife::part("Petal dust", &sp::GLOW, [0.99,0.36,0.67]);
-    513 PITSTONE block_item("Pitstone", blocks::PITSTONE);
+    513 PITSTONE builder(Group::Blocks, block_item("Pitstone", blocks::PITSTONE));
     514 SKY_TUBE festival::TUBE;
     515 GOLD_RING festival::charge("Gold ring charge", 0, false);
     516 GOLD_BLOOM festival::charge("Gold bloom charge", 0, true);
