@@ -79,6 +79,8 @@ pub(super) struct RealmRun {
     stage: Stage,
     act: Option<Act>,
     pub(super) heart: super::smoke_heart::HeartRun,
+    /// the Quakeback run, `--smoke-quake`, done instead of the rest
+    pub quake: super::smoke_quake::QuakeRun,
     walk_ms: Vec<f32>,
     travel_ms: Vec<f32>,
     peak_core: f64,
@@ -129,6 +131,9 @@ impl Game {
 
     /// One frame of the realm run.
     pub(super) fn realm_script(&mut self) {
+        if self.smoke_state.realm.quake.on {
+            return self.quake_script();
+        }
         if let Some(a) = self.smoke_state.realm.act.take() {
             match a {
                 Act::BuildRing(c) => self.build_test_ring(c),

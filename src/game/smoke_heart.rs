@@ -170,7 +170,7 @@ impl Game {
         false
     }
 
-    fn shoot(&mut self, name: &str) {
+    pub(super) fn shoot(&mut self, name: &str) {
         self.smoke_state.realm.shot = Some(name.into());
     }
 
@@ -179,7 +179,7 @@ impl Game {
         self.smoke_state.realm.heart.act = Some(then);
     }
 
-    fn heart_fail(&mut self, why: &str) {
+    pub(super) fn heart_fail(&mut self, why: &str) {
         self.smoke_state.realm.failed = true;
         let why = why.to_string();
         self.smoke_note(|| format!("FAILED: {why}"));

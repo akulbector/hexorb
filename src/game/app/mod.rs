@@ -304,6 +304,7 @@ impl App {
             g.open_place(p);
         }
         g.smoke_state.realm.on = self.cli.realm_smoke;
+        g.smoke_state.realm.quake.on = self.cli.quake_smoke;
         g.smoke_state.size.on = self.cli.smoke && !self.cli.realm_smoke && self.cli.size != crate::planet::PlanetSize::STANDARD;
         g.settings = self.menu.settings;
         g.name = self.menu.name.clone();

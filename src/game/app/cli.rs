@@ -14,6 +14,8 @@ pub(super) struct Cli {
     pub(super) smoke: bool,
     /// the short smoke run of the core realm, `--smoke-realm`
     pub(super) realm_smoke: bool,
+    /// the smoke run of the Quakeback fight, `--smoke-quake`
+    pub(super) quake_smoke: bool,
     /// write every inventory picture to `icon_sheet.png` and exit, `--icon-sheet`
     pub(super) icon_sheet: bool,
     /// render every music piece and ambience as WAV files into this directory and exit
@@ -46,6 +48,7 @@ impl Cli {
         let mut c = Cli {
             smoke: false,
             realm_smoke: false,
+            quake_smoke: false,
             icon_sheet: false,
             render_audio: None,
             frame_log: None,
@@ -74,6 +77,7 @@ impl Cli {
             match a {
                 "--smoke-test" => c.smoke = true,
                 "--smoke-realm" => (c.smoke, c.realm_smoke) = (true, true),
+                "--smoke-quake" => (c.smoke, c.realm_smoke, c.quake_smoke) = (true, true, true),
                 "--icon-sheet" => c.icon_sheet = true,
                 "--render-audio" => c.render_audio = Some(std::path::PathBuf::from(value()?)),
                 "--frame-log" => c.frame_log = Some(std::path::PathBuf::from(value()?)),
@@ -152,7 +156,7 @@ impl Cli {
                     println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       --preset default|fast --shadows off|low|high --water simple|full --atmosphere simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
-                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --icon-sheet | --render-audio DIR | --frame-log FILE");
+                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --smoke-quake | --icon-sheet | --render-audio DIR | --frame-log FILE");
                     std::process::exit(0);
                 }
                 _ => return Err(format!("unknown option {a} (try --help)")),
