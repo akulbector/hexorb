@@ -324,7 +324,8 @@ impl Game {
     fn move_quake(&mut self, q: &mut Quakeback, target: Option<Fighter>, dt: f32) -> Option<Event> {
         q.crush_cd = (q.crush_cd - dt).max(0.0);
         let mut stopped = None;
-        match q.k.phase {
+        let phase = q.k.phase;
+        match phase {
             Phase::Walk => {
                 if let Some(f) = target {
                     q.turn_to(f.dir, TURN_RATE * dt);
