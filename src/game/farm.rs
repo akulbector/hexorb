@@ -179,6 +179,9 @@ pub(super) fn use_cell(
         return w.set_edit(t, k, contents);
     }
     if item.def().compost {
+        if let Some((_, _, Tick::Tree(_))) = soil.def().tick {
+            return w.grow_sapling(t, k) && inv.take_from_slot(slot, 1).is_some();
+        }
         let stage = w.voxel(t, k).state();
         if let Some((_, _, Tick::Grow { aquatic, .. })) = soil.def().tick
             && stage < 3
@@ -283,6 +286,23 @@ mod tests {
             assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
         }
         assert!(!use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
+        assert_eq!(inv.count(craft::COMPOST), 1);
+    }
+    #[test]
+    fn compost_grows_a_sapling_with_room_into_a_tree() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let p = player::Body::new(&w, w.grid.center(100), 51., 0.3, 1.8);
+        let mut inv = Inventory::new();
+        inv.add(craft::COMPOST, 2);
+        let t = w.grid.neighbors(100)[0];
+        w.set_edit(t, 50, world::DIRT);
+        w.set_edit(t, 51, world::BROAD_SAPLING);
+        w.set_edit(t, 53, world::STONE);
+        assert!(!use_cell(&mut w, &mut inv, 0, &p, (t, 51)), "a sapling with no room stays");
+        assert_eq!(inv.count(craft::COMPOST), 2, "and the compost is kept");
+        w.set_edit(t, 53, AIR);
+        assert!(use_cell(&mut w, &mut inv, 0, &p, (t, 51)));
+        assert_eq!(w.get(t, 51), world::LOG, "the sapling is a trunk now");
         assert_eq!(inv.count(craft::COMPOST), 1);
     }
     #[test]

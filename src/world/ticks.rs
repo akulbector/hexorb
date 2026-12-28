@@ -117,7 +117,7 @@ impl World {
             match op {
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
-                Tick::Tree(home) => self.sapling(t, k, v, home),
+                Tick::Tree(_) => self.sapling(t, k, v),
                 Tick::Burnout(to) => {
                     self.set_edit(t, k, to);
                 }

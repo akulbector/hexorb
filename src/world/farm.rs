@@ -97,17 +97,27 @@ impl World {
             self.schedule(self.cell_index(t, k), v);
         }
     }
-    pub(super) fn sapling(&mut self, t: u32, k: i32, v: Voxel, home: Biome) {
-        let Some(spec) = home.def().trees.first() else {
-            return;
-        };
-        let height = spec.min_height;
-        if self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR) {
-            let seed = self.seed;
-            flora::place_tree(self, t, k - 1, height, spec, seed);
-        } else {
+    pub(super) fn sapling(&mut self, t: u32, k: i32, v: Voxel) {
+        if !self.grow_sapling(t, k) {
             self.schedule(self.cell_index(t, k), v);
         }
+    }
+    /// Grow the sapling at (t, k) into a tree of its home biome now, if it
+    /// stands on soil in light with room above. True if it grew.
+    pub fn grow_sapling(&mut self, t: u32, k: i32) -> bool {
+        let Some((_, _, Tick::Tree(home))) = self.get(t, k).def().tick else {
+            return false;
+        };
+        let Some(spec) = home.def().trees.first() else {
+            return false;
+        };
+        let height = spec.min_height;
+        if !(self.get(t, k - 1).def().soil && self.lit(t, k) && k + height + 2 < self.spec().layers && (k + 1..k + height).all(|h| self.get(t, h) == AIR)) {
+            return false;
+        }
+        let seed = self.seed;
+        flora::place_tree(self, t, k - 1, height, spec, seed);
+        true
     }
 }
 
@@ -211,7 +221,7 @@ mod tests {
             let t = i as u32 * 12000;
             w.set_edit(t, 40, DIRT);
             w.set_edit(t, 41, b);
-            w.sapling(t, 41, b.into(), home);
+            assert!(w.grow_sapling(t, 41));
             assert_eq!(w.get(t, 41), tree.trunk);
             assert_eq!(bonus(tree.leaves.into(), 0.), b.def().drop);
             assert!(w.edits.values().any(|v| v.block() == tree.leaves));
