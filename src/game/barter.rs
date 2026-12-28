@@ -175,6 +175,7 @@ impl realm::Realm {
         Some(Court {
             people, biome: self.world.biome(actor.body.tile), lenses: 3, stock: [4; 6],
             standing: HashMap::new(), restock: 0., food: 3, growth: 0., alarm_timer: 0., favor_timer: 0.,
+            rest_until: 0.,
         })
     }
 
@@ -371,7 +372,7 @@ impl Game {
         {
             c.reward(&name, -6);
         } else if kind == Kind::RaidCaptain && dead {
-            self.note_captain_killed(player);
+            self.note_captain_killed(player, m.id);
             self.earn_goal_for(player, crate::defs::goals::CAPTAIN_DOWN);
             self.earn_goal_for(player, crate::defs::goals::FIRST_HUNT);
         } else if kind.hostile() && dead {
@@ -443,6 +444,7 @@ mod tests {
             biome: world::biomes::MEADOW,
             alarm_timer: 0.,
             favor_timer: 0.,
+            rest_until: 0.,
         });
         (g, i)
     }
@@ -482,6 +484,7 @@ mod tests {
             biome: world::biomes::MEADOW,
             alarm_timer: 0.,
             favor_timer: 0.,
+            rest_until: 0.,
         };
         let mut supplies = Inventory::new();
         supplies.add(GLIMMER, 8);
@@ -549,6 +552,7 @@ mod tests {
             biome: world::biomes::MEADOW,
             alarm_timer: 0.,
             favor_timer: 0.,
+            rest_until: 0.,
         };
         let mut sold = Vec::new();
         for id in 20..23 {

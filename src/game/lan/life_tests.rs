@@ -157,7 +157,7 @@ fn host_requotes_each_guest_offer_before_moving_goods(){
     let t=p.tile;
     h.realm.courts.records.insert(t,crate::game::court::Court{
         people:[id,100,101,102,103,104,0],food:3,lenses:0,stock:[4;6],restock:0.,growth:0.,
-        standing:Default::default(),biome:world::biomes::MEADOW,alarm_timer:0.,favor_timer:0.
+        standing:Default::default(),biome:world::biomes::MEADOW,alarm_timer:0.,favor_timer:0.,rest_until:0.
     });
     h.give_guest_item(player,craft::WOOL,8);
     settle(&mut [&mut h,&mut g]);

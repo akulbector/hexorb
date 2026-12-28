@@ -63,6 +63,7 @@ impl Court {
             }
         }
         w.f32(self.favor_timer);
+        w.f32(self.rest_until);
     }
 
     fn read(r: &mut R, seen: &mut HashSet<u32>, ver: u8) -> Result<Court, String> {
@@ -110,6 +111,15 @@ impl Court {
         } else {
             0.0
         };
+        let rest_until = if ver >= 4 {
+            let t = r.f32()?;
+            if !t.is_finite() || t < 0.0 {
+                return Err("Invalid rest time".into());
+            }
+            t
+        } else {
+            0.0
+        };
         Ok(Court {
             biome,
             people,
@@ -121,6 +131,7 @@ impl Court {
             standing,
             alarm_timer: 0.0,
             favor_timer,
+            rest_until,
         })
     }
 }
@@ -128,7 +139,7 @@ impl Court {
 impl Courts {
     pub fn encode(&self, guest: Option<(&str, &player::Body, &World)>) -> Vec<u8> {
         let mut w = W::default();
-        w.u8(3);
+        w.u8(4);
         let records: Vec<(u32, &Court)> = self
             .records
             .iter()
@@ -170,7 +181,7 @@ impl Courts {
     pub fn decode(&mut self, w: &World, data: &[u8]) -> Result<(), String> {
         let mut input = R::new(data);
         let ver = input.u8()?;
-        if !(1..=3).contains(&ver) {
+        if !(1..=4).contains(&ver) {
             return Err("Unknown court format".into());
         }
         let mut records = HashMap::new();
@@ -295,6 +306,7 @@ mod tests {
                 standing: HashMap::from([("ada".into(), 5), ("bob".into(), -2)]),
                 alarm_timer: 0.,
                 favor_timer: 0.,
+            rest_until: 0.,
             },
         );
         let bytes = c.encode(None);

@@ -476,7 +476,7 @@ impl Game {
                         self.realm.courts.resident_died(id);
                     }
                     if kind.hostile() { self.realm.motes.give(pos, experience::Source::Hunt); }
-                    for stack in self.realm.mobs.loot(kind) {
+                    for stack in self.death_loot(kind, id) {
                         self.realm.drops.spawn(&self.realm.world, pos, stack);
                     }
                     self.kills += 1;

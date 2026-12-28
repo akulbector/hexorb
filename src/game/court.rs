@@ -29,6 +29,8 @@ pub(super) struct Court {
     pub alarm_timer: f32,
     /// seconds remaining of discounted trade prices after winning a court raid
     pub favor_timer: f32,
+    /// game time before which the court cannot be raided again
+    pub rest_until: f32,
 }
 
 impl Court {
@@ -44,6 +46,7 @@ impl Court {
             growth: 0.,
             alarm_timer: 0.,
             favor_timer: 0.,
+            rest_until: 0.,
         };
         let steeper = s.steeper_arm(w.seed, w.gen_version);
         for arm in 0..6 {
@@ -265,6 +268,11 @@ fn free_bed(w: &World, s: Site, slot: usize, present: [bool; 7], taken: (&HashSe
 }
 
 impl Courts {
+    /// Whether creature `id` fights in the current raid.
+    pub fn in_raid(&self, id: u32) -> bool {
+        self.raid.as_ref().is_some_and(|r| r.alive.contains(&id))
+    }
+
     pub(super) fn reserve(&mut self, tile: u32) { self.reserved.insert(tile); }
 
     /// Permanently clear a dead resident's slot until a new one is raised.

@@ -19,6 +19,9 @@ pub(super) const BELL_ALARM_SECS: f32 = 20.0;
 pub(super) const FAVOR_SECS: f32 = 600.0;
 /// Seconds between raid waves.
 pub(super) const WAVE_PREP_SECS: f32 = 3.0;
+/// Game seconds after a won raid before the same court can be raided again
+/// (two days).
+pub(super) const REST_SECS: f32 = 2.0 * DAY_LENGTH;
 /// Seconds between roaming raider patrol spawn attempts.
 const PATROL_INTERVAL: f32 = 240.0;
 
@@ -160,8 +163,13 @@ impl Game {
         }
     }
 
-    /// Note that player `player_id` (0 = host/solo) defeated a `RaidCaptain`.
-    pub(super) fn note_captain_killed(&mut self, player_id: u16) {
+    /// Note that player `player_id` (0 = host/solo) defeated the `RaidCaptain`
+    /// with id `captain`. Only a roaming captain gives the raid mark; one that
+    /// leads a raid wave gives none.
+    pub(super) fn note_captain_killed(&mut self, player_id: u16, captain: u32) {
+        if self.realm.courts.in_raid(captain) {
+            return;
+        }
         if player_id == 0 {
             self.raid_omen = (self.raid_omen + 1).min(3);
             self.say("Raid mark");
@@ -171,6 +179,13 @@ impl Game {
             c.raid_omen = (c.raid_omen + 1).min(3);
             c.conn.send(&crate::net::Msg::Notice { text: "Raid mark".into() });
         }
+    }
+
+    /// What creature `id` of `kind` drops when it dies. A raid wave's captain
+    /// drops no banner, so a won raid does not start another.
+    pub(super) fn death_loot(&mut self, kind: Kind, id: u32) -> Vec<craft::Stack> {
+        let in_raid = self.realm.courts.in_raid(id);
+        self.realm.mobs.loot(kind).filter(|s| !(in_raid && s.item == craft::RAID_BANNER)).collect()
     }
 
     /// Host/solo per-step update for court raids and roaming raider patrols.
@@ -193,10 +208,11 @@ impl Game {
             Role::Host(h) => h.clients.iter().filter(|c| c.realm == RealmId::SURFACE).count(),
             _ => 0,
         };
+        let now = self.time;
         let find_court = |dir: Vec3| -> Option<(u32, i32, u8)> {
             let w = &self.realm.world;
             for (&cid, town) in &self.realm.courts.records {
-                if !w.is_loaded(cid) {
+                if !w.is_loaded(cid) || town.rest_until > now {
                     continue;
                 }
                 let alive_res = town.people.iter().any(|&pid| pid != 0 && self.realm.mobs.index_of(pid).is_some());
@@ -335,6 +351,7 @@ impl Game {
     fn finish_raid_victory(&mut self, raid: &Raid) {
         if let Some(town) = self.realm.courts.records.get_mut(&raid.court) {
             town.favor_timer = FAVOR_SECS;
+            town.rest_until = self.time + REST_SECS;
             for def in &raid.defenders {
                 town.reward(def, 5);
             }
@@ -554,6 +571,57 @@ mod tests {
         }
         g.step_raids(4.0);
         assert_eq!(g.realm.courts.raid.as_ref().unwrap().wave, 2);
+    }
+
+    #[test]
+    fn a_wave_captain_gives_no_mark_or_banner_and_a_won_court_rests_two_days() {
+        let (mut g, t) = court_game();
+        // A roaming captain drops its banner and gives the mark.
+        let i = g.realm.mobs.spawn(&g.realm.world, Kind::RaidCaptain, g.player.body.dir, g.player.body.y);
+        let roamer = g.realm.mobs.list[i].id;
+        assert!(g.death_loot(Kind::RaidCaptain, roamer).iter().any(|s| s.item == craft::RAID_BANNER));
+        g.note_captain_killed(0, roamer);
+        assert_eq!(g.raid_omen, 1);
+        g.realm.mobs.list.remove(i);
+        // The mark starts a raid. Fight to the last wave.
+        g.step_raids(1.0);
+        assert_eq!(g.raid_omen, 0);
+        loop {
+            g.step_raids(4.0);
+            let raid = g.realm.courts.raid.as_ref().unwrap();
+            if raid.wave == raid.total_waves {
+                break;
+            }
+            for id in raid.alive.clone() {
+                g.realm.mobs.list.remove(g.realm.mobs.index_of(id).unwrap());
+            }
+        }
+        let raid = g.realm.courts.raid.clone().unwrap();
+        let captain = *raid.alive.iter().find(|&&id| g.realm.mobs.list[g.realm.mobs.index_of(id).unwrap()].state.kind == Kind::RaidCaptain).unwrap();
+        for _ in 0..50 {
+            assert!(g.death_loot(Kind::RaidCaptain, captain).iter().all(|s| s.item != craft::RAID_BANNER), "wave captain drops no banner");
+        }
+        g.note_captain_killed(0, captain);
+        assert_eq!(g.raid_omen, 0, "wave captain gives no mark");
+        for id in raid.alive {
+            g.realm.mobs.list.remove(g.realm.mobs.index_of(id).unwrap());
+        }
+        g.step_raids(0.1);
+        assert!(g.realm.courts.raid.is_none(), "raid won");
+        // A banner brought in straight after the win starts nothing.
+        g.inv.add(craft::RAID_BANNER, 1);
+        g.step_raids(1.0);
+        assert!(g.realm.courts.raid.is_none(), "court rests after a win");
+        assert_eq!(g.inv.count(craft::RAID_BANNER), 1, "banner kept");
+        // The rest survives a save.
+        let bytes = g.realm.courts.encode(None);
+        let mut back = court::Courts::default();
+        back.decode(&g.realm.world, &bytes).unwrap();
+        assert!(back.records[&t].rest_until > g.time + REST_SECS - 1.0);
+        // Two days later the court can be raided again.
+        g.time += REST_SECS + 1.0;
+        g.step_raids(1.0);
+        assert!(g.realm.courts.raid.is_some());
     }
 
     #[test]
