@@ -11,6 +11,7 @@ impl Game {
     }
 
     pub(in crate::game) fn leave_cart(&mut self) {
+        self.cart_view_ref = None;
         let pid = self.local_player_id();
         let Some((dir, y)) = self.realm.carts.unseat_player(pid) else { return };
         if let Role::Guest(g) = &mut self.role {
@@ -142,6 +143,7 @@ impl Game {
     pub(in crate::game) fn step_riding_cart(&mut self, input: &Input, dt: f32) -> bool {
         let pid = self.local_player_id();
         let Some(ci) = self.realm.carts.rider_cart(pid).filter(|_| self.mount_lock <= 0.0) else {
+            self.cart_view_ref = None;
             return false;
         };
         if input.down || input.jump {
@@ -167,6 +169,7 @@ impl Game {
             self.realm.carts.list[ci].steer = fwd;
         }
         let c = &self.realm.carts.list[ci];
+        let (cid, cdir, chead, cspd) = (c.id, c.body.dir, c.heading, c.speed);
         let b = &mut self.player.body;
         b.dir = c.body.dir;
         b.tile = c.body.tile;
@@ -176,6 +179,25 @@ impl Game {
         b.on_ground = true;
         b.in_water = false;
         b.fluid_depth = 0.0;
+        if let Some((prev_id, prev_dir, prev_head)) = self.cart_view_ref
+            && prev_id == cid
+        {
+            let q_sphere = Quat::from_rotation_arc(prev_dir, cdir);
+            self.player.heading = q_sphere * self.player.heading;
+            let old_h = (q_sphere * prev_head).reject_from_normalized(cdir).normalize_or(chead);
+            let new_h = chead.reject_from_normalized(cdir).normalize_or(old_h);
+            // Turn the rider's view smoothly with curves while moving, without
+            // snapping 180 degrees on an instant reversal.
+            let cos_a = old_h.dot(new_h).clamp(-1.0, 1.0);
+            if cspd > 0.15 && cos_a > 0.25 {
+                let sin_a = old_h.cross(new_h).dot(cdir);
+                let dyaw = sin_a.atan2(cos_a);
+                if dyaw.abs() > 1e-5 {
+                    self.player.heading = Quat::from_axis_angle(cdir, dyaw) * self.player.heading;
+                }
+            }
+        }
+        self.cart_view_ref = Some((cid, cdir, chead));
         self.player.fix_heading();
         self.player.hurt_timer = (self.player.hurt_timer - dt).max(0.0);
         self.player.guard.tick(dt);
@@ -646,5 +668,37 @@ mod tests {
         ride(&mut g, 1.0, 150);
         let y = g.realm.carts.by_id(id).unwrap().body.y;
         assert!(y >= 54.0, "holding W on a slope should climb steadily (reached y={y:.2})");
+    }
+
+    #[test]
+    fn a_moving_cart_turns_the_riders_view_around_bends_while_keeping_mouse_look_free() {
+        let mut w = World::flat(Grid::new(planet::PlanetSpec::new(40)), 50);
+        let center = w.tiles().find(|&t| w.grid.sides(t) == 6).unwrap();
+        let ring: Vec<u32> = w.grid.neighbors(center).into_iter().collect();
+        for &t in &ring {
+            let s = rail::place_state(&w, t, 51, w.grid.center(center));
+            w.set_edit(t, 51, world::Voxel::new(world::POWERED_RAIL_LIT, s));
+            rail::join_neighbors(&mut w, t, 51);
+        }
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        let dir0 = (g.realm.world.grid.center(ring[1]) - g.realm.world.grid.center(ring[0])).normalize();
+        let id = g.realm.carts.spawn(&g.realm.world, CartKind::Ride, g.realm.world.grid.center(ring[0]), 51.08, dir0);
+        g.realm.carts.by_id_mut(id).unwrap().rider_player = Some(g.local_player_id());
+        g.player.heading = dir0;
+        g.player.fix_heading();
+
+        // Ride partway around the hex loop: view stays aligned with the cart heading.
+        ride(&mut g, 0.0, 45);
+        let c = g.realm.carts.by_id(id).unwrap();
+        let aligned = g.player.heading.dot(c.heading);
+        assert!(aligned > 0.85, "view should follow cart heading around bends (dot={aligned:.2})");
+
+        // Mouse look sideways by ~90 deg stays free and tracks the curve with that offset.
+        g.player.turn(std::f32::consts::FRAC_PI_2, 0.0);
+        let side_dot_before = g.player.heading.dot(g.realm.carts.by_id(id).unwrap().heading);
+        assert!(side_dot_before.abs() < 0.25, "mouse look turned sideways (dot={side_dot_before:.2})");
+        ride(&mut g, 0.0, 45);
+        let side_dot_after = g.player.heading.dot(g.realm.carts.by_id(id).unwrap().heading);
+        assert!(side_dot_after.abs() < 0.35, "sideways mouse offset persists around bends (dot={side_dot_after:.2})");
     }
 }

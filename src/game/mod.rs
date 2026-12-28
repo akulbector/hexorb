@@ -180,6 +180,8 @@ struct Game {
     leap_charge: f32,
     /// see riding.rs
     mount_lock: f32,
+    /// previous `(cart_id, dir, heading)` while riding a cart, to turn view on bends
+    cart_view_ref: Option<(u32, Vec3, Vec3)>,
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
@@ -409,6 +411,7 @@ impl Game {
             reeled: false,
             leap_charge: 0.0,
             mount_lock: 0.0,
+            cart_view_ref: None,
             sleeping: false,
             slept: 0.0,
             pending_place: false,
