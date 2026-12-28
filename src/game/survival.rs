@@ -294,7 +294,7 @@ mod tests {
         inv.add(craft::DIVING_HELM, 1);
         assert!(inv.equip(0).is_some());
         let with_helm = inv.air_time(1.0);
-        assert!((with_helm - 0.4).abs() < 1e-4, "diving helm should give 2.5x breath ({with_helm})");
+        assert!((with_helm - 0.5).abs() < 1e-4, "diving helm should give twice normal breath ({with_helm})");
         // Stacks with Air boon on boots.
         let mut boots = craft::Stack::new(craft::IRON_BOOTS, 1).unwrap();
         boots.mark = Some(craft::boon::Mark { boon: craft::boon::Boon::Air, rank: 2 });

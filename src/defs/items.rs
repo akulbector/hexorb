@@ -656,7 +656,7 @@ items! {
         durability: 240,
         model: Model::Armour(Head, [0.78, 0.50, 0.24]),
         sprite: Some(sp::drawn(&sp::DIVING_HELM, sp::DIVING_HELM_PAL)),
-        wear: Some(Wear { slot: Head, defence: 2.5, look: looks::DIVING_WORN, breath: 1.5 }),
+        wear: Some(Wear { slot: Head, defence: 2.5, look: looks::DIVING_WORN, breath: 1.0 }),
         ..PLAIN
     };
     384 PLACE_BRINE_VENT builder(Group::Blocks, block_item("Brine vent", blocks::BRINE_VENT));
