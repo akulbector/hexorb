@@ -241,7 +241,7 @@ impl Game {
     }
 
     fn try_start_raid(&mut self) {
-        if self.realm.courts.raid.is_some() || self.realm.courts.records.is_empty() {
+        if !self.rules.hostiles() || self.realm.courts.raid.is_some() || self.realm.courts.records.is_empty() {
             return;
         }
         // Check host/solo first, then LAN guests.
@@ -317,6 +317,10 @@ impl Game {
 
     fn step_active_raid(&mut self, dt: f32) {
         let Some(mut raid) = self.realm.courts.raid.take() else { return };
+        if !self.rules.hostiles() {
+            self.realm.mobs.list.retain(|m| !raid.alive.contains(&m.id));
+            return;
+        }
         let w = &self.realm.world;
         if !w.is_loaded(raid.court) {
             self.realm.courts.raid = Some(raid);
@@ -696,5 +700,30 @@ pub(super) mod tests {
         let mut back = court::Courts::default();
         back.decode(&g.realm.world, &encoded).unwrap();
         assert_eq!(back.records[&t].people[0], 0);
+    }
+
+    #[test]
+    fn switching_to_peaceful_cancels_active_raid_without_reward_or_cooldown() {
+        let (mut g, t) = court_game();
+        g.inv = Inventory::new();
+        g.inv.add(craft::RAID_BANNER, 1);
+        g.step_raids(1.0);
+        g.step_raids(4.0);
+        assert!(g.realm.courts.raid.is_some(), "raid started");
+        assert!(!g.realm.courts.raid.as_ref().unwrap().alive.is_empty());
+        // Switch to Peaceful mid-raid and step mobs + raids.
+        assert!(g.admin("/difficulty peaceful"));
+        assert!(!g.rules.hostiles());
+        g.update_mobs(STEP, false);
+        g.step_raids(STEP);
+        assert!(g.realm.courts.raid.is_none(), "raid is cancelled in peaceful");
+        assert_eq!(g.inv.count(craft::GLIMMER), 0, "no raid reward granted");
+        assert_eq!(g.goals.bits & (1u64 << crate::defs::goals::WIN_RAID), 0, "no raid win goal granted");
+        assert_eq!(g.realm.courts.records[&t].rest_until, 0.0, "no cooldown set");
+        // Switching back to normal allows starting a raid again immediately.
+        assert!(g.admin("/difficulty normal"));
+        g.inv.add(craft::RAID_BANNER, 1);
+        g.step_raids(1.0);
+        assert!(g.realm.courts.raid.is_some(), "court can be raided again right away");
     }
 }
