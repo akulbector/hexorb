@@ -72,7 +72,7 @@ fn fs_coarse(i: CoarseOut) -> @location(0) vec4<f32> {
 
     let sp = open_sky_parts(n, up, night_scale);
     var csh = 1.0;
-    if (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
+    if (dist < 200.0 || u.coarse.z > 0.05) && (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
         csh = cloud_ground_shadow(wpos, up);
     }
     var light = (sp.ambient + sp.direct * csh) * terminator_tint * i.color.a;

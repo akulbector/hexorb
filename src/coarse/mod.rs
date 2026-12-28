@@ -94,7 +94,7 @@ impl ViewDistance {
         match self {
             ViewDistance::Near => 0.36,
             ViewDistance::Medium => 0.29,
-            ViewDistance::Far => 0.24,
+            ViewDistance::Far => 0.27,
             ViewDistance::Horizon => 0.18,
         }
     }
@@ -104,7 +104,7 @@ impl ViewDistance {
         match self {
             ViewDistance::Near => 140,
             ViewDistance::Medium => 200,
-            ViewDistance::Far => 260,
+            ViewDistance::Far => 220,
             ViewDistance::Horizon => 380,
         }
     }

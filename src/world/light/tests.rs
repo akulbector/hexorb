@@ -340,3 +340,21 @@ fn glass_tintglass_and_sheerpanes_let_sky_and_lamp_light_through() {
     }
     assert_matches_reference(&w);
 }
+
+#[test]
+fn unloading_a_region_drops_its_pending_light_without_burning_budget() {
+    let (mut w, ctx, a, b) = pair();
+    install(&mut w, &ctx, a);
+    install(&mut w, &ctx, b);
+    let edge = w.grid.region_geo(a).unwrap().tiles.iter().copied().find(|&t| w.grid.neighbors(t).iter().any(|&n| Grid::region_of(n) == b)).unwrap();
+    for p in w.grid.ring(edge, 2) {
+        w.set_edit(p, 24, AIR);
+    }
+    w.set_edit(edge, 24, LAMP);
+    assert!(w.light_pending() > 0);
+    w.unload_region(a);
+    let used = w.update_light(64);
+    assert!(used <= 64);
+    w.settle_light();
+    assert_matches_reference(&w);
+}

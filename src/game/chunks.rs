@@ -53,12 +53,19 @@ impl Game {
         if world.group_edited(gi as u32) {
             return Some(MeshMode::Full);
         }
-        let near_cos = (52.0f32 / world.spec().r_sea).cos();
+        let streaming = !world.spec().fits_whole();
+        let near_r = if streaming { 40.0f32 } else { 52.0f32 };
+        let near_v = if streaming { 20.0f32 } else { 28.0f32 };
+        let near_cos = (near_r / world.spec().r_sea).cos();
         let near_horiz = world.grid.group_dir(gi as u32).dot(player_dir) >= near_cos;
         let cy_bot = key.cy as i32 * mesh::CL;
         let cy_top = cy_bot + mesh::CL;
-        let near_vert = cy_top as f32 >= player_y - 36.0 && cy_bot as f32 <= player_y + 36.0;
-        if near_horiz && near_vert {
+        let near_vert = cy_top as f32 >= player_y - near_v && cy_bot as f32 <= player_y + near_v;
+        let high_above = streaming && {
+            let pt = world.grid.locate(player_dir);
+            world.is_loaded(pt) && player_y > world.surface_height(pt) as f32 + 10.0
+        };
+        if near_horiz && near_vert && !high_above {
             Some(MeshMode::Full)
         } else if mesh::chunk_is_sealed_deep(world, key) {
             None
@@ -77,19 +84,27 @@ impl Game {
         }
         self.last_detail_dir = pdir;
         self.last_detail_y = py;
-        let near_cos = (52.0f32 / self.realm.world.spec().r_sea).cos();
-        let far_cos = (76.0f32 / self.realm.world.spec().r_sea).cos();
+        let streaming = !self.realm.world.spec().fits_whole();
+        let near_r = if streaming { 40.0f32 } else { 52.0f32 };
+        let far_r = if streaming { 64.0f32 } else { 76.0f32 };
+        let near_v = if streaming { 20.0f32 } else { 28.0f32 };
+        let near_cos = (near_r / self.realm.world.spec().r_sea).cos();
+        let far_cos = (far_r / self.realm.world.spec().r_sea).cos();
+        let high_above = streaming && {
+            let pt = self.player.body.tile;
+            self.realm.world.is_loaded(pt) && py > self.realm.world.surface_height(pt) as f32 + 10.0
+        };
         let chunks_y = self.realm.world.chunks_y() as u8;
         for r in self.realm.world.loaded_regions() {
             for q in 0..planet::GROUPS_PER_REGION {
                 let gi = r * planet::GROUPS_PER_REGION + q;
                 let d = self.realm.world.grid.group_dir(gi as u32).dot(pdir);
                 let edited = self.realm.world.group_edited(gi as u32);
-                if d >= near_cos {
+                if d >= near_cos && !high_above {
                     for cy in 0..chunks_y {
                         let cy_bot = cy as i32 * mesh::CL;
                         let cy_top = cy_bot + mesh::CL;
-                        if cy_top as f32 >= py - 36.0 && cy_bot as f32 <= py + 36.0 {
+                        if cy_top as f32 >= py - near_v && cy_bot as f32 <= py + near_v {
                             let key = ChunkKey { group: gi as u32, cy };
                             if self.chunk_mode[key.id()] != 2 {
                                 self.remesh_lazy.insert(key);
@@ -169,7 +184,7 @@ impl Game {
         jobs
     }
 
-    fn remesh_some(&mut self, renderer: &mut Renderer, limit: usize) {
+    fn remesh_some(&mut self, renderer: &mut Renderer, limit: usize, step_start: Instant) {
         if self.remesh.is_empty() && self.remesh_lazy.is_empty() && self.remesh_new.is_empty() && self.remesh_light.is_empty() {
             return;
         }
@@ -189,6 +204,9 @@ impl Game {
             }
         }
         let urgent = !jobs.is_empty();
+        if !urgent && step_start.elapsed() >= BG_REMESH_BUDGET {
+            return;
+        }
         if jobs.is_empty() {
             jobs = self.new_region_jobs(renderer, NEW_REMESH_PER_FRAME);
             for &(key, _) in &jobs {
@@ -219,9 +237,8 @@ impl Game {
             }
             return;
         }
-        let t0 = Instant::now();
         for (idx, &(key, mode)) in jobs.iter().enumerate() {
-            if !urgent && idx > 0 && t0.elapsed() >= BG_REMESH_BUDGET {
+            if !urgent && idx > 0 && step_start.elapsed() >= BG_REMESH_BUDGET {
                 for &(rem_key, _) in jobs[idx..].iter().rev() {
                     if self.region_pending.contains_key(&(rem_key.group as usize / planet::GROUPS_PER_REGION)) {
                         self.remesh_new.push_front(rem_key);
@@ -240,7 +257,7 @@ impl Game {
 
     /// Once per frame after the simulation steps: rebuild changed meshes.
     pub(super) fn after_steps(&mut self, renderer: &mut Renderer) {
-        let tr = self.smoke.then(Instant::now);
+        let step_start = Instant::now();
         if std::mem::take(&mut self.realm_changed) {
             renderer.unload_all();
             renderer.set_planet(self.realm.world.spec());
@@ -252,9 +269,9 @@ impl Game {
         self.stream_regions(renderer);
         self.update_chunk_detail(renderer);
         self.collect_changes();
-        self.remesh_some(renderer, REMESH_PER_FRAME);
-        if let Some(tr) = tr {
-            self.smoke_state.remesh_times.push(tr.elapsed().as_secs_f32() * 1000.0);
+        self.remesh_some(renderer, REMESH_PER_FRAME, step_start);
+        if self.smoke {
+            self.smoke_state.remesh_times.push(step_start.elapsed().as_secs_f32() * 1000.0);
         }
     }
 

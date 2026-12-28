@@ -60,9 +60,10 @@ struct ShadowU {
 @group(1) @binding(3) var noise_tex: texture_3d<f32>;
 @group(1) @binding(4) var noise_sampler: sampler;
 
-// Convert authored sRGB colour to linear light.
-fn lin(c: vec3<f32>) -> vec3<f32> {
-    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+// Convert authored sRGB colour to linear light (accurate cubic polynomial, no transcendentals).
+fn lin(c_in: vec3<f32>) -> vec3<f32> {
+    let c = max(c_in, vec3<f32>(0.0));
+    return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
 // Khronos PBR Neutral tone mapper in linear light: preserves crisp hue and
@@ -127,6 +128,24 @@ fn cloud_density_dir(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
     return smoothstep(cover, cover + 0.22, fbm);
 }
 
+// Fast 1-tap cloud density using only octave 1 for soft ground shadows and sun self-shadowing.
+fn cloud_density_coarse(sdir: vec3<f32>, layer: f32, wet: f32) -> f32 {
+    let r_sea = max(u.coarse.w, 32.0);
+    let freq = clamp(r_sea * 0.052, 3.4, 46.0) * select(1.0, 1.38, layer > 0.5);
+    var ca = u.realm.z;
+    var sa = u.realm.w;
+    if layer > 0.5 {
+        let drift_a = u.cam.w * 0.0026 * (145.0 / max(r_sea, 36.0));
+        ca = cos(drift_a);
+        sa = sin(drift_a);
+    }
+    let rot_dir = vec3<f32>(sdir.x * ca - sdir.z * sa, sdir.y, sdir.x * sa + sdir.z * ca);
+    let p = rot_dir * freq + vec3<f32>(layer * 17.3, layer * 5.7, layer * 11.1);
+    let n1 = textureSampleLevel(noise_tex, noise_sampler, p * 0.015625, 0.0).r;
+    let cover = select(0.51, 0.60, layer > 0.5) - wet * select(0.20, 0.14, layer > 0.5);
+    return smoothstep(cover, cover + 0.24, n1);
+}
+
 // Cheap 1-tap ground cloud shadow factor (0.76..1.0) along the sun ray.
 fn cloud_ground_shadow(wpos: vec3<f32>, up: vec3<f32>) -> f32 {
     if u.sky_fx.x < 0.5 {
@@ -148,7 +167,7 @@ fn cloud_ground_shadow(wpos: vec3<f32>, up: vec3<f32>) -> f32 {
         return 1.0;
     }
     let hit = normalize(wpos + u.sun.xyz * t);
-    let d = cloud_density_dir(hit, 0.0, u.sky_fx.y);
+    let d = cloud_density_coarse(hit, 0.0, u.sky_fx.y);
     return mix(1.0, 0.76, d * smoothstep(0.04, 0.22, sun_up));
 }
 
@@ -287,21 +306,27 @@ fn sky_color_lin(dir: vec3<f32>) -> vec3<f32> {
     let day = smoothstep(-0.18, 0.24, sun_up);
     let atm = 1.0 - u.params.x;
     let t = clamp(elev, 0.0, 1.0);
-    var day_col = mix(SKY_HORIZON, SKY_ZENITH, pow(t, 0.55)) * u.fog_tint.rgb;
-
-    // Rich dawn/dusk twilight: golden-amber horizon near sun, coral band, twilight violet zenith.
-    let twi_x = (sun_up - 0.01) * 5.0;
-    let twilight = exp(-twi_x * twi_x);
-    if twilight > 0.002 {
-        let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
-        let low_band = exp(-pow(max(elev, 0.0) * 3.8, 1.4));
-        let warm_hor = mix(WARM_HOR_A, WARM_HOR_B, sun_glow * sun_glow);
-        let dusk_col = mix(TWI_ZEN, warm_hor, low_band);
-        day_col = mix(day_col, dusk_col, clamp(twilight * (0.48 + 0.48 * sun_glow), 0.0, 0.92));
+    let st = sqrt(t);
+    var col = vec3<f32>(0.0);
+    if day > 0.001 {
+        let pt = mix(st, t, 0.10);
+        var day_col = mix(SKY_HORIZON, SKY_ZENITH, pt) * u.fog_tint.rgb;
+        // Rich dawn/dusk twilight: golden-amber horizon near sun, coral band, twilight violet zenith.
+        let twi_x = (sun_up - 0.01) * 5.0;
+        let twilight = exp(-twi_x * twi_x);
+        if twilight > 0.002 {
+            let sun_glow = max(dot(dir, u.sun.xyz), 0.0);
+            let low_band = exp(-pow(max(elev, 0.0) * 3.8, 1.4));
+            let warm_hor = mix(WARM_HOR_A, WARM_HOR_B, sun_glow * sun_glow);
+            let dusk_col = mix(TWI_ZEN, warm_hor, low_band);
+            day_col = mix(day_col, dusk_col, clamp(twilight * (0.48 + 0.48 * sun_glow), 0.0, 0.92));
+        }
+        col = day_col;
     }
-
-    let night_col = mix(NIGHT_HOR, NIGHT_ZEN, sqrt(t));
-    var col = mix(night_col, day_col, day);
+    if day < 0.999 {
+        let night_col = mix(NIGHT_HOR, NIGHT_ZEN, st);
+        col = mix(night_col, col, day);
+    }
 
     // Weather overcast darkens and cools the sky; thunderstorms darken it further,
     // and lightning flashes illuminate the clouds briefly.
@@ -488,7 +513,7 @@ fn shade_surface_view(
     }
     let sp = open_sky_parts(n, up, 1.0);
     var csh = 1.0;
-    if sky_lv > 0.001 && shadow > 0.001 && (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
+    if dist < 145.0 && sky_lv > 0.001 && shadow > 0.001 && (sp.direct.x + sp.direct.y + sp.direct.z) > 0.001 {
         csh = cloud_ground_shadow(wpos, up);
     }
     let sky = (sp.ambient + sp.direct * shadow * csh) * sky_lv;

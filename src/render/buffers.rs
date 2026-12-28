@@ -158,8 +158,13 @@ impl VertexArena {
             s.used = fs;
             s.free.pop();
         }
-        // Release trailing completely empty slabs so GPU memory stays bounded after streaming bursts.
-        while self.slabs.len() > 1 && self.slabs.last().is_some_and(|s| s.used == 0 && s.free.is_empty()) {
+        // Keep one spare trailing empty slab so streaming flight does not thrash buffer create/destroy.
+        while self.slabs.len() > 2
+            && self.slabs[self.slabs.len() - 1].used == 0
+            && self.slabs[self.slabs.len() - 1].free.is_empty()
+            && self.slabs[self.slabs.len() - 2].used == 0
+            && self.slabs[self.slabs.len() - 2].free.is_empty()
+        {
             if let Some(slab) = self.slabs.pop() {
                 slab.buf.destroy();
             }

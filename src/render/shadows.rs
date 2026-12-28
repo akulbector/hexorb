@@ -6,7 +6,15 @@ use glam::{Mat4, Vec3, Vec4};
 
 pub const SHADOW_CASCADES: usize = 2;
 pub const CASCADE_SPLITS: [f32; SHADOW_CASCADES] = [28.0, 92.0];
+const LOW_CASCADE_SPLITS: [f32; SHADOW_CASCADES] = [28.0, 68.0];
 const CASCADE_NEAR: [f32; SHADOW_CASCADES] = [0.1, 24.0];
+
+pub fn cascade_splits(quality: ShadowQuality) -> [f32; SHADOW_CASCADES] {
+    match quality {
+        ShadowQuality::Low => LOW_CASCADE_SPLITS,
+        _ => CASCADE_SPLITS,
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -65,6 +73,7 @@ pub struct CascadeFit {
     pub matrices: [Mat4; SHADOW_CASCADES],
     pub centers: [Vec3; SHADOW_CASCADES],
     pub radii: [f32; SHADOW_CASCADES],
+    pub splits: [f32; SHADOW_CASCADES],
     pub enabled: bool,
 }
 
@@ -151,12 +160,14 @@ pub fn fit_one_cascade(
 /// Compute all cascade matrices and shader uniforms for this frame.
 pub fn fit_cascades(view: &ShadowView) -> CascadeFit {
     let res = view.quality.resolution();
+    let splits = cascade_splits(view.quality);
     if !view.active || res == 0 {
         return CascadeFit {
             uniforms: ShadowUniforms::default(),
             matrices: [Mat4::IDENTITY; SHADOW_CASCADES],
             centers: [Vec3::ZERO; SHADOW_CASCADES],
             radii: [0.0; SHADOW_CASCADES],
+            splits,
             enabled: false,
         };
     }
@@ -168,6 +179,7 @@ pub fn fit_cascades(view: &ShadowView) -> CascadeFit {
             matrices: [Mat4::IDENTITY; SHADOW_CASCADES],
             centers: [Vec3::ZERO; SHADOW_CASCADES],
             radii: [0.0; SHADOW_CASCADES],
+            splits,
             enabled: false,
         };
     }
@@ -182,7 +194,7 @@ pub fn fit_cascades(view: &ShadowView) -> CascadeFit {
             view.forward.normalize_or(Vec3::Z),
             view.fov_y,
             view.aspect,
-            [CASCADE_NEAR[c], CASCADE_SPLITS[c]],
+            [CASCADE_NEAR[c], splits[c]],
             light_dir,
             res,
         );
@@ -199,11 +211,11 @@ pub fn fit_cascades(view: &ShadowView) -> CascadeFit {
     };
     let uniforms = ShadowUniforms {
         vp: [matrices[0].to_cols_array_2d(), matrices[1].to_cols_array_2d()],
-        params: [CASCADE_SPLITS[0], CASCADE_SPLITS[1], strength, mode],
+        params: [splits[0], splits[1], strength, mode],
         texel: [texels[0], texels[1], 1.0 / res as f32, 0.0],
         light_dir: [light_dir.x, light_dir.y, light_dir.z, 0.0],
     };
-    CascadeFit { uniforms, matrices, centers, radii, enabled: true }
+    CascadeFit { uniforms, matrices, centers, radii, splits, enabled: true }
 }
 
 /// Extract 5 culling planes (left, right, bottom, top, far — near left open so
@@ -227,14 +239,19 @@ pub fn caster_reach(cam_up: Vec3, light: Vec3) -> f32 {
 /// back by `cos(corner_angle)` because the shader switches cascades on
 /// Euclidean distance from the eye, which is larger than planar depth at the
 /// screen corners.
+#[cfg(test)]
 pub fn cascade_slice_planes(view: &[Vec4; 5], eye: Vec3, forward: Vec3, fov_y: f32, aspect: f32, c: usize) -> [Vec4; 6] {
+    cascade_slice_planes_far(view, eye, forward, fov_y, aspect, c, CASCADE_SPLITS[c])
+}
+
+pub fn cascade_slice_planes_far(view: &[Vec4; 5], eye: Vec3, forward: Vec3, fov_y: f32, aspect: f32, c: usize, far_split: f32) -> [Vec4; 6] {
     let f = forward.normalize_or(Vec3::Z);
     let d = f.dot(eye);
     let tan_y = (fov_y * 0.5).tan();
     let cos_corner = (1.0 + tan_y * tan_y * (1.0 + aspect * aspect)).sqrt().recip();
     let near_z = CASCADE_NEAR[c] * cos_corner;
     let near = f.extend(-(d + near_z));
-    let far = (-f).extend(d + CASCADE_SPLITS[c]);
+    let far = (-f).extend(d + far_split);
     [view[0], view[1], view[2], view[3], near, far]
 }
 
@@ -410,5 +427,13 @@ mod tests {
         assert!(!fit.enabled && fit.uniforms.params[2] == 0.0);
         let fit2 = fit_cascades(&ShadowView { quality: ShadowQuality::High, active: false, ..Default::default() });
         assert!(!fit2.enabled);
+    }
+
+    #[test]
+    fn low_shadow_quality_uses_tighter_far_cascade() {
+        let low = cascade_splits(ShadowQuality::Low);
+        let high = cascade_splits(ShadowQuality::High);
+        assert_eq!(low[0], high[0]);
+        assert!(low[1] < high[1]);
     }
 }

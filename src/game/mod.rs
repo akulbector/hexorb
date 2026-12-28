@@ -125,11 +125,11 @@ pub const STEP: f32 = 1.0 / 60.0;
 const REMESH_PER_FRAME: usize = 8;
 const LAZY_REMESH_PER_FRAME: usize = 2;
 /// Chunks of newly loaded regions (plus light updates) meshed per frame.
-const NEW_REMESH_PER_FRAME: usize = 6;
+const NEW_REMESH_PER_FRAME: usize = 4;
 /// Chunks remeshed per frame because their light changed.
 const LIGHT_REMESH_PER_FRAME: usize = 4;
 /// CPU budget for background chunk meshing per frame (urgent edits run outside this cap).
-const BG_REMESH_BUDGET: Duration = Duration::from_micros(1_800);
+const BG_REMESH_BUDGET: Duration = Duration::from_micros(1_400);
 const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);

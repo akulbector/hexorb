@@ -175,7 +175,7 @@ fn vs_cloud(@builtin(vertex_index) vi: u32) -> SkyOut {
     // terrain tiles before fs_cloud runs.
     var z = 1.0;
     if cam_r < r_lo - 2.0 {
-        z = min(0.05 / ((r_lo - cam_r) * 0.40), 1.0);
+        z = min(0.05 / ((r_lo - cam_r) * 0.85), 1.0);
     }
     o.clip = vec4<f32>(p[vi], z, 1.0);
     o.ndc = p[vi];
@@ -214,15 +214,18 @@ fn eval_cloud_layer(cam: vec3<f32>, cam_r: f32, cam_up: vec3<f32>, dir: vec3<f32
     let hit = cam + dir * t;
     let sdir = normalize(hit);
     let wet = u.sky_fx.y;
-    let dens = cloud_density_dir(sdir, layer, wet);
+    let dens = select(cloud_density_dir(sdir, layer, wet), cloud_density_coarse(sdir, layer, wet), layer > 0.5);
     if dens <= 0.004 {
         return vec4<f32>(0.0);
     }
-    // Cheap volumetric lighting: one offset sample toward the sun.
-    let step_w = mix(10.0, 22.0, clamp((u.coarse.w - 40.0) / 400.0, 0.0, 1.0));
-    let sun_dir_hit = normalize(hit + u.sun.xyz * step_w);
-    let d_sun = cloud_density_dir(sun_dir_hit, layer, wet);
-    let trans = exp(-(d_sun * 2.1 + dens * 0.55));
+    // Cheap volumetric lighting: one coarse offset sample toward the sun for cumulus; analytic for thin wisps.
+    var trans = exp(-dens * 1.45);
+    if layer <= 0.5 {
+        let step_w = mix(10.0, 22.0, clamp((u.coarse.w - 40.0) / 400.0, 0.0, 1.0));
+        let sun_dir_hit = normalize(hit + u.sun.xyz * step_w);
+        let d_sun = cloud_density_coarse(sun_dir_hit, layer, wet);
+        trans = exp(-(d_sun * 2.1 + dens * 0.55));
+    }
 
     let sun_up = dot(sdir, u.sun.xyz);
     let day = smoothstep(-0.14, 0.22, sun_up);
@@ -259,7 +262,7 @@ fn eval_cloud_layer(cam: vec3<f32>, cam_r: f32, cam_up: vec3<f32>, dir: vec3<f32
     // Smooth depth feather where a mountain peak intersects the cloud deck.
     let depth_fade = smoothstep(0.0, 10.0, t_scene - t);
     alpha *= depth_fade;
-    if u.params.y < 0.5 && cam_r < r {
+    if u.params.y < 0.5 && cam_r < r && layer <= 0.5 {
         col = apply_atmosphere(col, hit - cam, min(t, 360.0), 1.0);
     }
     return vec4<f32>(col, clamp(alpha, 0.0, 0.88));

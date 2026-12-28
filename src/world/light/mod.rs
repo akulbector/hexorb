@@ -62,17 +62,24 @@ pub fn brighter(a: Light, b: Light) -> Light {
     pack(sky(a).max(sky(b)), block(a).max(block(b)))
 }
 
+/// The light a cell with opacity `dim` gets from a neighbour holding `from`;
+/// `down` when the neighbour is the cell above.
+#[inline]
+pub fn spread_dim(from: Light, dim: u8, down: bool) -> Light {
+    if dim >= BLOCKS_LIGHT || from == 0 {
+        return 0;
+    }
+    let cost = 1 + dim;
+    let s = sky(from);
+    let s = if down && s == 15 && dim == 0 { 15 } else { s.saturating_sub(cost) };
+    pack(s, block(from).saturating_sub(cost))
+}
+
 /// The light a cell of block `d` gets from a neighbour holding `from`;
 /// `down` when the neighbour is the cell above.
 #[inline]
 pub fn spread(from: Light, d: &BlockDef, down: bool) -> Light {
-    if d.dim >= BLOCKS_LIGHT || from == 0 {
-        return 0;
-    }
-    let cost = 1 + d.dim;
-    let s = sky(from);
-    let s = if down && s == 15 && d.dim == 0 { 15 } else { s.saturating_sub(cost) };
-    pack(s, block(from).saturating_sub(cost))
+    spread_dim(from, d.dim, down)
 }
 
 /// The light a cell holding `v` makes by itself: the block's own light,

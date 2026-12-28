@@ -140,10 +140,26 @@ impl World {
     /// afterwards never comes from a cell about to go dark.
     pub fn update_light(&mut self, budget: usize) -> usize {
         let mut done = 0;
+        let mut skips = 0;
+        let max_skips = budget.saturating_mul(8).max(64);
         while done < budget {
             if let Some((t, k, gone)) = self.light.remove.pop_front() {
+                if !self.is_loaded(t) {
+                    skips += 1;
+                    if skips >= max_skips {
+                        break;
+                    }
+                    continue;
+                }
                 self.take_away(t, k as i32, gone);
             } else if let Some((t, k)) = self.light.add.pop_front() {
+                if !self.is_loaded(t) {
+                    skips += 1;
+                    if skips >= max_skips {
+                        break;
+                    }
+                    continue;
+                }
                 self.spread_from(t, k as i32);
             } else {
                 break;
@@ -175,7 +191,9 @@ impl World {
             let next = brighter(cur, spread(v, self.get(nt, nk).def(), down));
             if next != cur {
                 self.set_light(nt, nk, next);
-                self.light.add.push_back((nt, nk as u8));
+                if sky(next) > 1 || block(next) > 1 {
+                    self.light.add.push_back((nt, nk as u8));
+                }
             }
         }
     }
@@ -203,8 +221,8 @@ impl World {
                 if from_it {
                     lost[ch] = c;
                     keep[ch] = [sky(own), block(own)][ch];
-                    again |= keep[ch] > 0;
-                } else {
+                    again |= keep[ch] > 1;
+                } else if c > 1 {
                     again = true;
                 }
             }
@@ -221,22 +239,36 @@ impl World {
     /// Region `r` was just installed: queue the light that crosses between
     /// it and the loaded regions around it.
     pub(in crate::world) fn light_join(&mut self, r: usize, tiles: &[u32]) {
-        let layers = self.spec().layers;
+        let layers = self.spec().layers as usize;
+        let secs = layers.div_ceil(store::SECTION);
         for &t in tiles {
+            let st = slot(t);
             for nb in self.grid.neighbors(t) {
-                if Grid::region_of(nb) == r || !self.is_loaded(nb) {
+                let nr = Grid::region_of(nb);
+                if nr == r || self.region(nr).is_none() {
                     continue;
                 }
-                for k in 0..layers {
-                    let (a, b) = (self.light(t, k), self.light(nb, k));
-                    if a == b {
+                let sn = slot(nb);
+                for sec in 0..secs {
+                    let ua = self.region(r).unwrap().light.section_uniform(st, sec);
+                    let ub = self.region(nr).unwrap().light.section_uniform(sn, sec);
+                    if ua.is_some() && ua == ub {
                         continue;
                     }
-                    if raises(a, self.get(nb, k).def(), false, b) {
-                        self.light.add.push_back((t, k as u8));
-                    }
-                    if raises(b, self.get(t, k).def(), false, a) {
-                        self.light.add.push_back((nb, k as u8));
+                    let k0 = sec * store::SECTION;
+                    let k1 = (k0 + store::SECTION).min(layers);
+                    for k in k0..k1 {
+                        let ki = k as i32;
+                        let (a, b) = (self.light(t, ki), self.light(nb, ki));
+                        if a == b {
+                            continue;
+                        }
+                        if (sky(a) > 1 || block(a) > 1) && raises(a, self.get(nb, ki).def(), false, b) {
+                            self.light.add.push_back((t, k as u8));
+                        }
+                        if (sky(b) > 1 || block(b) > 1) && raises(b, self.get(t, ki).def(), false, a) {
+                            self.light.add.push_back((nb, k as u8));
+                        }
                     }
                 }
             }
@@ -246,23 +278,40 @@ impl World {
     /// Region `r` is about to unload: the light its cells gave the loaded
     /// regions around it must go.
     pub(in crate::world) fn light_unjoin(&mut self, r: usize, tiles: &[u32]) {
-        let layers = self.spec().layers;
+        let layers = self.spec().layers as usize;
+        let secs = layers.div_ceil(store::SECTION);
         for &t in tiles {
+            let st = slot(t);
             for nb in self.grid.neighbors(t) {
-                if Grid::region_of(nb) == r || !self.is_loaded(nb) {
+                let nr = Grid::region_of(nb);
+                if nr == r || self.region(nr).is_none() {
                     continue;
                 }
-                for k in 0..layers {
-                    let (a, b) = (self.light(t, k), self.light(nb, k));
-                    let lost = |ch: fn(Light) -> u8| if ch(b) > 0 && ch(b) < ch(a) { ch(b) } else { 0 };
-                    let gone = pack(lost(sky), lost(block));
-                    if gone == 0 {
+                let sn = slot(nb);
+                for sec in 0..secs {
+                    let ua = self.region(r).unwrap().light.section_uniform(st, sec);
+                    let ub = self.region(nr).unwrap().light.section_uniform(sn, sec);
+                    if ua.is_some() && ua == ub {
                         continue;
                     }
-                    let own = source(self.voxel(nb, k), k == layers - 1);
-                    let keep = pack(if sky(gone) > 0 { sky(own) } else { sky(b) }, if block(gone) > 0 { block(own) } else { block(b) });
-                    self.set_light(nb, k, keep);
-                    self.light.remove.push_back((nb, k as u8, gone));
+                    let k0 = sec * store::SECTION;
+                    let k1 = (k0 + store::SECTION).min(layers);
+                    for k in k0..k1 {
+                        let ki = k as i32;
+                        let (a, b) = (self.light(t, ki), self.light(nb, ki));
+                        let lost = |ch: fn(Light) -> u8| if ch(b) > 0 && ch(b) < ch(a) { ch(b) } else { 0 };
+                        let gone = pack(lost(sky), lost(block));
+                        if gone == 0 {
+                            continue;
+                        }
+                        let own = source(self.voxel(nb, ki), k + 1 == layers);
+                        let keep = pack(if sky(gone) > 0 { sky(own) } else { sky(b) }, if block(gone) > 0 { block(own) } else { block(b) });
+                        self.set_light(nb, ki, keep);
+                        self.light.remove.push_back((nb, k as u8, gone));
+                        if sky(keep) > 1 || block(keep) > 1 {
+                            self.light.add.push_back((nb, k as u8));
+                        }
+                    }
                 }
             }
         }

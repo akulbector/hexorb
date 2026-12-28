@@ -65,6 +65,12 @@ impl LightStore {
     }
 
     #[inline]
+    pub fn section_uniform(&self, slot: usize, sec: usize) -> Option<u8> {
+        let s = self.secs[slot * self.per_column + sec];
+        (s.0 & UNIFORM != 0).then_some(s.0 as u8)
+    }
+
+    #[inline]
     pub fn get(&self, slot: usize, k: usize) -> u8 {
         let sec = self.secs[slot * self.per_column + k / SECTION];
         if sec.0 & UNIFORM != 0 {

@@ -1,6 +1,6 @@
 use super::*;
 
-struct HorizonCull {
+pub(crate) struct HorizonCull {
     cam_dir: Vec3,
     high_alt: bool,
     active: bool,
@@ -10,7 +10,7 @@ struct HorizonCull {
 }
 
 impl HorizonCull {
-    fn new(cam: Vec3, horizon_radii: [f32; 3]) -> Self {
+    pub(crate) fn new(cam: Vec3, horizon_radii: [f32; 3]) -> Self {
         let rc = cam.length();
         let cam_dir = cam / rc.max(1e-3);
         let high_alt = rc > horizon_radii[0];
@@ -25,7 +25,7 @@ impl HorizonCull {
         Self { cam_dir, high_alt, active, theta_c, cos_tc, sin_tc }
     }
 
-    fn hides(&self, c: &GpuChunk) -> bool {
+    pub(crate) fn hides(&self, c: &GpuChunk) -> bool {
         if !self.active {
             return false;
         }
@@ -70,7 +70,7 @@ impl Renderer {
         }
     }
 
-    pub(super) fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64) {
+    pub(super) fn cull_and_coalesce(&mut self, frame: &Frame) -> (usize, u64, f32) {
         let planes = view_planes(frame.view_proj);
         let horizon = HorizonCull::new(frame.cam, self.horizon_radii);
         // inside out, every chunk is in view of the centre and none is
@@ -84,6 +84,7 @@ impl Renderer {
         let sort_r = if frame.uniforms.fx[3] > 0.5 { trans::SORT_RADIUS } else { 24.0 };
         let mut drawn_chunks = 0usize;
         let mut drawn_quads = 0u64;
+        let mut vis_min_d = f32::INFINITY;
         for (idx, (_, c)) in self.chunks.iter().enumerate() {
             let hidden = if hollow > 0.0 {
                 hollow::invert_sphere(c.center, c.radius, hollow).is_some_and(|(ctr, rad)| planes.iter().any(|p| p.truncate().dot(ctr) + p.w <= -rad))
@@ -96,6 +97,10 @@ impl Renderer {
             let ctr = c.center;
             let rad = c.radius;
             let d2 = ctr.distance_squared(frame.cam);
+            let near_d = (d2.sqrt() - rad).max(0.0);
+            if near_d < vis_min_d {
+                vis_min_d = near_d;
+            }
             if let Some(a) = c.opaque {
                 self.opaque_runs.push((a.slab, a.first_quad, a.quads));
                 drawn_chunks += 1;
@@ -106,7 +111,7 @@ impl Renderer {
                 // (tighter underwater where ocean fog hides distant sea plants completely).
                 let sea_r = frame.uniforms.coarse[3];
                 let under_sea = ctr.length_squared() < sea_r * sea_r;
-                let max_d = if under_sea { 64.0 + rad } else { 112.0 + rad };
+                let max_d = if under_sea { 64.0 + rad } else { 84.0 + rad };
                 if hollow > 0.0 || d2 <= max_d * max_d {
                     self.cutout_runs.push((a.slab, a.first_quad, a.quads));
                     drawn_quads += a.quads as u64;
@@ -140,6 +145,6 @@ impl Renderer {
             }
         }
         self.sort_and_upload_near_water(frame.cam);
-        (drawn_chunks, drawn_quads)
+        (drawn_chunks, drawn_quads, vis_min_d)
     }
 }

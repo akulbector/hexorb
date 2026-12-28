@@ -245,6 +245,7 @@ impl Renderer {
 }
 
 mod visibility;
+pub(super) use visibility::HorizonCull;
 
 impl Renderer {
     fn draw_opaque_slice(&self, rp: &mut wgpu::RenderPass<'_>, slice: &[BatchDraw]) {
@@ -521,25 +522,25 @@ impl Renderer {
         tail
     }
 
-    fn prepare_frame_batches(&mut self, frame: &Frame) -> ((usize, u64), bool) {
+    fn prepare_frame_batches(&mut self, frame: &Frame) -> ((usize, u64), [bool; shadows::SHADOW_CASCADES]) {
         self.batch_indices.clear();
-        let stats = if frame.draw_chunks {
+        let (drawn_chunks, drawn_quads, vis_min_d) = if frame.draw_chunks {
             self.cull_and_coalesce(frame)
         } else {
             self.opaque_runs.clear();
             self.cutout_runs.clear();
             self.water_runs.clear();
             self.sorted_water_verts.clear();
-            (0, 0)
+            (0, 0, f32::INFINITY)
         };
         // Batch tiny cutout and far-water runs first so they always fit within the index cap.
         batch::batch_slab_runs(&self.cutout_runs, SLAB_QUADS, &mut self.batch_indices, &mut self.cutout_draws);
         batch::batch_ordered_runs(&self.water_runs, &mut self.batch_indices, &mut self.water_draws);
         batch::batch_slab_runs(&self.opaque_runs, BATCH_MAX_QUADS, &mut self.batch_indices, &mut self.opaque_draws);
-        let shadows_on = self.prepare_shadows(frame);
+        let shadow_active = self.prepare_shadows(frame, vis_min_d);
         self.upload_batch_indices();
         self.prepare_coarse_batch(frame.coarse);
-        (stats, shadows_on)
+        ((drawn_chunks, drawn_quads), shadow_active)
     }
 
     fn encode_trans_pass(&self, encoder: &mut wgpu::CommandEncoder, rt: &RenderTarget<'_>, dc: &DynamicCounts, want_ts: bool) {
@@ -589,8 +590,8 @@ impl Renderer {
 
     pub(super) fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, rt: RenderTarget<'_>, frame: &Frame, record_ts: bool) {
         let dc = self.upload_dynamic(frame);
-        let (mut stats, shadows_on) = self.prepare_frame_batches(frame);
-        let shadow_calls = if shadows_on { self.encode_shadows(encoder, dc.mob_quads) } else { 0 };
+        let (mut stats, shadow_active) = self.prepare_frame_batches(frame);
+        let shadow_calls = if shadow_active.iter().any(|&a| a) { self.encode_shadows(encoder, dc.mob_quads, shadow_active) } else { 0 };
 
         let has_trans = !self.water_draws.is_empty() || !self.sorted_water_verts.is_empty();
         let split_water = (frame.uniforms.fx[3] > 0.5 && has_trans) || dc.draw_clouds;
@@ -598,9 +599,8 @@ impl Renderer {
             self.ensure_scene_depth(rt.size.0, rt.size.1);
         }
 
-        // Split large opaque + coarse frames across sub-passes so Metal's TBDR
-        // parameter buffer stays bounded (keeping GPU footprint well under 500 MB)
-        // without splitting normal ground frames.
+        // Split very large opaque + coarse frames across sub-passes so Metal's TBDR
+        // parameter buffer stays bounded without splitting normal flight or ground frames.
         const MAX_PASS_QUADS: u32 = 220_000;
         let opaque_total_quads: u32 = self.opaque_draws.iter().map(|d| d.quads()).sum();
         let tail_equiv_quads = self.cutout_draws.iter().map(|d| d.quads()).sum::<u32>() + (self.coarse_batch_tris / 2) as u32;

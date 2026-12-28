@@ -79,6 +79,9 @@ fn glint_lobe(sn: vec3<f32>, v: vec3<f32>, ldir: vec3<f32>, power: f32) -> f32 {
         return 0.0;
     }
     let ndoth = max(dot(sn, h_raw / h_len), 0.0);
+    if ndoth < 0.90 {
+        return 0.0;
+    }
     let lobe = pow(ndoth, power);
     // Trim the faint wide tail so only crisp sparkle cores show.
     return lobe * smoothstep(0.06, 0.55, lobe);
@@ -205,10 +208,11 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     }
 
     // Schlick Fresnel sky reflection + crisp sun/moon sparkle glint.
-    let ndotv = max(dot(wn, v), 0.0);
-    let fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
+    let f1 = 1.0 - max(dot(wn, v), 0.0);
+    let f2 = f1 * f1;
+    let fresnel = 0.03 + 0.97 * (f2 * f2);
     let refl_dir = reflect(-v, wn);
-    let refl_scale = select(pow(sky_open, 1.4), 1.0, sky_open >= 0.999);
+    let refl_scale = select(sky_open * sqrt(max(sky_open, 0.0)), 1.0, sky_open >= 0.999);
     let refl_sky = sky_color_lin(refl_dir) * refl_scale;
     let refl_mix = select(fresnel * 0.80, fresnel * 0.35, u.params.y > 0.5);
     col = mix(col, refl_sky, refl_mix);
@@ -218,7 +222,9 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         let cap_fade = smoothstep(95.0, 10.0, dist);
         sn = normalize(wn + water_capillary(wpos, up, t) * (0.014 * cap_fade));
     }
-    col += water_glint(sn, nn, up, v, fresnel, sky_open, sh);
+    if dist < 130.0 {
+        col += water_glint(sn, nn, up, v, fresnel, sky_open, sh);
+    }
 
     // Animated shoreline foam where water meets land or blocks.
     var alpha = mix(0.30, 0.90, clamp(1.0 - exp(-water_thick * 0.42), 0.0, 1.0));
@@ -228,7 +234,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         let lap = smoothstep(0.18, 0.72, 0.52 + 0.48 * wv.w);
         let foam = shore_band * (0.45 + 0.55 * lap);
         let sp = open_sky_parts(up, up, 1.0);
-        let sky_foam = select(pow(sky_open, 1.75), 1.0, sky_open >= 0.999);
+        let sky_foam = select(sky_open * sky_open, 1.0, sky_open >= 0.999);
         let foam_lit = vec3<f32>(0.754791, 0.872733, 0.914189) * (sp.ambient + sp.direct * sh) * sky_foam;
         col = mix(col, foam_lit, foam * 0.72);
         alpha = max(alpha, foam * 0.82);

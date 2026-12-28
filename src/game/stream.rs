@@ -6,10 +6,10 @@ use super::*;
 use crate::world::stream::Streamer;
 
 /// Regions installed per frame at most; each one queues its chunks for meshing.
-const INSTALLS_PER_FRAME: usize = 2;
+const INSTALLS_PER_FRAME: usize = 1;
 /// Far regions unloaded per frame at most (unless above `MAX_LOADED`), spreading
 /// light unjoin and GPU chunk drops across frames.
-const UNLOADS_PER_FRAME: usize = 2;
+const UNLOADS_PER_FRAME: usize = 4;
 
 impl Game {
     /// Where every player in this game stands: this one and, on a host, the guests.

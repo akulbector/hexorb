@@ -241,7 +241,7 @@ fn lit_block(i: VOut, base: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     }
     var lit = shade_surface_view(wpos, diff, dist, to_cam, sn, base, i.wpos_ao.w, emissive, i.light, sh);
     // Shimmering underwater caustics on sunlit seabed surfaces below sea level.
-    if u.fx.w > 0.5 && !emissive && i.light.x > 0.10 {
+    if u.fx.w > 0.5 && !emissive && i.light.x > 0.10 && dist < 90.0 {
         let sea_top = u.coarse.w + 0.92;
         let r2 = dot(wpos, wpos);
         if r2 < sea_top * sea_top {

@@ -734,19 +734,19 @@ impl Renderer {
         let (ts_query_set, ts_resolve_buf) = create_timestamps(&device, gpu_timestamps, ts_cap);
         let ts_period_ns = queue.get_timestamp_period();
         let coarse_batch_buf = Some((
-            65536,
+            524_288,
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("coarse_batch_idx"),
-                size: 65536 * 2,
+                size: 524_288 * 2,
                 usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
         ));
         let batch_idx_buf = Some((
-            131072,
+            147_456,
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("batch_idx"),
-                size: 131072 * 4,
+                size: 147_456 * 4,
                 usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
