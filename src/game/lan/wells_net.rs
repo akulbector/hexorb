@@ -123,7 +123,7 @@ impl Game {
             self.well_stone_broken(c);
         }
         let dir = self.realm.world.grid.center(c.0);
-        if b.def().storage > 0 {
+        if b.def().storage > 0 || matches!(b, world::FURNACE | world::STEEPER) {
             self.drop_storage(c, dir);
         }
         self.realm.drop_block_contents(c, was, dir);

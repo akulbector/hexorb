@@ -96,3 +96,32 @@ pub(super) const ROW_DETECTOR_RAIL_LIT: BlockDef = BlockDef {
     light: 5,
     ..part("Active detector rail", items::DETECTOR_RAIL, Signal::Rail(RailKind::Detector { lit: true }), Look::flat(SIGNAL_GLOW).glowing())
 };
+
+pub(super) const ROW_FUNNEL: BlockDef = BlockDef {
+    storage: 9,
+    opaque: false,
+    dim: 1,
+    ..machine("Funnel", items::FUNNEL, Signal::Funnel, Look::speckle([0.38, 0.40, 0.44], 0.88, 0.14))
+};
+
+pub(super) const ROW_READER: BlockDef = BlockDef {
+    flip: Some(READER_HIGH),
+    ..part("Signal reader", items::READER, Signal::Reader { high: false }, Look::speckle([0.66, 0.68, 0.72], 0.88, 0.16))
+};
+
+pub(super) const ROW_READER_HIGH: BlockDef = BlockDef {
+    flip: Some(READER),
+    light: 5,
+    ..part("Active signal reader", items::READER, Signal::Reader { high: true }, Look::speckle([0.74, 0.70, 0.72], 0.88, 0.16))
+};
+
+pub(super) const ROW_WATCHER: BlockDef = BlockDef {
+    flip: Some(WATCHER_LIT),
+    ..machine("Block watcher", items::WATCHER, Signal::Watcher { lit: false }, Look::speckle(DARK_STONE, 0.85, 0.2).with(Pattern::Bricks, [0.22, 0.22, 0.26], [0.0; 3]))
+};
+
+pub(super) const ROW_WATCHER_LIT: BlockDef = BlockDef {
+    flip: Some(WATCHER),
+    light: 6,
+    ..machine("Triggered watcher", items::WATCHER, Signal::Watcher { lit: true }, Look::speckle([0.42, 0.34, 0.36], 0.85, 0.2).with(Pattern::Bricks, SIGNAL_GLOW, [0.0; 3]))
+};

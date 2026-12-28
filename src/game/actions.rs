@@ -243,7 +243,7 @@ impl Game {
             self.well_stone_broken(cell);
         }
         if !self.role.is_guest() {
-            if b.def().storage > 0 {
+            if b.def().storage > 0 || matches!(b, world::FURNACE | world::STEEPER) {
                 self.drop_storage(cell, self.player.up());
             }
             self.realm.drop_block_contents(cell, old, self.player.up());

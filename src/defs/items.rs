@@ -697,6 +697,9 @@ items! {
     412 COMPOST_BIN pictured(block_item("Compost bin", blocks::COMPOST_BIN), sp::drawn(&sp::COMPOST_BIN, sp::COMPOST_BIN_PAL));
     413 CALL_FLASK_STEEPER call("Flask steeper callstone", Kind::FlaskSteeper);
     414 CALL_MURKBREWER call("Murkbrewer callstone", Kind::Murkbrewer);
+    415 FUNNEL signal("Funnel", blocks::FUNNEL, &sp::FUNNEL);
+    416 READER signal("Signal reader", blocks::READER, &sp::READER);
+    417 WATCHER signal("Block watcher", blocks::WATCHER, &sp::WATCHER);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

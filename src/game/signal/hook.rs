@@ -10,7 +10,9 @@ impl Game {
     pub(in crate::game) fn step_signals(&mut self) {
         let here = self.here();
         let realm = &mut self.realm;
-        if realm.world.signal_plates.is_empty() && realm.world.signal_dirty.is_empty() && realm.signals.is_idle() {
+        let pipe_work = (!realm.world.signal_funnels.is_empty() && (!realm.drops.list.is_empty() || !realm.carts.list.is_empty()))
+            || (!realm.world.signal_readers.is_empty() && !realm.carts.list.is_empty());
+        if realm.world.signal_plates.is_empty() && realm.world.signal_dirty.is_empty() && !pipe_work && realm.signals.is_idle() {
             return;
         }
         let standing = &mut realm.signals.standing;
@@ -27,7 +29,7 @@ impl Game {
             standing.extend(realm.drops.list.iter().map(|d| feet(&d.body)));
         }
         let sun = (realm.id.def().sky != crate::defs::realms::Sky::Vault).then(|| rest::sun_at(self.time));
-        let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, sun };
+        let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, carts: &mut realm.carts, sun };
         realm.signals.step(&mut realm.world, &mut around);
         for i in 0..self.realm.signals.rang.len() {
             let (c, note) = self.realm.signals.rang[i];

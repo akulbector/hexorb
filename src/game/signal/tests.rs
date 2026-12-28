@@ -24,13 +24,14 @@ struct Rig {
     s: Signals,
     storage: Storage,
     drops: Drops,
+    carts: crate::game::cart::Carts,
     sun: Option<Vec3>,
 }
 
 impl Rig {
     fn new() -> Rig {
         let w = World::flat(Grid::new(PlanetSpec::default_size()), 50);
-        Rig { w, s: Signals::default(), storage: Storage::default(), drops: Drops::default(), sun: None }
+        Rig { w, s: Signals::default(), storage: Storage::default(), drops: Drops::default(), carts: crate::game::cart::Carts::default(), sun: None }
     }
     fn put(&mut self, t: u32, v: impl Into<Voxel>) {
         assert!(self.w.set_edit(t, K, v));
@@ -40,7 +41,7 @@ impl Rig {
     }
     fn run(&mut self, ticks: usize) {
         for _ in 0..ticks {
-            let mut a = Around { storage: &mut self.storage, drops: &mut self.drops, sun: self.sun };
+            let mut a = Around { storage: &mut self.storage, drops: &mut self.drops, carts: &mut self.carts, sun: self.sun };
             self.s.tick(&mut self.w, &mut a);
         }
     }
@@ -524,4 +525,163 @@ fn each_tune_box_piece_has_its_own_colour() {
             assert!(gap > 0.35, "{} and {} look alike", a.name(), b.name());
         }
     }
+}
+
+#[test]
+fn funnel_pulls_drops_crates_and_crate_carts_and_stops_when_powered() {
+    use crate::craft::{self, Stack};
+    use crate::game::cart::{CartKind, CRATE_CART_SLOTS};
+    use crate::net::StoreKey;
+    let mut r = Rig::new();
+    let l = r.line(4);
+    // Funnel at (l[1], K) pointing sideways into crate at (l[2], K), lever at (l[0], K).
+    let to_crate = side_to(&r.w, l[1], l[2]).unwrap();
+    r.put(l[2], CRATE);
+    r.put(l[1], Voxel::new(FUNNEL, to_crate));
+    r.put(l[0], LEVER);
+    // Drop a stack of 2 stone above the funnel.
+    let drop_pos = r.w.grid.center(l[1]) * r.w.spec().radius(K as f32 + 1.1);
+    r.drops.spawn(&r.w, drop_pos, Stack::new(craft::STONE, 2).unwrap());
+    r.run(20);
+    assert!(r.drops.list.is_empty(), "funnel pulled dropped items");
+    let got = r.storage.slots_at((l[2], K), 18)[0].unwrap();
+    assert_eq!((got.item, got.count), (craft::STONE, 2), "funnel pushed items into crate");
+
+    // Power the lever to lock the funnel, then place a crate with planks above it.
+    r.flip(l[0]);
+    r.run(2);
+    assert!(r.w.set_edit(l[1], K + 1, CRATE));
+    r.storage.ensure((l[1], K + 1), 18).slots[0] = Stack::new(craft::PLANKS, 3);
+    r.run(20);
+    assert_eq!(r.storage.slots_at((l[1], K + 1), 18)[0].unwrap().count, 3, "powered funnel does not pull");
+
+    // Turn off the lever: funnel pulls from crate above and pushes into crate beside it.
+    r.flip(l[0]);
+    r.run(30);
+    assert!(r.storage.slots_at((l[1], K + 1), 18)[0].is_none(), "unpowered funnel drains crate above");
+    let dst_planks: u32 = r.storage.slots_at((l[2], K), 18).iter().flatten().filter(|s| s.item == craft::PLANKS).map(|s| s.count as u32).sum();
+    assert_eq!(dst_planks, 3);
+
+    // Crate cart standing over the funnel has its items pulled into the crate.
+    assert!(r.w.set_edit(l[1], K + 1, AIR));
+    let cid = r.carts.spawn(&r.w, CartKind::Crate, r.w.grid.center(l[1]), (K + 1) as f32, Vec3::X);
+    r.storage.ensure(StoreKey::Creature(cid), CRATE_CART_SLOTS).slots[0] = Stack::new(craft::IRON_BAR, 2);
+    r.run(30);
+    assert!(r.storage.slots_at(StoreKey::Creature(cid), CRATE_CART_SLOTS)[0].is_none(), "crate cart drained");
+    let dst_iron: u32 = r.storage.slots_at((l[2], K), 18).iter().flatten().filter(|s| s.item == craft::IRON_BAR).map(|s| s.count as u32).sum();
+    assert_eq!(dst_iron, 2);
+}
+
+#[test]
+fn funnel_automates_furnace_steeper_and_compost_bin() {
+    use crate::craft::{self, Stack};
+    use crate::defs::blocks::{BIN_GIVES, BIN_READY};
+    let mut r = Rig::new();
+    let l = r.line(4);
+    // Stack: top crate (K+3) -> funnel (K+2, DOWN) -> furnace (K+1) -> funnel (K, DOWN) -> output crate (K-1).
+    let col = l[1];
+    assert!(r.w.set_edit(col, K - 1, CRATE));
+    assert!(r.w.set_edit(col, K, Voxel::new(FUNNEL, DOWN)));
+    assert!(r.w.set_edit(col, K + 1, FURNACE));
+    assert!(r.w.set_edit(col, K + 2, Voxel::new(FUNNEL, DOWN)));
+    assert!(r.w.set_edit(col, K + 3, CRATE));
+    {
+        let top = &mut r.storage.ensure((col, K + 3), 18).slots;
+        top[0] = Stack::new(craft::RAW_IRON, 2);
+        top[1] = Stack::new(craft::PITCHCOAL, 2);
+    }
+    r.run(60);
+    let bars: u32 = r.storage.slots_at((col, K - 1), 18).iter().flatten().filter(|s| s.item == craft::IRON_BAR).map(|s| s.count as u32).sum();
+    assert_eq!(bars, 2, "furnace smelted ore + fuel and bottom funnel pulled iron bars");
+
+    // Steeper automation: water flask + dew salt -> Mend tonic pulled out below.
+    let col2 = l[3];
+    assert!(r.w.set_edit(col2, K - 1, CRATE));
+    assert!(r.w.set_edit(col2, K, Voxel::new(FUNNEL, DOWN)));
+    assert!(r.w.set_edit(col2, K + 1, STEEPER));
+    assert!(r.w.set_edit(col2, K + 2, Voxel::new(FUNNEL, DOWN)));
+    assert!(r.w.set_edit(col2, K + 3, CRATE));
+    {
+        let top = &mut r.storage.ensure((col2, K + 3), 18).slots;
+        top[0] = Stack::new(craft::WATER_FLASK, 1);
+        top[1] = Stack::new(craft::DEW_SALT, 1);
+    }
+    r.run(60);
+    let out = r.storage.slots_at((col2, K - 1), 18);
+    assert!(out.iter().flatten().any(|s| s.item.def().tonic.is_some()), "steeper brewed a tonic into output crate: {out:?}");
+
+    // Compost bin feed and drain through funnels.
+    let c3 = l[0];
+    assert!(r.w.set_edit(c3, K, Voxel::new(FUNNEL, DOWN)));
+    assert!(r.w.set_edit(c3, K + 1, Voxel::new(COMPOST_BIN, BIN_READY)));
+    r.run(10);
+    assert_eq!(r.w.voxel(c3, K + 1), Voxel::new(COMPOST_BIN, 0));
+    let comp = r.storage.slots_at((c3, K), 9)[0].unwrap();
+    assert_eq!((comp.item, comp.count), (craft::COMPOST, BIN_GIVES));
+}
+
+#[test]
+fn reader_outputs_signal_strength_from_store_fullness() {
+    use crate::craft::{self, Stack};
+    let mut r = Rig::new();
+    let l = r.line(4);
+    let out_side = side_to(&r.w, l[1], l[2]).unwrap();
+    r.put(l[0], CRATE);
+    r.put(l[1], Voxel::new(READER, out_side));
+    r.put(l[2], WIRE);
+    r.run(4);
+    assert_eq!(r.at(l[2]), Voxel::new(WIRE, 0), "empty crate gives 0");
+
+    // 1 item -> strength 1.
+    r.storage.ensure((l[0], K), 18).slots[0] = Stack::new(craft::STONE, 1);
+    r.w.signal_dirty.push(r.w.cell_index(l[0], K));
+    r.run(4);
+    assert_eq!(r.at(l[2]), Voxel::new(WIRE_LIT, 1));
+
+    // Half full (9 full stacks of 64) -> ~6.
+    for i in 0..9 {
+        r.storage.ensure((l[0], K), 18).slots[i] = Stack::new(craft::STONE, 64);
+    }
+    r.w.signal_dirty.push(r.w.cell_index(l[0], K));
+    r.run(4);
+    let half = r.at(l[2]).state();
+    assert!((5..=7).contains(&half), "half-full strength was {half}");
+
+    // Completely full (18 full stacks of 64) -> full RANGE (12).
+    for i in 0..18 {
+        r.storage.ensure((l[0], K), 18).slots[i] = Stack::new(craft::STONE, 64);
+    }
+    r.w.signal_dirty.push(r.w.cell_index(l[0], K));
+    r.run(4);
+    assert_eq!(r.at(l[2]), Voxel::new(WIRE_LIT, RANGE));
+}
+
+#[test]
+fn watcher_pulses_behind_it_when_the_front_block_changes() {
+    let mut r = Rig::new();
+    let l = r.line(4);
+    // Watcher at l[1] watches l[0] and emits behind to l[2].
+    let watch_side = side_to(&r.w, l[1], l[0]).unwrap();
+    r.put(l[1], Voxel::new(WATCHER, watch_side));
+    r.put(l[2], WIRE);
+    r.run(4);
+    assert_eq!(r.at(l[1]).block(), WATCHER, "quiet on placement");
+    assert_eq!(r.at(l[2]).block(), WIRE);
+
+    // Placing a block in front triggers a pulse behind it.
+    r.put(l[0], STONE);
+    r.run(2);
+    assert_eq!(r.at(l[1]).block(), WATCHER_LIT, "watcher fires on block placement");
+    assert_eq!(r.at(l[2]), Voxel::new(WIRE_LIT, RANGE));
+
+    // Pulse turns off after WATCHER_TICKS.
+    r.run(WATCHER_TICKS as usize + 2);
+    assert_eq!(r.at(l[1]).block(), WATCHER);
+    assert_eq!(r.at(l[2]).block(), WIRE);
+
+    // Breaking the block in front triggers another pulse.
+    r.put(l[0], AIR);
+    r.run(2);
+    assert_eq!(r.at(l[1]).block(), WATCHER_LIT, "watcher fires on block break");
+    assert_eq!(r.at(l[2]), Voxel::new(WIRE_LIT, RANGE));
 }

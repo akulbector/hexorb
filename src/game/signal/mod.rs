@@ -12,6 +12,7 @@
 
 mod hook;
 mod parts;
+mod pipe;
 mod push;
 mod save;
 #[cfg(test)]
@@ -23,6 +24,8 @@ use glam::Vec3;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use parts::{click, clicks, place_state};
+#[cfg(test)]
+pub use pipe::WATCHER_TICKS;
 
 /// Highest strength; wire loses one per column, so a signal reaches this
 /// many columns of wire from its source.
@@ -69,6 +72,8 @@ pub struct Signals {
     /// cells where a player, creature or dropped item stands, filled
     /// before each step
     pub standing: Vec<(u32, i32)>,
+    /// last voxel each block watcher saw in front of it
+    watcher_seen: HashMap<Cell, Voxel>,
     /// reusable scratch buffers for single-pass wire power fall-off
     wire_cells: Vec<(u32, i32)>,
     wire_index: HashMap<(u32, i32), usize>,
@@ -80,6 +85,7 @@ pub struct Signals {
 pub struct Around<'a> {
     pub storage: &'a mut super::storage::Storage,
     pub drops: &'a mut super::drops::Drops,
+    pub carts: &'a mut super::cart::Carts,
     /// where the sun is, or None where it is always day
     pub sun: Option<Vec3>,
 }
@@ -107,6 +113,7 @@ impl Signals {
             }
         }
         self.standing = standing;
+        self.wake_pipes(w, around);
         self.work = 0;
         while self.work < TICK_WORK {
             self.take_dirty(w);

@@ -39,7 +39,7 @@ fn across(up: Vec3, along: Vec3, size: f32) -> [Vec3; 2] {
 }
 
 pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: Option<f32>, out: &mut Vec<Vertex>) {
-    if c.b.is_solid() && c.b != PUSH_ARM {
+    if c.b.is_solid() && c.b != PUSH_ARM && sig != Signal::Funnel {
         emit_prism(c, fluid_top, out);
     }
     let first = out.len();
@@ -109,6 +109,37 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             push_cube(out, base + up * s * 0.88, [x * s * 0.125, up * s * 0.11, z * s * 0.125], tip_m);
         }
         Signal::Rail(kind) => super::rail::emit_track(c, kind, state, out),
+        Signal::Funnel => {
+            // Wide top mouth tapering to a directional spout.
+            push_cube(out, base + up * s * 0.80, [x * s * 0.44, up * s * 0.18, z * s * 0.44], c.m);
+            push_cube(out, base + up * s * 0.50, [x * s * 0.28, up * s * 0.14, z * s * 0.28], c.m);
+            let f = half(c, up, state & 7);
+            if state & 7 == DOWN {
+                push_cube(out, base + up * s * 0.18, [x * s * 0.14, up * s * 0.18, z * s * 0.14], w::COFFER.material());
+            } else {
+                let [side, _] = across(up, f, s * 0.12);
+                push_cube(out, base + up * s * 0.34 + f * 0.55, [f * 0.42, up * s * 0.12, side], w::COFFER.material());
+            }
+        }
+        Signal::Reader { high } => {
+            let side = crate::defs::blocks::reader_side(state);
+            let strength = crate::defs::blocks::reader_strength(high, state);
+            let f = half(c, up, side);
+            let [across_v, _] = across(up, f, s * 0.28);
+            push_cube(out, base + up * s * 0.05, [f * 0.72, up * s * 0.05, across_v], c.m);
+            // Front output pin and two back sensing pins.
+            let front_m = lamp(strength > 0);
+            let back_m = if high { w::SUN_TILE.material() } else { lamp(strength > 0) };
+            push_cube(out, base + f * 0.48 + up * s * 0.20, [x * s * 0.05, up * s * 0.15, z * s * 0.05], front_m);
+            for sign in [-1.0, 1.0] {
+                push_cube(out, base - f * 0.32 + across_v * sign * 0.52 + up * s * 0.18, [x * s * 0.045, up * s * 0.13, z * s * 0.045], back_m);
+            }
+        }
+        Signal::Watcher { lit } => {
+            let f = half(c, up, state & 7);
+            face(c, up, f, w::VEILGLASS.material(), out);
+            face(c, up, -f, lamp(lit), out);
+        }
         _ => {}
     }
     let light = c.own_light();

@@ -278,6 +278,10 @@ const HAND_AND_KILN: &[Recipe] = &[
     pattern([E, E, E, BRICK, BRICK, BRICK, E], BLOOM_POT),
     // five plank slabs in a ring open on one side
     pattern([E, E, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB, PLANK_SLAB], COMPOST_BIN),
+    // five iron bars forming a funnel around a crate, open at the top
+    pattern([CRATE, E, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR], FUNNEL),
+    mix([REPEATER, GLIMMER, COPPER_BAR, E, E, E, E], (READER, 1)),
+    mix([STONE, STONE, COPPER_BAR, GLASS, GLIMMER, E, E], (WATCHER, 1)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

@@ -498,6 +498,10 @@ impl Game {
     }
 
     fn broadcast_store(&mut self, cell: StoreKey, slots: &[Option<Stack>]) {
+        if let StoreKey::Block(at) = cell && self.realm.world.is_loaded(at.0) {
+            let ci = self.realm.world.cell_index(at.0, at.1);
+            self.realm.world.signal_dirty.push(ci);
+        }
         if self.here() && self.inv_ui.refresh_store(cell, slots) { self.refresh_stand(); }
         let realm = self.realm.id;
         if let Role::Host(h) = &mut self.role {

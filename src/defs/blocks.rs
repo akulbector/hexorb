@@ -6,7 +6,7 @@ use super::items::{self, Item};
 use super::realms::RealmId;
 
 mod signal;
-pub use signal::{RailKind, Signal, SIGNAL_RANGE};
+pub use signal::{reader_side, reader_strength, valid_pipe_state, RailKind, Signal, SIGNAL_RANGE};
 use signal::{machine, part, COPPER, DARK_STONE, SIGNAL_GLOW};
 
 /// A block id. Ids are saved in world files, so a block keeps its id
@@ -477,6 +477,11 @@ blocks! {
     169 GEAR_STAND display::ROW_GEAR_STAND;
     170 BLOOM_POT display::ROW_BLOOM_POT;
     171 COMPOST_BIN compost::ROW_COMPOST_BIN;
+    172 FUNNEL circuits::ROW_FUNNEL;
+    173 READER circuits::ROW_READER;
+    174 READER_HIGH circuits::ROW_READER_HIGH;
+    175 WATCHER circuits::ROW_WATCHER;
+    176 WATCHER_LIT circuits::ROW_WATCHER_LIT;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

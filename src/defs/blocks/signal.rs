@@ -4,6 +4,38 @@ use super::*;
 /// Highest strength a signal wire carries (`game::signal::RANGE`).
 pub const SIGNAL_RANGE: u8 = 12;
 
+/// The side (`0..6`) a signal reader outputs toward.
+#[inline]
+pub const fn reader_side(state: u8) -> u8 {
+    state % 6
+}
+
+/// The signal strength (`0..=SIGNAL_RANGE`) stored in a reader voxel.
+#[inline]
+pub const fn reader_strength(high: bool, state: u8) -> u8 {
+    let base = state / 6;
+    if high {
+        let s = base + 7;
+        if s > SIGNAL_RANGE { SIGNAL_RANGE } else { s }
+    } else if base > 6 {
+        6
+    } else {
+        base
+    }
+}
+
+/// Validate block state values for funnel, reader and watcher signal blocks.
+#[inline]
+pub const fn valid_pipe_state(sig: Signal, state: u8) -> bool {
+    match sig {
+        Signal::Funnel => state <= 5 || state == 7,
+        Signal::Reader { high: false } => state < 42,
+        Signal::Reader { high: true } => state < 36,
+        Signal::Watcher { .. } => state <= 7,
+        _ => true,
+    }
+}
+
 /// Which kind of rail block occupies a cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RailKind {
@@ -50,6 +82,12 @@ pub enum Signal {
     Rod { lit: bool },
     /// hex-column rail track (plain, powered booster, or cart detector)
     Rail(RailKind),
+    /// pulls dropped items or store contents above and pushes them where it points
+    Funnel,
+    /// outputs signal strength 0..=12 proportional to how full the store behind it is
+    Reader { high: bool },
+    /// pulses behind it when the block in front of it changes
+    Watcher { lit: bool },
 }
 
 // Signal parts that stand on a block, taken by hand at once.

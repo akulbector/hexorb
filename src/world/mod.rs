@@ -109,6 +109,11 @@ impl Voxel {
         {
             return None;
         }
+        if let Some(sig) = d.signal
+            && !crate::defs::blocks::valid_pipe_state(sig, self.state())
+        {
+            return None;
+        }
         match d.tick {
             Some((_,_,Tick::Grow{..})) if self.state()>3 => None,
             Some((_,_,Tick::Moisture)) if self.state()>20 => None,
@@ -185,6 +190,10 @@ pub struct World {
     pub signal_dirty: Vec<Cell>,
     /// placed pressure plates in this realm so signal ticks skip entity scans when none exist
     pub signal_plates: HashSet<Cell>,
+    /// placed funnels, readers and watchers for fast event-driven signal waking
+    pub signal_funnels: HashSet<Cell>,
+    pub signal_readers: HashSet<Cell>,
+    pub signal_watchers: HashSet<Cell>,
     /// creature nests placed via edits (generated nests live in each loaded Region::nests)
     pub extra_nests: HashSet<(u32, i32)>,
     /// flowers bees visited lately, which help crops near them grow; not saved
@@ -240,6 +249,9 @@ impl World {
             saved_weather: None,
             signal_dirty: Vec::new(),
             signal_plates: HashSet::new(),
+            signal_funnels: HashSet::new(),
+            signal_readers: HashSet::new(),
+            signal_watchers: HashSet::new(),
             extra_nests: HashSet::new(),
             blooms: farm::Blooms::default(),
             detached: Vec::new(),
@@ -449,17 +461,55 @@ impl World {
             return false;
         };
         let old = r.cells.set(slot(t), k as usize, v);
-        let wired = |b: Block| b.def().signal.is_some() || b.def().gate;
+        let wired = |b: Block| {
+            b.def().signal.is_some()
+                || b.def().gate
+                || b == COMPOST_BIN
+                || crate::defs::creatures::HIVES.contains(&b)
+                || b.def().storage > 0
+                || b == FURNACE
+                || b == STEEPER
+        };
         // a block over a wire decides whether the wire climbs past it
         let roof = old.block().is_solid() != v.block().is_solid() && self.get(t, k - 1).def().signal.is_some();
-        if old != v && (wired(old.block()) || wired(v.block()) || roof) {
+        if old != v {
             let i = self.cell_index(t, k);
-            self.signal_dirty.push(i);
+            if wired(old.block()) || wired(v.block()) || roof {
+                self.signal_dirty.push(i);
+            }
+            if !self.signal_watchers.is_empty() {
+                let layers = self.spec().layers;
+                let nb = self.grid.neighbors(t);
+                for (u, j) in [(t, k - 1), (t, k + 1)].into_iter().chain(nb.iter().map(|&n| (n, k))) {
+                    if (0..layers).contains(&j) {
+                        let wc = self.cell_index(u, j);
+                        if self.signal_watchers.contains(&wc) {
+                            self.signal_dirty.push(wc);
+                        }
+                    }
+                }
+            }
         }
+        let cell_i = self.cell_index(t, k);
         if v.block() == PLATE {
-            self.signal_plates.insert(self.cell_index(t, k));
+            self.signal_plates.insert(cell_i);
         } else if old.block() == PLATE {
-            self.signal_plates.remove(&self.cell_index(t, k));
+            self.signal_plates.remove(&cell_i);
+        }
+        if v.block() == FUNNEL {
+            self.signal_funnels.insert(cell_i);
+        } else if old.block() == FUNNEL {
+            self.signal_funnels.remove(&cell_i);
+        }
+        if matches!(v.block(), READER | READER_HIGH) {
+            self.signal_readers.insert(cell_i);
+        } else if matches!(old.block(), READER | READER_HIGH) {
+            self.signal_readers.remove(&cell_i);
+        }
+        if matches!(v.block(), WATCHER | WATCHER_LIT) {
+            self.signal_watchers.insert(cell_i);
+        } else if matches!(old.block(), WATCHER | WATCHER_LIT) {
+            self.signal_watchers.remove(&cell_i);
         }
         if v.block() == NEST {
             self.extra_nests.insert((t, k));

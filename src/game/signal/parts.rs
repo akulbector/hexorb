@@ -66,6 +66,12 @@ fn gives(w: &World, from: (u32, i32), to: (u32, i32)) -> u8 {
         Some(Signal::Rail(RailKind::Detector { lit: true })) => RANGE,
         Some(Signal::Torch { lit: true }) => on(to.1 >= from.1 && (to.1 > from.1 || side_tile(w, from.0, v.state()) != Some(to.0))),
         Some(Signal::Repeater) => on(v.state() & REPEATER_ON != 0 && to.1 == from.1 && side_tile(w, from.0, v.state() & 7) == Some(to.0)),
+        Some(Signal::Reader { high }) => {
+            let side = crate::defs::blocks::reader_side(v.state());
+            let level = crate::defs::blocks::reader_strength(high, v.state());
+            if level > 0 && to.1 == from.1 && side_tile(w, from.0, side) == Some(to.0) { level } else { 0 }
+        }
+        Some(Signal::Watcher { lit: true }) => on(pipe::opposite_dir(w, from, v.state() & 7) == Some(to)),
         _ => 0,
     }
 }
@@ -239,6 +245,9 @@ impl Signals {
                     self.set_later(c, Voxel::new(world::DETECTOR_RAIL, s & 31), DETECTOR_TICKS);
                 }
             }
+            Signal::Funnel => self.update_funnel(w, around, c, at, s & 7),
+            Signal::Reader { high } => self.update_reader(w, around, at, s, high),
+            Signal::Watcher { lit } => self.update_watcher(w, c, at, s, lit),
         }
     }
 
@@ -324,6 +333,7 @@ impl Signals {
     /// A door, gate or hatch opens when its power comes on and shuts when
     /// it goes; a player may still open or shut it between.
     fn door(&mut self, w: &mut World, c: Cell, v: Voxel) {
+        self.watcher_seen.remove(&c);
         if !v.block().def().gate {
             self.powered.remove(&c);
             return;
@@ -428,8 +438,16 @@ pub fn place_state(w: &World, b: Block, at: (u32, i32), from: Vec3, look: Vec3) 
     match b.def().signal {
         Some(Signal::Torch { .. }) => toward,
         Some(Signal::Repeater) => away,
+        Some(Signal::Reader { .. }) => away,
         Some(Signal::Rail(_)) => world::rail::place_state(w, at.0, at.1, from),
-        Some(Signal::Pusher { .. } | Signal::Dropper) => {
+        Some(Signal::Funnel) => {
+            if look.dot(up) < -0.45 {
+                DOWN
+            } else {
+                w.facing_edge(at.0, up + look)
+            }
+        }
+        Some(Signal::Pusher { .. } | Signal::Dropper | Signal::Watcher { .. }) => {
             let lift = look.dot(up);
             if lift > 0.7 {
                 UP
