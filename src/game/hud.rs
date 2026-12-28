@@ -1,30 +1,42 @@
 use super::*;
 use crate::defs::{icons, sprites};
 
+/// A 16 by 16 picture filling the square at (x, y) of side `size`. Each
+/// row is drawn as runs of one colour.
+fn draw_pixels(hud: &mut Hud, x: f32, y: f32, size: f32, pixels: &icons::Pixels) {
+    let u = size / sprites::SIZE as f32;
+    for (row, line) in pixels.iter().enumerate() {
+        let mut col = 0;
+        while col < line.len() {
+            let Some(c) = line[col] else {
+                col += 1;
+                continue;
+            };
+            let start = col;
+            while col < line.len() && line[col] == Some(c) {
+                col += 1;
+            }
+            let top = y + row as f32 * u;
+            hud.rect(x + start as f32 * u, top, x + col as f32 * u, top + u, [c[0], c[1], c[2], 1.0]);
+        }
+    }
+}
+
+/// Sprite `s` filling the square at (x, y) of side `size`.
+pub(super) fn draw_sprite(hud: &mut Hud, x: f32, y: f32, size: f32, s: &sprites::Sprite) {
+    draw_pixels(hud, x, y, size, &icons::sprite_pixels(s));
+}
+
 impl Game {
     /// The inventory picture of `item` filling the square at (x, y) of side
-    /// `size`. Each row of the 16 by 16 picture is drawn as runs of one colour.
+    /// `size`.
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
         if let Some(kind) = item.def().summons {
             super::calls::picture(hud, x, y, size, kind);
             return;
         }
-        let Some(pixels) = icons::pixels(item) else { return };
-        let u = size / sprites::SIZE as f32;
-        for (row, line) in pixels.iter().enumerate() {
-            let mut col = 0;
-            while col < line.len() {
-                let Some(c) = line[col] else {
-                    col += 1;
-                    continue;
-                };
-                let start = col;
-                while col < line.len() && line[col] == Some(c) {
-                    col += 1;
-                }
-                let top = y + row as f32 * u;
-                hud.rect(x + start as f32 * u, top, x + col as f32 * u, top + u, [c[0], c[1], c[2], 1.0]);
-            }
+        if let Some(pixels) = icons::pixels(item) {
+            draw_pixels(hud, x, y, size, pixels);
         }
     }
 

@@ -1,7 +1,9 @@
 //! Picture-only progression goals (40 nodes arranged as a 5-branch tree).
 //! Each goal is identified by its stable bit index (0..40) and drawn solely by
-//! its item or callstone icon.
+//! its item or callstone icon, with a small sign in the corner when the
+//! goal is an action such as a fight, a trade or entering a place.
 use super::items::{self, tonics, Item};
+use super::sprites::{Sprite, signs};
 use crate::effects::Effect;
 
 pub const COLS: usize = 8;
@@ -102,11 +104,11 @@ pub const GOALS: [GoalDef; 40] = [
     g(TAME_DOG, items::CALL_DOG, Some(FIRST_CHART), 3, 0),
     g(TAME_CAT, items::CALL_CAT, Some(TAME_DOG), 3, 1),
     g(TAME_HORSE, items::CALL_HORSE, Some(TAME_CAT), 3, 2),
-    g(FIRST_HUNT, items::WOOD_SWORD, Some(TAME_HORSE), 3, 3),
-    g(COURT_TRADE, items::SUN_CAKE, Some(FIRST_HUNT), 3, 4),
+    g(FIRST_HUNT, items::CALL_GLOOMSTALKER, Some(TAME_HORSE), 3, 3),
+    g(COURT_TRADE, items::CALL_CORD_SPINNER, Some(FIRST_HUNT), 3, 4),
     g(COURT_CROWN, items::DELVING_BELL, Some(COURT_TRADE), 3, 5),
-    g(CAPTAIN_DOWN, items::RAID_BANNER, Some(COURT_CROWN), 3, 6),
-    g(WIN_RAID, items::COURT_BELL, Some(CAPTAIN_DOWN), 3, 7),
+    g(CAPTAIN_DOWN, items::CALL_RAID_CAPTAIN, Some(COURT_CROWN), 3, 6),
+    g(WIN_RAID, items::RAID_BANNER, Some(CAPTAIN_DOWN), 3, 7),
     // Row 4: Realms & Endgame
     g(ENTER_CINDERDEEP, items::CINDER_ROCK, Some(COURT_CROWN), 4, 0),
     g(KINDLE_HEARTH, items::HEARTH_EMBER, Some(ENTER_CINDERDEEP), 4, 1),
@@ -117,6 +119,21 @@ pub const GOALS: [GoalDef; 40] = [
     g(GLIDE_WING, items::SAILWING, Some(DEFEAT_KEEPER), 4, 6),
     g(BUILD_BEACON, items::HEARTSPIRE, Some(GLIDE_WING), 4, 7),
 ];
+
+/// The small sign drawn in the corner of goal `id` when its picture shows
+/// a thing and the goal is to do something with it.
+pub fn sign(id: u8) -> Option<Sprite> {
+    Some(match id {
+        FACET_IMPRINT => signs::SPARK,
+        SAIL_RAFT | RIDE_CART | GLIDE_WING => signs::GO,
+        CATCH_FISH => signs::HOOK,
+        TAME_DOG | TAME_CAT | TAME_HORSE => signs::HEART,
+        FIRST_HUNT | CAPTAIN_DOWN | WIN_RAID | DEFEAT_KEEPER => signs::FIGHT,
+        COURT_TRADE => signs::SWAP,
+        ENTER_CINDERDEEP | ENTER_HOLLOWHEART => signs::ENTER,
+        _ => return None,
+    })
+}
 
 pub const ALL_MASK: u64 = (1u64 << GOALS.len()) - 1;
 
@@ -133,4 +150,20 @@ pub fn check() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn goals_pictured_by_a_creature_or_a_place_show_what_to_do() {
+        for goal in &GOALS {
+            let callstone = goal.icon.def().summons.is_some();
+            let place = matches!(goal.icon, items::CINDER_ROCK | items::CHALKSTONE);
+            if callstone || place {
+                assert!(sign(goal.id).is_some(), "goal {} has no sign", goal.id);
+            }
+        }
+    }
 }

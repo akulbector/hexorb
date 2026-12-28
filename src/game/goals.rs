@@ -380,9 +380,10 @@ impl Game {
             let fill = if done { [0.16, 0.14, 0.08, 0.98] } else { [0.06, 0.07, 0.11, 0.95] };
             hud.rect(x, y, x + tile, y + tile, frame);
             hud.rect(x + border, y + border, x + tile - border, y + tile - border, fill);
-            Self::draw_item_icon(hud, x + inset, y + inset, tile - inset * 2.0, goal.icon);
+            draw_goal_picture(hud, x + inset, y + inset, tile - inset * 2.0, goal);
             if !done {
-                hud.rect(x + border, y + border, x + tile - border, y + tile - border, [0.04, 0.05, 0.08, 0.72]);
+                // Light enough that the material colours of locked goals still show.
+                hud.rect(x + border, y + border, x + tile - border, y + tile - border, [0.04, 0.05, 0.08, 0.45]);
             }
         }
     }
@@ -401,7 +402,16 @@ impl Game {
         let inset = 7.0 * s;
         hud.rect(x, y, x + size, y + size, [0.98, 0.80, 0.28, alpha]);
         hud.rect(x + b, y + b, x + size - b, y + size - b, [0.10, 0.09, 0.06, 0.94 * alpha]);
-        Self::draw_item_icon(hud, x + inset, y + inset, size - inset * 2.0, goal.icon);
+        draw_goal_picture(hud, x + inset, y + inset, size - inset * 2.0, goal);
+    }
+}
+
+/// A goal's picture in the square at (x, y) of side `size`, with its
+/// action sign over the bottom-right corner.
+fn draw_goal_picture(hud: &mut Hud, x: f32, y: f32, size: f32, goal: &gd::GoalDef) {
+    Game::draw_item_icon(hud, x, y, size, goal.icon);
+    if let Some(sign) = gd::sign(goal.id) {
+        super::hud::draw_sprite(hud, x + size * 0.5, y + size * 0.5, size * 0.62, &sign);
     }
 }
 

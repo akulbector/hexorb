@@ -28,17 +28,10 @@ pub const BEACON_EFFECTS: [Effect; 6] = [
     Effect::Sight,
 ];
 
-/// Icon drawn on each effect picture button.
+/// Icon drawn on each effect picture button: the same tonic picture that
+/// shows under the health bar while the effect lasts.
 pub fn effect_icon(effect: Effect) -> Item {
-    match effect {
-        Effect::Pace => craft::LEATHER_BOOTS,
-        Effect::Spring => craft::FEATHER,
-        Effect::Might => craft::IRON_SWORD,
-        Effect::Guard => craft::SHIELD,
-        Effect::Mend => craft::SUN_CAKE,
-        Effect::Sight => craft::LANTERN,
-        _ => craft::HEARTSPIRE,
-    }
+    craft::tonics::plain(effect)
 }
 
 /// Glowing block material used for the outer sleeve of a beacon's beam.
@@ -556,6 +549,13 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effect_buttons_show_the_tonic_that_shows_under_the_health_bar() {
+        for ef in BEACON_EFFECTS {
+            assert_eq!(effect_icon(ef).def().tonic.map(|t| (t.kind, t.thrown)), Some((ef, false)), "{ef:?}");
+        }
+    }
 
     fn build_pyramid(w: &mut World, t: u32, top_k: i32, tiers: i32, metal: Block) {
         for level in 1..=tiers {

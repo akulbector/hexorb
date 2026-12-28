@@ -1,5 +1,6 @@
 //! Callstones: creative items that call a creature, pictured by it.
 use super::*;
+use crate::defs::sprites::signs;
 
 /// Most faces a callstone picture draws; every model has far fewer.
 const PICTURE_FACES: usize = 96;
@@ -57,32 +58,64 @@ fn picture_faces(kind: Kind, faces: &mut [Face; PICTURE_FACES]) -> usize {
     n
 }
 
-/// A callstone's picture: its creature in a gold hexagon, drawn from the
-/// boxes of its own model, so its shape, colours and costume show.
+/// A model taller than this many times its width is cropped to its top.
+const TALL: f32 = 1.3;
+/// A cropped picture keeps this many widths of the model, from the top.
+const CROP: f32 = 1.15;
+
+/// A callstone's picture: its creature in a hexagon, drawn from the boxes
+/// of its own model, so its shape, colours and costume show. The hexagon is
+/// gold for a creature that leaves players alone and crimson for one that
+/// attacks. A tall creature shows only its head and shoulders, so the head
+/// is big enough to recognise.
 pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
     let (cx, cy) = (x + size * 0.5, y + size * 0.5);
-    hud.hex(cx, cy, size * 0.48, [1., 0.74, 0.31, 1.]);
+    hud.hex(cx, cy, size * 0.48, frame_colour(kind));
     hud.hex(cx, cy, size * 0.44, [0.07, 0.08, 0.11, 1.]);
     let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
     let n = picture_faces(kind, &mut faces);
-    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-    for (_, [l, r, b, t], _) in &faces[..n] {
-        (lo[0], hi[0], lo[1], hi[1]) = (lo[0].min(*l), hi[0].max(*r), lo[1].min(*b), hi[1].max(*t));
-    }
+    let (lo, hi) = window(kind, &faces[..n]);
     let scale = size * 0.72 / (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-3);
     let (mx, my) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5);
     for (_, [l, r, b, t], colour) in &faces[..n] {
+        if *t <= lo[1] {
+            continue;
+        }
         let (sl, sr) = (cx + (l - mx) * scale, cx + (r - mx) * scale);
-        let (st, sb) = (cy - (t - my) * scale, cy - (b - my) * scale);
+        let (st, sb) = (cy - (t - my) * scale, cy - (b.max(lo[1]) - my) * scale);
         hud.rect(sl, st, sr.max(sl + 1.), sb.max(st + 1.), *colour);
     }
-    // Distinct flask emblems for the two flask-themed creatures so they read
-    // clearly at 16x16 inventory size.
+    // A corner sign for creatures that look alike without one.
+    let (bx, by, bs) = (x + size * 0.56, y + size * 0.56, size * 0.4);
     match kind {
-        Kind::FlaskSteeper => draw_flask_badge(hud, x + size * 0.54, y + size * 0.44, size * 0.34, [0.96, 0.36, 0.56, 1.0], [1.0, 0.80, 0.88, 1.0]),
-        Kind::Murkbrewer => draw_flask_badge(hud, x + size * 0.52, y + size * 0.40, size * 0.38, [0.24, 0.86, 0.98, 1.0], [0.80, 0.98, 1.0, 1.0]),
+        Kind::FlaskSteeper => draw_flask_badge(hud, bx, by, bs, [0.96, 0.36, 0.56, 1.0], [1.0, 0.80, 0.88, 1.0]),
+        Kind::Murkbrewer => draw_flask_badge(hud, bx, by, bs, [0.24, 0.86, 0.98, 1.0], [0.80, 0.98, 1.0, 1.0]),
+        Kind::Hexreaver => super::hud::draw_sprite(hud, bx, by, bs, &signs::CLEAVER),
+        Kind::Slingraider => super::hud::draw_sprite(hud, bx, by, bs, &signs::SLING),
         _ => {}
     }
+}
+
+/// The part of the model a picture shows, as its lower left and upper
+/// right corners: all of it, or the top of a tall model.
+fn window(kind: Kind, faces: &[Face]) -> ([f32; 2], [f32; 2]) {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for (_, [l, r, b, t], _) in faces {
+        (lo[0], hi[0], lo[1], hi[1]) = (lo[0].min(*l), hi[0].max(*r), lo[1].min(*b), hi[1].max(*t));
+    }
+    let width = hi[0] - lo[0];
+    if hi[1] - lo[1] > width * TALL {
+        // the captain's banner rises above its head, so it keeps more
+        let keep = if kind == Kind::RaidCaptain { CROP * 1.5 } else { CROP };
+        lo[1] = hi[1] - width * keep;
+    }
+    (lo, hi)
+}
+
+/// The hexagon around a callstone's creature: crimson if it attacks
+/// players, gold if not.
+fn frame_colour(kind: Kind) -> [f32; 4] {
+    if kind.hostile() { [0.86, 0.16, 0.2, 1.] } else { [1., 0.74, 0.31, 1.] }
 }
 
 /// Draw a small readable glass flask emblem inside a callstone icon.
@@ -155,6 +188,28 @@ mod tests {
                     assert!(0.3 * r + 0.6 * g + 0.1 * b > 0.34);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn attackers_get_a_crimson_frame_and_tall_creatures_a_big_head() {
+        assert_ne!(frame_colour(Kind::Gloomstalker), frame_colour(Kind::Cow));
+        assert_eq!(frame_colour(Kind::Hexreaver), frame_colour(Kind::Gloomstalker));
+        assert_eq!(frame_colour(Kind::CordSpinner), frame_colour(Kind::Cow));
+        for kind in [Kind::Hexreaver, Kind::Slingraider, Kind::RaidCaptain, Kind::FlaskSteeper, Kind::CordSpinner] {
+            let mut hud = Hud::from_buf(Vec::new(), 800., 600.);
+            picture(&mut hud, 0., 0., 48., kind);
+            // every box stays inside the picture after the crop
+            for v in &hud.v {
+                let [px, py] = [(v.pos[0] + 1.) * 400., (1. - v.pos[1]) * 300.];
+                assert!((-0.01..=48.01).contains(&px) && (-0.01..=48.01).contains(&py), "{kind:?} draws outside");
+            }
+            // the picture shows only the top of the model, so the head is big
+            let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
+            let n = picture_faces(kind, &mut faces);
+            let (lo, hi) = window(kind, &faces[..n]);
+            let full = faces[..n].iter().fold(f32::MAX, |b, f| b.min(f.1[2]));
+            assert!(lo[1] > full && hi[1] - lo[1] <= (hi[0] - lo[0]) * CROP * 1.5 + 1e-4, "{kind:?} is not cropped");
         }
     }
 

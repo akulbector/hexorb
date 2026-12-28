@@ -18,6 +18,8 @@ mod food;
 mod gear;
 mod sea;
 mod signals;
+/// Corner signs; named through the module because some names match items.
+pub mod signs;
 mod tack;
 mod terrain;
 mod heart;

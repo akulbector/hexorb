@@ -7,7 +7,7 @@
 use super::blocks::{Block, BlockDef, Shape, Tick};
 use super::items::{ITEMS, Item};
 use super::looks::{Look, Pattern};
-use super::sprites::SIZE;
+use super::sprites::{SIZE, Sprite};
 use glam::Vec3;
 use std::sync::LazyLock;
 
@@ -21,19 +21,24 @@ pub fn pixels(item: Item) -> Option<&'static Pixels> {
     ICONS.get(item.0 as usize)?.as_ref()
 }
 
+/// The pixels of sprite `s`.
+pub fn sprite_pixels(s: &Sprite) -> Pixels {
+    let mut p = [[None; SIZE]; SIZE];
+    for (y, row) in p.iter_mut().enumerate() {
+        for (x, px) in row.iter_mut().enumerate() {
+            *px = s.pixel(x, y);
+        }
+    }
+    p
+}
+
 fn draw(item: Item) -> Option<Pixels> {
     let def = item.def();
     if def.summons.is_some() {
         return None;
     }
     if let Some(s) = def.sprite {
-        let mut p = [[None; SIZE]; SIZE];
-        for (y, row) in p.iter_mut().enumerate() {
-            for (x, px) in row.iter_mut().enumerate() {
-                *px = s.pixel(x, y);
-            }
-        }
-        return Some(p);
+        return Some(sprite_pixels(&s));
     }
     def.places.filter(|b| draws_as_column(*b)).map(column)
 }
