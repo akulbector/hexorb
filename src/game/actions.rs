@@ -21,6 +21,18 @@ pub(super) fn raycast(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u3
 /// The first block along the ray, the cell before it, and how far along
 /// the ray the block starts.
 pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:bool)->Option<(Cell,Option<Cell>,f32)>{
+    trace_until(world, origin, dir, max, hint, |b, cell| b != AIR && (!is_fluid(b) || (sources && world::is_source(world.voxel(cell.0, cell.1)))))
+}
+
+/// How far along the ray the first solid block is. Thin blocks such as
+/// rails, plates, wire and plants do not hide what stands on them.
+fn solid_distance(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<f32> {
+    trace_until(world, origin, dir, max, hint, |b, _| b.def().solid).map(|(_, _, d)| d)
+}
+
+/// The first cell along the ray whose block `stop` accepts, the cell before
+/// it, and the distance.
+fn trace_until(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32, stop: impl Fn(world::Block, Cell) -> bool) -> Option<(Cell, Option<Cell>, f32)> {
     let mut prev: Option<Cell> = None;
     let mut tile = hint;
     let mut t = 0.0;
@@ -30,8 +42,7 @@ pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:b
         let k = world.spec().layer_of_radius(p.length()).floor() as i32;
         let cell = (tile, k);
         if Some(cell) != prev {
-            let b = world.get(tile, k);
-            if b != AIR && (!is_fluid(b) || (sources && world::is_source(world.voxel(tile,k)))) {
+            if stop(world.get(tile, k), cell) {
                 return Some((cell, prev, t));
             }
             prev = Some(cell);
@@ -74,50 +85,71 @@ impl Game {
         let hit_reach = ATTACK_REACH * scale;
         let hit = if self.orbit { None } else { trace(&self.realm.world, eye, look, reach, self.player.body.tile, false) };
         self.target = hit.map(|(cell, before, _)| (cell, before));
-        // a creature or player is targeted only in front of the block's face,
-        // so none is reached through a window or a wall
-        let block_dist = hit.map(|(_, _, d)| d);
+        // a creature, player or vehicle is targeted only in front of the
+        // first solid block, so none is reached through a window or a wall,
+        // but one standing on a rail or plate is
+        let solid = if self.orbit { None } else { solid_distance(&self.realm.world, eye, look, reach.max(hit_reach + scale), self.player.body.tile) };
+        let in_front = |d: f32| solid.is_none_or(|bd| d < bd);
+        // the nearest of them, which wins the click over a block behind it
+        let mut nearest = f32::INFINITY;
         self.target_mob = if self.orbit {
             None
         } else {
             self.realm.mobs
                 .ray_hit(self.realm.world.spec(), eye, look, hit_reach)
-                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
-                .map(|(i, _)| i)
+                .filter(|(_, d)| in_front(*d))
+                .map(|(i, d)| {
+                    nearest = nearest.min(d);
+                    i
+                })
         };
         let keeper = self.keeper_ball().filter(|_| !self.orbit && self.target_mob.is_none() && self.realm.boss.k.awake());
         self.target_keeper = keeper.is_some_and(|(c, r)| {
             let t = (c - eye).dot(look);
-            (0.0..=hit_reach + r).contains(&t) && (eye + look * t - c).length() < r && block_dist.is_none_or(|bd| t < bd)
+            (0.0..=hit_reach + r).contains(&t) && (eye + look * t - c).length() < r && in_front(t)
         });
         self.target_raft = if self.orbit || self.target_mob.is_some() {
             None
         } else {
             self.realm.rafts
                 .ray_hit(self.realm.world.spec(), eye, look, hit_reach + 1.0 * scale)
-                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
-                .map(|(id, _)| id)
+                .filter(|(_, d)| in_front(*d))
+                .map(|(id, d)| {
+                    nearest = nearest.min(d);
+                    id
+                })
         };
         self.target_cart = if self.orbit || self.target_mob.is_some() || self.target_raft.is_some() {
             None
         } else {
             self.realm.carts
                 .ray_hit(self.realm.world.spec(), eye, look, hit_reach + 0.8 * scale)
-                .filter(|(_, d)| block_dist.is_none_or(|bd| *d < bd))
-                .map(|(id, _)| id)
+                .filter(|(_, d)| in_front(*d))
+                .map(|(id, d)| {
+                    nearest = nearest.min(d);
+                    id
+                })
         };
         self.target_player = None;
         if self.pvp && !self.orbit && self.target_mob.is_none() {
             let mut best: Option<(u16, f32)> = None;
             for r in &self.remotes {
                 if let Some(d) = mobs::ray_hits_figure(self.realm.world.spec(), eye, look, hit_reach, r.feet, r.up)
-                    && block_dist.is_none_or(|bd| d < bd)
+                    && in_front(d)
                     && best.is_none_or(|b| d < b.1)
                 {
                     best = Some((r.id, d));
                 }
             }
+            if let Some((_, d)) = best {
+                nearest = nearest.min(d);
+            }
             self.target_player = best.map(|b| b.0);
+        }
+        // one of them under the crosshair wins the click over any block,
+        // such as the rail it stands on
+        if nearest < f32::INFINITY {
+            self.target = None;
         }
     }
 
@@ -415,14 +447,19 @@ impl Game {
     }
 
     /// Place `block` from held `item` in cell `cell`, unless something is in the way.
-    fn place_at(&mut self, cell: (u32, i32), block: world::Voxel, item: craft::Item) {
-        if self.player.body.intersects_cell(&self.realm.world, cell.0, cell.1) {
+    pub(super) fn place_at(&mut self, cell: (u32, i32), block: world::Voxel, item: craft::Item) {
+        // thin blocks such as rails, wire and plates go under anyone standing there
+        let solid = block.block().def().solid;
+        let w = &self.realm.world;
+        if solid && self.player.body.intersects_cell(w, cell.0, cell.1) {
             self.say_failed("Cannot place here");
             self.smoke_note(|| "place: cell overlaps player".into());
-        } else if self.realm.mobs.list.iter().any(|m| m.body.intersects_cell(&self.realm.world, cell.0, cell.1)) {
+        } else if solid && self.realm.mobs.list.iter().any(|m| m.body.intersects_cell(w, cell.0, cell.1)) {
             self.say_failed("Creature blocking");
-        } else if self.remotes.iter().any(|r| r.body(&self.realm.world).intersects_cell(&self.realm.world, cell.0, cell.1)) {
+        } else if solid && self.remotes.iter().any(|r| r.body(w).intersects_cell(w, cell.0, cell.1)) {
             self.say_failed("Player blocking");
+        } else if solid && self.realm.carts.list.iter().any(|c| c.body.intersects_cell(w, cell.0, cell.1)) {
+            self.say_failed("Cart blocking");
         } else if self.lost_reason().is_some() {
             self.say("Disconnected");
         } else if self.creative || self.inv.take_from_slot(self.hotbar, 1).is_some() {

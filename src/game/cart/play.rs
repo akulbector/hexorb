@@ -152,7 +152,12 @@ impl Game {
             }
             return true;
         }
-        let fwd = if input.forward > 0.1 { 1i8 } else if input.forward < -0.1 { -1 } else { 0 };
+        // W rolls the cart along the rail the way the rider looks and S the
+        // other way: steering against the cart's heading brakes it, then
+        // turns it round once it is slow
+        let key = if input.forward > 0.1 { 1.0 } else if input.forward < -0.1 { -1.0 } else { 0.0 };
+        let along = self.player.heading.dot(self.realm.carts.list[ci].heading);
+        let fwd = if key == 0.0 { 0i8 } else if along.abs() < 0.1 || key * along > 0.0 { 1 } else { -1 };
         let id = self.realm.carts.list[ci].id;
         if let Role::Guest(g) = &mut self.role {
             if self.sim_steps.is_multiple_of(lan::SEND_EVERY) {
@@ -518,5 +523,69 @@ mod tests {
         );
         let mob = &g.realm.mobs.list[g.realm.mobs.index_of(mid).unwrap()];
         assert!(g.realm.world.spec().blocks_between(cart.body.dir, mob.body.dir) < 0.05);
+    }
+
+    /// A rider on a straight run of plain track at the steps `step_riding_cart`
+    /// and `update_carts` take in play.
+    fn ride(g: &mut Game, forward: f32, steps: usize) {
+        let input = Input { forward, ..Input::none() };
+        for _ in 0..steps {
+            g.step_riding_cart(&input, STEP);
+            g.update_carts(STEP);
+        }
+    }
+
+    #[test]
+    fn a_rider_rolls_the_cart_the_way_they_look_on_plain_track() {
+        let (mut g, tiles) = rail_line_game(12);
+        let east = (g.realm.world.grid.center(tiles[6]) - g.realm.world.grid.center(tiles[5])).normalize();
+        // the cart faces west, the rider looks east
+        let id = g.realm.carts.spawn(&g.realm.world, CartKind::Ride, g.realm.world.grid.center(tiles[5]), 51.08, -east);
+        g.realm.carts.by_id_mut(id).unwrap().rider_player = Some(g.local_player_id());
+        g.player.heading = east;
+        ride(&mut g, 1.0, 90);
+        let at = |g: &Game| tiles.iter().position(|&t| t == g.realm.carts.by_id(id).unwrap().body.tile).unwrap();
+        assert!(at(&g) > 5, "W rolled the cart east (at {})", at(&g));
+        // coasting slows it, and S takes it back west
+        ride(&mut g, -1.0, 240);
+        assert!(at(&g) < 5, "S rolled the cart west (at {})", at(&g));
+    }
+
+    #[test]
+    fn a_cart_on_a_rail_wins_the_click_and_keeps_its_space() {
+        for kind in [CartKind::Ride, CartKind::Crate, CartKind::Fuel] {
+            let (mut g, tiles) = rail_line_game(8);
+            let east = (g.realm.world.grid.center(tiles[4]) - g.realm.world.grid.center(tiles[3])).normalize();
+            let id = g.realm.carts.spawn(&g.realm.world, kind, g.realm.world.grid.center(tiles[4]), 51.08, east);
+            for (from, aim) in [(2, 0.36), (2, 0.1), (3, 0.3)] {
+                g.player = Player::new(&g.realm.world, g.realm.world.grid.center(tiles[from]), 51.01);
+                let at = g.realm.carts.by_id(id).unwrap().body.world_at(g.realm.world.spec(), aim);
+                g.look_at(at);
+                g.update_targets();
+                assert_eq!(g.target_cart, Some(id), "{kind:?} from tile {from} aimed {aim} up");
+                assert!(g.target.is_none(), "the rail under the {kind:?} is not targeted");
+            }
+            // a solid block cannot go where the cart is; a rail can
+            let before = g.realm.world.get(tiles[4], 52);
+            g.inv.add(craft::PLANKS, 4);
+            g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::PLANKS).unwrap();
+            g.place_at((tiles[4], 51), world::Voxel::new(world::PLANKS, 0), craft::PLANKS);
+            assert!(rail::is_rail(g.realm.world.get(tiles[4], 51)), "planks went into the {kind:?}");
+            assert_eq!(g.realm.world.get(tiles[4], 52), before);
+        }
+    }
+
+    #[test]
+    fn a_rail_can_be_laid_under_a_seated_rider() {
+        let (mut g, tiles) = rail_line_game(6);
+        let east = (g.realm.world.grid.center(tiles[3]) - g.realm.world.grid.center(tiles[2])).normalize();
+        let id = g.realm.carts.spawn(&g.realm.world, CartKind::Ride, g.realm.world.grid.center(tiles[3]), 51.08, east);
+        g.realm.carts.by_id_mut(id).unwrap().rider_player = Some(g.local_player_id());
+        ride(&mut g, 0.0, 1);
+        g.realm.world.set_edit(tiles[3], 51, world::AIR);
+        g.inv.add(craft::TRACK_RAIL, 4);
+        g.hotbar = (0..9).find(|&i| g.inv.hotbar_item(i) == craft::TRACK_RAIL).unwrap();
+        g.place_at((tiles[3], 51), world::Voxel::new(world::TRACK_RAIL, 0), craft::TRACK_RAIL);
+        assert!(rail::is_rail(g.realm.world.get(tiles[3], 51)), "the rider blocked the rail");
     }
 }
