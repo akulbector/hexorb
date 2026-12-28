@@ -116,7 +116,10 @@ impl Mobs {
             self.try_spawn_water(world, player, t, dir, rules, safe);
             return;
         }
-        let hostile = if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
+        let local = underground.then(|| cave_floor(world, t, player.y as i32))
+            .flatten().and_then(|y| world::caverns::resident(world.get(t, y as i32 - 1)))
+            .filter(|_| self.rand() < 0.62);
+        let hostile = if let Some(kind) = local { kind.hostile() } else if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
             let max_h = if in_mine { MAX_HOSTILE + 2 } else { MAX_HOSTILE };
             (max_h, rules.hostile && !safe && !rules.homes.iter().any(|&h| world.spec().blocks_between(h, dir) < HOME_CLEAR))
@@ -134,6 +137,7 @@ impl Mobs {
         };
         let biome = world.biome(t);
         let mut candidates = Kind::ALL.iter().copied().filter(|k| {
+            if let Some(kind) = local { return *k == kind; }
             let d = k.def();
             d.habitat == habitat && k.hostile() == hostile && (underground || d.biomes.is_empty() || d.biomes.contains(&biome))
         });

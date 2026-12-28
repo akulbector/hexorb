@@ -344,6 +344,8 @@ impl Game {
                 // The guest reports a pose every three steps. Keep the previous
                 // descent speed for landings that occur between reports.
                 body.vy = (y-prev.y) / (SEND_EVERY as f32 * crate::game::STEP);
+                let shift = dir - prev.dir;
+                body.vel = shift * world.spec().r_sea / (SEND_EVERY as f32 * crate::game::STEP);
                 if body.on_ground && prev.vy < -11. && !flag_set(p.flags,FLY_BIT)
                     && !flag_set(p.flags,WATER_BIT) && prev.dir.dot(dir)>0.999 {
                     self.realm.world.trample(body.tile,ground);
@@ -438,6 +440,10 @@ impl Game {
                     if let Some(done) = self.realm.use_kinchest(self.creative, &mut c.inv, slot as usize, body, at, mobs::owner_key(&c.name)) {
                         if done == crate::game::kinchest::Kined::Dyed { redyed = Some(at); }
                         notice = done.message().map(Into::into);
+                    } else if c.inv.hotbar_item(slot as usize) == craft::POOLSKIP_PAIL {
+                        if self.realm.summon(Kind::Poolskip, body, at) {
+                            c.inv.replace_single(slot as usize, craft::BUCKET);
+                        }
                     } else if let Some(kind) = c.inv.hotbar_item(slot as usize).def().summons {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)

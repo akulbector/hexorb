@@ -207,3 +207,24 @@ fn overlapping_animals_select_the_body_nearest_the_crosshair_ray() {
     let aim_cow = (cow_mid - eye).normalize();
     assert_eq!(mobs.ray_hit(&world, 0.0, eye, aim_cow, 6.0).map(|(i, _)| i), Some(cow));
 }
+
+#[test]
+fn stilljaw_hears_running_and_thrown_items_but_ignores_quiet_steps() {
+    let w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 24);
+    let dir = w.grid.center(100);
+    let mut player = Body::new(&w, w.spec().along(dir, 0., 5.), 25., 0.3, 1.8);
+    let mut mobs = Mobs::new(9);
+    let i = mobs.spawn(&w, Kind::Stilljaw, dir, 25.);
+    let step = |a: &mut Mobs, p: &Body| {
+        a.update_safe(&w, &[p], &[0.], -dir, &Spawning::OFF, 1./60.);
+    };
+    player.vel = crate::planet::tangent_frame(player.dir).0 * 1.25;
+    step(&mut mobs,&player);
+    assert!(mobs.list[i].body.vel.length() < 0.1);
+    player.vel *= 4.;
+    step(&mut mobs,&player);
+    assert!(mobs.list[i].state.heading.dot(toward(dir, player.dir)) > 0.9);
+    mobs.vibrations.push((w.spec().along(dir, std::f32::consts::PI, 4.),25.));
+    step(&mut mobs,&player);
+    assert!(mobs.list[i].state.heading.dot(toward(dir, player.dir)) < -0.9);
+}

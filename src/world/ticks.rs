@@ -81,7 +81,23 @@ impl World {
         }
     }
 
-    /// When cell `i`'s scheduled tick is due, if it has one.
+    /// Natural growths start ticking only when someone explores their cave.
+    pub fn wake_cavern(&mut self, t: u32, feet: i32) -> Option<Vec3> {
+        let mut drip = None;
+        for y in (feet-3).max(2)..=(feet+7).min(self.spec().layers-2) {
+            let v = self.voxel(t,y);
+            if matches!(v.block().def().tick, Some((_,_,Tick::Cave))) {
+                let i = self.cell_index(t,y);
+                if !self.ticks.pending.contains_key(&i) { self.schedule(i,v); }
+                if v.block() == ROOF_FANG && self.get(t,y-1) == AIR {
+                    drip = Some(self.grid.center(t) * self.spec().radius(y as f32));
+                }
+            }
+        }
+        drip
+    }
+
+    /// When cell i's scheduled tick is due, if it has one.
     #[cfg(test)]
     pub fn tick_due(&self, i: Cell) -> Option<u64> {
         self.ticks.pending.get(&i).copied()
@@ -120,6 +136,7 @@ impl World {
                 continue;
             }
             match op {
+                Tick::Cave => self.grow_cavern(t, k, v.block()),
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
                 Tick::Tree(_) => {

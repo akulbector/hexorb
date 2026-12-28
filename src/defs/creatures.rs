@@ -5,6 +5,7 @@ use super::{biomes::*, items::{tonics::Tonic, *}, looks::*, shots::Shot};
 use crate::sound::Sfx;
 
 mod bee;
+mod caverns;
 mod folk;
 mod raiders;
 mod sea;
@@ -55,6 +56,7 @@ pub enum Behaviour {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Habitat {
+    Cavern,
     DayGrass,
     Court,
     NightOrCave,
@@ -700,6 +702,10 @@ creatures! {
     37 RaidCaptain raiders::RAID_CAPTAIN;
     38 Wayfarer folk::WAYFARER;
     39 Haulhorn folk::HAULHORN;
+    40 Poolskip caverns::POOLSKIP;
+    41 Limecrawler caverns::LIMECRAWLER;
+    42 Chimewing caverns::CHIMEWING;
+    43 Stilljaw caverns::STILLJAW;
 }
 
 /// The burst tonic a murkbrewer throws.

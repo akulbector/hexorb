@@ -82,7 +82,11 @@ impl Terrain {
             };
             col[k as usize] = b.into();
         }
-        self.caves.carve_column(d, eff_h, cave_max_k, col)
+        let sample = self.caves.carve_column(d, eff_h, cave_max_k, col);
+        if gen_version >= 15 && sample != 0 {
+            caverns::dress(col, sb, sample as usize, eff_h, d);
+        }
+        sample
     }
 }
 

@@ -145,6 +145,7 @@ pub enum MobEvent {
 }
 
 pub struct Mobs {
+    pub vibrations: Vec<(Vec3, f32)>,
     pub ignore_players: bool,
     pub held:[crate::craft::Item;crate::net::MAX_PLAYERS],
     /// the bond key of each player passed to `update_safe`, in order
@@ -195,6 +196,7 @@ fn kin_near(spec: &PlanetSpec, places: &[(Kind, Vec3)], i: usize) -> Option<Vec3
 }
 
 struct StepCtx<'a> {
+    vibrations: &'a [(Vec3, f32)],
     ignore_players: bool,
     keys: &'a [OwnerKey],
     gathered: &'a companion::Gathered,
@@ -226,7 +228,9 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             target = j;
             dist = d;
         }
-        if !ctx.ignore_players && !hidden(j) && prey.is_none_or(|(_, pd)| d < pd) {
+        let audible = m.state.kind != Kind::Stilljaw || ((p.y - m.body.y).abs() < 5.
+            && (p.vel.length() > 2.1 || p.vy.abs() > 3.));
+        if audible && !ctx.ignore_players && !hidden(j) && prey.is_none_or(|(_, pd)| d < pd) {
             prey = Some((j, d));
         }
     }
@@ -257,6 +261,16 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             } else {0.}
         }
         Behaviour::Wander => m.follow(ctx).unwrap_or_else(||ai::wander(m,ctx.world,player,r)),
+        Behaviour::Chase if m.state.kind == Kind::Stilljaw && ctx.vibrations.iter().any(|&(dir,y)| {
+            if (m.body.y-y).abs() > 5. || ctx.world.spec().blocks_between(m.body.dir,dir) > 16. { return false; }
+            m.state.heading = toward(m.body.dir,dir);
+            m.state.charge = 0.;
+            true
+        }) => def.speed,
+        Behaviour::Chase if m.state.kind == Kind::Stilljaw && prey.is_none() => {
+            m.state.charge = 0.;
+            0.
+        }
         Behaviour::Chase => ai::chase(ctx.world.spec(), m, ctx.players, prey, r, dt, events),
         Behaviour::Plod => plod::step(m, &s, events),
         Behaviour::Ambush => ambush::step(m, &s, events),
@@ -368,6 +382,7 @@ impl Mobs {
     pub fn new(seed: u64) -> Mobs {
         Mobs {
             ignore_players: false,
+            vibrations: Vec::new(),
             held:[crate::craft::NOTHING;crate::net::MAX_PLAYERS],
             keys: [0; crate::net::MAX_PLAYERS],
             ids: [0; crate::net::MAX_PLAYERS],
@@ -532,7 +547,8 @@ impl Mobs {
         let mut bites = std::mem::take(&mut self.bites);
         let (held, keys, ids) = (self.held, self.keys, self.ids);
         self.settle_mounts(&ids[..players.len()], &keys[..players.len()]);
-        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, foul: self.foul, dt };
+        let vibrations = std::mem::take(&mut self.vibrations);
+        let ctx = StepCtx { vibrations: &vibrations, ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, foul: self.foul, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             let before = events.len();
@@ -544,6 +560,7 @@ impl Mobs {
                 }
             }
         }
+        self.vibrations = vibrations;
         for (id, blow) in bites.drain(..) {
             if let Some(j) = self.index_of(id) {
                 self.strike(world.spec(), j, &blow);

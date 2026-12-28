@@ -26,6 +26,7 @@ mod signals;
 pub mod signs;
 pub mod effects;
 pub mod portraits;
+pub mod caverns;
 mod tack;
 mod terrain;
 mod heart;

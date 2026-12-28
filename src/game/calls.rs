@@ -111,8 +111,9 @@ fn window(kind: Kind, faces: &[Face]) -> ([f32; 2], [f32; 2]) {
 
 impl Game {
     pub(super) fn use_callstone(&mut self) -> bool {
-        let Some(kind) = self.held().def().summons else { return false };
-        if !self.creative { return true; }
+        let pail = self.held() == craft::POOLSKIP_PAIL;
+        let Some(kind) = self.held().def().summons.or(pail.then_some(Kind::Poolskip)) else { return false };
+        if !self.creative && !pail { return true; }
         if let Some((_, Some(at))) = self.target {
             if self.role.is_guest() {
                 self.send_inv_action(crate::net::InvAction::Use {
@@ -121,6 +122,7 @@ impl Game {
                 return true;
             }
             if self.realm.summon(kind, &self.player.body, at) {
+                if pail { self.inv.replace_single(self.hotbar, craft::BUCKET); }
                 self.audio.play(Sfx::Place);
                 return true;
             }

@@ -163,6 +163,14 @@ A **Wayfarer**, a Hexfolk trader in a wide hat, visits every three to five days,
 
 The host saves courts, discovered courts (`known_courts`) and personal standing in world folders (version 8, also reads versions 6 and 7). Unloaded residents wait with their region. On return they resume from saved positions and choose duties for the current daylight and weather. Each court raises a tall banner spire visible across distant terrain, and once you come within sight of a court it is marked in gold on your wayglass and synced on LAN.
 
+### Caves
+
+New surface worlds use generator 15. Below meadows, pines and fens, Rainmoss lines wet caves. Lantern vines drop pool pods. Use a copper bucket on a Poolskip, then aim at open ground to release it.
+
+In drier caves, Limecrawlers move among dripping limestone fangs. The points lengthen slowly. Falling on a floor fang hurts. Under Prism Reach and at layers 27 through 33, Chimewings live on purple choir seeds. Leave the seed in place for more crystals. Walking on crystals rings a note.
+
+At layer 26 and below, Hush felt spreads across bare stone. Its blind Stilljaw hears running and jumping. Hold Shift to walk quietly, or toss an item with Q to draw it away. Some deep vaults are broken halls with three caches.
+
 ### Delving wells
 
 A well leads down to Cinderdeep and back. Build a ring of six wellstone (five round a pentagon tile) on the tiles round one open tile with solid ground under it. Wellstone is half-height so you can walk straight into a lit well from any side without jumping, and generated wells lay a step apron on low ground outside the rim. Wellstone is two stone, a corestone and a glimmer, which makes two. Rare ruined wells on the surface, paved in brick, still have four of their six stones. Once a court's crown is raised, its glimmer request turns into a delving bell for two corestone. Hold the bell and right-click the ring or the ground in its middle: the bell is used up and the middle fills with glowing light. A ring with a gap says how many stones it needs. Step into the light to sink through it. Rings close in over the screen, and after about two seconds you stand in a lit well in the other realm, which is built on dry, level ground the first time anyone goes through. After that each of the two wells leads to the other. Breaking a ring stone puts the well out; a new bell lights it again and it keeps its partner. In a LAN game guests light and use wells too, and players can be in different realms at once; a guest who left from Cinderdeep comes back there. A wayglass (seam crystal, glass and a shard stalk) shows a mark at the top of the screen while held, left or right of centre as the nearest well in the loaded land lies.
@@ -213,7 +221,7 @@ Hex rails auto-join across all six directions into straight runs, gentle curves,
 
 ## Playing on a LAN
 
-Both computers must be on the same local network and run the same version of the game (network protocol 41). New worlds use world generator 14 and save as HEXW0013.
+Both computers must be on the same local network and run the same version of the game (network protocol 42). New worlds use world generator 15 and save as HEXW0013.
 
 1. One player picks **Host LAN**. Open **H** for the address and player list.
 2. The other picks **Join LAN** and chooses the game from the list. If the list stays empty, type the host's address.

@@ -255,8 +255,10 @@ impl Game {
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
             self.realm.world.trample(p.tile, p.y.floor() as i32 - 1);
         }
-        if p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -17.0 {
-            self.hurt((-vy_before - 17.0) * 0.6, None);
+        if p.on_ground && !p.in_water && !was_in_water && !self.player.flying {
+            let spike = self.realm.world.get(p.tile, p.y.floor() as i32) == world::FLOOR_FANG;
+            let threshold = if spike { 6. } else { 17. };
+            if vy_before < -threshold { self.hurt((-vy_before - threshold) * 0.6, None); }
         }
         if self.player.body.in_water && !was_in_water && vy_before < -3.0 {
             self.audio.play(Sfx::Splash);
@@ -342,6 +344,18 @@ impl Game {
             }
         }
         let changed_before = self.realm.world.changed.len();
+        if self.sim_steps.is_multiple_of(30) {
+            for body in &bodies {
+                if body.y > self.realm.world.surface_height(body.tile) as f32 - 2. { continue; }
+                let w = &mut self.realm.world;
+                let ring = (self.sim_steps / 30 % 7) as usize;
+                for t in w.grid.ring(body.tile, ring) {
+                    if w.is_loaded(t) && let Some(pos) = w.wake_cavern(t, body.y as i32) {
+                        self.particles.emit(crate::particles::ParticleKind::Rain, pos, None, self.settings.particles, t);
+                    }
+                }
+            }
+        }
         let mobs = &self.realm.mobs.list;
         self.realm.world.tick_blocks_checked(&near[..n], |w, t, k| {
             !bodies.iter().any(|b| w.sapling_blocks_body(t, k, b))
@@ -429,6 +443,9 @@ impl Game {
             self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&mut self.realm.storage,&bodies[..count],(daylight,self.realm.weather.wet),dt);
         }
         self.realm.mobs.ignore_players = self.creative;
+        self.realm.mobs.vibrations.clear();
+        self.realm.mobs.vibrations.extend(self.realm.drops.list.iter()
+            .filter(|d| d.state.age < 2.5).map(|d| (d.body.dir, d.body.y)));
         self.realm.mobs.rafts.clear();
         self.realm.mobs.rafts.extend(self.realm.rafts.list.iter().map(|r| r.body.dir));
         if self.creative { safe.fill(0.0); }
@@ -505,7 +522,11 @@ impl Game {
         if self.player.stride > 1.7 {
             self.player.stride = 0.0;
             let below = self.realm.world.get(self.player.body.tile, self.player.body.y.floor() as i32 - 1);
-            self.audio.play(Sfx::Step(below.def().sound.brightness()));
+            match below {
+                world::CHOIR_CRYSTAL => self.audio.play(Sfx::Chime(0.7, (self.player.body.tile % 8) as u8)),
+                world::HUSH_FELT => {}
+                _ => self.audio.play(Sfx::Step(below.def().sound.brightness())),
+            }
             if !self.orbit && below != AIR && !is_fluid(below) {
                 let pos = self.player.body.world_at(self.realm.world.spec(), 0.08);
                 self.particles.emit(

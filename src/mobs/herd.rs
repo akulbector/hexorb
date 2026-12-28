@@ -91,6 +91,7 @@ impl Mob {
         let catchable = d.behaviour == Behaviour::Swim(crate::defs::creatures::SwimRole::School)
             && matches!(held, NOTHING | crate::craft::LINE | crate::craft::BUCKET);
         catchable
+            || (self.state.kind == Kind::Poolskip && held == crate::craft::BUCKET)
             || self.state.kind.lure() == Some(held)
             || d.farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held))
             || d.tame.as_ref().is_some_and(|t| t.food == held)
@@ -135,6 +136,11 @@ impl Mobs {
         }
         let m = &mut self.list[i];
         let held = inv.hotbar_item(slot);
+        if kind == Kind::Poolskip && held == crate::craft::BUCKET {
+            inv.replace_single(slot, crate::craft::POOLSKIP_PAIL);
+            m.state.alive = false;
+            return true;
+        }
         if kind.def().behaviour == Behaviour::Swim(crate::defs::creatures::SwimRole::School)
             && matches!(held, NOTHING | crate::craft::LINE | crate::craft::BUCKET)
         {
@@ -279,6 +285,21 @@ mod tests {
         }
         w.0[..4].copy_from_slice(&f32::NAN.to_le_bytes());
         assert!(Herd::read(&mut R::new(&w.0)).is_err());
+    }
+
+    #[test]
+    fn a_poolskip_fits_in_a_single_copper_bucket() {
+        let w = World::flat(crate::planet::Grid::new(crate::planet::PlanetSpec::new(40)), 44);
+        let dir = w.grid.center(100);
+        let p = Body::new(&w, dir, 45., 0.3, 1.8);
+        let mut mobs = Mobs::new(9);
+        let i = mobs.spawn(&w, Kind::Poolskip, dir, 45.);
+        let id = mobs.list[i].id;
+        let mut inv = Inventory::new();
+        inv.add(crate::craft::BUCKET, 1);
+        assert!(mobs.tend(&w, &mut inv, 0, &p, id, 0));
+        assert!(!mobs.list[i].state.alive);
+        assert_eq!(inv.hotbar_item(0), crate::craft::POOLSKIP_PAIL);
     }
 
     #[test]

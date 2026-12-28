@@ -692,6 +692,8 @@ impl Player {
             swim_speed
         } else if self.gliding {
             GLIDE_SPEED + 7.0 * dive_angle
+        } else if input.down {
+            1.25
         } else if input.sprint {
             SPRINT_SPEED
         } else {

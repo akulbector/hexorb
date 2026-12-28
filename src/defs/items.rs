@@ -772,26 +772,21 @@ items! {
     480 QUAKE_TUSK quake::QUAKE_TUSK;
     481 QUAKEPICK quake::QUAKEPICK;
     482 PLACE_QUAKESTONE_LIT quake::PLACE_QUAKESTONE_LIT;
+    483 RAINMOSS block_item("Rainmoss", blocks::RAINMOSS);
+    484 LANTERN_VINE pictured(block_item("Lantern vine", blocks::LANTERN_VINE), sp::caverns::LANTERN_VINE);
+    485 LIME_SHELF block_item("Lime shelf", blocks::LIME_SHELF);
+    486 ROOF_FANG pictured(block_item("Roof fang", blocks::ROOF_FANG), sp::caverns::ROOF_FANG);
+    487 FLOOR_FANG pictured(block_item("Floor fang", blocks::FLOOR_FANG), sp::caverns::FLOOR_FANG);
+    488 CHOIR_SEED block_item("Choir seed", blocks::CHOIR_SEED);
+    489 CHOIR_CRYSTAL pictured(block_item("Choir crystal", blocks::CHOIR_CRYSTAL), sp::caverns::CHOIR_CRYSTAL);
+    490 HUSH_FELT block_item("Hush felt", blocks::HUSH_FELT);
+    491 HUSH_FROND pictured(block_item("Hush frond", blocks::HUSH_FROND), sp::caverns::HUSH_FROND);
+    492 POOLSKIP_PAIL ItemDef { name: "Poolskip pail", max_stack: 1, model: Model::Ingot(COPPER_COLOUR), sprite: Some(sp::caverns::PAIL), ..PLAIN };
+    493 CALL_POOLSKIP call("Poolskip callstone", Kind::Poolskip);
+    494 CALL_LIMECRAWLER call("Limecrawler callstone", Kind::Limecrawler);
+    495 CALL_CHIMEWING call("Chimewing callstone", Kind::Chimewing);
+    496 CALL_STILLJAW call("Stilljaw callstone", Kind::Stilljaw);
 }
 
-const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
-const KEY_COLOUR: [f32; 3] = [0.96, 0.80, 0.40];
-const SAIL_COLOUR: [f32; 3] = [0.90, 0.88, 0.98];
-
-pub const GOODS: [(Item, Item); 6] = [
-    (WOOL, LOOP_LINE),
-    (SEEDS, SUN_CAKE),
-    (GLASS, STAR_PICK),
-    (RAW_MEAT, FOG_ROLL),
-    (SUNPETAL, PETAL_CAP),
-    (RAW_COPPER, FORK_AXE),
-];
-
-/// What a flask steeper takes as its work material and the tonic it sells
-/// for it. Each steeper keeps to one row, picked by its id
-/// (`game::barter`).
-pub const STEEPED: [(Item, Item); 3] = [
-    (SKYBELL, tonics::plain(crate::effects::Effect::Pace)),
-    (ROOT, tonics::plain(crate::effects::Effect::Mend)),
-    (CINDER, tonics::plain(crate::effects::Effect::Might)),
-];
+mod goods;
+pub use goods::*;

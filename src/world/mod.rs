@@ -5,6 +5,7 @@ use glam::Vec3;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub mod caves;
+pub mod caverns;
 pub mod core;
 pub mod climate;
 pub mod flora;

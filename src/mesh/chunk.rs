@@ -1,5 +1,6 @@
 //! Meshing the cells of one chunk.
 
+use crate::world;
 use super::light::{self as vl, corner, occlusion};
 use super::*;
 use crate::world::light::{Light, OPEN_SKY};
@@ -521,7 +522,7 @@ fn emit_egg(c: &CellMeshCtx<'_>, out: &mut Vec<Vertex>) {
 
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     let v = c.world.voxel(c.t, c.k);
-    let height = if v.block() == crate::world::KELP {
+    let height = if matches!(v.block(), crate::world::KELP | crate::world::LANTERN_VINE) {
         1.0
     } else if matches!(v.block().def().tick, Some((_, _, crate::defs::Tick::Grow { .. }))) {
         0.24 + 0.24 * v.state().min(3) as f32
@@ -633,6 +634,18 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 hive_look(b, cell.state())
             };
             let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m, rb, rt, ao_ok: fluid_top.is_none() };
+            if matches!(b, world::ROOF_FANG | world::FLOOR_FANG) {
+                let (base, tip) = if b == world::ROOF_FANG { (rt, rb) } else { (rb, rt) };
+                let dir = world.grid.center(t);
+                let light = ctx.own_light();
+                for j in 0..n {
+                    let a = dir.lerp(ctx.cs[j], 0.55).normalize();
+                    let b = dir.lerp(ctx.cs[(j+1)%n], 0.55).normalize();
+                    let q = [a*base, b*base, dir.lerp(b,0.05)*tip, dir.lerp(a,0.05)*tip];
+                    emit_quad(&mut out.opaque, q.map(|p| vert_packed(p,0,world::LIME_SHELF.material(),2,3,light)), a+b-dir*2.);
+                }
+                continue;
+            }
             if b.def().display == Some(crate::defs::blocks::Display::Pot) {
                 display::emit_pot(&ctx, cell.state(), &mut out.opaque, &mut out.cutout);
                 continue;

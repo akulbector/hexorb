@@ -55,6 +55,7 @@ impl Sound {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Tick {
+    Cave,
     /// dirt turns to grass beside grass where it has light
     Spread,
     /// grass turns to dirt under a block that stops light
@@ -327,6 +328,7 @@ const fn furrow(name: &'static str, colour: [f32;3]) -> BlockDef {
 use super::biomes;
 
 mod bees;
+mod caverns;
 mod building;
 mod compost;
 pub use compost::*;
@@ -586,6 +588,15 @@ blocks! {
     236 KINCHEST_BLACK handy::kinchest("Black kinchest");
     237 QUAKESTONE realms::ROW_QUAKESTONE;
     238 QUAKESTONE_LIT realms::ROW_QUAKESTONE_LIT;
+    239 RAINMOSS caverns::RAINMOSS;
+    240 LANTERN_VINE caverns::LANTERN_VINE;
+    241 LIME_SHELF caverns::LIME_SHELF;
+    242 ROOF_FANG caverns::ROOF_FANG;
+    243 FLOOR_FANG caverns::FLOOR_FANG;
+    244 CHOIR_SEED caverns::CHOIR_SEED;
+    245 CHOIR_CRYSTAL caverns::CHOIR_CRYSTAL;
+    246 HUSH_FELT caverns::HUSH_FELT;
+    247 HUSH_FROND caverns::HUSH_FROND;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
