@@ -4,6 +4,7 @@
 //! projectile table in `defs::shots`.
 use super::actions::trace;
 use super::*;
+use glam::Quat;
 use crate::craft::Inventory;
 use crate::defs::shots::Shot;
 use crate::net::{NetEntity, R, W};
@@ -40,6 +41,10 @@ pub struct Flying {
     pub damage: f32,
     pub age: f32,
     pub impact: Option<Impact>,
+    pub pierce: u8,
+    pub hit_mobs: Vec<u32>,
+    pub no_stick: bool,
+    pub spear: Option<craft::Stack>,
 }
 
 /// What a projectile ran into.
@@ -112,6 +117,10 @@ impl Shots {
             age: 0.0,
             tonic: None,
             impact: None,
+            pierce: 0,
+            hit_mobs: Vec::new(),
+            no_stick: false,
+            spear: None,
         });
         self.list.last_mut().unwrap()
     }
@@ -140,6 +149,10 @@ impl Shots {
             let h = s.kind.def().size * block_size(spec, s.pos);
             if s.kind.def().arrow.is_some() {
                 s.draw_arrow(out, fwd, side, h);
+                continue;
+            }
+            if s.kind == Shot::Spear {
+                s.draw_spear(out, fwd, side, h);
                 continue;
             }
             mesh::push_cube(out, s.pos, [fwd * h * 1.3, side.cross(fwd) * h, side * h], s.kind.def().look);
@@ -200,7 +213,7 @@ fn first_hit(world: &World, mobs: &Mobs, to: &Targets, s: &Flying, dir: Vec3, le
         keep(distance, Struck::Terrain);
     }
     for (i, m) in mobs.list.iter().enumerate() {
-        if s.owner == Owner::Creature(m.id) {
+        if s.owner == Owner::Creature(m.id) || s.hit_mobs.contains(&m.id) {
             continue;
         }
         if let Some(d) = mobs.ray_dist(world.spec(), i, s.pos, dir, len) {
@@ -265,6 +278,7 @@ impl Game {
             &host_targets
         };
         let mut hits = Vec::new();
+        let mut recalled: Vec<(Owner, craft::Stack)> = Vec::new();
         let to = Targets { players: targets, keeper: self.keeper_ball().filter(|_| self.realm.boss.k.awake()), quake: self.quake_ball(), pvp: self.pvp };
         let (world, mobs) = (&self.realm.world, &self.realm.mobs);
         self.realm.shots.list.retain_mut(|s| {
@@ -273,19 +287,46 @@ impl Game {
                 settle(world, s, dt);
                 return s.age < s.kind.def().lifetime;
             }
-            fall(self.realm.world.spec(), s, dt);
+            let wt = world.grid.locate(s.pos.normalize());
+            let wk = world.spec().layer_of_radius(s.pos.length()).floor() as i32;
+            let in_water = world::is_water_like(world.get(wt, wk));
+            if in_water && s.kind == Shot::Spear {
+                s.age += dt;
+                s.vel -= s.pos.normalize() * player::GRAVITY * s.kind.def().gravity * 0.35 * block_size(world.spec(), s.pos) * dt;
+            } else {
+                fall(world.spec(), s, dt);
+                if in_water {
+                    s.vel *= (1.0 - 2.4 * dt).clamp(0.2, 1.0);
+                }
+            }
             let step = s.vel * dt;
             let len = step.length();
             if let Some((d, what)) = first_hit(world, mobs, &to, s, step / len.max(1e-6), len) {
                 let at = s.pos + step * (d / len.max(1e-6));
+                if let Struck::Creature(ci) = what && s.pierce > 0 {
+                    hits.push((what, s.clone(), at));
+                    s.hit_mobs.push(mobs.list[ci].id);
+                    s.pierce -= 1;
+                    s.pos += step;
+                    return s.age < s.kind.def().lifetime;
+                }
                 hits.push((what, s.clone(), at));
                 return false;
             }
             s.pos += step;
-            s.age < s.kind.def().lifetime
+            let alive = s.age < s.kind.def().lifetime;
+            if !alive && let Some(st) = s.spear
+                && st.mark.is_some_and(|m| m.boon == craft::boon::Boon::Recall)
+            {
+                recalled.push((s.owner, st));
+            }
+            alive
         });
         for (what, s, at) in hits {
             self.shot_landed(what, &s, at);
+        }
+        for (owner, st) in recalled {
+            self.return_spear(owner, st);
         }
     }
 
@@ -367,17 +408,171 @@ impl Game {
                 if hit { self.arrow_effect(s, at, Owner::Player(id)); }
             }
         }
+        if s.kind == Shot::Spear {
+            self.spear_landed(s, at);
+        }
+    }
+
+    fn return_spear(&mut self, owner: Owner, st: craft::Stack) {
+        let spec = self.realm.world.spec().clone();
+        match owner {
+            Owner::Player(0) => {
+                if self.inv.add_stack(st).is_some() {
+                    let pos = self.player.body.world_at(&spec, 0.7);
+                    self.realm.drops.spawn(&self.realm.world, pos, st);
+                }
+                self.audio.play(Sfx::Chime(0.8, 5));
+            }
+            Owner::Player(id) => {
+                if let Role::Host(h) = &mut self.role
+                    && let Some(c) = h.clients.iter_mut().find(|c| c.id == id && c.realm == self.realm.id)
+                {
+                    if c.inv.add_stack(st).is_some()
+                        && let Some(b) = &c.body
+                    {
+                        self.realm.drops.spawn(&self.realm.world, b.world_at(&spec, 0.7), st);
+                    }
+                    c.sync_inventory();
+                }
+            }
+            Owner::Creature(_) => {}
+        }
+    }
+
+    fn spear_landed(&mut self, s: &Flying, at: Vec3) {
+        let Some(st) = s.spear else { return };
+        if st.mark.is_some_and(|m| m.boon == craft::boon::Boon::Stormcall)
+            && self.realm.id.def().weather
+        {
+            let lw = self.local_weather();
+            if lw.storm >= 0.35 && lw.precip == world::weather::Precip::Rain {
+                let tile = self.realm.world.grid.locate(at.normalize());
+                self.trigger_lightning(tile);
+            }
+        }
+        if st.mark.is_some_and(|m| m.boon == craft::boon::Boon::Recall) {
+            self.return_spear(s.owner, st);
+        } else {
+            let back = at - s.vel.normalize_or(Vec3::ZERO) * 0.25 * block_size(self.realm.world.spec(), at);
+            self.realm.drops.spawn(&self.realm.world, back, st);
+        }
+    }
+
+    pub(super) fn crank_load(&mut self, slot: usize) -> bool {
+        let Some(mut st) = self.inv.slot(slot).filter(|s| s.item == craft::CRANK_BOW && s.charge == 0) else { return false };
+        let Some((ammo, shot)) = self.inv.ammunition(true) else {
+            if !self.creative { return false; }
+            st.charge = Shot::Arrow as u8 + 1;
+            let mut slots = *self.inv.slots();
+            slots[slot] = Some(st);
+            self.inv.set_slots(slots);
+            return true;
+        };
+        if !self.creative {
+            self.inv.take_from_slot(ammo, 1);
+        }
+        st.charge = shot as u8 + 1;
+        let mut slots = *self.inv.slots();
+        slots[slot] = Some(st);
+        self.inv.set_slots(slots);
+        true
+    }
+
+    pub(super) fn fire_crank(&mut self, slot: usize, eye: Vec3, look: Vec3, owner: Owner) -> Option<Option<Item>> {
+        let st = self.inv.slot(slot).filter(|s| s.item == craft::CRANK_BOW && s.charge != 0)?;
+        let shot = Shot::from_u8(st.charge - 1).filter(|s| s.def().arrow.is_some())?;
+        let mut slots = *self.inv.slots();
+        slots[slot].as_mut().unwrap().charge = 0;
+        self.inv.set_slots(slots);
+        let broken = if self.creative { None } else { self.inv.damage_slot(slot, 1) };
+        let forked = st.mark.is_some_and(|m| m.boon == craft::boon::Boon::Forked);
+        let pierce = st.mark.filter(|m| m.boon == craft::boon::Boon::Skewer).map_or(0, |m| m.rank);
+        let up = eye.normalize();
+        let angles: &[f32] = if forked { &[-0.12, 0.0, 0.12] } else { &[0.0] };
+        let spec = self.realm.world.spec().clone();
+        for (idx, &ang) in angles.iter().enumerate() {
+            let aim = if ang == 0.0 { look } else { (Quat::from_axis_angle(up, ang) * look).normalize() };
+            let f = self.realm.shots.fire(&spec, shot, eye, aim, 1.0, owner);
+            f.vel *= 1.15;
+            f.damage *= 1.35;
+            f.pierce = pierce;
+            if forked && idx != 1 {
+                f.no_stick = true;
+            }
+        }
+        Some(broken)
+    }
+
+    pub(super) fn throw_spear(&mut self, slot: usize, eye: Vec3, look: Vec3, power: f32, owner: Owner) -> Option<Option<Item>> {
+        let st = self.inv.slot(slot).filter(|s| s.item == craft::TIDE_SPEAR)?;
+        let (thrown, broken) = if self.creative {
+            (Some(st), None)
+        } else {
+            let mut next = st;
+            let mut slots = *self.inv.slots();
+            slots[slot] = None;
+            self.inv.set_slots(slots);
+            if next.durability <= 1 {
+                (None, Some(craft::TIDE_SPEAR))
+            } else {
+                next.durability -= 1;
+                (Some(next), None)
+            }
+        };
+        let spec = self.realm.world.spec().clone();
+        let f = self.realm.shots.fire(&spec, Shot::Spear, eye, look, power, owner);
+        f.spear = thrown;
+        Some(broken)
     }
 
     /// Draw the held launcher while the right button is down and throw on
     /// release. A guest asks the host to throw.
     pub(super) fn aim(&mut self, dt: f32) {
-        let def = self.held().def();
+        let held = self.held();
+        let def = held.def();
         if def.draw <= 0.0 || self.craft_open || self.pause_open || self.settings_open || self.help || self.lost_reason().is_some() {
             self.drawn = 0.0;
+            self.crank_lock = false;
             return;
         }
         if self.reel_click() {
+            return;
+        }
+        if held == craft::CRANK_BOW {
+            if !self.mouse_right {
+                self.crank_lock = false;
+                self.drawn = 0.0;
+                return;
+            }
+            if self.crank_lock {
+                return;
+            }
+            let (eye, look) = (self.player.eye_world(self.realm.world.spec()), self.player.look_dir());
+            if self.inv.slot(self.hotbar).is_some_and(|s| s.charge != 0) {
+                self.crank_lock = true;
+                self.drawn = 0.0;
+                self.audio.play(Sfx::Sling);
+                if let Role::Guest(g) = &mut self.role {
+                    g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power: 1.0 });
+                } else if let Some(Some(b)) = self.fire_crank(self.hotbar, eye, look, Owner::Player(0)) {
+                    self.audio.play(Sfx::ToolBreak);
+                    self.say(format!("{} broke", b.name()));
+                }
+                return;
+            }
+            if self.creative || self.inv.ammunition(true).is_some() {
+                self.drawn = (self.drawn + dt).min(def.draw);
+                if self.draw_fraction() >= 1.0 {
+                    self.drawn = 0.0;
+                    self.crank_lock = true;
+                    self.audio.play(Sfx::Place);
+                    if let Role::Guest(g) = &mut self.role {
+                        g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power: 1.0 });
+                    } else {
+                        self.crank_load(self.hotbar);
+                    }
+                }
+            }
             return;
         }
         if self.mouse_right {
@@ -396,6 +591,13 @@ impl Game {
         self.audio.play(Sfx::Sling);
         if let Role::Guest(g) = &mut self.role {
             g.conn.send(&crate::net::Msg::Shoot { slot: self.hotbar as u8, from: eye.into(), aim: look.into(), power });
+            return;
+        }
+        if held == craft::TIDE_SPEAR {
+            if let Some(Some(b)) = self.throw_spear(self.hotbar, eye, look, power, Owner::Player(0)) {
+                self.audio.play(Sfx::ToolBreak);
+                self.say(format!("{} broke", b.name()));
+            }
             return;
         }
         if let Some((shot, broken)) = load(&mut self.inv, self.hotbar, self.creative) {
@@ -418,9 +620,71 @@ impl Game {
         if !near || !aim.is_finite() || !(MIN_POWER..=1.0).contains(&power) || c.attack_cd > 0.0 {
             return;
         }
-        let tonic = c.inv.hotbar_item(slot).def().tonic;
+        let item = c.inv.hotbar_item(slot);
+        if item == craft::CRANK_BOW {
+            let Some(mut st) = c.inv.slot(slot) else { return };
+            if st.charge == 0 {
+                if power < 0.99 { return; }
+                let shot = if let Some((ammo, shot)) = c.inv.ammunition(true) {
+                    if !self.creative { c.inv.take_from_slot(ammo, 1); }
+                    shot
+                } else if self.creative {
+                    Shot::Arrow
+                } else {
+                    return;
+                };
+                st.charge = shot as u8 + 1;
+                let mut slots = *c.inv.slots();
+                slots[slot] = Some(st);
+                c.inv.set_slots(slots);
+                c.attack_cd = 0.2;
+                c.sync_inventory();
+                return;
+            }
+            let Some(shot) = Shot::from_u8(st.charge - 1).filter(|s| s.def().arrow.is_some()) else { return };
+            let mut slots = *c.inv.slots();
+            slots[slot].as_mut().unwrap().charge = 0;
+            c.inv.set_slots(slots);
+            let broken = if self.creative { None } else { c.inv.damage_slot(slot, 1) };
+            c.attack_cd = 0.3;
+            if let Some(b) = broken { c.notify_broken(b); }
+            c.sync_inventory();
+            let forked = st.mark.is_some_and(|m| m.boon == craft::boon::Boon::Forked);
+            let pierce = st.mark.filter(|m| m.boon == craft::boon::Boon::Skewer).map_or(0, |m| m.rank);
+            let up = from.normalize();
+            let angles: &[f32] = if forked { &[-0.12, 0.0, 0.12] } else { &[0.0] };
+            let spec = self.realm.world.spec().clone();
+            for (idx, &ang) in angles.iter().enumerate() {
+                let d = if ang == 0.0 { aim } else { (Quat::from_axis_angle(up, ang) * aim).normalize() };
+                let f = self.realm.shots.fire(&spec, shot, from, d, 1.0, Owner::Player(id));
+                f.vel *= 1.15;
+                f.damage *= 1.35;
+                f.pierce = pierce;
+                if forked && idx != 1 { f.no_stick = true; }
+            }
+            return;
+        }
+        if item == craft::TIDE_SPEAR {
+            let Some(st) = c.inv.slot(slot) else { return };
+            let (thrown, broken) = if self.creative {
+                (Some(st), None)
+            } else {
+                let mut next = st;
+                let mut slots = *c.inv.slots();
+                slots[slot] = None;
+                c.inv.set_slots(slots);
+                if next.durability <= 1 { (None, Some(craft::TIDE_SPEAR)) } else { next.durability -= 1; (Some(next), None) }
+            };
+            c.attack_cd = item.def().draw * MIN_POWER * 0.85;
+            if let Some(b) = broken { c.notify_broken(b); }
+            c.sync_inventory();
+            let spec = self.realm.world.spec().clone();
+            self.realm.shots.fire(&spec, Shot::Spear, from, aim, power, Owner::Player(id)).spear = thrown;
+            return;
+        }
+        let tonic = item.def().tonic;
         let Some((shot, broken)) = load(&mut c.inv, slot, self.creative) else { return };
-        c.attack_cd = c.inv.hotbar_item(slot).def().draw.max(0.5) * MIN_POWER * 0.85;
+        c.attack_cd = item.def().draw.max(0.5) * MIN_POWER * 0.85;
         if let Some(b) = broken {
             c.notify_broken(b);
         }
@@ -482,10 +746,10 @@ pub(super) fn read_shot(spec: &PlanetSpec, e: &NetEntity) -> Option<Flying> {
     let impact = if r.done() { None } else { Some(Impact::read(&mut r, kind)?) };
     let sane = pos.is_finite() && vel.is_finite() && age.is_finite() && r.done();
     let y = spec.layer_of_radius(pos.length());
-    if !sane || !(0.0..=spec.fly_ceiling() + 4.).contains(&y) || !(0.0..=kind.def().damage).contains(&damage) {
+    if !sane || !(0.0..=spec.fly_ceiling() + 4.).contains(&y) || !(0.0..=kind.def().damage * 1.5).contains(&damage) {
         return None;
     }
-    let s = Flying { tonic, id: e.id, kind, pos, vel, owner, damage, age, impact };
+    let s = Flying { tonic, id: e.id, kind, pos, vel, owner, damage, age, impact, pierce: 0, hit_mobs: Vec::new(), no_stick: false, spear: None };
     (0.0..s.lifetime()).contains(&age).then_some(s)
 }
 

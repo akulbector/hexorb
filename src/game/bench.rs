@@ -26,6 +26,8 @@ fn picture(boon: Boon) -> Item {
         Cut => craft::GLIMMER_PICK, Vein => craft::GLIMMER, Edge => craft::IRON_SWORD,
         Push => craft::PUSHER, Tempo => craft::FEATHER, Shell => craft::IRON_CUIRASS,
         Air => craft::WATER_PAIL, Mend => craft::IRON_BAR, Brace => craft::SHIELD, Draw => craft::BOW,
+        Forked => craft::ARROW, Skewer => craft::CRANK_BOW,
+        Recall => craft::TIDE_SPEAR, Stormcall => craft::LIGHTNING_ROD,
     }
 }
 
@@ -69,6 +71,12 @@ impl Game {
                 let a = 0.36*phase.sin().max(0.).powi(3);
                 for (c,t) in v.color.iter_mut().zip([0.77,0.68,1.]) { *c += (t-*c)*a; }
             }
+        }
+        if st.charge != 0 {
+            let r = (size * 0.14).max(3.0);
+            let px = x + size * 0.34;
+            let py = y - size * 0.34;
+            hud.rect(px - r, py - r, px + r, py + r, [0.35, 0.96, 0.56, 0.95]);
         }
     }
 

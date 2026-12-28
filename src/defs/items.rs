@@ -818,6 +818,29 @@ items! {
     550 REEL_COURT reel("Lantern court reel", 5, [0.92, 0.76, 0.30]);
     551 REEL_HEARTLIGHT reel("Heartlight reel", 6, [0.92, 0.50, 0.80]);
     552 REEL_KEEPER reel("Keeper's round reel", 7, [0.84, 0.22, 0.30]);
+    553 CRANK_BOW grouped(Group::Tools, ItemDef {
+        name: "Crank bow",
+        bow: true,
+        draw: 1.85,
+        durability: 320,
+        max_stack: 1,
+        sprite: Some(sp::drawn(&sp::CRANK_BOW, sp::CRANK_PAL)),
+        model: Model::Sling(IRON_COLOUR),
+        ..PLAIN
+    });
+    554 TIDE_SPEAR grouped(Group::Tools, ItemDef {
+        name: "Tide spear",
+        damage: 9.0,
+        attack_cooldown: 0.45,
+        knockback: 7.0,
+        draw: 0.9,
+        cast: Some(Shot::Spear),
+        durability: 280,
+        max_stack: 1,
+        sprite: Some(sp::drawn(&sp::TIDE_SPEAR, sp::SPEAR_PAL)),
+        model: Model::Sword([0.32, 0.80, 0.84]),
+        ..PLAIN
+    });
 }
 
 const fn reel(name: &'static str, index: usize, colour: [f32; 3]) -> ItemDef {

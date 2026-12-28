@@ -331,3 +331,58 @@ pub const BELL: Grid = [
     "................",
     "................",
 ];
+
+pub const CRANK_PAL: &Palette = &[
+    ('s', 0x5c6470), // steel dark
+    ('S', 0x9aa4b4), // steel mid
+    ('L', 0xdce4ee), // steel shine
+    ('c', 0xc87a38), // copper crank
+    ('C', 0xf0aa5a), // bright copper
+    ('r', 0xd8cdb8), // bowstring
+];
+
+pub const CRANK_BOW: Grid = [
+    ".........kk.....",
+    "........kSLk....",
+    ".......kSskrk...",
+    "......kSsk..rk..",
+    ".....kSsk....rk.",
+    "....kHkk...k..rk",
+    "..kkHHjkkk.kk.k.",
+    ".kHHjjjHHHkCck..",
+    "kHHjjjjjjHkcCk..",
+    "khhHHHHHHkkcck..",
+    ".kkhhkkSsk.kk...",
+    "...kk.kSsk......",
+    ".......kSsk.....",
+    "........kSLk....",
+    ".........kk.....",
+    "................",
+];
+
+pub const SPEAR_PAL: &Palette = &[
+    ('t', 0x1e6e78), // deep teal
+    ('T', 0x3ec2cc), // tide crystal
+    ('W', 0xa6f4fa), // bright glint
+    ('i', 0x626c78), // iron collar
+    ('I', 0x9aa6b4), // iron shine
+];
+
+pub const TIDE_SPEAR: Grid = [
+    "...........k..k.",
+    "..........kWkTWk",
+    ".........kTWkTWk",
+    "........kTTTkTTk",
+    ".........kTkTTk.",
+    ".........kiITk..",
+    "........kIiTk...",
+    ".......kHjk.....",
+    "......kHjk......",
+    ".....kHjk.......",
+    "....kHjk........",
+    "...kHjk.........",
+    "..kHjk..........",
+    ".khHk...........",
+    "khhk............",
+    ".kk.............",
+];

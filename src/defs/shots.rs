@@ -99,6 +99,12 @@ shots! {
         fishes: false, name: "Pellet", speed: 19., gravity: 0.55, lifetime: 3.5, damage: 0., knockback: 2.5,
         size: 0.09, look: HARE_FUR,
     };
+    // a tide spear thrown through air or water without losing speed underwater
+    11 Spear ShotDef {
+        arrow: None, burn: false, glow: false,
+        fishes: false, name: "Tide spear", speed: 32., gravity: 0.36, lifetime: 8., damage: 11., knockback: 7.,
+        size: 0.048, look: GLIMMER_WORN,
+    };
 }
 
 pub fn check() -> Result<(), String> {

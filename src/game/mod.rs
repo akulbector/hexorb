@@ -229,6 +229,8 @@ struct Game {
     drawn: f32,
     /// the right button reeled in a line and has not been let go yet
     reeled: bool,
+    /// the right button just loaded or fired a crank bow and has not been let go yet
+    crank_lock: bool,
     /// seconds Space has been held while riding, up to a full jump's charge
     leap_charge: f32,
     /// see riding.rs
@@ -477,6 +479,7 @@ impl Game {
             mouse_right: false,
             drawn: 0.0,
             reeled: false,
+            crank_lock: false,
             leap_charge: 0.0,
             mount_lock: 0.0,
             cart_view_ref: None,

@@ -117,7 +117,7 @@ fn a_stone_never_hits_its_thrower_and_other_players_only_with_pvp() {
     assert!(g.player.health < MAX_HEALTH);
     // another player's stone passes through unless pvp is on
     let targets = g.shot_targets();
-    let s = Flying { tonic: None, impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0 };
+    let s = Flying { tonic: None, impact: None, id: 1, kind: Shot::SlingStone, pos: eye + (eye - feet), vel: -g.player.up(), owner: Owner::Player(3), damage: 1.0, age: 0.0, pierce: 0, hit_mobs: Vec::new(), no_stick: false, spear: None };
     let down = -g.player.up();
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, quake: None, pvp: false }, &s, down, 4.0).map(|h| h.1), Some(Struck::Terrain));
     assert_eq!(first_hit(&g.realm.world, &g.realm.mobs, &Targets { players: &targets, keeper: None, quake: None, pvp: true }, &s, down, 4.0).map(|h| h.1), Some(Struck::Player(0)));
@@ -341,4 +341,147 @@ fn a_murkbrewer_flask_carries_drag_over_lan_and_slows_the_player_where_it_bursts
     assert_eq!(read_shot(g.realm.world.spec(), &entities[0]), Some(s), "a guest sees the same flask and dose");
     assert_eq!(g.needs.vitals.effects.level(Drag), 1., "the burst slowed the player");
     assert_eq!(g.player.health, MAX_HEALTH, "the flask itself does no damage");
+}
+
+#[test]
+fn crank_bow_loads_carries_loaded_and_supports_forked_and_skewer() {
+    use crate::craft::boon::{Boon, Mark};
+    let mut g = game();
+    g.inv = Inventory::new();
+    g.hotbar = 0;
+    g.inv.add(craft::CRANK_BOW, 1);
+    g.inv.add(craft::ARROW, 3);
+
+    // Slow to load: 1.0 s is not full yet; 2.0 s locks the arrow in.
+    g.mouse_right = true;
+    g.aim(1.0);
+    assert_eq!(g.inv.slot(0).unwrap().charge, 0);
+    g.aim(1.0);
+    assert_ne!(g.inv.slot(0).unwrap().charge, 0, "full draw locks the arrow into the crank bow");
+    assert_eq!(g.inv.count(craft::ARROW), 2);
+    assert!(g.realm.shots.list.is_empty(), "loading does not immediately fire");
+
+    // Can be carried loaded across slot switch and save/wire round-trip.
+    g.hotbar = 1;
+    g.mouse_right = false;
+    g.aim(STEP);
+    let loaded = g.inv.slot(0).unwrap();
+    let mut w = crate::net::W::default();
+    loaded.write(&mut w);
+    assert_eq!(craft::Stack::read(&mut crate::net::R::new(&w.0)).unwrap(), Some(loaded));
+    g.hotbar = 0;
+
+    // Clicking fires immediately at high damage.
+    g.mouse_right = true;
+    g.aim(STEP);
+    assert_eq!(g.inv.slot(0).unwrap().charge, 0);
+    assert_eq!(g.realm.shots.list.len(), 1);
+    assert!(g.realm.shots.list[0].damage > Shot::Arrow.def().damage);
+    g.realm.shots.list.clear();
+    g.mouse_right = false;
+    g.aim(STEP);
+
+    // Forked multi-shot launches 3 arrows from 1 loaded shot.
+    let mut slots = *g.inv.slots();
+    slots[0].as_mut().unwrap().mark = Some(Mark { boon: Boon::Forked, rank: 1 });
+    g.inv.set_slots(slots);
+    g.mouse_right = true;
+    g.aim(2.0);
+    g.mouse_right = false;
+    g.aim(STEP);
+    g.mouse_right = true;
+    g.aim(STEP);
+    assert_eq!(g.realm.shots.list.len(), 3, "Forked fires three arrows");
+    assert_eq!(g.inv.count(craft::ARROW), 1, "Forked consumes one arrow");
+    g.realm.shots.list.clear();
+    g.mouse_right = false;
+    g.aim(STEP);
+
+    // Skewer pierces through two creatures lined up ahead.
+    let mut slots = *g.inv.slots();
+    slots[0].as_mut().unwrap().mark = Some(Mark { boon: Boon::Skewer, rank: 2 });
+    g.inv.set_slots(slots);
+    let (c1, at1) = cow_ahead(&mut g, 4.0);
+    let (c2, _) = cow_ahead(&mut g, 7.0);
+    let hp1 = g.realm.mobs.list[c1].state.health;
+    let hp2 = g.realm.mobs.list[c2].state.health;
+    g.mouse_right = true;
+    g.aim(2.0);
+    g.mouse_right = false;
+    g.aim(STEP);
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let dir = (at1 - eye).normalize();
+    g.fire_crank(0, eye, dir, Owner::Player(0));
+    fly(&mut g, 0.5);
+    assert!(g.realm.mobs.list[c1].state.health < hp1, "Skewer hit first creature");
+    assert!(g.realm.mobs.list[c2].state.health < hp2, "Skewer pierced into second creature");
+}
+
+#[test]
+fn tide_spear_flies_underwater_returns_with_recall_and_calls_storm_lightning() {
+    use crate::craft::boon::{Boon, Mark};
+    let mut g = game();
+    g.inv = Inventory::new();
+    g.hotbar = 0;
+    g.player = Player::new(&g.realm.world, g.player.up(), 101.01);
+
+    // Fill a water pool ahead and compare underwater speed of Arrow vs Tide spear.
+    let eye = g.player.eye_world(g.realm.world.spec());
+    let fwd = g.player.look_dir();
+    let tiles: Vec<u32> = g.realm.world.grid.ring(g.player.body.tile, 10).into_iter().collect();
+    for t in tiles {
+        for k in 101..=105 {
+            g.realm.world.set_edit(t, k, world::WATER);
+        }
+    }
+    g.realm.shots.fire(g.realm.world.spec(), Shot::Arrow, eye, fwd, 1.0, Owner::Player(0));
+    g.realm.shots.fire(g.realm.world.spec(), Shot::Spear, eye, fwd, 1.0, Owner::Player(0));
+    let arrow_v0 = g.realm.shots.list[0].vel.length();
+    let spear_v0 = g.realm.shots.list[1].vel.length();
+    for _ in 0..15 {
+        g.update_shots(STEP);
+    }
+    let arrow_ratio = g.realm.shots.list[0].vel.length() / arrow_v0;
+    let spear_ratio = g.realm.shots.list[1].vel.length() / spear_v0;
+    assert!(spear_ratio > arrow_ratio + 0.15, "spear keeps speed underwater ({spear_ratio:.2} vs arrow {arrow_ratio:.2})");
+    g.realm.shots.list.clear();
+
+    // Plain spear lands and drops its stack for pickup; Recall returns straight to inventory.
+    let mut plain = craft::Stack::new(craft::TIDE_SPEAR, 1).unwrap();
+    plain.durability = 200;
+    let mut slots = *g.inv.slots();
+    slots[0] = Some(plain);
+    g.inv.set_slots(slots);
+    g.throw_spear(0, eye, -g.player.up(), 1.0, Owner::Player(0));
+    assert!(g.inv.slot(0).is_none());
+    fly(&mut g, 0.3);
+    assert!(g.realm.drops.list.iter().any(|d| d.state.stack.item == craft::TIDE_SPEAR && d.state.stack.durability == 199));
+    g.realm.drops.list.clear();
+
+    let mut recall = craft::Stack::new(craft::TIDE_SPEAR, 1).unwrap();
+    recall.mark = Some(Mark { boon: Boon::Recall, rank: 1 });
+    let mut slots = *g.inv.slots();
+    slots[0] = Some(recall);
+    g.inv.set_slots(slots);
+    g.throw_spear(0, eye, -g.player.up(), 1.0, Owner::Player(0));
+    assert!(g.inv.slot(0).is_none());
+    fly(&mut g, 0.3);
+    assert_eq!(g.inv.slot(0).unwrap().item, craft::TIDE_SPEAR);
+    assert_eq!(g.inv.slot(0).unwrap().mark, recall.mark);
+
+    // Stormcall calls lightning during a storm and not in clear weather.
+    let mut storm_spear = craft::Stack::new(craft::TIDE_SPEAR, 1).unwrap();
+    storm_spear.mark = Some(Mark { boon: Boon::Stormcall, rank: 1 });
+    let t_land = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+    for k in 101..=105 { g.realm.world.set_edit(t_land, k, world::AIR); }
+    let hit_pos = g.realm.world.grid.center(t_land) * g.realm.world.spec().radius(101.0);
+    g.realm.weather.set_forced(0.0);
+    let mut sf = g.realm.shots.fire(g.realm.world.spec(), Shot::Spear, eye, -g.player.up(), 1.0, Owner::Player(0)).clone();
+    sf.spear = Some(storm_spear);
+    g.shot_landed(Struck::Terrain, &sf, hit_pos);
+    assert!(g.storm.bolts.is_empty(), "no lightning in clear weather");
+
+    g.realm.weather.set_forced_storm();
+    g.shot_landed(Struck::Terrain, &sf, hit_pos);
+    assert!(!g.storm.bolts.is_empty(), "Stormcall calls lightning in a storm");
 }

@@ -6,7 +6,7 @@ use crate::net::{R,W};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum Boon { Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw }
+pub enum Boon { Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw, Forked, Skewer, Recall, Stormcall }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mark { pub boon: Boon, pub rank: u8 }
@@ -22,6 +22,8 @@ impl Boon {
             Self::Shell | Self::Air => d.wear.is_some(),
             Self::Brace => d.shield,
             Self::Draw => d.bow,
+            Self::Forked | Self::Skewer => item == CRANK_BOW,
+            Self::Recall | Self::Stormcall => item == TIDE_SPEAR,
             Self::Mend => true,
         }
     }
@@ -34,7 +36,8 @@ impl Stack {
             | if self.mark.is_some() { 0x8000 } else { 0 }
             | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 }
             | if self.name.is_empty() { 0 } else { 0x1000 }
-            | if self.packed.is_empty() { 0 } else { 0x0800 };
+            | if self.packed.is_empty() { 0 } else { 0x0800 }
+            | if self.charge != 0 && self.item == CRANK_BOW { 0x0400 } else { 0 };
         w.u16(self.count | flags);
         w.u16(self.durability);
         if let Some(m) = self.mark {
@@ -46,18 +49,19 @@ impl Stack {
         if flags & 0x2000 != 0 { self.book.write(w); }
         if flags & 0x1000 != 0 { w.str(self.name.as_str()); }
         if flags & 0x0800 != 0 { self.packed.write(w); }
+        if flags & 0x0400 != 0 { w.u8(self.charge); }
     }
 
     pub fn read(r: &mut R) -> Result<Option<Self>, String> {
         use Boon::*;
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        let raw_count = count & 0x07ff;
+        let raw_count = count & 0x03ff;
         let mut stack = Item::known(id).and_then(|i| Self::with_durability(i, raw_count, dur));
         if count & 0x8000 != 0 {
             let code = r.u8()?;
             let rank = code % 4;
             let st = stack.as_mut().ok_or("Missing gear")?;
-            let boon = *[Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw]
+            let boon = *[Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw, Forked, Skewer, Recall, Stormcall]
                 .get((code / 4) as usize)
                 .ok_or("Unknown boon")?;
             if raw_count != 1 || rank == 0 || !boon.fits(st.item) {
@@ -94,6 +98,16 @@ impl Stack {
                 _ => false,
             };
             if raw_count != 1 || !holds { return Err("Invalid packed stack".into()); }
+        }
+        if count & 0x0400 != 0 {
+            let charge = r.u8()?;
+            let st = stack.as_mut().ok_or("Missing charged weapon")?;
+            let valid = charge > 0
+                && crate::defs::shots::Shot::from_u8(charge - 1).is_some_and(|s| s.def().arrow.is_some());
+            if raw_count != 1 || st.item != CRANK_BOW || !valid {
+                return Err("Invalid weapon charge".into());
+            }
+            st.charge = charge;
         }
         Ok(stack)
     }
@@ -143,7 +157,7 @@ impl Mark {
 
 pub fn offers(seed: u64, item: Item) -> impl Iterator<Item=Mark> {
     use Boon::*;
-    let mut pool = [Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace,Draw];
+    let mut pool = [Cut,Vein,Edge,Push,Tempo,Shell,Air,Mend,Brace,Draw,Forked,Skewer,Recall,Stormcall];
     let mut hash = seed ^ u64::from(item.0).wrapping_mul(0x9e3779b97f4a7c15);
     let n = pool.len();
     pool.rotate_left(hash as usize % n);

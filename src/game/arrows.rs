@@ -64,6 +64,19 @@ impl Flying {
             }
         }
     }
+
+    pub(super) fn draw_spear(&self, out: &mut Vec<mesh::Vertex>, f: Vec3, x: Vec3, h: f32) {
+        let y = x.cross(f);
+        let cube = |out: &mut Vec<_>, pos, a, b, c, look| {
+            mesh::push_cube(out, pos, [f * h * a, x * h * b, y * h * c], look);
+        };
+        cube(out, self.pos - f * h * 10., 11., 0.75, 0.75, looks::LEATHER_WORN);
+        cube(out, self.pos + f * h * 0.5, 1.2, 2.3, 1.0, looks::IRON_WORN);
+        cube(out, self.pos + f * h * 3.5, 3.0, 0.75, 0.75, self.kind.def().look);
+        for side in [-1.6, 1.6] {
+            cube(out, self.pos + f * h * 2.5 + x * h * side, 2.2, 0.55, 0.55, self.kind.def().look);
+        }
+    }
 }
 
 impl Shots {
@@ -84,7 +97,7 @@ impl Game {
     }
 
     pub(super) fn embed(&mut self, s: &Flying, at: Vec3) {
-        if s.kind.def().arrow.is_some() { self.leave_arrow(s, at, Impact::Stuck); }
+        if !s.no_stick && s.kind.def().arrow.is_some() { self.leave_arrow(s, at, Impact::Stuck); }
     }
 
     pub(super) fn arrow_effect(&mut self, s: &Flying, at: Vec3, target: Owner) {
