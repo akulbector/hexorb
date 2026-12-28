@@ -690,7 +690,7 @@ items! {
     405 HONEY bees::HONEY;
     406 SMOKE_POT bees::SMOKE_POT;
     407 HIVE_BOX bees::HIVE_BOX;
-    408 HONEY_BLOCK block_item("Honey block", blocks::HONEY_BLOCK);
+    408 HONEY_BLOCK bees::HONEY_BLOCK;
     409 HEX_FRAME display::HEX_FRAME;
     410 GEAR_STAND display::GEAR_STAND;
     411 BLOOM_POT display::BLOOM_POT;

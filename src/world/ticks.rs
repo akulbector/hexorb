@@ -87,6 +87,7 @@ impl World {
         self.ticks.pending.get(&i).copied()
     }
 
+    #[cfg(test)]
     pub fn tick_blocks(&mut self, players: &[Vec3]) -> usize {
         self.tick_blocks_checked(players, |_, _, _| true)
     }

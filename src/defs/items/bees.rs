@@ -30,3 +30,4 @@ pub(super) const SMOKE_POT: ItemDef = ItemDef {
     ..PLAIN
 };
 pub(super) const HIVE_BOX: ItemDef = pictured(block_item("Hive box", blocks::HIVE_BOX), sp::drawn(&sp::HIVE_BOX, sp::HIVE_BOX_PAL));
+pub(super) const HONEY_BLOCK: ItemDef = pictured(block_item("Honey block", blocks::HONEY_BLOCK), sp::drawn(&sp::HONEY_BLOCK, sp::HONEY_BLOCK_PAL));

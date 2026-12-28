@@ -76,6 +76,30 @@ pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
         let (st, sb) = (cy - (t - my) * scale, cy - (b - my) * scale);
         hud.rect(sl, st, sr.max(sl + 1.), sb.max(st + 1.), *colour);
     }
+    // Distinct flask emblems for the two flask-themed creatures so they read
+    // clearly at 16x16 inventory size.
+    match kind {
+        Kind::FlaskSteeper => draw_flask_badge(hud, x + size * 0.54, y + size * 0.44, size * 0.34, [0.96, 0.36, 0.56, 1.0], [1.0, 0.80, 0.88, 1.0]),
+        Kind::Murkbrewer => draw_flask_badge(hud, x + size * 0.52, y + size * 0.40, size * 0.38, [0.24, 0.86, 0.98, 1.0], [0.80, 0.98, 1.0, 1.0]),
+        _ => {}
+    }
+}
+
+/// Draw a small readable glass flask emblem inside a callstone icon.
+fn draw_flask_badge(hud: &mut Hud, x: f32, y: f32, s: f32, liquid: [f32; 4], shine: [f32; 4]) {
+    let outline = [0.06, 0.05, 0.08, 1.0];
+    let glass = [0.82, 0.90, 0.95, 1.0];
+    let cork = [0.72, 0.50, 0.28, 1.0];
+    // Cork + glass neck
+    hud.rect(x + s * 0.28, y, x + s * 0.72, y + s * 0.20, outline);
+    hud.rect(x + s * 0.34, y + s * 0.04, x + s * 0.66, y + s * 0.16, cork);
+    hud.rect(x + s * 0.24, y + s * 0.16, x + s * 0.76, y + s * 0.38, outline);
+    hud.rect(x + s * 0.32, y + s * 0.20, x + s * 0.68, y + s * 0.38, glass);
+    // Round belly with glowing potion liquid and highlight
+    hud.rect(x + s * 0.04, y + s * 0.36, x + s * 0.96, y + s * 0.96, outline);
+    hud.rect(x + s * 0.12, y + s * 0.42, x + s * 0.88, y + s * 0.90, glass);
+    hud.rect(x + s * 0.16, y + s * 0.52, x + s * 0.84, y + s * 0.86, liquid);
+    hud.rect(x + s * 0.22, y + s * 0.54, x + s * 0.42, y + s * 0.68, shine);
 }
 
 impl Game {
