@@ -88,6 +88,10 @@ impl World {
     }
 
     pub fn tick_blocks(&mut self, players: &[Vec3]) -> usize {
+        self.tick_blocks_checked(players, |_, _, _| true)
+    }
+
+    pub fn tick_blocks_checked(&mut self, players: &[Vec3], mut sapling_clear: impl FnMut(&World, u32, i32) -> bool) -> usize {
         self.ticks.now += 1;
         for n in 0..BUDGET {
             let Some(&Reverse((due, i))) = self.ticks.due.peek() else {
@@ -117,7 +121,13 @@ impl World {
             match op {
                 Tick::Moisture => self.moisture(t, k, v),
                 Tick::Grow { home, aquatic, .. } => self.grow(t, k, v, home, aquatic),
-                Tick::Tree(_) => self.sapling(t, k, v),
+                Tick::Tree(_) => {
+                    if sapling_clear(self, t, k) {
+                        self.sapling(t, k, v);
+                    } else {
+                        self.schedule(i, v);
+                    }
+                }
                 Tick::Compost => self.ripen(t, k, v),
                 Tick::Burnout(to) => {
                     self.set_edit(t, k, to);

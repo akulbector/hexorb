@@ -402,8 +402,15 @@ impl Game {
                         if self.creative { self.realm.summon(kind, body, at); }
                     } else if !self.realm.use_display(self.creative, &mut c.inv, slot as usize, body, at)
                         && !self.realm.collect_hive(self.creative, &mut c.inv, slot as usize, body, at)
-                        && !self.realm.use_bin(self.creative, &mut c.inv, slot as usize, body, at) {
-                        crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                        && !self.realm.use_bin(self.creative, &mut c.inv, slot as usize, body, at)
+                    {
+                        let blocked = c.inv.hotbar_item(slot as usize).def().compost
+                            && matches!(self.realm.world.get(at.0, at.1).def().tick, Some((_, _, world::Tick::Tree(_))))
+                            && ((!self.visiting && self.realm.world.sapling_blocks_body(at.0, at.1, &self.player.body))
+                                || self.realm.mobs.list.iter().any(|m| self.realm.world.sapling_blocks_body(at.0, at.1, &m.body)));
+                        if !blocked {
+                            crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                        }
                     }
                 }
             }

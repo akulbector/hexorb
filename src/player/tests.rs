@@ -528,3 +528,22 @@ fn a_sailwing_glide_sinks_slowly_carries_forward_and_dives_faster() {
     run_until(&mut p, &world, &walk(true, false), 600, |p| p.body.on_ground);
     assert!(p.body.on_ground && !p.gliding);
 }
+
+#[test]
+fn player_inside_a_solid_block_is_moved_to_the_nearest_free_spot() {
+    let mut world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+    let t = world.grid.locate(Vec3::Y);
+    // Build a 3-tall solid trunk around the player's position.
+    for k in 51..=53 {
+        world.set_raw(t, k, STONE_T);
+    }
+    let mut p = Player::new(&world, world.grid.center(t), 51.2);
+    p.flying = true;
+    assert!(p.body.overlaps(&world, p.body.dir, p.body.tile, p.body.y));
+    assert!(p.unstuck(&world), "unstuck moves player out of solid block");
+    assert!(!p.body.overlaps(&world, p.body.dir, p.body.tile, p.body.y), "player is clear after unstuck");
+    assert!(world.spec().blocks_between(world.grid.center(t), p.body.dir) <= 1.5, "moved to an adjacent free tile");
+
+    // Once free, unstuck is a no-op.
+    assert!(!p.unstuck(&world));
+}

@@ -103,6 +103,31 @@ impl World {
             self.schedule(self.cell_index(t, k), v);
         }
     }
+    /// True if growing the sapling at (t, k) would enclose `body` in its trunk
+    /// or crown leaves.
+    pub fn sapling_blocks_body(&self, t: u32, k: i32, body: &crate::player::Body) -> bool {
+        let Some((_, _, Tick::Tree(home))) = self.get(t, k).def().tick else {
+            return false;
+        };
+        let Some(spec) = home.def().trees.first() else {
+            return false;
+        };
+        let height = spec.min_height;
+        let top = k - 1 + height;
+        if (k..=top).any(|h| body.intersects_cell(self, t, h)) {
+            return true;
+        }
+        let lo = (top - 3).max(1);
+        let hi = (top + 2).min(self.spec().layers - 1);
+        for n in self.grid.ring(t, 2) {
+            for h in lo..=hi {
+                if self.get(n, h) == AIR && body.intersects_cell(self, n, h) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
     /// Grow the sapling at (t, k) into a tree of its home biome now, if it
     /// stands on soil in light with room above. True if it grew.
     pub fn grow_sapling(&mut self, t: u32, k: i32) -> bool {

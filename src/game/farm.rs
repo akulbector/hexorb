@@ -18,6 +18,22 @@ pub(super) fn kindle_target(w: &World, (t, k): Cell, item: Item) -> Option<Cell>
 }
 
 impl Game {
+    /// True if any player or creature in this realm stands inside the tree
+    /// volume of the sapling at `cell`.
+    pub(super) fn sapling_blocked(&self, (t, k): Cell) -> bool {
+        let w = &self.realm.world;
+        if self.here() && w.sapling_blocks_body(t, k, &self.player.body) {
+            return true;
+        }
+        if let Role::Host(h) = &self.role {
+            let id = self.realm.id;
+            if h.clients.iter().filter(|c| c.realm == id).filter_map(|c| c.body.as_ref()).any(|b| w.sapling_blocks_body(t, k, b)) {
+                return true;
+            }
+        }
+        self.realm.mobs.list.iter().any(|m| w.sapling_blocks_body(t, k, &m.body))
+    }
+
     pub(super) fn use_field(&mut self) -> bool {
         let held = self.held();
         if let Some(m) = self.target_mob.and_then(|i| self.realm.mobs.list.get(i))
@@ -105,6 +121,11 @@ impl Game {
             if self.realm.use_bin(self.creative, &mut self.inv, self.hotbar, &self.player.body, cell) {
                 self.audio.play(Sfx::Place);
             }
+        } else if self.held().def().compost
+            && matches!(self.realm.world.get(cell.0, cell.1).def().tick, Some((_, _, Tick::Tree(_))))
+            && self.sapling_blocked(cell)
+        {
+            return true;
         } else if use_in_mode(self.creative,
             &mut self.realm.world,
             &mut self.inv,
@@ -186,7 +207,7 @@ pub(super) fn use_cell(
     }
     if item.def().compost {
         if let Some((_, _, Tick::Tree(_))) = soil.def().tick {
-            return w.grow_sapling(t, k) && inv.take_from_slot(slot, 1).is_some();
+            return !w.sapling_blocks_body(t, k, body) && w.grow_sapling(t, k) && inv.take_from_slot(slot, 1).is_some();
         }
         let stage = w.voxel(t, k).state();
         if let Some((_, _, Tick::Grow { aquatic, .. })) = soil.def().tick
@@ -342,5 +363,52 @@ mod tests {
         assert!(use_cell(&mut w, &mut inv, 0, &p, (100, 51)));
         assert_eq!((inv.count(items::CINDER), inv.count(items::HEARTH_EMBER)), (1, 1));
         assert_eq!(w.get(100, 51), blocks::HEARTH_LIT, "the hearth burns on");
+    }
+
+    #[test]
+    fn sapling_refuses_to_grow_into_a_player_or_creature() {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        let t = g.player.body.tile;
+        g.realm.world.set_edit(t, 50, world::DIRT);
+        g.realm.world.set_edit(t, 51, world::BROAD_SAPLING);
+        g.inv = Inventory::new();
+        g.inv.add(craft::COMPOST, 2);
+        g.hotbar = 0;
+        g.target = Some(((t, 51), None));
+
+        // Player hovering directly above the sapling in its trunk column: compost is refused.
+        g.player.flying = true;
+        g.player.body.y = 53.2;
+        assert!(g.use_field());
+        assert_eq!(g.realm.world.get(t, 51), world::BROAD_SAPLING, "sapling must not grow into hovering player");
+        assert_eq!(g.inv.count(craft::COMPOST), 2, "refused compost is kept");
+
+        // Move player clear, place a creature in the sapling column: still refused.
+        let away = g.realm.world.grid.ring(t, 3).into_iter().last().unwrap();
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(away), 51.01);
+        let mi = g.realm.mobs.spawn(&g.realm.world, Kind::Pig, g.realm.world.grid.center(t), 51.01);
+        assert!(g.use_field());
+        assert_eq!(g.realm.world.get(t, 51), world::BROAD_SAPLING, "sapling must not grow into a creature");
+
+        // Natural tick also waits while creature occupies the column.
+        let cell = g.realm.world.cell_index(t, 51);
+        for _ in 0..5000 {
+            g.tick_realm(STEP);
+            if g.realm.world.get(t, 51) != world::BROAD_SAPLING {
+                break;
+            }
+        }
+        assert_eq!(g.realm.world.get(t, 51), world::BROAD_SAPLING, "natural growth waits while occupied");
+        assert!(g.realm.world.tick_due(cell).is_some(), "waiting sapling remains scheduled");
+
+        // Once the creature moves clear, compost grows the tree cleanly.
+        g.realm.mobs.list.remove(mi);
+        let near = g.realm.world.grid.neighbors(t)[0];
+        let far = g.realm.world.grid.neighbors(near).into_iter().find(|&n| n != t && !g.realm.world.grid.neighbors(t).contains(&n)).unwrap();
+        let edge = g.realm.world.grid.neighbors(far).into_iter().find(|&n| !g.realm.world.grid.ring(t, 2).contains(&n)).unwrap();
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(edge), 51.01);
+        assert!(g.use_field());
+        assert_eq!(g.realm.world.get(t, 51), world::LOG);
+        assert_eq!(g.inv.count(craft::COMPOST), 1);
     }
 }

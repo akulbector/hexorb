@@ -322,6 +322,53 @@ impl Body {
         !self.overlaps(world, self.dir, self.tile, self.y)
     }
 
+    /// If the body is stuck inside solid blocks, move it to the nearest
+    /// non-overlapping spot. Returns true if it was moved.
+    pub fn unstuck(&mut self, world: &World) -> bool {
+        if !self.overlaps(world, self.dir, self.tile, self.y) {
+            return false;
+        }
+        if self.push_out(world) {
+            return true;
+        }
+        let origin_dir = self.dir;
+        let origin_y = self.y;
+        let base_k = origin_y.floor() as i32;
+        let max_k = (world.spec().layers - 2).max(1);
+        let lo_k = (base_k - 2).max(1);
+        let hi_k = (base_k + 6).min(max_k);
+        let mut best: Option<(f32, Vec3, u32, f32)> = None;
+        for t in world.grid.ring(self.tile, 3) {
+            if !world.is_loaded(t) {
+                continue;
+            }
+            let cdir = world.grid.center(t);
+            let horiz = world.spec().blocks_between(origin_dir, cdir);
+            for k in lo_k..=hi_k {
+                for cand_y in [k as f32 + 0.01, k as f32 + 0.51] {
+                    let dy = cand_y - origin_y;
+                    let dist = horiz.hypot(dy);
+                    if best.is_some_and(|b| dist >= b.0) {
+                        continue;
+                    }
+                    if !self.overlaps(world, cdir, t, cand_y) {
+                        best = Some((dist, cdir, t, cand_y));
+                    }
+                }
+            }
+        }
+        if let Some((_, dir, tile, y)) = best {
+            self.dir = dir;
+            self.tile = tile;
+            self.y = y;
+            self.vel = Vec3::ZERO;
+            self.vy = 0.0;
+            self.update_fluid(world);
+            return true;
+        }
+        false
+    }
+
     fn step_vertical(&mut self, world: &World, dys: f32) {
         let ny = self.y + dys;
         if self.overlaps(world, self.dir, self.tile, ny) {
@@ -547,6 +594,14 @@ impl Player {
         self.heading = q * self.heading;
         self.pitch = (self.pitch - dpitch).clamp(-1.55, 1.55);
         self.fix_heading();
+    }
+
+    pub fn unstuck(&mut self, world: &World) -> bool {
+        let moved = self.body.unstuck(world);
+        if moved {
+            self.fix_heading();
+        }
+        moved
     }
 
     pub fn update(&mut self, world: &World, input: &Input, dt: f32) {

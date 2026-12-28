@@ -241,7 +241,9 @@ impl Game {
         }
         let vy_before = self.player.body.vy;
         let was_in_water = self.player.body.in_water;
+        self.player.unstuck(&self.realm.world);
         self.player.update_with_effects(&self.realm.world, input, dt, &self.needs.vitals.effects);
+        self.player.unstuck(&self.realm.world);
         self.update_camera_motion(input, dt);
         let p = &self.player.body;
         if !guest && p.on_ground && !p.in_water && !was_in_water && !self.player.flying && vy_before < -11.0 {
@@ -316,9 +318,11 @@ impl Game {
     /// Block ticks and moving fluid near the players in the realm in place.
     pub(super) fn tick_realm(&mut self, dt: f32) {
         let mut near = [Vec3::ZERO; crate::net::MAX_PLAYERS];
+        let mut bodies: Vec<&player::Body> = Vec::with_capacity(crate::net::MAX_PLAYERS);
         let mut n = 0;
         if self.here() {
             near[0] = self.player.up();
+            bodies.push(&self.player.body);
             n = 1;
         }
         if let Role::Host(host) = &self.role {
@@ -326,12 +330,17 @@ impl Game {
             for body in host.clients.iter().filter(|c| c.realm == id).filter_map(|c| c.body.as_ref()) {
                 if n < near.len() {
                     near[n] = body.dir;
+                    bodies.push(body);
                     n += 1;
                 }
             }
         }
         let changed_before = self.realm.world.changed.len();
-        self.realm.world.tick_blocks(&near[..n]);
+        let mobs = &self.realm.mobs.list;
+        self.realm.world.tick_blocks_checked(&near[..n], |w, t, k| {
+            !bodies.iter().any(|b| w.sapling_blocks_body(t, k, b))
+                && !mobs.iter().any(|m| w.sapling_blocks_body(t, k, &m.body))
+        });
         if self.realm.world.changed.len() > changed_before && !self.orbit && self.here() {
             self.grow_sparkles(changed_before);
         }
