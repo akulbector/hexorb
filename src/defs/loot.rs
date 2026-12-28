@@ -9,6 +9,7 @@ use crate::craft::{boon, Item, Stack};
 use crate::defs::items;
 use crate::noise::splitmix;
 
+pub mod catch;
 pub mod notes;
 
 /// Which loot table stocks a generated crate.

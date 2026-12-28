@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 30;
+pub const PROTOCOL: u32 = 31;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -229,6 +229,8 @@ pub enum Msg {
     /// guest -> host: throw from the launcher in hotbar `slot`, drawn to
     /// `power` (0..1); the host checks it and moves the projectile
     Shoot { slot: u8, from: [f32; 3], aim: [f32; 3], power: f32 },
+    /// guest -> host: the guest reels in its fishing line
+    Reel,
     /// guest -> host: the guest used the bed in `cell`, which is now their
     /// spawn point
     Bed { cell: u64 },

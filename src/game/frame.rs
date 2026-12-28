@@ -93,6 +93,7 @@ impl Game {
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);
         self.mesh_leads();
+        self.mesh_floats();
         for r in &self.remotes {
             // A figure standing where the camera is would fill the view with its inside.
             if !self.orbit && (r.feet + r.up * 0.9).distance(eye) < 0.9 {
@@ -168,17 +169,7 @@ impl Game {
                 }
             };
             let start = m.body.world_at(spec, m.body.height * 0.8);
-            let up = start.normalize_or(Vec3::Y);
-            let s = scale(m.body.y);
-            let sag = (start.distance(end) * 0.12).min(1.2 * s);
-            const PIECES: usize = 14;
-            let piece = (end - start) / PIECES as f32;
-            let side = piece.cross(up).normalize_or(planet::tangent_frame(up).0) * 0.025 * s;
-            for n in 0..PIECES {
-                let f = (n as f32 + 0.5) / PIECES as f32;
-                let at = start + piece * (n as f32 + 0.5) - up * sag * 4. * f * (1. - f);
-                mesh::push_cube(&mut self.mob_buf, at, [piece * 0.55, side, up * 0.025 * s], crate::world::ROPE.material());
-            }
+            push_rope(&mut self.mob_buf, start, end, scale(m.body.y), 0.025, crate::world::ROPE.material());
         }
     }
 
@@ -374,6 +365,21 @@ fn light_figures(world: &World, start: u32, buf: &mut [mesh::Vertex]) {
     }
 }
 
+/// A rope from `start` to `end` that sags in the middle, `thick` blocks
+/// across, where a block is `s` world units.
+pub(super) fn push_rope(out: &mut Vec<mesh::Vertex>, start: Vec3, end: Vec3, s: f32, thick: f32, look: crate::defs::looks::Material) {
+    let up = start.normalize_or(Vec3::Y);
+    let sag = (start.distance(end) * 0.12).min(1.2 * s);
+    const PIECES: usize = 14;
+    let piece = (end - start) / PIECES as f32;
+    let side = piece.cross(up).normalize_or(planet::tangent_frame(up).0) * thick * s;
+    for n in 0..PIECES {
+        let f = (n as f32 + 0.5) / PIECES as f32;
+        let at = start + piece * (n as f32 + 0.5) - up * sag * 4. * f * (1. - f);
+        mesh::push_cube(out, at, [piece * 0.55, side, up * thick * s], look);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,3 +407,4 @@ mod tests {
         assert!((g.effective_fov_deg() - base_fov).abs() < 0.2, "FOV should return to base");
     }
 }
+

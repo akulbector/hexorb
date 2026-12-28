@@ -676,6 +676,7 @@ items! {
     398 RIDE_CART pictured(grouped(Group::Signals, ItemDef { name: "Mine cart", max_stack: 1, model: Model::Ingot(IRON_COLOUR), ..PLAIN }), sp::drawn(&sp::RIDE_CART, sp::SIGNAL_PAL));
     399 CRATE_CART pictured(grouped(Group::Signals, ItemDef { name: "Crate cart", max_stack: 1, model: Model::Ingot(WOOD_COLOUR), ..PLAIN }), sp::drawn(&sp::CRATE_CART, sp::SIGNAL_PAL));
     400 FUEL_CART pictured(grouped(Group::Signals, ItemDef { name: "Push cart", max_stack: 1, model: Model::Ingot(STONE_COLOUR), ..PLAIN }), sp::drawn(&sp::FUEL_CART, sp::SIGNAL_PAL));
+    401 SEARED_FISH ItemDef { sprite: Some(sp::drawn(&sp::SEARED_FISH, sp::SEARED_PAL)), name: "Seared fish", nutrition: 30, model: Model::Chunk([0.75, 0.47, 0.22]), ..PLAIN };
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

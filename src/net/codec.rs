@@ -457,6 +457,7 @@ impl Msg {
             Msg::MapPatch { .. } => 44,
             Msg::Ending => 45,
             Msg::Lightning { .. } => 46,
+            Msg::Reel => 47,
         }
     }
 
@@ -480,7 +481,7 @@ impl Msg {
                     w.u16(v.0);
                 }
             }
-            Msg::InitDone | Msg::Bye | Msg::Respawned | Msg::CloseStore | Msg::Ending => {}
+            Msg::InitDone | Msg::Bye | Msg::Respawned | Msg::CloseStore | Msg::Ending | Msg::Reel => {}
             Msg::RegionCheck { region, hash } => {
                 w.u32(*region);
                 w.u64(*hash);
@@ -681,6 +682,7 @@ impl Msg {
             29 => get_moved(&mut r)?,
             30 => Msg::Respawned,
             45 => Msg::Ending,
+            47 => Msg::Reel,
             31 => match r.u8()? {
                 0 => Msg::Mode(false),
                 1 => Msg::Mode(true),

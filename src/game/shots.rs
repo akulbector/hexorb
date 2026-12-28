@@ -130,7 +130,8 @@ impl Shots {
     }
 
     pub fn mesh(&self, spec: &PlanetSpec, out: &mut Vec<mesh::Vertex>) {
-        for s in &self.list {
+        // floats and their lines are drawn by `Game::mesh_floats`
+        for s in self.list.iter().filter(|s| !s.kind.def().fishes) {
             let up = s.pos.normalize();
             let fwd = s.vel.normalize_or(planet::tangent_frame(up).0);
             let side = fwd.cross(up).normalize_or(planet::tangent_frame(up).1);
@@ -144,24 +145,25 @@ impl Shots {
     }
 }
 
-/// Only a float that has settled in water can return a catch. A second
-/// cast replaces the first. Age and velocity survive ordinary shot saves.
-fn fish(w:&World,s:&mut Flying,dt:f32)->Option<Item>{
-    let t=w.grid.locate(s.pos.normalize());
-    let y=w.spec().layer_of_radius(s.pos.length());
-    if let Some((false,surface))=world::fluid_at(w,t,y) {
-        if s.vel!=Vec3::ZERO {s.age=0.;}
-        s.vel=Vec3::ZERO;
-        s.pos=s.pos.normalize()*w.spec().radius(surface-0.04);
-        s.age+=dt;
-        if s.age>=3.5 {return Some(w.biome(t).def().fish).filter(|&f| f != craft::NOTHING);}
-    } else if w.get(t,y.floor() as i32).is_solid() || s.vel==Vec3::ZERO || world::is_lava(w.get(t,y.floor() as i32)){
-        s.age=s.kind.def().lifetime;
+/// A float falls until it lands in water and then rests on the surface;
+/// its age from then on is the time it has waited for a bite. It sinks
+/// away on solid ground or lava. A second cast replaces the first.
+fn settle(w: &World, s: &mut Flying, dt: f32) {
+    let t = w.grid.locate(s.pos.normalize());
+    let y = w.spec().layer_of_radius(s.pos.length());
+    if let Some((false, surface)) = world::fluid_at(w, t, y) {
+        if s.vel != Vec3::ZERO {
+            s.age = 0.;
+        }
+        s.vel = Vec3::ZERO;
+        s.pos = s.pos.normalize() * w.spec().radius(surface - 0.04);
+        s.age += dt;
+    } else if w.get(t, y.floor() as i32).is_solid() || s.vel == Vec3::ZERO || world::is_lava(w.get(t, y.floor() as i32)) {
+        s.age = s.kind.def().lifetime;
     } else {
-        fall(w.spec(),s,dt);
-        s.pos+=s.vel*dt;
+        fall(w.spec(), s, dt);
+        s.pos += s.vel * dt;
     }
-    None
 }
 
 fn fall(spec: &PlanetSpec, s: &mut Flying, dt: f32) {
@@ -258,11 +260,8 @@ impl Game {
         self.realm.shots.list.retain_mut(|s| {
             if s.impact.is_some() { return true; }
             if s.kind.def().fishes {
-                if let Some(item)=fish(world,s,dt) {
-                    hits.push((Struck::Catch(item),s.clone(),s.pos));
-                    return false;
-                }
-                return s.age<s.kind.def().lifetime;
+                settle(world, s, dt);
+                return s.age < s.kind.def().lifetime;
             }
             fall(self.realm.world.spec(), s, dt);
             let step = s.vel * dt;
@@ -280,7 +279,7 @@ impl Game {
         }
     }
 
-    fn shot_landed(&mut self, what: Struck, s: &Flying, at: Vec3) {
+    pub(super) fn shot_landed(&mut self, what: Struck, s: &Flying, at: Vec3) {
         if let Some(tonic) = s.tonic {
             self.burst_tonic(tonic, at);
             return;
@@ -356,13 +355,17 @@ impl Game {
             self.drawn = 0.0;
             return;
         }
+        if self.reel_click() {
+            return;
+        }
         if self.mouse_right {
             if def.cast.is_some() || self.inv.ammunition(def.bow).is_some() {
                 self.drawn = (self.drawn + dt).min(def.draw);
             }
             return;
         }
-        let power = self.draw_fraction();
+        let line = def.cast.is_some_and(|c| c.def().fishes) && self.drawn > 0.0;
+        let power = if line { self.draw_fraction().max(super::fishing::CLICK_CAST) } else { self.draw_fraction() };
         self.drawn = 0.0;
         if power < MIN_POWER {
             return;

@@ -273,6 +273,9 @@ impl Game {
             Msg::Bed { cell } => self.guest_bed(id, cell),
             Msg::Wake => self.guest_woke(id),
             Msg::Shoot { slot, from, aim, power } => self.guest_shoot(id, slot as usize, Vec3::from(from), Vec3::from(aim), power),
+            Msg::Reel => {
+                self.reel(crate::game::shots::Owner::Player(id));
+            }
             Msg::SetCell { cell, expect, to: block, slot } => self.host_set_cell(id, cell, expect, block, slot as usize),
             Msg::HitEntity { id: mid, slot, from } => self.host_hit_entity(id, mid, slot as usize, Vec3::from(from)),
             Msg::HitPlayer { id: target, slot, from } => self.host_hit_player(id, target, slot as usize, Vec3::from(from)),

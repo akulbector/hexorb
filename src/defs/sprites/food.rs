@@ -11,6 +11,7 @@ pub const SALAD_PAL: &Palette = &[('g', 0x3a8a30), ('G', 0x7ad050), ('r', 0xd040
 pub const WRAP_PAL: &Palette = &[('c', 0xead49a), ('d', 0xb89a5a), ('f', 0xf0d040), ('g', 0x4aa040), ('r', 0xd04030)];
 pub const CAKE_PAL: &Palette = &[('w', 0xfff4d8), ('c', 0xf0b030), ('y', 0xffe080), ('b', 0xb07818), ('o', 0xff8020)];
 pub const ROLL_PAL: &Palette = &[('c', 0x8ae8c8), ('b', 0x3a9a80)];
+pub const SEARED_PAL: &Palette = &[('f', 0xe8b070), ('R', 0xc07838), ('r', 0x8a4a20), ('d', 0x4a2410)];
 pub const ROAST_PAL: &Palette = &[('f', 0xd09050), ('r', 0x8a3a18), ('R', 0xc0602a), ('d', 0x5a2210), ('b', 0xf4f0e6), ('B', 0xc8c0b0)];
 
 pub const LOAF: Grid = [
@@ -64,6 +65,25 @@ pub const FISH: Grid = [
     "..k2333333322223",
     "...kk222222kk22k",
     ".....k22kkk..kk.",
+    "......kk........",
+    "................",
+    "................",
+    "................",
+];
+
+pub const SEARED_FISH: Grid = [
+    "................",
+    "................",
+    "................",
+    ".......kk.......",
+    ".....kkrrkk..kk.",
+    "...kkRRRRRrkkrrk",
+    "..kRRfdfffdRrrrR",
+    ".kRkfdfffdfRRrRk",
+    ".kRfdfffdfRRRrkk",
+    "..krRRRdRRRrrrrR",
+    "...kkrrrrrrkkrrk",
+    ".....krrkkk..kk.",
     "......kk........",
     "................",
     "................",

@@ -56,7 +56,7 @@ shots! {
     };
     3 Float ShotDef {
         arrow: None, burn: false, glow: false,
-        fishes:true, name:"Line float", speed:13.,gravity:0.65,lifetime:8.,damage:0.,knockback:0.,
+        fishes:true, name:"Line float", speed:13.,gravity:0.65,lifetime:90.,damage:0.,knockback:0.,
         size:0.12,look:COMB,
     };
     4 Arrow ShotDef {

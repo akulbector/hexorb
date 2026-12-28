@@ -186,46 +186,27 @@ fn a_cinderstilt_ember_hits_a_player_who_stands_and_misses_one_who_steps_aside()
 }
 
 #[test]
-fn one_float_per_line_returns_a_local_fish_only_in_water(){
-    let mut g=game();
-    let tile=g.player.body.tile;
-    g.inv.add(craft::LINE,1);
-    assert_eq!(load(&mut g.inv,0,false),Some((Shot::Float,None)));
-    let dir=g.player.up();
-    for biome in [world::biomes::MIRE_FEN,world::biomes::BOREAL,world::biomes::SUN_DUNES] {
-        g.realm.world.set_biome(tile, biome);
-        g.realm.world.set_edit(tile,101,world::WATER);
-        for _ in 0..2 {g.realm.shots.fire(g.realm.world.spec(), Shot::Float,dir*g.realm.world.spec().radius(103.),-dir,1.,Owner::Player(0));}
-        assert_eq!(g.realm.shots.list.len(),1);
-        fly(&mut g,1.);
-        assert_eq!(g.realm.shots.list[0].vel,Vec3::ZERO);
-        fly(&mut g,3.);
-        assert_eq!(g.realm.drops.list.pop().unwrap().state.stack.item,biome.def().fish);
-    }
-    assert_eq!(g.realm.motes.snapshots(false).count(),3);
-    g.realm.world.set_edit(tile,101,AIR);
-    g.realm.shots.fire(g.realm.world.spec(), Shot::Float,dir*g.realm.world.spec().radius(103.),-dir,1.,Owner::Player(0));
-    fly(&mut g,5.);
-    assert!(g.realm.drops.list.is_empty());
-}
-
-#[test]
-fn water_poured_in_the_core_holds_no_fish() {
+fn one_float_per_line_rests_only_on_water() {
     let mut g = game();
     let tile = g.player.body.tile;
+    g.inv.add(craft::LINE, 1);
+    assert_eq!(load(&mut g.inv, 0, false), Some((Shot::Float, None)));
     let dir = g.player.up();
-    g.realm.world.set_biome(tile, world::biomes::EMBER_FLATS);
+    let from = dir * g.realm.world.spec().radius(103.);
     g.realm.world.set_edit(tile, 101, world::WATER);
-    g.realm.shots.fire(
-        g.realm.world.spec(),
-        Shot::Float,
-        dir * g.realm.world.spec().radius(103.),
-        -dir,
-        1.,
-        Owner::Player(0),
-    );
+    for _ in 0..2 {
+        g.realm.shots.fire(g.realm.world.spec(), Shot::Float, from, -dir, 1., Owner::Player(0));
+    }
+    assert_eq!(g.realm.shots.list.len(), 1);
+    fly(&mut g, 1.);
+    assert_eq!(g.realm.shots.list[0].vel, Vec3::ZERO);
+    fly(&mut g, 30.);
+    assert_eq!(g.realm.shots.list.len(), 1, "it waits on the water");
+    assert!(g.realm.drops.list.is_empty(), "nothing comes back without reeling in");
+    g.realm.world.set_edit(tile, 101, AIR);
+    g.realm.shots.fire(g.realm.world.spec(), Shot::Float, from, -dir, 1., Owner::Player(0));
     fly(&mut g, 5.);
-    assert!(g.realm.drops.list.is_empty());
+    assert!(g.realm.shots.list.is_empty(), "a float on dry ground goes");
 }
 
 #[test]

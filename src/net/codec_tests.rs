@@ -142,6 +142,7 @@ fn every_message() -> Vec<Msg> {
         Msg::Moved { realm: 1, dir: [0.0, 0.6, 0.8], y: 98.01 },
         Msg::Respawned,
         Msg::Ending,
+        Msg::Reel,
         Msg::Mode(true),
         Msg::InvAction { action: InvAction::Stock { slot: 4, item: craft::BRICK.0 } },
         Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
@@ -229,7 +230,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 43, "a message type is missing from the test");
+    assert_eq!(tags.len(), 44, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Lightning { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();
