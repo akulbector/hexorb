@@ -26,7 +26,7 @@ pub(super) const ROW_CINDER_BRICK: BlockDef = BlockDef {name:"Cinder brick",drop
 pub(super) const ROW_SEAM_LAMP: BlockDef = BlockDef {name:"Seam lamp",drop:Some(items::SEAM_LAMP),hardness:1.2,light:15,look:Look::speckle(SEAM_GOLD,0.92,0.1).with(Pattern::Bricks,[0.30,0.14,0.08],[0.;3]).glowing(),colour:SEAM_GOLD,sound:Sound::Stone,..SOLID};
 
 // A ring of wellstone round one open cell is a well; a bell lights it (game/wells.rs).
-pub(super) const ROW_WELLSTONE: BlockDef = BlockDef {name:"Wellstone",drop:Some(items::WELLSTONE),hardness:5.0,tool:ToolClass::Pick,min_tier:2,look:Look::speckle([0.34,0.40,0.42],0.86,0.14).with(Pattern::Bricks,[0.14,0.20,0.22],[0.;3]),colour:[0.34,0.40,0.42],sound:Sound::Stone,..SOLID};
+pub(super) const ROW_WELLSTONE: BlockDef = BlockDef {name:"Wellstone",drop:Some(items::WELLSTONE),hardness:5.0,tool:ToolClass::Pick,min_tier:2,opaque:false,dim:1,shape:Shape::Half,look:Look::speckle([0.34,0.40,0.42],0.86,0.14).with(Pattern::Bricks,[0.14,0.20,0.22],[0.;3]),colour:[0.34,0.40,0.42],sound:Sound::Stone,..SOLID};
 
 pub(super) const ROW_WELL_LIGHT: BlockDef = BlockDef {name:"Well light",..WELL_LIGHT_ROW};
 

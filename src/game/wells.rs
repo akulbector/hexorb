@@ -12,9 +12,9 @@
 //! has a partner, and the partner's place.
 
 use super::*;
-use crate::defs::blocks::{WELLSTONE, WELL_LIGHT};
+use crate::defs::blocks::{STONE_STEP, WELLSTONE, WELL_LIGHT};
 use crate::defs::realms::RealmId;
-use crate::world::Block;
+use crate::world::Voxel;
 use crate::net::{Msg, R, W};
 
 pub(super) const SECTION: &str = "wells";
@@ -170,34 +170,56 @@ pub(super) fn site_near(w: &World, dir: Vec3) -> Cell {
     (start, k)
 }
 
-/// The cells and blocks of a lit well with centre `c`: a floor under the
-/// centre and the ring, the ring, the light and room to stand and to step
-/// out over the ring. Fluids next to the room become ring stone so they
-/// cannot flow in.
-pub(super) fn well_cells(w: &World, c: Cell) -> Vec<(u32, i32, Block)> {
+/// The cells and blocks of a lit well with centre `c`: a full floor under the
+/// centre and the ring, a half-height wellstone rim so a player can walk in
+/// from any side, the light, and room above. Low ground just outside the rim
+/// gets a step up, and fluids next to the room are walled off.
+pub(super) fn well_cells(w: &World, c: Cell) -> Vec<(u32, i32, Voxel)> {
     let (t, k) = c;
     let ring: Vec<u32> = w.grid.neighbors(t).into_iter().collect();
-    let mut out = vec![(t, k - 1, WELLSTONE), (t, k, WELL_LIGHT)];
+    let full = Voxel::new(WELLSTONE, 2);
+    let rim = Voxel::new(WELLSTONE, 0);
+    let mut out = vec![(t, k - 1, full), (t, k, WELL_LIGHT.into())];
     for up in 1..=3 {
-        out.push((t, k + up, AIR));
+        out.push((t, k + up, AIR.into()));
     }
+    let mut outer = Vec::new();
     for &n in &ring {
-        if !w.get(n, k - 1).is_solid() {
-            out.push((n, k - 1, WELLSTONE));
+        if !w.get(n, k - 1).is_solid() || w.voxel(n, k - 1) == rim {
+            out.push((n, k - 1, full));
         }
-        out.push((n, k, WELLSTONE));
+        out.push((n, k, rim));
         for up in 1..=2 {
-            out.push((n, k + up, AIR));
+            out.push((n, k + up, AIR.into()));
         }
         for m in w.grid.neighbors(n) {
-            for up in 0..=2 {
-                if is_fluid(w.get(m, k + up)) && m != t && !ring.contains(&m) {
-                    out.push((m, k + up, WELLSTONE));
-                }
+            if m != t && !ring.contains(&m) && !outer.contains(&m) {
+                outer.push(m);
             }
         }
     }
-    out.retain(|&(t, k, b)| w.get(t, k) != b);
+    let centre_dir = w.grid.center(t);
+    for m in outer {
+        let mut walled = false;
+        for up in 0..=2 {
+            if is_fluid(w.get(m, k + up)) {
+                out.push((m, k + up, full));
+                walled = true;
+            }
+        }
+        if !walled
+            && w.is_loaded(m)
+            && w.get(m, k - 1) == AIR
+            && !w.get(m, k).is_solid()
+            && w.get(m, k - 2).is_solid()
+            && !is_fluid(w.get(m, k - 2))
+        {
+            let away = w.grid.center(m) * 2.0 - centre_dir;
+            let front = w.facing_edge(m, away);
+            out.push((m, k - 1, Voxel::new(STONE_STEP, front)));
+        }
+    }
+    out.retain(|&(t, k, v)| w.voxel(t, k) != v);
     out
 }
 
@@ -450,5 +472,58 @@ mod tests {
         assert_eq!(spots[0], (t, 51), "the first stands in the light");
         let ring = w.grid.neighbors(t);
         assert!(spots[1..=ring.len()].iter().all(|&(c, k)| ring.contains(&c) && k == 52), "then on the ring: {spots:?}");
+    }
+
+    #[test]
+    fn a_player_can_walk_into_a_lit_well_from_any_side_without_jumping() {
+        let mut g = game();
+        let t = 500;
+        let ring: Vec<u32> = g.realm.world.grid.neighbors(t).into_iter().collect();
+        let ring2: Vec<u32> = g.realm.world.grid.ring(t, 2);
+        let ring3: Vec<u32> = g.realm.world.grid.ring(t, 3);
+        let centre = g.realm.world.grid.center(t);
+
+        // 1. Hand-built well on flat ground: half-height rim is walkable from every side.
+        for &n in &ring {
+            g.realm.world.set_edit(n, 51, WELLSTONE);
+        }
+        g.realm.world.set_edit(t, 51, WELL_LIGHT);
+        for &start in ring2.iter().filter(|&&u| u != t && !ring.contains(&u)) {
+            let mut p = Player::new(&g.realm.world, g.realm.world.grid.center(start), 51.01);
+            let mut entered = false;
+            for _ in 0..180 {
+                let to_well = (centre - p.body.dir * centre.dot(p.body.dir)).normalize_or_zero();
+                p.heading = to_well;
+                p.update(&g.realm.world, &player::Input { forward: 1.0, ..player::Input::none() }, STEP);
+                if p.body.tile == t && p.body.y >= 50.9 {
+                    entered = true;
+                    break;
+                }
+            }
+            assert!(entered, "could not walk over half-height rim from level tile {start} (ended at tile {}, y {:.2})", p.body.tile, p.body.y);
+        }
+
+        // 2. Built well surrounded by low ground one layer down: walkable from every side without jumping.
+        for &u in &ring3 {
+            if u != t && !ring.contains(&u) {
+                g.realm.world.set_edit(u, 50, AIR);
+            }
+        }
+        g.build_well((t, 51));
+        assert!(ring.iter().all(|&n| g.realm.world.voxel(n, 51) == Voxel::new(WELLSTONE, 0)), "rim is half-height");
+        for &start in ring3.iter().filter(|&&u| !ring2.contains(&u)) {
+            let mut p = Player::new(&g.realm.world, g.realm.world.grid.center(start), 50.01);
+            let mut entered = false;
+            for _ in 0..240 {
+                let to_well = (centre - p.body.dir * centre.dot(p.body.dir)).normalize_or_zero();
+                p.heading = to_well;
+                p.update(&g.realm.world, &player::Input { forward: 1.0, ..player::Input::none() }, STEP);
+                if p.body.tile == t && p.body.y >= 50.9 {
+                    entered = true;
+                    break;
+                }
+            }
+            assert!(entered, "could not walk into well from low ground tile {start} (ended at tile {}, y {:.2})", p.body.tile, p.body.y);
+        }
     }
 }

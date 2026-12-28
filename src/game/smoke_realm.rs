@@ -234,7 +234,7 @@ impl Game {
     /// A ring of wellstone round `centre`, not lit.
     fn build_test_ring(&mut self, (t, k): Cell) {
         let w = &self.realm.world;
-        let cells: Vec<(u32, i32, world::Block)> = wells::well_cells(w, (t, k)).into_iter().map(|(c, l, b)| (c, l, if b == WELL_LIGHT { AIR } else { b })).collect();
+        let cells: Vec<(u32, i32, world::Voxel)> = wells::well_cells(w, (t, k)).into_iter().map(|(c, l, v)| (c, l, if v.block() == WELL_LIGHT { AIR.into() } else { v })).collect();
         for (c, l, b) in cells {
             self.change_block(c, l, b);
         }

@@ -67,11 +67,16 @@ impl Game {
             return;
         }
         let b = &self.player.body;
-        let (t, k) = (b.tile, b.y.floor() as i32);
-        if !gates::leads_away(self.realm.world.get(t, k)) {
+        let t = b.tile;
+        let k0 = b.y.floor() as i32;
+        let k = if gates::leads_away(self.realm.world.get(t, k0)) {
+            k0
+        } else if b.y - k0 as f32 >= 0.45 && gates::leads_away(self.realm.world.get(t, k0 + 1)) {
+            k0 + 1
+        } else {
             self.well_lock = false;
             return;
-        }
+        };
         if self.well_lock {
             return;
         }
