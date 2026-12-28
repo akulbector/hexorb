@@ -154,16 +154,20 @@ impl World {
         for (slot, (u, j)) in gone.iter_mut().zip(around) {
             let v = self.voxel(u, j);
             let drop_fix = v.block().def().fixture.is_some() && self.fixture_holder(u, j, v.state()) == Some(held);
+            let drop_frame = v.block().def().display == Some(Display::Frame) && self.fixture_holder(u, j, frame_side(v.state())) == Some(held);
             let drop_climb = v.block().def().climb.is_some_and(|c| !self.holds_climb(u, j, c, v.state()));
-            let stands = v.block().def().marker || (v.block().def().signal.is_some() && !v.block().is_solid());
+            let stands = v.block().def().marker
+                || v.block().def().display == Some(Display::Pot)
+                || (v.block().def().signal.is_some() && !v.block().is_solid());
             let drop_marker = stands && (u, j) == (t, k + 1);
-            if drop_fix || drop_climb || drop_marker {
-                *slot = Some((u, j));
+            if drop_fix || drop_frame || drop_climb || drop_marker {
+                *slot = Some((u, j, v));
             }
         }
-        for (u, j) in gone.into_iter().flatten() {
+        for (u, j, v) in gone.into_iter().flatten() {
             if self.set_raw(u, j, AIR) {
                 self.record_change(self.cell_index(u, j), AIR.into());
+                self.detached.push((u, j, v));
             }
         }
         // Cascade downward for hanging ropes whose support above vanished.
@@ -174,6 +178,7 @@ impl World {
                 if v.block().def().climb == Some(Climb::Hang) && !self.holds_climb(col, j, Climb::Hang, v.state()) {
                     if self.set_raw(col, j, AIR) {
                         self.record_change(self.cell_index(col, j), AIR.into());
+                        self.detached.push((col, j, v));
                     }
                     j -= 1;
                 } else {

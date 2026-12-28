@@ -484,6 +484,7 @@ impl Game {
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
             self.realm.world.set_edit(t, k, b);
+            self.flush_detached();
         }
     }
 

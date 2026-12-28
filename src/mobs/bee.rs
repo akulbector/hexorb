@@ -26,20 +26,66 @@ const NEAR_UP: f32 = 0.5;
 /// Height of a bee's feet above the bottom of the cell it flies to.
 const LIFT: f32 = 0.3;
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Trip {
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Trip {
     /// the hive it lives in
-    home: Option<(u32, i32)>,
+    pub home: Option<(u32, i32)>,
     /// the air cell beside the hive that it left by and goes back in by
-    door: (u32, i32),
-    flower: Option<(u32, i32)>,
-    pollen: bool,
+    pub door: (u32, i32),
+    pub flower: Option<(u32, i32)>,
+    pub pollen: bool,
     /// it looked for a flower and found none
-    searched: bool,
+    pub searched: bool,
     /// seconds since it left the hive
-    out: f32,
+    pub out: f32,
     /// seconds at the flower so far
-    sip: f32,
+    pub sip: f32,
+}
+
+impl Trip {
+    pub fn write(&self, w: &mut crate::net::W) {
+        let flags = (self.home.is_some() as u8)
+            | ((self.flower.is_some() as u8) << 1)
+            | ((self.pollen as u8) << 2)
+            | ((self.searched as u8) << 3);
+        w.u8(flags);
+        if let Some((t, k)) = self.home {
+            w.u32(t);
+            w.u16(k.clamp(0, u16::MAX as i32) as u16);
+        }
+        w.u32(self.door.0);
+        w.u16(self.door.1.clamp(0, u16::MAX as i32) as u16);
+        if let Some((t, k)) = self.flower {
+            w.u32(t);
+            w.u16(k.clamp(0, u16::MAX as i32) as u16);
+        }
+        w.f32(self.out);
+        w.f32(self.sip);
+    }
+
+    pub fn read(r: &mut crate::net::R) -> Result<Self, String> {
+        let flags = r.u8()?;
+        if flags & !0x0f != 0 {
+            return Err("invalid bee trip flags".into());
+        }
+        let home = if flags & 1 != 0 { Some((r.u32()?, i32::from(r.u16()?))) } else { None };
+        let door = (r.u32()?, i32::from(r.u16()?));
+        let flower = if flags & 2 != 0 { Some((r.u32()?, i32::from(r.u16()?))) } else { None };
+        let out = r.f32()?;
+        let sip = r.f32()?;
+        if !out.is_finite() || !sip.is_finite() || out < 0.0 || sip < 0.0 {
+            return Err("invalid bee trip timers".into());
+        }
+        Ok(Self {
+            home,
+            door,
+            flower,
+            pollen: flags & 4 != 0,
+            searched: flags & 8 != 0,
+            out,
+            sip,
+        })
+    }
 }
 
 /// One step of a bee: its speed across and its speed up.

@@ -267,4 +267,46 @@ mod tests {
         assert_eq!(took(&g), (2, 1));
         assert_eq!(g.realm.world.voxel(hive.0, hive.1), world::HIVE_BOX.into(), "the box stays, empty");
     }
+
+    #[test]
+    fn breaking_a_hive_box_drops_its_honey_and_bees_out_survive_reload() {
+        let dir = std::env::temp_dir().join(format!("hexorb-bee-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut g, hive) = hive_game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Bees", 40, g.world_seed), old_file: None });
+        g.realm.world.set_edit(hive.0, hive.1, world::Voxel::new(world::HIVE_BOX, 0));
+        // Let bees out and let at least one gather pollen before saving.
+        let door = (hive.0, hive.1 - 1);
+        let bi = g.realm.mobs.release_bee(&g.realm.world, hive, door);
+        g.realm.mobs.list[bi].state.bee.pollen = true;
+        g.write_place().unwrap();
+
+        let mut back = Game::new(World::flat(Grid::new(planet::PlanetSpec::default_size()), 100), GameOpts { smoke: true });
+        back.open_place(Place::at(dir.clone()).unwrap());
+        back.time = noon_at(back.player.up());
+        assert_eq!(back.realm.mobs.bees_out(hive), 1, "bee out of hive is restored with its hive link");
+        let restored_bee = back.realm.mobs.list.iter().find(|m| m.state.kind == Kind::Bee).unwrap();
+        assert!(restored_bee.state.bee.pollen, "restored bee keeps its pollen");
+        // Run until the restored bee flies back in and adds honey to its hive.
+        for _ in 0..60 * 15 {
+            back.update_mobs(1.0 / 60.0, false);
+            if back.realm.world.voxel(hive.0, hive.1).state() > 0 {
+                break;
+            }
+        }
+        assert!(back.realm.world.voxel(hive.0, hive.1).state() >= 1, "restored bee returns pollen to its hive");
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // Breaking a full hive box drops both the box and its honey/honeycomb.
+        let (mut g, hive) = hive_game();
+        g.realm.world.set_edit(hive.0, hive.1, world::Voxel::new(world::HIVE_BOX, HONEY_FULL));
+        g.target = Some((hive, None));
+        g.mouse_left = true;
+        g.dig_block(60.0);
+        assert_eq!(g.realm.world.get(hive.0, hive.1), AIR);
+        let items: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert_eq!(items.iter().filter(|&&i| i == craft::HONEY).count(), 2);
+        assert!(items.contains(&craft::HONEYCOMB));
+        assert!(items.contains(&craft::HIVE_BOX));
+    }
 }

@@ -32,6 +32,9 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
     m.state.herd.write(&mut body);
     m.state.bond.write(&mut body);
     m.state.effects.write(&mut body);
+    if saving && m.state.kind == Kind::Bee {
+        m.state.bee.write(&mut body);
+    }
     NetEntity {
         id: m.id,
         kind: m.state.kind.net_kind(),
@@ -41,16 +44,21 @@ pub(super) fn mob_entity(spec: &PlanetSpec, m: &Mob, saving: bool) -> NetEntity 
     }
 }
 
-/// The livestock timers and bond that end a creature body; saves from
-/// before livestock or bonds lack them.
-fn read_tail(r: &mut R) -> Option<(mobs::Herd, mobs::Bond, crate::effects::Effects)> {
+/// The livestock timers, bond, effects and (for saved bees) hive trip that
+/// end a creature body; older saves may lack later fields.
+fn read_tail(r: &mut R, kind: Kind, saving: bool) -> Option<(mobs::Herd, mobs::Bond, crate::effects::Effects, mobs::Trip)> {
     if r.done() {
         return Some(Default::default());
     }
     let herd = mobs::Herd::read(r).ok()?;
     let bond = if r.done() { Default::default() } else { mobs::Bond::read_prefix(r).ok()? };
     let effects = if r.done() { Default::default() } else { crate::effects::Effects::read(r).ok()? };
-    r.done().then_some((herd, bond, effects))
+    let bee = if saving && kind == Kind::Bee && !r.done() {
+        mobs::Trip::read(r).ok()?
+    } else {
+        Default::default()
+    };
+    r.done().then_some((herd, bond, effects, bee))
 }
 
 /// The creature kind and pose in a snapshot or a saved entity
@@ -70,7 +78,7 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
     } else {
         (r.f32().ok()?, r.u16().ok()?)
     };
-    let (herd, bond, effects) = read_tail(&mut r)?;
+    let (herd, bond, effects, _) = read_tail(&mut r, kind, saving)?;
     if !charge.is_finite() {
         return None;
     }
@@ -199,10 +207,11 @@ impl super::realm::Realm {
                 );
                 let Some(bytes)=e.body.get(MOB_PREFIX..) else {continue};
                 let mut r=R::new(bytes);
-                if m.read_motion(&mut r).is_ok() && let Some((herd, bond, effects)) = read_tail(&mut r) {
+                if m.read_motion(&mut r).is_ok() && let Some((herd, bond, effects, bee)) = read_tail(&mut r, kind, true) {
                     m.set_herd(herd);
                     m.state.bond = bond;
                     m.state.effects = effects;
+                    m.state.bee = bee;
                     self.mobs.restore(m);
                 }
             }

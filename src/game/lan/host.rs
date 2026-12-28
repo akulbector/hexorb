@@ -695,12 +695,13 @@ impl Game {
         if apply {
             if cur != block {
                 self.realm.world.set_edit(t, k, block);
+                self.flush_detached();
                 if world::rail::is_rail(bb) {
                     world::rail::join_neighbors(&mut self.realm.world, t, k);
                 }
             }
             if bb == world::AIR {
-                self.guest_broke((t, k), cb);
+                self.guest_broke((t, k), cur);
             }
         } else if let Some(d) = &mut self.realm.world.net_dirty {
             // tell the guest what is really there

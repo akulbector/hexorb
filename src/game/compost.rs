@@ -151,4 +151,24 @@ mod tests {
         assert_eq!(fill(&back, at), BIN_READY);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn breaking_a_compost_bin_drops_its_contents() {
+        let (mut g, at) = bin_game(craft::NOTHING, 0);
+        g.realm.world.set_edit(at.0, at.1, world::Voxel::new(world::COMPOST_BIN, BIN_READY));
+        g.mouse_left = true;
+        g.dig_block(60.0);
+        assert_eq!(g.realm.world.get(at.0, at.1), AIR);
+        let items: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert_eq!(items.iter().filter(|&&i| i == craft::COMPOST).count(), BIN_GIVES as usize);
+        assert!(items.contains(&craft::COMPOST_BIN));
+
+        let (mut g, _at) = bin_game(craft::LEAVES, 4);
+        assert!(g.use_field() && g.use_field());
+        g.mouse_left = true;
+        g.dig_block(60.0);
+        let items: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert!(items.contains(&craft::LEAVES), "partial bin drops plant matter");
+        assert!(items.contains(&craft::COMPOST_BIN));
+    }
 }

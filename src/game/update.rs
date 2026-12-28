@@ -348,6 +348,7 @@ impl Game {
         self.step_hearth();
         self.step_gates();
         self.step_signals();
+        self.flush_detached();
     }
 
     /// Sparkles on the crops near the player that grew this step.

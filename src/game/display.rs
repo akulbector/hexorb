@@ -182,6 +182,39 @@ impl realm::Realm {
         self.shown_changed(at);
         true
     }
+
+    /// Drop items held inside a block's state (hive honey, compost bin fill,
+    /// or a bloom pot's plant) when that block is broken or detached.
+    pub(super) fn drop_block_contents(&mut self, cell: Cell, old: world::Voxel, toward: Vec3) {
+        let b = old.block();
+        let s = old.state();
+        if bees::is_hive(b) {
+            if s >= crate::defs::creatures::HONEY_FULL {
+                for _ in 0..2 {
+                    self.drops.mined(&self.world, cell, craft::HONEY, toward);
+                }
+                self.drops.mined(&self.world, cell, craft::HONEYCOMB, toward);
+            } else if s > 0 {
+                self.drops.mined(&self.world, cell, craft::HONEY, toward);
+            }
+        } else if b == world::COMPOST_BIN {
+            if s >= crate::defs::blocks::BIN_READY {
+                for _ in 0..crate::defs::blocks::BIN_GIVES {
+                    self.drops.mined(&self.world, cell, craft::COMPOST, toward);
+                }
+            } else if s >= crate::defs::blocks::BIN_FULL {
+                self.drops.mined(&self.world, cell, craft::COMPOST, toward);
+            } else if s > 0 {
+                for _ in 0..s.div_ceil(2) {
+                    self.drops.mined(&self.world, cell, craft::LEAVES, toward);
+                }
+            }
+        } else if b == world::BLOOM_POT
+            && let Some(plant) = pot_plant(s)
+        {
+            self.drops.mined(&self.world, cell, plant, toward);
+        }
+    }
 }
 
 impl Game {
@@ -547,5 +580,44 @@ mod tests {
         assert!(back.hit_display(at));
         assert_eq!(back.inv.count(craft::FEN_SAPLING), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn removing_a_frames_wall_drops_the_frame_and_its_item() {
+        let mut g = game();
+        let at = hang_frame(&mut g);
+        let wall = g.realm.world.grid.neighbors(g.player.body.tile)[0];
+        g.inv.add(craft::GLIMMER, 1);
+        g.target = Some((at, None));
+        assert!(g.use_display_block(false));
+        g.change_block(wall, 51, AIR);
+        assert_eq!(g.realm.world.get(at.0, at.1), AIR, "frame detaches when its wall goes");
+        let dropped: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert!(dropped.contains(&craft::HEX_FRAME), "dropped items: {dropped:?}");
+        assert!(dropped.contains(&craft::GLIMMER), "dropped items: {dropped:?}");
+    }
+
+    #[test]
+    fn breaking_a_planted_pot_by_anything_drops_its_plant() {
+        // 1. Removing the block supporting the pot drops the pot and its plant.
+        let mut g = game();
+        let at = set_pot(&mut g);
+        g.inv.add(craft::SUNPETAL, 1);
+        assert!(g.use_display_block(false));
+        g.change_block(at.0, at.1 - 1, AIR);
+        assert_eq!(g.realm.world.get(at.0, at.1), AIR);
+        let dropped: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert!(dropped.contains(&craft::BLOOM_POT), "dropped: {dropped:?}");
+        assert!(dropped.contains(&craft::SUNPETAL), "dropped: {dropped:?}");
+
+        // 2. Breaking the pot directly (for example in Creative) still drops its plant.
+        let mut g = game();
+        let at = set_pot(&mut g);
+        g.inv.add(craft::FEN_SAPLING, 1);
+        assert!(g.use_display_block(false));
+        g.creative = true;
+        g.break_cell(at);
+        let dropped: Vec<Item> = g.realm.drops.list.iter().map(|d| d.state.stack.item).collect();
+        assert!(dropped.contains(&craft::FEN_SAPLING), "dropped: {dropped:?}");
     }
 }

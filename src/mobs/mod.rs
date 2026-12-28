@@ -58,7 +58,7 @@ pub struct Creature {
     /// whether a fleeing squid has already released its ink cloud
     pub(super) inked: bool,
     /// where a bee is going and what it carries
-    bee: bee::Trip,
+    pub bee: bee::Trip,
 }
 
 /// Which of a creature's sounds an event plays.
@@ -617,6 +617,7 @@ mod tack;
 mod figure;
 mod ambush;
 mod bee;
+pub use bee::Trip;
 mod deep;
 mod lob;
 mod plod;

@@ -116,15 +116,17 @@ impl Game {
         self.light_well(t, k);
     }
 
-    /// Host: a guest broke the block `was` at `c` in the realm in place.
-    pub(super) fn guest_broke(&mut self, c: (u32, i32), was: world::Block) {
-        if was == WELLSTONE {
+    /// Host: a guest broke the voxel `was` at `c` in the realm in place.
+    pub(super) fn guest_broke(&mut self, c: (u32, i32), was: world::Voxel) {
+        let b = was.block();
+        if b == WELLSTONE {
             self.well_stone_broken(c);
         }
-        if was.def().storage > 0 {
-            let dir = self.realm.world.grid.center(c.0);
+        let dir = self.realm.world.grid.center(c.0);
+        if b.def().storage > 0 {
             self.drop_storage(c, dir);
         }
+        self.realm.drop_block_contents(c, was, dir);
     }
 
     /// Host: guest `id` died and went back to its spawn point, which is

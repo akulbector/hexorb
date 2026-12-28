@@ -40,7 +40,8 @@ impl Game {
         for t in self.realm.world.grid.ring(t0, 1) {
             for k in (k0 - 1).max(0)..=(k0 + 1).min(self.realm.world.spec().layers - 1) {
                 let centre = self.realm.world.grid.center(t) * self.realm.world.spec().radius(k as f32 + 0.5);
-                let b = self.realm.world.get(t, k);
+                let old = self.realm.world.voxel(t, k);
+                let b = old.block();
                 let d = b.def();
                 if !d.solid || !d.breakable() || d.hardness > SOFT || (centre - pos).length() > BREAK_RADIUS {
                     continue;
@@ -50,6 +51,8 @@ impl Game {
                     continue;
                 }
                 self.realm.world.set_edit(t, k, AIR);
+                self.realm.drop_block_contents((t, k), old, self.realm.world.grid.center(t));
+                self.flush_detached();
                 self.burst((t, k), b);
                 broken += 1;
                 if broken == MAX_BROKEN {

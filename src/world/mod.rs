@@ -189,6 +189,8 @@ pub struct World {
     pub extra_nests: HashSet<(u32, i32)>,
     /// flowers bees visited lately, which help crops near them grow; not saved
     blooms: farm::Blooms,
+    /// blocks removed because their supporting cell vanished: `(tile, layer, old_voxel)`
+    pub detached: Vec<(u32, i32, Voxel)>,
 }
 
 pub const WATER_TICK: f32 = 0.25;
@@ -240,6 +242,7 @@ impl World {
             signal_plates: HashSet::new(),
             extra_nests: HashSet::new(),
             blooms: farm::Blooms::default(),
+            detached: Vec::new(),
         }
     }
 

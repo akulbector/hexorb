@@ -230,9 +230,10 @@ impl Game {
         }
     }
 
-    fn break_cell(&mut self, cell @ (t, k): Cell) {
+    pub(super) fn break_cell(&mut self, cell @ (t, k): Cell) {
         if !self.realm.world.is_loaded(t) || !(0..self.realm.world.spec().layers).contains(&k) { return; }
-        let b = self.realm.world.get(t, k);
+        let old = self.realm.world.voxel(t, k);
+        let b = old.block();
         if !self.role.is_guest() {
             self.realm.courts.broken(&self.realm.world, cell, b, "");
         }
@@ -241,11 +242,37 @@ impl Game {
         if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
             self.well_stone_broken(cell);
         }
-        if b.def().storage > 0 && !self.role.is_guest() {
-            self.drop_storage(cell, self.player.up());
+        if !self.role.is_guest() {
+            if b.def().storage > 0 {
+                self.drop_storage(cell, self.player.up());
+            }
+            self.realm.drop_block_contents(cell, old, self.player.up());
         }
         self.audio.play(Sfx::Break(b.def().sound.brightness()));
         self.burst(cell, b);
+    }
+
+    /// Spawn drops and spill contents for any blocks detached when their
+    /// support was removed. Guests clear the list and wait for host drops.
+    pub(super) fn flush_detached(&mut self) {
+        if self.role.is_guest() {
+            self.realm.world.detached.clear();
+            return;
+        }
+        let detached = std::mem::take(&mut self.realm.world.detached);
+        for (u, j, old) in detached {
+            let up = self.realm.world.grid.center(u);
+            if old.block().def().storage > 0 {
+                self.drop_storage((u, j), up);
+            }
+            self.realm.drop_block_contents((u, j), old, up);
+            if let Some(item) = old.block().def().drop {
+                self.realm.drops.mined(&self.realm.world, (u, j), item, up);
+            }
+            if old.block().def().display.is_some() {
+                self.shown.stale();
+            }
+        }
     }
 
     pub(super) fn dig_block(&mut self, dt: f32) {
