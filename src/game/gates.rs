@@ -98,11 +98,20 @@ impl Game {
         let angle = fwd.cross(flat).dot(up).atan2(fwd.dot(flat));
         let x = cx - (angle / std::f32::consts::PI).clamp(-1.0, 1.0) * half;
         let d = self.realm.world.spec().blocks_between(to, up);
-        let r = (9.0 - (d / 300.0).min(1.0) * 4.0) * s;
+        // the dot beats, faster the nearer the gate is
+        let beat = (self.sim_steps as f32 * STEP * seeker_beat(d) * std::f32::consts::TAU).sin().max(0.0);
+        let r = (9.0 - (d / 300.0).min(1.0) * 4.0 + beat * 2.5) * s;
         let g = crate::defs::blocks::GATE_GLOW;
         hud.hex(x, top + 6.0 * s, r + 1.5 * s, [0.08, 0.04, 0.12, 0.9]);
         hud.hex(x, top + 6.0 * s, r, [g[0], g[1], g[2], 1.0]);
     }
+}
+
+/// Beats a second of the heartseeker's dot `d` blocks from a gate: one
+/// every two seconds far away, rising to four a second close by.
+pub(super) fn seeker_beat(d: f32) -> f32 {
+    let near = 1.0 - ((d - 8.0) / 400.0).clamp(0.0, 1.0);
+    0.5 + 3.5 * near * near
 }
 
 #[cfg(test)]
@@ -160,5 +169,9 @@ mod tests {
         let keep = heart::keep_plan(&g.realm.world.grid.lat, g.realm.world.seed);
         assert!(g.seeker_goal().unwrap().dot(g.realm.world.grid.center(keep.centre)) > 0.9999);
         assert!(items::HEARTSEEKER.def().seeks && !craft::WAYGLASS.def().seeks);
+        // the dot beats faster as the gate comes nearer
+        let beats: Vec<f32> = [1000.0, 300.0, 100.0, 30.0, 5.0].map(seeker_beat).to_vec();
+        assert!(beats.windows(2).all(|w| w[0] < w[1]), "{beats:?}");
+        assert_eq!((seeker_beat(1000.0), seeker_beat(5.0)), (0.5, 4.0));
     }
 }
