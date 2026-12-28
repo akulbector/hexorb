@@ -74,6 +74,8 @@ pub struct Hud {
     pub w: f32,
     pub h: f32,
     pub scale: f32,
+    pub pointer: Option<(f32, f32)>,
+    hint: Option<&'static str>,
     /// Only the offscreen UI checks collect label bounds and copy.
     pub labels: Option<Vec<([f32; 4], String)>>,
 }
@@ -81,7 +83,23 @@ pub struct Hud {
 impl Hud {
     pub fn from_buf(mut v: Vec<HudVertex>, w: f32, h: f32) -> Hud {
         v.clear();
-        Hud { v, w, h, scale: ui_scale(w, h), labels: None }
+        Hud { v, w, h, scale: ui_scale(w, h), labels: None, pointer: None, hint: None }
+    }
+
+    pub fn hover(&mut self, x: f32, y: f32, r: f32, name: &'static str) {
+        if self.pointer.is_some_and(|(u, v)| (x-u).abs() <= r && (y-v).abs() <= r) {
+            self.hint = Some(name);
+        }
+    }
+
+    pub fn show_hint(&mut self) {
+        let Some(name) = self.hint.take() else { return };
+        let s = self.scale;
+        let px = Self::fit_px(name, 2. * s, self.w - 32. * s);
+        let width = Self::text_width(name, px);
+        let left = (self.w - width) * 0.5;
+        self.rect(left - 6.*s, 5.*s, left + width + 6.*s, 28.*s, [0.03, 0.04, 0.07, 1.]);
+        self.text(left, 9.*s, name, px, [1.; 4]);
     }
 
     /// Lines of `s` that each fit in `max_w` at pixel size `px`. Breaks at

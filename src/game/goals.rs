@@ -381,6 +381,7 @@ impl Game {
             hud.rect(x, y, x + tile, y + tile, frame);
             hud.rect(x + border, y + border, x + tile - border, y + tile - border, fill);
             draw_goal_picture(hud, x + inset, y + inset, tile - inset * 2.0, goal);
+            hud.hover(x + tile / 2., y + tile / 2., tile / 2., gd::HINTS[goal.id as usize]);
             if !done {
                 // Light enough that the material colours of locked goals still show.
                 hud.rect(x + border, y + border, x + tile - border, y + tile - border, [0.04, 0.05, 0.08, 0.45]);
@@ -496,6 +497,23 @@ mod tests {
         }
         assert_ne!(bits_of(craft::COPPER_PICK) & stone, 0);
         assert_ne!(bits_of(craft::CORESTONE_PICK) & glimmer, 0);
+    }
+
+    #[test]
+    fn goals_release_the_pointer_and_show_one_short_action() {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        g.overlay_key(KeyCode::KeyX);
+        assert!(g.ungrab);
+        let mut hud = Hud::from_buf(Vec::new(), 800., 600.);
+        hud.labels = Some(Vec::new());
+        g.cursor = (400. - 217.*hud.scale, 300. - 120.*hud.scale);
+        g.paint_hud(&mut hud);
+        let labels = hud.labels.unwrap();
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels[0].1, gd::HINTS[0]);
+        assert!(gd::HINTS.iter().all(|s| s.split_whitespace().count() <= 4));
+        g.overlay_key(KeyCode::Escape);
+        assert!(g.regrab);
     }
 
     #[test]

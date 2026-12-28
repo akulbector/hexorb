@@ -499,6 +499,8 @@ impl Game {
             let frame = if chosen { gold } else if active_effect == Some(ef) { cyan } else { [0.24, 0.28, 0.36, 1.0] };
             hud.rect(ux - 26.0 * s, uy - 26.0 * s, ux + 26.0 * s, uy + 26.0 * s, frame);
             hud.rect(ux - 23.0 * s, uy - 23.0 * s, ux + 23.0 * s, uy + 23.0 * s, dim);
+            let name = craft::tonics::plain(ef).name();
+            hud.hover(ux, uy, 26. * s, name.trim_end_matches(" tonic"));
             Self::effect_symbol(hud, ux - 18.0 * s, uy - 18.0 * s, 36.0 * s, ef);
         }
 
@@ -519,6 +521,8 @@ impl Game {
         let (bx, by) = (cx + CONFIRM_POS.0 * s, cy + CONFIRM_POS.1 * s);
         hud.rect(bx - 24.0 * s, by - 24.0 * s, bx + 24.0 * s, by + 24.0 * s, if can_pay { green } else { [0.22, 0.25, 0.30, 0.9] });
         hud.rect(bx - 21.0 * s, by - 21.0 * s, bx + 21.0 * s, by + 21.0 * s, if can_pay { [0.08, 0.22, 0.12, 0.96] } else { dim });
+        hud.hover(bx, by, 24. * s, "Activate");
+        hud.hover(px, py, 24. * s, "Payment");
         // Checkmark glyph built from rectangles (zero text).
         let ck = if can_pay { [0.92, 1.0, 0.94, 1.0] } else { [0.42, 0.45, 0.50, 0.8] };
         hud.rect(bx - 10.0 * s, by + 1.0 * s, bx - 3.0 * s, by + 8.0 * s, ck);

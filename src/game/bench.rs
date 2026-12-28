@@ -62,6 +62,7 @@ impl Game {
             Some(p) => super::hud::draw_pixels(hud, x - size / 2., y - size / 2., size, &p),
             None => Self::draw_item_icon(hud,x-size/2.,y-size/2.,size,st.item),
         }
+        hud.hover(x, y, size * 0.68, st.item.name());
         if st.mark.is_some() {
             for v in &mut hud.v[start..] {
                 let phase = (v.pos[0]*hud.w-v.pos[1]*hud.h)*0.06-self.time*3.;

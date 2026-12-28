@@ -152,6 +152,20 @@ pub fn check() -> Result<(), String> {
     Ok(())
 }
 
+/// One action per goal in saved ID order.
+pub const HINTS: [&str; GOALS.len()] = [
+    "Gather wood", "Make a tool", "Make stone tools", "Build a furnace",
+    "Smelt copper", "Smelt iron", "Make iron armour", "Make glimmer tools",
+    "Make a crate", "Make a bed", "Harvest a crop", "Make compost",
+    "Harvest honey", "Build a Steeper", "Brew a tonic", "Imprint a boon",
+    "Make a chart", "Sail a raft", "Catch a fish", "Make a diving helm",
+    "Ride a cart", "Make signal wire", "Build a funnel", "Build a reader",
+    "Tame a dog", "Tame a cat", "Tame a horse", "Defeat a hostile",
+    "Trade with Hexfolk", "Get a Delving bell", "Defeat a captain", "Win a raid",
+    "Enter Cinderdeep", "Kindle the hearth", "Gather heartstone", "Make a heartkey",
+    "Enter Hollowheart", "Defeat the Heartkeeper", "Glide with sailwings", "Build a Heartspire",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

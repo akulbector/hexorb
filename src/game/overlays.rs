@@ -221,6 +221,7 @@ impl Game {
             self.help = !self.help;
             if self.help {
                 self.settings_open = false;
+                self.regrab |= self.goals_open;
                 self.goals_open = false;
             }
             self.pending_attack = false;
@@ -232,6 +233,8 @@ impl Game {
         }
         if (key == KeyCode::KeyX && !self.craft_open && !self.help) || (self.goals_open && key == KeyCode::Escape) {
             self.goals_open = !self.goals_open;
+            self.ungrab = self.goals_open;
+            self.regrab = !self.goals_open;
             if self.goals_open {
                 self.settings_open = false;
             }
@@ -242,6 +245,7 @@ impl Game {
             self.drawn = 0.0;
             return true;
         }
+        if self.goals_open { return true; }
         if key == KeyCode::KeyV && !self.help && !self.craft_open {
             self.settings_open = true;
             self.settings_sel = 0;

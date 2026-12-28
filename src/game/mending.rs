@@ -231,6 +231,8 @@ impl Game {
         }
         let c = x + CONFIRM * s;
         let (fill, mark) = if affordable { ([0.16, 0.38, 0.20, 1.], [1.; 4]) } else { (BASE, EDGE) };
+        hud.hover(c, mid, 27. * s, "Mend");
+        hud.hover(x + (l+r)*s/2., y + (t+b)*s/2., 17.*s, "Rename");
         hud.rect(c - 27. * s, mid - 27. * s, c + 27. * s, mid + 27. * s, if affordable { GREEN } else { EDGE });
         hud.rect(c - 25. * s, mid - 25. * s, c + 25. * s, mid + 25. * s, fill);
         tick(hud, c + 2. * s, mid, s, mark);

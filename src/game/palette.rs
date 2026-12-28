@@ -95,7 +95,15 @@ impl Game {
         let hover = self.pick_at(self.cursor.0, self.cursor.1);
         let p = &self.inv_ui.palette;
         hud.rect(0., 0., w, h, [0.02, 0.045, 0.08, 0.81]);
-        let mut name = None;
+        let mut name = match hover {
+            Some(Pick::Tab(group)) => Some(match group {
+                Blocks => "Blocks", Tools => "Tools", Armour => "Armour", Food => "Food",
+                Farm => "Farming", Creatures => "Creatures", Folk => "Hexfolk",
+                Realm => "Realms", Signals => "Signals",
+            }),
+            Some(Pick::Page(_)) => Some("Change page"),
+            _ => None,
+        };
         p.cells(&self.inv, |pick, item, cx, cy, r| {
             let (x, y, r) = (w/2. + cx*s, h/2. + cy*s, r*s);
             let selected = match pick {

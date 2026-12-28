@@ -31,6 +31,7 @@ impl Game {
     /// The inventory picture of `item` filling the square at (x, y) of side
     /// `size`.
     pub(super) fn draw_item_icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item) {
+        hud.hover(x + size/2., y + size/2., size * 0.65, item.name());
         if let Some(kind) = item.def().summons {
             super::calls::picture(hud, x, y, size, kind);
             return;
@@ -74,7 +75,9 @@ impl Game {
             return;
         }
         if self.goals_open {
+            hud.pointer = Some(self.cursor);
             self.draw_goals_screen(hud);
+            hud.show_hint();
             return;
         }
         if self.settings_open {
@@ -87,7 +90,12 @@ impl Game {
         }
         if self.craft_open {
             if let Some(reader) = &self.inv_ui.reader { return self.draw_book(hud, reader); }
-            if self.inv_ui.palette.open { self.draw_palette(hud); } else { self.draw_inv_screen(hud); }
+            let ui = &self.inv_ui;
+            if ui.bench.is_some() || ui.mending.is_some() || ui.beacon.is_some() || ui.deal.is_some() || ui.store.is_some() {
+                hud.pointer = Some(self.cursor);
+            }
+            if ui.palette.open { self.draw_palette(hud); } else { self.draw_inv_screen(hud); }
+            hud.show_hint();
             return;
         }
         if !self.orbit {
