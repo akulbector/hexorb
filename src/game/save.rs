@@ -26,6 +26,8 @@ impl Game {
         }
         self.load_courts();
         self.load_goals();
+        if let Some((_,bytes))=self.realm.world.kept_sections.iter().find(|(n,_)|n=="stats")
+            && let Ok(stats)=stats::Book::decode(bytes) { self.stats=stats; }
         if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n,_)| n == "rules")
             && let Ok(data) = bytes.as_slice().try_into() {
             let bits = u16::from_le_bytes(data);

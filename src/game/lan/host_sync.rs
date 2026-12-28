@@ -114,6 +114,7 @@ impl Game {
         let snap = Msg::Snapshot { host_t: h.start.elapsed().as_secs_f32(), time, players, entities };
         for c in h.clients.iter_mut().filter(|c| c.realm == realm) {
             // only the changes in regions this guest holds
+            if self.sim_steps.is_multiple_of(60) { c.conn.send(&Msg::Stats(self.stats.for_name(&c.name))); }
             if !cells.is_empty() {
                 let mine: Vec<(world::Cell, world::Voxel)> = cells.iter().copied().filter(|&(i, _)| c.regions.contains(&((i / per) as u32))).collect();
                 if !mine.is_empty() {

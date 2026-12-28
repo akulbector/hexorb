@@ -125,6 +125,7 @@ impl Game {
     }
 
     pub(super) fn pause_key(&mut self, key: KeyCode) -> PauseAction {
+        if self.stats.open { if key==KeyCode::Escape { self.stats.open=false; } return PauseAction::None; }
         if self.rules_page.open { if key==KeyCode::Escape { self.rules_page.open=false; } return PauseAction::None; }
         let n = PAUSE_BUTTONS.len();
         match key {
@@ -155,6 +156,14 @@ impl Game {
     }
 
     pub(super) fn pause_click(&mut self, x: f32, y: f32) -> PauseAction {
+        if self.stats.open {
+            if crate::menu::hit_rect(stats::button(self.screen),x,y) { self.stats.open=false; }
+            return PauseAction::None;
+        }
+        if !self.rules_page.open && crate::menu::hit_rect(stats::button(self.screen),x,y) {
+            self.stats.open=true;
+            return PauseAction::None;
+        }
         if !self.role.is_guest() {
             if self.rules_page.open {
                 let mut rules=rules::Rules(self.rules.bits(self.pvp));
@@ -184,9 +193,11 @@ impl Game {
     }
 
     pub(super) fn draw_pause(&self, hud: &mut Hud) {
+        if self.stats.open { return self.stats.draw(hud,self.rules_page.pointer); }
         if self.rules_page.open { return self.rules_page.draw(hud,rules::Rules(self.rules.bits(self.pvp))); }
         hud.rect(0.0, 0.0, hud.w, hud.h, [0.02, 0.03, 0.06, 0.50]);
         let layout = Self::pause_layout(hud.w, hud.h);
+        crate::menu::draw_button(hud,stats::button((hud.w,hud.h)),"Stats",false,false);
         if !self.role.is_guest() { crate::menu::draw_button(hud,Self::rules_button((hud.w,hud.h)),"Rules",false,false); }
         let s = layout.scale;
         let [left, top, right, bottom] = layout.panel;
@@ -499,7 +510,7 @@ mod tests {
             hud.labels = Some(Vec::new());
             g.draw_pause(&mut hud);
             let labels = hud.labels.as_ref().unwrap();
-            assert_eq!(labels.len(), 6);
+            assert_eq!(labels.len(), 7);
             for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {
                 assert!(*l >= 6. && *t >= 6. && *r <= w - 6. && *b <= h - 6., "{lbl} out of bounds at {w}x{h}");
                 for ([x, y, u, v], other) in &labels[..i] {

@@ -13,6 +13,7 @@ mod riding;
 mod chat;
 mod wildlife;
 mod festival;
+mod stats;
 pub(crate) mod rules;
 mod palette;
 mod calls;
@@ -177,6 +178,7 @@ struct Game {
     rules: rules::Rules,
     rules_page: rules::Page,
     spectator: bool,
+    stats: stats::Book,
     fireworks: Vec<festival::Burst>,
     follow: Option<u16>,
     settings_open: bool,
@@ -428,6 +430,7 @@ impl Game {
             help: false,
             pause_open: false,
             pause_sel: 0,
+            stats: Default::default(),
             fireworks: Vec::new(),
             rules: Default::default(), rules_page: Default::default(), spectator: false, follow: None,
             settings_open: false,
@@ -609,6 +612,7 @@ impl Game {
         self.pause_open = true;
         self.pause_sel = 0;
         self.rules_page.open = false;
+        self.stats.open=false;
         self.ungrab = true;
         self.pending_attack = false;
         self.pending_place = false;

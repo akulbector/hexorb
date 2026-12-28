@@ -79,6 +79,10 @@ impl Game {
             Some(item) => {
                 if let Owner::Player(pid) = owner {
                     self.earn_goal_for(pid, crate::defs::goals::CATCH_FISH);
+                    if pid==0 { self.stats.add("",7,1); }
+                    else if let Role::Host(h)=&self.role && let Some(c)=h.clients.iter().find(|c|c.id==pid) {
+                        self.stats.add(&c.name,7,1);
+                    }
                 }
                 self.shot_landed(shots::Struck::Catch(item), &s, s.pos);
             }

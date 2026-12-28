@@ -1,6 +1,6 @@
 //! Save files.
 //!
-//! Formats 3–7 use an eight-byte header such as `HEXW0005`, then sections until the
+//! Formats 3 through 15 use an eight-byte header such as `HEXW0005`, then sections until the
 //! end of the file. A section is its name (u16 length and UTF-8), then a
 //! u32 byte length, then its body. A reader skips sections it does not
 //! know and keeps them, so that saving again writes them back unchanged.
@@ -8,6 +8,7 @@
 //! any bytes after them, so later versions may add fields at the end.
 //!
 //! Format 4 extends creature bodies with livestock timers and a persistence flag.
+//! Format 15 adds statistics. Format 14 adds rules. Both are optional sections.
 //! Format 13 adds the packed contents of carrysacks and haul crates to stacks.
 //! Format 12 adds optional typed names to stacks.
 //! Format 10 adds optional book text to stacks.
@@ -42,6 +43,7 @@ use std::io::{Read, Write};
 
 const MAGIC_V13: &[u8; 8] = b"HEXW0013";
 const MAGIC_V14: &[u8; 8] = b"HEXW0014";
+const MAGIC_V15: &[u8; 8] = b"HEXW0015";
 const MAGIC_V12: &[u8; 8] = b"HEXW0012";
 const MAGIC_V11: &[u8; 8] = b"HEXW0011";
 const MAGIC_V10: &[u8; 8] = b"HEXW0010";
@@ -63,6 +65,7 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Version 12 adds underwater sea biomes, flora, coral reefs, deep vents and ice floes.
 /// Version 13 hangs wild hives in some trees of Hex Meadow and Ochre Scrub.
 /// Version 14 gives half the courts a Steeper in place of a dye vat.
+/// Version 15 dresses caves and deep halls. Version 16 adds Pitstone.
 pub const GENERATOR_VERSION: u32 = 16;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
@@ -252,10 +255,10 @@ impl World {
         write_atomic(std::path::Path::new(path), &out.0)
     }
 
-    /// A save in format 12; a world folder keeps its edits in other files.
+    /// A save in format 15; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V14);
+        out.0.extend_from_slice(MAGIC_V15);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -343,7 +346,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V14 || m == MAGIC_V13 || m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
+            m if m == MAGIC_V15 || m == MAGIC_V14 || m == MAGIC_V13 || m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
             m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, if m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 { Vitals::with_xp } else { Vitals::legacy }),
             _ => None,
         }

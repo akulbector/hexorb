@@ -71,6 +71,7 @@ impl Game {
         let drop = craft::block_drop_rolled(b, self.held(), roll);
         if !self.role.is_guest() {
             self.realm.drops.bonus(&self.realm.world, cell, roll, self.player.up());
+            self.stats.add("",0,1);
         }
         self.break_cell(cell);
         if let Some(item) = drop

@@ -53,8 +53,12 @@ fn save_and_load_round_trip() {
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V14);
+    assert_eq!(&data[..8], MAGIC_V15);
     let mut older = data.clone();
+    for magic in [MAGIC_V13,MAGIC_V14] {
+        older[..8].copy_from_slice(magic);
+        assert_eq!(World::parse_save(&older).unwrap().state,state);
+    }
     older[..8].copy_from_slice(MAGIC_V12);
     assert_eq!(World::parse_save(&older).unwrap().state, state, "format 12 still loads");
     assert_eq!(f.weather, Some(weather));

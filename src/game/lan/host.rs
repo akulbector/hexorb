@@ -183,6 +183,7 @@ impl Game {
         let guest_goals = self.goals.saved.get(&name.to_lowercase()).copied().unwrap_or(0);
         c.send(&Msg::Goals { bits: guest_goals });
         c.send(&Msg::Rules(self.rules.bits(self.pvp)));
+        c.send(&Msg::Stats(self.stats.for_name(&name)));
         if !self.realm.beacons.list.is_empty() {
             c.send(&Msg::Beacons(self.realm.beacons.encode()));
         }
@@ -347,6 +348,7 @@ impl Game {
                 // descent speed for landings that occur between reports.
                 body.vy = (y-prev.y) / (SEND_EVERY as f32 * crate::game::STEP);
                 let shift = dir - prev.dir;
+                self.stats.travel(&c.name,world.spec().blocks_between(dir,prev.dir),riding,flag_set(p.flags,FLY_BIT) || p.activity & crate::game::survival::GLIDE != 0);
                 body.vel = shift * world.spec().r_sea / (SEND_EVERY as f32 * crate::game::STEP);
                 if body.on_ground && prev.vy < -11. && !flag_set(p.flags,FLY_BIT)
                     && !flag_set(p.flags,WATER_BIT) && prev.dir.dot(dir)>0.999 {
@@ -603,6 +605,7 @@ impl Game {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };
                         apply = true;
                         self.realm.courts.broken(&self.realm.world,(t,k),cb,&c.name.to_lowercase());
+                        self.stats.add(&c.name,0,1);
                         let roll = crate::noise::hash01(t as i64, k as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
                         if !self.creative && let Some(item) = craft::block_drop_rolled(cb, held, roll) {
                             self.realm.motes.mine(&self.realm.world,(t,k),cb);

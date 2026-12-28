@@ -230,6 +230,7 @@ impl Game {
             Msg::BedReply { cell, result } => self.bed_reply(cell, result),
             Msg::Mode(creative) => self.apply_mode(creative),
             Msg::Rules(bits) => self.set_rules(bits),
+            Msg::Stats(v) => { self.stats.rows.insert(String::new(),v); }
             Msg::Burst(pos,code) => self.launch(pos.into(),code),
             Msg::Snapshot { host_t, time, players, entities } => self.guest_snapshot(host_t, time, &players, &entities),
             Msg::PlayerJoined { id, name } => {

@@ -405,6 +405,7 @@ impl Game {
         let m = &self.realm.mobs.list[i];
         let kind = m.state.kind;
         let dead = m.state.health <= 0.;
+        if dead { self.stats.add(&name,4,1); }
         if let Some(t) = self.realm.courts.merchant(m.id)
             && let Some(c) = self.realm.courts.records.get_mut(&t)
         {

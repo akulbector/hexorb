@@ -81,6 +81,7 @@ impl Game {
         self.leave_raft();
         self.leave_cart();
         self.deaths += 1;
+        if !self.role.is_guest() { self.stats.add("",5,1); }
         if !self.role.is_guest() {
             self.realm.motes.death(&self.realm.world, &self.player.body, &mut self.needs.vitals);
             if !self.rules.on(0) { self.realm.drops.spill(&self.realm.world,&self.player.body,&mut self.inv); }
@@ -140,7 +141,12 @@ impl Game {
         let input = self.flight_input(input, dt);
         self.step_glide(dt);
         if self.spectator { self.observe(input,dt); } else {
+            let old=self.player.up();
             self.move_player(&input, dt, guest);
+            if !guest {
+                let ridden=self.riding_raft() || self.riding_cart() || self.realm.mobs.mount_of(0).is_some();
+                self.stats.travel("",self.realm.world.spec().blocks_between(old,self.player.up()),ridden,self.player.flying || self.player.gliding);
+            }
             self.check_well();
         }
         self.step_travel(dt);
@@ -167,6 +173,7 @@ impl Game {
         self.step_steepers(dt);
         self.step_beacons(dt);
         self.step_goals(dt);
+        if !guest && self.sim_steps.is_multiple_of(60) { self.count_time(); }
         if self.sim_steps.is_multiple_of(4) && !guest {
             self.step_held_maps();
         }

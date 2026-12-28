@@ -265,9 +265,11 @@ fn guests_receive_world_rules_on_join_and_change() {
     let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();
     h.set_rules(255);
+    h.stats.add("Mira",0,9);
     let mut g = join(&mut h,&addr,"Mira",flat_world());
     settle(&mut [&mut h,&mut g]);
     assert!(g.pvp && !g.rules.hostiles());
+    assert_eq!(g.stats.for_name("")[0],9);
     h.set_rules(127 | 3<<8);
     settle(&mut [&mut h,&mut g]);
     assert!(!g.pvp && g.rules.damage()>1.);

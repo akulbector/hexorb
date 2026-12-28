@@ -140,6 +140,7 @@ impl Game {
     /// as dying would.
     pub(super) fn guest_respawned(&mut self, id: u16) {
         if let Role::Host(h) = &self.role && let Some(c) = h.clients.iter().find(|c| c.id == id) {
+            self.stats.add(&c.name,5,1);
             self.announce(format!("{} died", c.name));
         }
         self.realm.rafts.unseat(id);
