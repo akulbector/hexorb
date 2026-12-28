@@ -350,9 +350,9 @@ impl Game {
 
     fn finish_raid_victory(&mut self, raid: &Raid) {
         let w=&self.realm.world;
-        let centre=w.grid.center(raid.court);
-        let residents:Vec<_>=self.realm.mobs.list.iter().filter(|m| m.state.kind.def().trade.is_some()
-            && w.spec().blocks_between(m.body.dir,centre)<32.).take(4).map(|m| m.body.world_at(w.spec(),1.5)).collect();
+        let residents:Vec<_>=self.realm.courts.records.get(&raid.court).into_iter()
+            .flat_map(|town| &town.people).filter_map(|&id| self.realm.mobs.index_of(id))
+            .take(4).map(|i| self.realm.mobs.list[i].body.world_at(w.spec(),1.5)).collect();
         for (i,pos) in residents.into_iter().enumerate() { self.launch(pos,i as u8*3); }
         if let Some(town) = self.realm.courts.records.get_mut(&raid.court) {
             town.favor_timer = FAVOR_SECS;
