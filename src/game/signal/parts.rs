@@ -10,6 +10,7 @@
 //! time it rings, so guests hear it too.
 use super::*;
 use crate::defs::blocks::{Block, RailKind, Signal};
+use crate::game::compost;
 
 pub(super) const UP: u8 = 6;
 pub(super) const DOWN: u8 = 7;
@@ -191,10 +192,15 @@ impl Signals {
             }
             Signal::Arm => push::check_arm(w, at, s),
             Signal::Dropper => {
-                if self.edge(c, power_in(w, at) > 0) == Some(true)
-                    && let Some(front) = ahead(w, at, s & 7).filter(|&(t, k)| !w.get(t, k).is_solid())
-                {
-                    self.throw_out(w, around, c, front);
+                if self.edge(c, power_in(w, at) > 0) == Some(true) {
+                    if s & 7 != UP && compost::drain(w, around.storage, at) {
+                        self.emptied.push(c);
+                    }
+                    match ahead(w, at, s & 7) {
+                        Some(front) if w.get(front.0, front.1) == world::COMPOST_BIN => self.feed_bin(w, around, c, front),
+                        Some(front) if !w.get(front.0, front.1).is_solid() => self.throw_out(w, around, c, front),
+                        _ => {}
+                    }
                 }
             }
             Signal::Chime => {

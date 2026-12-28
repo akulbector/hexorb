@@ -275,7 +275,7 @@ fn fits_unified(inv: &Inventory, idx: usize, val: Option<Stack>) -> bool {
     idx >= SLOTS || inv.fits(idx, val)
 }
 
-fn quick_move_to_box(box_slots: &mut [Option<Stack>], mut st: Stack) -> Option<Stack> {
+pub(super) fn quick_move_to_box(box_slots: &mut [Option<Stack>], mut st: Stack) -> Option<Stack> {
     let d = st.item.def();
     let max = d.max_stack;
     if max > 1 && d.durability == 0 {

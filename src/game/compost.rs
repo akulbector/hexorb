@@ -1,9 +1,12 @@
 //! Compost bins. A right-click with plant matter (`BIN_MATTER`) puts one
 //! in and raises the fill, which is the bin's block state. A full bin
 //! turns ready after a short wait (`world::farm`), and a right-click then
-//! takes out leaf compost and empties the bin. The fill is saved with the
-//! world and reaches LAN guests with the cell.
+//! takes out leaf compost and empties the bin. A dropper facing a bin puts
+//! the plant matter it holds in, and a dropper under a ready bin takes the
+//! compost out into its own slots. The fill is saved with the world and
+//! reaches LAN guests with the cell.
 use super::*;
+use crate::craft::Stack;
 use crate::defs::blocks::{bin_matter, BIN_FULL, BIN_GIVES, BIN_READY};
 
 /// True if a right-click with `held` on `v` does something: `v` is a
@@ -13,7 +16,7 @@ pub(super) fn takes(v: world::Voxel, held: Item) -> bool {
 }
 
 /// Put one `item` into the bin at `(t, k)`. True if it went in.
-fn feed(w: &mut World, (t, k): Cell, item: Item) -> bool {
+pub(super) fn feed(w: &mut World, (t, k): Cell, item: Item) -> bool {
     let v = w.voxel(t, k);
     let Some(fill) = bin_matter(item) else { return false };
     v.block() == world::COMPOST_BIN && v.state() < BIN_FULL && w.set_edit(t, k, world::Voxel::new(v.block(), (v.state() + fill).min(BIN_FULL)))
@@ -23,6 +26,20 @@ fn feed(w: &mut World, (t, k): Cell, item: Item) -> bool {
 fn empty(w: &mut World, (t, k): Cell) -> bool {
     let v = w.voxel(t, k);
     v.block() == world::COMPOST_BIN && v.state() >= BIN_READY && w.set_edit(t, k, world::Voxel::new(world::COMPOST_BIN, 0))
+}
+
+/// Move the compost of a ready bin just above the dropper at `(t, k)`
+/// into the dropper's slots, if they have room for all of it. True if it
+/// moved.
+pub(super) fn drain(w: &mut World, storage: &mut storage::Storage, (t, k): Cell) -> bool {
+    let Some(compost) = Stack::new(craft::COMPOST, BIN_GIVES) else { return false };
+    let cap = w.get(t, k).def().storage as usize;
+    let mut slots = storage.slots_at((t, k), cap);
+    if w.voxel(t, k + 1) != world::Voxel::new(world::COMPOST_BIN, BIN_READY) || storage::quick_move_to_box(&mut slots, compost).is_some() || !empty(w, (t, k + 1)) {
+        return false;
+    }
+    storage.ensure((t, k), cap).slots = slots;
+    true
 }
 
 impl realm::Realm {

@@ -229,16 +229,31 @@ impl Signals {
 
     /// A stored item thrown out of dropper `c` into the cell in front.
     fn throw_out(&mut self, w: &World, around: &mut Around, c: Cell, front: (u32, i32)) {
-        let Some(slots) = around.storage.boxes.get_mut(&w.cell_of(c).into()) else { return };
-        let Some(slot) = slots.slots.iter_mut().find(|s| s.is_some()) else { return };
-        let Some(stack) = *slot else { return };
-        *slot = (stack.count > 1).then(|| Stack { count: stack.count - 1, ..stack });
-        around.storage.prune(w.cell_of(c));
-        let one = Stack { count: 1, ..stack };
+        let Some(one) = take_first(around.storage, w.cell_of(c)) else { return };
         let pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.3);
         around.drops.spawn(w, pos, one);
         self.emptied.push(c);
     }
+
+    /// The first stored item of dropper `c` put into the compost bin in
+    /// front, if the bin takes it.
+    fn feed_bin(&mut self, w: &mut World, around: &mut Around, c: Cell, bin: (u32, i32)) {
+        let at = w.cell_of(c);
+        let Some(first) = around.storage.boxes.get(&at.into()).and_then(|b| b.slots.iter().flatten().next()) else { return };
+        if super::compost::feed(w, bin, first.item) {
+            take_first(around.storage, at);
+            self.emptied.push(c);
+        }
+    }
+}
+
+/// Take one item of the first stack stored in the dropper at `at`.
+fn take_first(storage: &mut super::storage::Storage, at: (u32, i32)) -> Option<Stack> {
+    let slot = storage.boxes.get_mut(&at.into())?.slots.iter_mut().find(|s| s.is_some())?;
+    let stack = (*slot)?;
+    *slot = (stack.count > 1).then(|| Stack { count: stack.count - 1, ..stack });
+    storage.prune(at);
+    Some(Stack { count: 1, ..stack })
 }
 
 /// `n` columns in a straight line from `start` through its neighbour `next`.

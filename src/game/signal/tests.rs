@@ -372,6 +372,43 @@ fn a_dropper_throws_one_item_a_pulse_and_a_chime_rings_once_a_pulse() {
 }
 
 #[test]
+fn a_dropper_puts_plant_matter_into_a_bin_and_keeps_the_rest() {
+    use crate::defs::blocks::{bin_matter, COMPOST_BIN};
+    let mut r = Rig::new();
+    let l = r.line(3);
+    r.put(l[0], COMPOST_BIN);
+    r.put(l[1], Voxel::new(DROPPER, side_to(&r.w, l[1], l[0]).unwrap()));
+    let slots = &mut r.storage.ensure((l[1], K), 9).slots;
+    slots[0] = crate::craft::Stack::new(crate::craft::LEAVES, 1);
+    slots[1] = crate::craft::Stack::new(crate::craft::STONE, 1);
+    r.put(l[2], LEVER);
+    for _ in 0..2 {
+        r.flip(l[2]);
+        r.run(2);
+        r.flip(l[2]);
+        r.run(2);
+    }
+    assert_eq!(r.at(l[0]).state(), bin_matter(crate::craft::LEAVES).unwrap(), "the leaf went in");
+    assert!(r.drops.list.is_empty(), "the stone is not thrown at the bin");
+    assert_eq!(r.storage.slots_at((l[1], K), 9)[1].map(|s| s.item), Some(crate::craft::STONE));
+}
+
+#[test]
+fn a_dropper_under_a_ready_bin_takes_the_compost_out() {
+    use crate::defs::blocks::{BIN_GIVES, BIN_READY, COMPOST_BIN};
+    let mut r = Rig::new();
+    let l = r.line(2);
+    r.put(l[0], Voxel::new(DROPPER, DOWN));
+    assert!(r.w.set_edit(l[0], K + 1, Voxel::new(COMPOST_BIN, BIN_READY)));
+    r.put(l[1], LEVER);
+    r.flip(l[1]);
+    r.run(2);
+    assert_eq!(r.w.voxel(l[0], K + 1), Voxel::new(COMPOST_BIN, 0), "the bin is empty");
+    let held = r.storage.slots_at((l[0], K), 9)[0].unwrap();
+    assert_eq!((held.item, held.count), (crate::craft::COMPOST, BIN_GIVES));
+}
+
+#[test]
 fn a_tick_runs_at_most_its_share_of_jobs_and_the_rest_wait() {
     let mut r = Rig::new();
     let cells: Vec<Cell> = r.w.tiles().take(TICK_WORK * 3).map(|t| r.w.cell_index(t, K)).collect();
