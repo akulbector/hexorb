@@ -125,6 +125,38 @@ impl Game {
         self.display_shot(r);
     }
 
+    /// Looking through a farglass, then the live daywheel and homeneedle
+    /// in the hotbar and hand, then a carrysack's panel.
+    pub(super) fn handy_gallery(&mut self, r: &mut Renderer) {
+        self.close_craft();
+        self.inv = Inventory::new();
+        for item in [craft::FARGLASS, craft::DAYWHEEL, craft::HOMENEEDLE, craft::CARRYSACK, craft::GLIMMER] {
+            self.inv.add(item, 1);
+        }
+        self.hotbar = 0;
+        self.mouse_right = true;
+        for _ in 0..30 {
+            self.update_zoom(STEP);
+        }
+        assert!(self.zoom_share() < 0.3, "the farglass zooms in");
+        self.ui_pair(r, "farglass");
+        self.mouse_right = false;
+        for _ in 0..30 {
+            self.update_zoom(STEP);
+        }
+        self.hotbar = 1;
+        self.ui_pair(r, "daywheel");
+        self.hotbar = 2;
+        self.ui_pair(r, "homeneedle");
+        self.hotbar = 3;
+        assert!(self.open_sack());
+        self.inv.add(craft::GLIMMER, 39);
+        assert!(self.store_op(crate::net::StoreOp::QuickMove { slot: 4 }));
+        self.ui_pair(r, "carrysack");
+        self.close_craft();
+        self.kinchest_shot(r);
+    }
+
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;

@@ -123,6 +123,33 @@ impl Game {
         self.render_shot(r, "build_display.png", false, false);
     }
 
+    /// A haul crate between two kinchests with the same three marks, and
+    /// one with a single mark (`build_kinchests.png`).
+    pub(super) fn kinchest_shot(&mut self, r: &mut Renderer) {
+        let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
+        let t = self.realm.world.grid.locate(dir);
+        let (along, front) = planet::tangent_frame(dir);
+        let k = y as i32;
+        for tile in self.realm.world.grid.ring(t, 5) {
+            self.realm.world.set_edit(tile, k - 1, world::PLANKS);
+            for h in k..k + 5 { self.realm.world.set_edit(tile, h, AIR); }
+        }
+        self.realm.world.set_edit(t, k, world::HAUL_CRATE);
+        let left = self.tiles_toward(t, -along, 1);
+        let right = self.tiles_toward(t, along, 1);
+        let far = self.tiles_toward(right, along, 1);
+        for (tile, marks) in [(left, [1, 3, 6]), (right, [1, 3, 6]), (far, [0, 0, 4])] {
+            let (b, state) = crate::defs::blocks::kin_block(marks);
+            self.realm.world.set_edit(tile, k, world::Voxel::new(b, state));
+        }
+        let camera = self.tiles_toward(t, front, 3);
+        self.stand_looking(camera, y + 1.0, self.cell_point(t, y + 0.6));
+        self.sync_viewpoint_chunks(r, dir, y, true);
+        self.time = noon_at(dir);
+        self.outline_buf.clear();
+        self.render_shot(r, "build_kinchests.png", false, false);
+    }
+
     fn build_storage_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
         let coffer_t = self.tiles_toward(t, north, 2);
         self.realm.world.set_edit(t, k, world::CRATE);
