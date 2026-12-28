@@ -19,7 +19,8 @@ const EMPTY_MOB: u32 = u32::MAX;
 const CART_HALF_W: f32 = 0.42;
 const CART_HEIGHT: f32 = 0.72;
 const CART_MAX_SPEED: f32 = 14.0;
-const CART_BOOST_SPEED: f32 = 12.0;
+const CART_BOOST_SPEED: f32 = 12.5;
+const CART_BOOST_MIN: f32 = 7.5;
 const CART_FUEL_SPEED: f32 = 6.5;
 const CART_FUEL_DURATION: f32 = 45.0;
 const CART_REACH: f32 = 5.5;
@@ -321,19 +322,20 @@ impl Cart {
 
     fn apply_rail_forces(&mut self, rkind: RailKind, slope: Option<u8>, entry_e: u8, exit_e: u8, dt: f32) {
         if slope == Some(exit_e) {
-            self.speed -= 7.0 * dt;
-            if self.speed < -0.15 {
+            self.speed -= 3.6 * dt;
+            if self.speed < -0.15 && self.steer <= 0 {
                 self.heading = -self.heading;
                 self.speed = -self.speed;
             } else if self.speed < 0.0 {
                 self.speed = 0.0;
             }
         } else if slope == Some(entry_e) {
-            self.speed += 7.8 * dt;
+            self.speed += 6.5 * dt;
         }
         match rkind {
             RailKind::Powered { lit: true } => {
-                self.speed = (self.speed + 18.0 * dt).min(CART_BOOST_SPEED);
+                self.speed = self.speed.max(CART_BOOST_MIN);
+                self.speed = (self.speed + 26.0 * dt).min(CART_BOOST_SPEED);
             }
             RailKind::Powered { lit: false } => {
                 self.speed *= (1.0 - 9.0 * dt).max(0.0);
@@ -351,8 +353,9 @@ impl Cart {
         }
         if self.rider_player.is_some() && self.steer != 0 {
             if self.steer > 0 {
+                let drive = if slope == Some(exit_e) { 8.5 } else { 4.2 };
                 if self.speed < 5.5 {
-                    self.speed = (self.speed + 4.2 * dt).min(5.5);
+                    self.speed = (self.speed + drive * dt).min(5.5);
                 }
             } else if self.speed > 0.4 {
                 self.speed = (self.speed - 5.2 * dt).max(0.0);

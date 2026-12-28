@@ -588,4 +588,63 @@ mod tests {
         g.place_at((tiles[3], 51), world::Voxel::new(world::TRACK_RAIL, 0), craft::TRACK_RAIL);
         assert!(rail::is_rail(g.realm.world.get(tiles[3], 51)), "the rider blocked the rail");
     }
+
+    /// A line of `steps` ascending rail layers starting at tile index 2, with a
+    /// flat lead-in on tiles 0..2.
+    fn slope_game(steps: usize, lit_base: bool) -> (Game, Vec<u32>) {
+        let mut w = World::flat(Grid::new(planet::PlanetSpec::new(40)), 50);
+        let start = w.grid.locate(Vec3::Y);
+        let mut tiles = vec![start];
+        let east = planet::tangent_frame(w.grid.center(start)).0;
+        let mut cur = start;
+        for _ in 1..steps + 4 {
+            let c = w.grid.center(cur);
+            let next = w.grid.neighbors(cur).iter().copied().max_by(|&a, &b| {
+                (w.grid.center(a) - c).dot(east).total_cmp(&(w.grid.center(b) - c).dot(east))
+            }).unwrap();
+            tiles.push(next);
+            cur = next;
+        }
+        // Build stepped stone stairs from index 2 onward.
+        for (i, &t) in tiles.iter().enumerate() {
+            let rise = i.saturating_sub(2).min(steps) as i32;
+            for k in 51..=50 + rise {
+                w.set_edit(t, k, world::STONE);
+            }
+        }
+        for (i, &t) in tiles.iter().enumerate() {
+            let rise = i.saturating_sub(2).min(steps) as i32;
+            let k = 51 + rise;
+            let b = if lit_base && i == 1 { world::POWERED_RAIL_LIT } else { world::TRACK_RAIL };
+            let s = rail::place_state(&w, t, k, w.grid.center(t) - east * 0.1);
+            w.set_edit(t, k, world::Voxel::new(b, s));
+            rail::join_neighbors(&mut w, t, k);
+        }
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(start), 51.01);
+        (g, tiles)
+    }
+
+    #[test]
+    fn a_powered_rail_and_w_carry_a_cart_up_a_slope() {
+        // 1) A single lit powered rail at the foot carries an unsteered cart up several layers.
+        let (mut g, tiles) = slope_game(6, true);
+        let east = (g.realm.world.grid.center(tiles[2]) - g.realm.world.grid.center(tiles[1])).normalize();
+        let id = g.realm.carts.spawn(&g.realm.world, CartKind::Ride, g.realm.world.grid.center(tiles[1]), 51.08, east);
+        for _ in 0..120 {
+            g.update_carts(STEP);
+        }
+        let y = g.realm.carts.by_id(id).unwrap().body.y;
+        assert!(y >= 54.5, "powered rail at bottom should climb several layers (reached y={y:.2})");
+
+        // 2) Holding W from rest on a plain slope climbs steadily instead of crawling.
+        let (mut g, tiles) = slope_game(5, false);
+        let east = (g.realm.world.grid.center(tiles[3]) - g.realm.world.grid.center(tiles[2])).normalize();
+        let id = g.realm.carts.spawn(&g.realm.world, CartKind::Ride, g.realm.world.grid.center(tiles[2]), 51.08, east);
+        g.realm.carts.by_id_mut(id).unwrap().rider_player = Some(g.local_player_id());
+        g.player.heading = east;
+        ride(&mut g, 1.0, 150);
+        let y = g.realm.carts.by_id(id).unwrap().body.y;
+        assert!(y >= 54.0, "holding W on a slope should climb steadily (reached y={y:.2})");
+    }
 }
