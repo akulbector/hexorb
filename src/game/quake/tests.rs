@@ -398,3 +398,21 @@ fn a_blow_on_its_body_lands() {
     }
     assert!(g.realm.quake.as_ref().unwrap().k.health < hurt, "the arrow hurt it");
 }
+
+#[test]
+fn overlapping_quake_pushes_sideways_and_passes_below_high_players() {
+    let (mut g, _) = flat_game();
+    let up = g.player.up();
+    walking_at(&mut g, up, planet::tangent_frame(up).0, 0.0);
+    g.player.body.y = 55.;
+    g.clear_quake_body();
+    assert_eq!(g.player.up(), up);
+    g.player.body.y = 51.01;
+    g.realm.world.set_edit(g.player.body.tile, 51, AIR);
+    for t in g.realm.world.grid.neighbors(g.player.body.tile).to_vec() { g.realm.world.set_edit(t, 51, AIR); }
+    g.clear_quake_body();
+    let b = &g.player.body;
+    assert!(g.realm.world.spec().blocks_between(up, b.dir) > 2.);
+    assert!(!b.overlaps(&g.realm.world, b.dir, b.tile, b.y));
+    assert_eq!(b.y, 51.01);
+}

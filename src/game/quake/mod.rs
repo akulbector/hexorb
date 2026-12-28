@@ -37,7 +37,7 @@ const FRONT: f32 = 1.8;
 const TURN_RATE: f32 = 2.4;
 const CHARGE_SPEED: f32 = 10.0;
 /// Blocks from its middle that a charge throws players aside.
-const CHARGE_REACH: f32 = 2.3;
+const CHARGE_REACH: f32 = 3.1;
 const CHARGE_DAMAGE: f32 = 8.0;
 /// Blocks a stomp reaches at each stage.
 pub(super) const STOMP_REACH: [f32; 3] = [4.5, 4.5, 5.5];

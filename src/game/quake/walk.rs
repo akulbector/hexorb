@@ -95,3 +95,37 @@ pub(super) fn forward(spec: &PlanetSpec, at: Vec3, heading: Vec3, blocks: f32) -
 pub(super) fn flat(at: Vec3, v: Vec3, or: Vec3) -> Vec3 {
     (v - at * v.dot(at)).normalize_or(or)
 }
+
+impl Game {
+    /// Each machine moves its own player. Check the whole slide before
+    /// moving, trying both flanks if a wall cuts off the shortest route.
+    pub(in crate::game) fn clear_quake_body(&mut self) {
+        let Some(q) = &self.realm.quake else { return };
+        let b = &mut self.player.body;
+        if !q.k.fighting() || b.y >= q.y + BODY as f32 || b.y + b.height <= q.y {
+            return;
+        }
+        let w = &self.realm.world;
+        let spec = w.spec();
+        let radius = BODY_RADIUS + b.half_w + 0.25;
+        let center = forward(spec, q.at, q.heading, 0.38);
+        let d = spec.blocks_between(b.dir, center);
+        if d >= radius { return; }
+        let away = flat(b.dir, b.dir - center, q.heading.cross(q.at));
+        for i in 0usize..24 {
+            let angle = i.div_ceil(2) as f32 * std::f32::consts::TAU / 24.0;
+            let dir = glam::Quat::from_axis_angle(b.dir, if i % 2 == 0 { angle } else { -angle }) * away;
+            let projection = d * dir.dot(away);
+            let len = (radius * radius - d * d + projection * projection).sqrt() - projection + 0.01;
+            let steps = (len / 0.12).ceil() as usize;
+            if (1..=steps).all(|j| {
+                let p = forward(spec, b.dir, dir, len * j as f32 / steps as f32);
+                let t = w.grid.locate_from(p, b.tile);
+                w.is_loaded(t) && !b.overlaps(w, p, t, b.y)
+            }) {
+                self.player.heading = b.translate(w, dir * len) * self.player.heading;
+                return;
+            }
+        }
+    }
+}

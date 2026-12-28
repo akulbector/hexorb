@@ -151,6 +151,7 @@ impl Game {
         self.update_carts(dt);
         if guest { self.coast_keeper(dt) } else { self.step_keeper(dt) }
         if guest { self.coast_quake(dt) } else { self.step_quake(dt) }
+        self.clear_quake_body();
         self.step_ending(dt);
         self.update_targets();
         self.attack(dt);

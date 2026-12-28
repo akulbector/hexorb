@@ -127,6 +127,11 @@ impl Game {
                 mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim }, outfit);
             }
         }
+        if !self.orbit {
+            let radius = eye.length() * (self.realm.world.spec().q - 1.0) * 0.48;
+            let camera = eye + self.camera_bob_offset();
+            clip_figures(&mut self.mob_buf, camera, radius);
+        }
         light_figures(&self.realm.world, self.player.body.tile, &mut self.mob_buf);
         self.particles.build_instances(&self.realm.world);
         self.show_companion_signs();
@@ -412,3 +417,30 @@ mod tests {
     }
 }
 
+
+// Drop faces that touch a small sphere round the eye. Test the face
+// interior too, since a broad plate can have all four corners far away.
+fn clip_figures(buf: &mut Vec<mesh::Vertex>, eye: Vec3, radius: f32) {
+    let mut end = 0;
+    for i in (0..buf.len()).step_by(4) {
+        let a = Vec3::from(buf[i].pos);
+        let mut closest = a;
+        for j in [1, 3] {
+            let edge = Vec3::from(buf[i + j].pos) - a;
+            closest += edge * ((eye - a).dot(edge) / edge.length_squared().max(1e-12)).clamp(0., 1.);
+        }
+        if closest.distance_squared(eye) >= radius * radius {
+            if end != i { buf.copy_within(i..i + 4, end); }
+            end += 4;
+        }
+    }
+    buf.truncate(end);
+}
+
+#[test]
+fn near_face_is_clipped_even_when_its_corners_are_distant() {
+    let mut buf = Vec::new();
+    mesh::push_cube(&mut buf, Vec3::ZERO, [Vec3::X, Vec3::Y, Vec3::Z], world::STONE.material());
+    clip_figures(&mut buf, Vec3::X * 1.1, 0.48);
+    assert_eq!(buf.len(), 5 * 4);
+}

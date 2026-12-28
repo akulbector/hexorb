@@ -124,13 +124,13 @@ fn path_marks(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, from: Vec3, to: Ve
     let s = spec.radius(y + 1.0) - spec.radius(y);
     for i in 1..=n {
         let share = i as f32 / n.max(1) as f32;
-        if share > p * 1.4 {
+        if share > p * 1.4 && share * len > 5.5 {
             break;
         }
         let d = from.slerp(to, share).normalize();
         let run = flat(d, to - from, planet::tangent_frame(d).0);
         let side = d.cross(run);
-        push_box(out, d * spec.radius(y + 0.06), [run * 0.42 * s, d * 0.06 * s, side * 0.7 * s], QUAKE_MARK, false);
+        push_box(out, d * spec.radius(y + 0.06), [run * 0.42 * s, d * 0.06 * s, side * 1.6 * s], QUAKE_MARK, false);
     }
 }
 
@@ -184,11 +184,16 @@ impl Game {
         match q.k.phase {
             Phase::Tell(Attack::Charge) => path_marks(out, &spec, q.at, q.mark, q.y, p),
             Phase::Tell(Attack::Stomp) | Phase::Strike(Attack::Stomp) => {
+                ring(out, &spec, (q.at, 3.2 + p), q.y, 24, 0.24, QUAKE_MARK);
                 let reach = STOMP_REACH[stage as usize];
                 ring(out, &spec, (q.at, reach), q.y, (reach * 6.0) as usize, 0.14, QUAKE_MARK);
             }
             Phase::Tell(Attack::Hurl) => {
                 ring(out, &spec, (q.mark, HURL_REACH), q.y, 14, 0.14, QUAKE_MARK);
+                for i in 0..6 {
+                    let d = spec.along(q.at, i as f32 * TAU / 6., 3.6);
+                    ring(out, &spec, (d, 0.45), q.y, 8, 0.22, QUAKE_MARK);
+                }
                 let size = 0.3 + 0.5 * p;
                 body.part(out, (1.2, 2.6 + 1.2 * p, 0.0), [size, size, size], world::STONE.material());
             }
