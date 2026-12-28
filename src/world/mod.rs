@@ -17,6 +17,7 @@ pub mod maps;
 pub mod farm;
 mod fluids;
 mod ticks;
+pub(crate) use ticks::is_flammable;
 pub mod ores;
 mod save;
 mod folder;

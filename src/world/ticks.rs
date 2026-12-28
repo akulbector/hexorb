@@ -2,6 +2,25 @@ use super::*;
 use crate::defs::blocks::BLOCKS_LIGHT;
 use std::{cmp::Reverse, collections::{BTreeMap, BinaryHeap}};
 
+/// Blocks that a direct lightning strike can briefly ignite.
+pub(crate) fn is_flammable(b: Block) -> bool {
+    matches!(
+        b,
+        LOG
+            | PINE_LOG
+            | SCRUB_LOG
+            | PLANKS
+            | PLANK_SLAB
+            | FENCE
+            | GATE
+            | LEAVES
+            | PINE_NEEDLES
+            | FEN_LEAVES
+            | SCRUB_LEAVES
+            | KELP_BUNDLE
+    )
+}
+
 const BUDGET: usize = 16;
 
 #[derive(Default)]
@@ -105,10 +124,10 @@ impl World {
 
     #[cfg(test)]
     pub fn tick_blocks(&mut self, players: &[Vec3]) -> usize {
-        self.tick_blocks_checked(players, |_, _, _| true)
+        self.tick_blocks_checked(players, true, |_, _, _| true)
     }
 
-    pub fn tick_blocks_checked(&mut self, players: &[Vec3], mut sapling_clear: impl FnMut(&World, u32, i32) -> bool) -> usize {
+    pub fn tick_blocks_checked(&mut self, players: &[Vec3], fire_spread: bool, mut sapling_clear: impl FnMut(&World, u32, i32) -> bool) -> usize {
         self.ticks.now += 1;
         for n in 0..BUDGET {
             let Some(&Reverse((due, i))) = self.ticks.due.peek() else {
@@ -149,6 +168,14 @@ impl World {
                 Tick::Compost => self.ripen(t, k, v),
                 Tick::Rig => self.rig_tick(t, k, v),
                 Tick::Burnout(to) => {
+                    // Only the original lightning fire can jump to nearby wood.
+                    if fire_spread && v.block()==SPARK_FIRE && v.state()==0 && k>0 {
+                        for n in self.grid.neighbors(t) {
+                            if self.is_loaded(n) && self.get(n,k)==AIR && is_flammable(self.get(n,k-1)) {
+                                self.set_edit(n,k,Voxel::new(SPARK_FIRE,1));
+                            }
+                        }
+                    }
                     self.set_edit(t, k, to);
                 }
                 Tick::CoralDry(dead) => {
@@ -186,6 +213,25 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_first_flame_spreads_and_only_when_allowed() {
+        for spread in [false,true] {
+            let mut w=World::flat(Grid::new(PlanetSpec::new(40)),40);
+            let t=w.grid.locate(Vec3::Y);
+            let n=w.grid.neighbors(t).into_iter().next().unwrap();
+            w.set_edit(n,40,PLANKS);
+            w.set_edit(t,41,SPARK_FIRE);
+            let due=w.tick_due(w.cell_index(t,41)).unwrap();
+            for _ in 0..due { w.tick_blocks_checked(&[Vec3::Y],spread,|_,_,_|true); }
+            assert_eq!(w.get(t,41),AIR);
+            assert_eq!(w.get(n,41)==SPARK_FIRE,spread);
+            w.set_edit(t,40,PLANKS);
+            for _ in 0..160 { w.tick_blocks(&[Vec3::Y]); }
+            assert_eq!(w.get(t,41),AIR);
+            assert_eq!(w.get(n,41),AIR);
+        }
+    }
+
     #[test]
     fn same_seed_and_step_produce_the_same_field() {
         let run = |seed| {

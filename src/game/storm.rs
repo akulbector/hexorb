@@ -7,7 +7,7 @@ use crate::combat::Blow;
 use crate::net::Msg;
 use crate::noise::splitmix;
 use crate::particles::ParticleKind;
-use crate::world::{Block, Voxel, World, AIR};
+use crate::world::{ Voxel, World, AIR};
 
 /// How long a drawn sky bolt remains visible (seconds).
 pub const BOLT_LIFE: f32 = 0.28;
@@ -37,25 +37,6 @@ pub struct StormFx {
     pub strike_timer: f32,
     /// Queued delayed thunder claps as `(remaining_delay_secs, gain)`.
     pub thunder: Vec<(f32, f32)>,
-}
-
-/// Blocks that a direct lightning strike can briefly ignite.
-pub fn is_flammable(b: Block) -> bool {
-    matches!(
-        b,
-        world::LOG
-            | world::PINE_LOG
-            | world::SCRUB_LOG
-            | world::PLANKS
-            | world::PLANK_SLAB
-            | world::FENCE
-            | world::GATE
-            | world::LEAVES
-            | world::PINE_NEEDLES
-            | world::FEN_LEAVES
-            | world::SCRUB_LEAVES
-            | world::KELP_BUNDLE
-    )
 }
 
 /// Find the highest sky-exposed lightning rod within `ROD_SEARCH_RING` tiles of `center`.
@@ -274,7 +255,7 @@ impl Game {
                 return None;
             }
             let hit = self.realm.world.get(candidate_tile, k);
-            if self.rules.on(2) && is_flammable(hit) && self.realm.world.get(candidate_tile, k + 1) == AIR {
+            if self.rules.on(2) && world::is_flammable(hit) && self.realm.world.get(candidate_tile, k + 1) == AIR {
                 self.realm.world.set_edit(candidate_tile, k + 1, world::SPARK_FIRE);
             }
             let dir = self.realm.world.grid.center(candidate_tile);

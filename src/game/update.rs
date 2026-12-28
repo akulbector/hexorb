@@ -370,7 +370,7 @@ impl Game {
             }
         }
         let mobs = &self.realm.mobs.list;
-        self.realm.world.tick_blocks_checked(&near[..n], |w, t, k| {
+        self.realm.world.tick_blocks_checked(&near[..n], self.rules.on(2), |w, t, k| {
             !bodies.iter().any(|b| w.sapling_blocks_body(t, k, b))
                 && !mobs.iter().any(|m| w.sapling_blocks_body(t, k, &m.body))
         });
