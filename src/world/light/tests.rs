@@ -20,7 +20,7 @@ fn reference(w: &World) -> Vec<(Cell, Light)> {
         let mut buckets: Vec<Vec<Cell>> = vec![Vec::new(); 16];
         for &c in &cells {
             let (t, k) = w.cell_of(c);
-            let v = get(source(w.get(t, k).def(), k == layers - 1));
+            let v = get(source(w.voxel(t, k), k == layers - 1));
             if v > 0 {
                 let e = value.get_mut(&c).unwrap();
                 *e = put(*e, v);
@@ -293,4 +293,50 @@ fn glimmer_ore_glows_faintly_into_a_cave_without_being_drawn_self_lit() {
     assert_eq!(w.block_light(n, 40), crate::world::ORE.def().light - 1);
     assert!(w.block_light(n, 40) < HOSTILE_DARK, "too faint to keep hostiles away");
     assert!(!crate::world::ORE.coarse_emissive() && LAMP.coarse_emissive());
+}
+
+#[test]
+fn more_lit_combwicks_give_more_light_and_put_out_they_give_none() {
+    use crate::world::{Voxel, COMBWICK, COMBWICK_LIT};
+    let mut w = stone();
+    let t = w.grid.locate(Vec3::new(0.1, -0.9, 0.4).normalize());
+    for p in w.grid.ring(t, 3) {
+        w.set_edit(p, 40, AIR);
+    }
+    let mut seen = Vec::new();
+    for state in 0..4 {
+        w.set_edit(t, 40, Voxel::new(COMBWICK_LIT, state));
+        w.settle_light();
+        seen.push(w.block_light(t, 40));
+        assert_eq!(w.block_light(w.grid.neighbors(t)[0], 40), seen[state as usize] - 1);
+    }
+    assert_eq!(seen, [3, 6, 9, 12]);
+    assert_matches_reference(&w);
+    w.set_edit(t, 40, Voxel::new(COMBWICK, 3));
+    w.settle_light();
+    assert_eq!(w.block_light(t, 40), 0);
+    assert_matches_reference(&w);
+}
+
+#[test]
+fn glass_tintglass_and_sheerpanes_let_sky_and_lamp_light_through() {
+    use crate::world::{BLACK_SHEERPANE, GLASS, GOLD_TINTGLASS, SHEERPANE};
+    let mut w = stone();
+    for (dir, b) in [(Vec3::X, GLASS), (Vec3::Y, GOLD_TINTGLASS), (Vec3::Z, SHEERPANE), (Vec3::NEG_X, BLACK_SHEERPANE)] {
+        let t = w.grid.locate(dir);
+        // a pane over a shaft keeps the sky light below at full strength
+        for k in 44..50 {
+            w.set_edit(t, k, AIR);
+        }
+        w.set_edit(t, 50, b);
+        w.settle_light();
+        assert_eq!(w.sky_light(t, 44), 15, "{}", b.name());
+        // lamp light loses only the usual level passing into it
+        let n = w.grid.neighbors(t)[0];
+        w.set_edit(n, 44, LAMP);
+        w.set_edit(t, 44, b);
+        w.settle_light();
+        assert_eq!(w.block_light(t, 44), 14, "{}", b.name());
+    }
+    assert_matches_reference(&w);
 }

@@ -57,7 +57,7 @@ fn light_column(cells: &[crate::world::Voxel], out: &mut [u8]) -> usize {
     let mut open = cells.len();
     for k in (0..cells.len()).rev() {
         let d = cells[k].block().def();
-        let v = brighter(pack(sky(spread(above, d, true)), 0), pack(0, d.light));
+        let v = brighter(pack(sky(spread(above, d, true)), 0), pack(0, glow(cells[k].block(), cells[k].state())));
         out[k] = v;
         if v == OPEN_SKY && open == k + 1 {
             open = k;

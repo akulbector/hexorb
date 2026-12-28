@@ -188,6 +188,24 @@ impl World {
         self.grid.neighbors(t).iter().any(|&n| is_water_like(self.get(n, k)))
     }
 
+    /// Siltmix in cell (t, k) or beside it that touches water sets into
+    /// its setstone.
+    pub(super) fn set_siltmix_near(&mut self, t: u32, k: i32) {
+        let layers = self.spec().layers;
+        let around = [(t, k), (t, k + 1), (t, k - 1)].into_iter().chain(self.grid.neighbors(t).into_iter().map(|n| (n, k)));
+        for (u, j) in around {
+            if !(0..layers).contains(&j) || !self.is_loaded(u) {
+                continue;
+            }
+            if let Some(to) = self.get(u, j).def().hardens
+                && self.touches_water(u, j)
+                && self.set_raw(u, j, to)
+            {
+                self.record_change(self.cell_index(u, j), to.into());
+            }
+        }
+    }
+
     /// Soak up connected water within `SPONGE_RADIUS` steps of a placed `SEA_SPONGE`,
     /// turning the sponge into `WET_SPONGE` if any water was absorbed.
     pub fn soak_sponge(&mut self, t: u32, k: i32) -> usize {
@@ -374,5 +392,35 @@ mod tests {
         let dry = w.grid.locate(-Vec3::Y);
         w.set_edit(dry, 51, SEA_SPONGE);
         assert_eq!(w.get(dry, 51), SEA_SPONGE, "sponge stays dry without water");
+    }
+
+    #[test]
+    fn siltmix_sets_into_setstone_beside_water_and_nowhere_else() {
+        let mut w = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+        let t = w.grid.locate(Vec3::new(0.3, -0.6, 0.7).normalize());
+        // dry ground keeps it as it is
+        w.set_edit(t, 51, ROSE_SILTMIX);
+        run(&mut w, 20, false);
+        assert_eq!(w.get(t, 51), ROSE_SILTMIX);
+        // water placed beside it sets it
+        let n = w.grid.neighbors(t)[0];
+        w.set_edit(n, 51, WATER);
+        assert_eq!(w.get(t, 51), ROSE_SETSTONE);
+        // siltmix placed beside water sets at once
+        let m = w.grid.neighbors(n)[2];
+        assert!(m != t);
+        w.set_edit(m, 52, SKY_SILTMIX);
+        w.set_edit(m, 51, MINT_SILTMIX);
+        assert_eq!(w.get(m, 51), MINT_SETSTONE);
+        assert_eq!(w.get(m, 52), SKY_SILTMIX, "touching only setstone below it");
+        // water that flows up to it sets it too, and leaves siltmix it does not reach
+        let far = w.grid.locate(Vec3::new(-0.7, 0.2, 0.6).normalize());
+        let edge = w.grid.ring(far, 2).into_iter().find(|u| !w.grid.ring(far, 1).contains(u)).unwrap();
+        let out = w.grid.ring(far, 12).into_iter().find(|u| !w.grid.ring(far, 11).contains(u)).unwrap();
+        w.set_edit(edge, 51, GOLD_SILTMIX);
+        w.set_edit(out, 51, EMBER_SILTMIX);
+        w.set_edit(far, 51, WATER);
+        run(&mut w, 8, false);
+        assert_eq!((w.get(edge, 51), w.get(out, 51)), (GOLD_SETSTONE, EMBER_SILTMIX));
     }
 }

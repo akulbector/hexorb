@@ -6,6 +6,7 @@ use crate::world::light::{Light, OPEN_SKY};
 use crate::world::Region;
 
 mod compost;
+mod decor;
 mod display;
 mod parts;
 mod rail;
@@ -279,12 +280,23 @@ fn beacon_posts_give_three_distinct_lights() {
 }
 
 /// A fixture's stem and head, standing in the middle of the cell or, when
-/// it hangs on a side, near that side and a little higher.
+/// it hangs on a side, near that side and a little higher. One hanging
+/// from above has its stem at the top of the cell and its head below it.
 fn emit_fixture(c: &CellMeshCtx<'_>, f: &crate::defs::blocks::Fixture, state: u8, out: &mut Vec<Vertex>) {
     let first = out.len();
     let up = c.world.grid.center(c.t);
     let (x, z) = planet::tangent_frame(up);
     let s = c.rt - c.rb;
+    if state == crate::defs::blocks::HANG {
+        let ((sw, sh), (hw, hh)) = (f.stem, f.head);
+        push_cube(out, up * (c.rt - s * sh), [x * s * sw, up * s * sh, z * s * sw], f.stem_look.material());
+        push_cube(out, up * (c.rt - s * (2. * sh + hh)), [x * s * hw, up * s * hh, z * s * hw], c.m);
+        let light = c.own_light();
+        for v in &mut out[first..] {
+            v.light = light;
+        }
+        return;
+    }
     let side = (state as usize).checked_sub(1).and_then(|i| c.nb[..c.n].get(i));
     let (shift, lift) = side.map_or((Vec3::ZERO, 0.), |&n| ((c.world.grid.center(n) - up) * c.rb * 0.36, 0.22));
     let foot = up * (c.rb + s * lift) + shift;
@@ -631,6 +643,10 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 display::emit_stand(&ctx, cell.state(), target);
             } else if b == crate::world::COMPOST_BIN {
                 compost::emit_bin(&ctx, cell.state(), target);
+            } else if let Some(d) = b.def().decor {
+                decor::emit(&ctx, d, cell.state(), spec, target);
+            } else if b.def().shape == crate::defs::blocks::Shape::Pane {
+                decor::emit_pane(&ctx, cell.state(), target);
             } else if let Some(f) = &b.def().fixture {
                 emit_fixture(&ctx, f, cell.state(), target);
             } else if b.def().marker {

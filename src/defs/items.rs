@@ -174,6 +174,7 @@ pub struct ItemDef {
 
 pub mod tonics;
 mod bees;
+mod decor;
 mod display;
 mod rules;
 pub use rules::check;
@@ -709,6 +710,45 @@ items! {
     424 COPPER_BLOCK pictured(block_item("Copper block", blocks::COPPER_BLOCK), sp::tinted(&sp::METAL_BLOCK, COPPER_COLOUR));
     425 IRON_BLOCK pictured(block_item("Iron block", blocks::IRON_BLOCK), sp::tinted(&sp::METAL_BLOCK, IRON_COLOUR));
     426 MENDING_BENCH pictured(block_item("Mending bench", blocks::MENDING_BENCH), sp::drawn(&sp::MENDING_BENCH, sp::MENDING_PAL));
+    427 GOLD_TINTGLASS decor::dyed("Gold tintglass", blocks::GOLD_TINTGLASS, &sp::TINTGLASS, 0);
+    428 SKY_TINTGLASS decor::dyed("Sky tintglass", blocks::SKY_TINTGLASS, &sp::TINTGLASS, 1);
+    429 ROSE_TINTGLASS decor::dyed("Rose tintglass", blocks::ROSE_TINTGLASS, &sp::TINTGLASS, 2);
+    430 MINT_TINTGLASS decor::dyed("Mint tintglass", blocks::MINT_TINTGLASS, &sp::TINTGLASS, 3);
+    431 EMBER_TINTGLASS decor::dyed("Ember tintglass", blocks::EMBER_TINTGLASS, &sp::TINTGLASS, 4);
+    432 BLACK_TINTGLASS decor::dyed("Black tintglass", blocks::BLACK_TINTGLASS, &sp::TINTGLASS, 5);
+    433 SHEERPANE decor::SHEERPANE;
+    434 GOLD_SHEERPANE decor::dyed("Gold sheerpane", blocks::GOLD_SHEERPANE, &sp::SHEERPANE, 0);
+    435 SKY_SHEERPANE decor::dyed("Sky sheerpane", blocks::SKY_SHEERPANE, &sp::SHEERPANE, 1);
+    436 ROSE_SHEERPANE decor::dyed("Rose sheerpane", blocks::ROSE_SHEERPANE, &sp::SHEERPANE, 2);
+    437 MINT_SHEERPANE decor::dyed("Mint sheerpane", blocks::MINT_SHEERPANE, &sp::SHEERPANE, 3);
+    438 EMBER_SHEERPANE decor::dyed("Ember sheerpane", blocks::EMBER_SHEERPANE, &sp::SHEERPANE, 4);
+    439 BLACK_SHEERPANE decor::dyed("Black sheerpane", blocks::BLACK_SHEERPANE, &sp::SHEERPANE, 5);
+    440 GOLD_SILTMIX decor::dyed("Gold siltmix", blocks::GOLD_SILTMIX, &sp::SILTMIX, 0);
+    441 SKY_SILTMIX decor::dyed("Sky siltmix", blocks::SKY_SILTMIX, &sp::SILTMIX, 1);
+    442 ROSE_SILTMIX decor::dyed("Rose siltmix", blocks::ROSE_SILTMIX, &sp::SILTMIX, 2);
+    443 MINT_SILTMIX decor::dyed("Mint siltmix", blocks::MINT_SILTMIX, &sp::SILTMIX, 3);
+    444 EMBER_SILTMIX decor::dyed("Ember siltmix", blocks::EMBER_SILTMIX, &sp::SILTMIX, 4);
+    445 BLACK_SILTMIX decor::dyed("Black siltmix", blocks::BLACK_SILTMIX, &sp::SILTMIX, 5);
+    446 GOLD_SETSTONE block_item("Gold setstone", blocks::GOLD_SETSTONE);
+    447 SKY_SETSTONE block_item("Sky setstone", blocks::SKY_SETSTONE);
+    448 ROSE_SETSTONE block_item("Rose setstone", blocks::ROSE_SETSTONE);
+    449 MINT_SETSTONE block_item("Mint setstone", blocks::MINT_SETSTONE);
+    450 EMBER_SETSTONE block_item("Ember setstone", blocks::EMBER_SETSTONE);
+    451 BLACK_SETSTONE block_item("Black setstone", blocks::BLACK_SETSTONE);
+    452 GOLD_FLOORWEAVE decor::dyed("Gold floorweave", blocks::GOLD_FLOORWEAVE, &sp::FLOORWEAVE, 0);
+    453 SKY_FLOORWEAVE decor::dyed("Sky floorweave", blocks::SKY_FLOORWEAVE, &sp::FLOORWEAVE, 1);
+    454 ROSE_FLOORWEAVE decor::dyed("Rose floorweave", blocks::ROSE_FLOORWEAVE, &sp::FLOORWEAVE, 2);
+    455 MINT_FLOORWEAVE decor::dyed("Mint floorweave", blocks::MINT_FLOORWEAVE, &sp::FLOORWEAVE, 3);
+    456 EMBER_FLOORWEAVE decor::dyed("Ember floorweave", blocks::EMBER_FLOORWEAVE, &sp::FLOORWEAVE, 4);
+    457 BLACK_FLOORWEAVE decor::dyed("Black floorweave", blocks::BLACK_FLOORWEAVE, &sp::FLOORWEAVE, 5);
+    458 GOLD_BED decor::dyed("Gold bed", blocks::GOLD_BED, &sp::DYED_BED, 0);
+    459 SKY_BED decor::dyed("Sky bed", blocks::SKY_BED, &sp::DYED_BED, 1);
+    460 ROSE_BED decor::dyed("Rose bed", blocks::ROSE_BED, &sp::DYED_BED, 2);
+    461 MINT_BED decor::dyed("Mint bed", blocks::MINT_BED, &sp::DYED_BED, 3);
+    462 EMBER_BED decor::dyed("Ember bed", blocks::EMBER_BED, &sp::DYED_BED, 4);
+    463 BLACK_BED decor::dyed("Black bed", blocks::BLACK_BED, &sp::DYED_BED, 5);
+    464 COMBWICK decor::COMBWICK;
+    465 HANGCHAIN decor::HANGCHAIN;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

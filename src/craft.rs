@@ -344,6 +344,10 @@ mod tests {
             for b in crate::defs::BLOCKS {
                 if let Some(s) = b.sapling { progress |= have.insert(s); }
                 if let Some((fuel, made)) = b.forge && have.contains(&fuel) { progress |= have.insert(made); }
+                // siltmix sets into setstone in water
+                if let (Some(set), Some(silt)) = (b.hardens, b.drop) && have.contains(&silt) && let Some(stone) = set.def().drop {
+                    progress |= have.insert(stone);
+                }
                 if let Some((_,_,crate::defs::Tick::Grow { produce,.. })) = b.tick
                     && b.drop.is_some_and(|s| have.contains(&s))
                     && have.iter().any(|i| i.def().tool.is_some_and(|t| t.class == crate::defs::ToolClass::Hoe)) {

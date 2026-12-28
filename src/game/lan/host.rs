@@ -716,18 +716,22 @@ impl Game {
                             self.realm.motes.mine(&self.realm.world,(t,k),cb);
                             let miner = c.body.as_ref().map_or(self.realm.world.grid.center(t), |b| b.dir);
                             for _ in 0..=c.inv.extra_ore(slot,cb) { self.realm.drops.mined(&self.realm.world, (t, k), item, miner); }
-                            if cb.def().shape == world::Shape::Half && cur.state() == 2 {
+                            for _ in 1..world::drop_count(cb, cur.state()) {
                                 self.realm.drops.mined(&self.realm.world, (t, k), item, miner);
                             }
                             self.realm.drops.bonus(&self.realm.world,(t,k),roll,miner);
                         }
                         if !self.creative { c.wear_tool(slot, 1); }
                     }
-                } else if (cb == world::AIR || world::is_fluid(cb) || (cb == bb && bb.def().shape == world::Shape::Half && cur.state() < 2 && block.state() == 2))
-                    && slot < craft::HOTBAR_SLOTS
-                    && self.realm.world.can_place(t, k, block)
-                    && (self.creative || !c.inv.hotbar_item(slot).def().creative_only)
-                    && c.inv.hotbar_item(slot).def().places == Some(bb)
+                } else if slot < craft::HOTBAR_SLOTS
+                    && {
+                        let held = c.inv.hotbar_item(slot).def();
+                        let fresh = (cb == world::AIR || world::is_fluid(cb) || (cb == bb && bb.def().shape == world::Shape::Half && cur.state() < 2 && block.state() == 2))
+                            && self.realm.world.can_place(t, k, block)
+                            && held.places == Some(bb);
+                        let joined = held.places.and_then(|p| world::candle_added(cur, p)) == Some(block);
+                        (fresh || joined) && (self.creative || !held.creative_only)
+                    }
                     && (self.creative || c.inv.take_from_slot(slot, 1).is_some())
                 {
                     apply = true;

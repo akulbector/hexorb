@@ -114,8 +114,8 @@ impl World {
         }
     }
 
-    /// Cell (t, k) changed from block `old` to `new`: queue the light changes.
-    pub(in crate::world) fn light_edit(&mut self, t: u32, k: i32, old: &BlockDef, new: &BlockDef) {
+    /// Cell (t, k) changed from `old` to `new`: queue the light changes.
+    pub(in crate::world) fn light_edit(&mut self, t: u32, k: i32, old: Voxel, new: Voxel) {
         if !self.light.live || same_light(old, new) {
             return;
         }
@@ -190,8 +190,9 @@ impl World {
                 continue;
             }
             let cur = self.light(nt, nk);
-            let d = self.get(nt, nk).def();
-            let own = source(d, nk == top);
+            let v = self.voxel(nt, nk);
+            let d = v.block().def();
+            let own = source(v, nk == top);
             let (mut keep, mut lost, mut again) = ([sky(cur), block(cur)], [0u8; 2], false);
             for (ch, was) in [sky(gone), block(gone)].into_iter().enumerate() {
                 let c = keep[ch];
@@ -258,7 +259,7 @@ impl World {
                     if gone == 0 {
                         continue;
                     }
-                    let own = source(self.get(nb, k).def(), k == layers - 1);
+                    let own = source(self.voxel(nb, k), k == layers - 1);
                     let keep = pack(if sky(gone) > 0 { sky(own) } else { sky(b) }, if block(gone) > 0 { block(own) } else { block(b) });
                     self.set_light(nb, k, keep);
                     self.light.remove.push_back((nb, k as u8, gone));

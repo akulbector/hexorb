@@ -54,7 +54,7 @@ impl Game {
         if !m.asleep() { return None; }
         let t = m.body.tile;
         let k = m.body.y.floor() as i32;
-        [k - 1, k].into_iter().find(|&y| self.realm.world.get(t, y) == world::BED).map(|y| (t, y))
+        [k - 1, k].into_iter().find(|&y| self.realm.world.get(t, y).def().bed).map(|y| (t, y))
     }
 
     fn clear_bed(&mut self, (t, k): Cell, viewer: Vec3) -> bool {
@@ -69,7 +69,7 @@ impl Game {
         let space = w.grid.neighbors(t).iter().filter_map(|&n| {
             [k, k + 1, k - 1].into_iter().find(|&y| {
                 let floor = w.get(n, y - 1);
-                floor.is_solid() && floor != world::BED && !floor.def().rail
+                floor.is_solid() && !floor.def().bed && !floor.def().rail
                     && w.get(n, y) == AIR && w.get(n, y + 1) == AIR
                     && !mobs.iter().any(|m| m.body.tile == n && (m.body.y - y as f32).abs() < 1.9)
                     && !(here && self.player.body.tile == n)
@@ -146,7 +146,7 @@ impl Game {
         let w = &self.realm.world;
         let at = w.cell_of(cell);
         if self.realm.id != RealmId::SURFACE || !w.is_cell(cell) || w.cell_index(at.0, at.1) != cell
-            || w.get(at.0, at.1) != world::BED { return; }
+            || !w.get(at.0, at.1).def().bed { return; }
         let Role::Host(h) = &self.role else { return };
         let Some(c) = h.clients.iter().find(|c| c.id == id) else { return };
         let Some(b) = &c.body else { return };
@@ -276,6 +276,18 @@ mod regression {
         assert_eq!(g.message.0, "Not safe");
         assert_eq!(g.spawn.0, g.realm.world.grid.center(bed.0));
         assert!(!g.sleeping);
+    }
+
+    #[test]
+    fn a_dyed_bed_is_slept_in_and_sets_the_spawn_point() {
+        let (mut g, bed) = room();
+        g.realm.world.set_edit(bed.0, bed.1, world::MINT_BED);
+        g.time = dusk_at(g.player.up());
+        g.target = Some((bed, None));
+        g.pending_place = true;
+        g.place_block();
+        assert!(g.sleeping);
+        assert_eq!(g.spawn, (g.realm.world.grid.center(bed.0), bed.1 as f32 + 1.01));
     }
 
     #[test]

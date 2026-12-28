@@ -53,6 +53,7 @@ pub(super) const ROW_BED: BlockDef = BlockDef {
     hardness: 0.8,
     tool: ToolClass::Axe,
     drop: Some(items::BED),
+    bed: true,
     look: Look::speckle([0.62, 0.16, 0.14], 0.85, 0.2).with(Pattern::Capped, [0.92, 0.9, 0.84], [0.6, 0.45, 0.28]),
     colour: [0.62, 0.16, 0.14],
     sound: Sound::Soft,
@@ -68,7 +69,7 @@ pub(super) const ROW_PITCH_TORCH: BlockDef = BlockDef {
     drop: Some(items::PITCH_TORCH),
     light: 13,
     smokes: true,
-    fixture: Some(Fixture { stem: (0.05, 0.42), head: (0.08, 0.13), stem_look: LOG }),
+    fixture: Some(Fixture { stem: (0.05, 0.42), head: (0.08, 0.13), stem_look: LOG, hangs: false }),
     look: Look::flat([1.0, 0.66, 0.22]).with(Pattern::Molten, [1.0, 0.86, 0.45], [0.0; 3]).glowing(),
     colour: [1.0, 0.66, 0.22],
     ..FIXTURE
@@ -78,7 +79,7 @@ pub(super) const ROW_LANTERN: BlockDef = BlockDef {
     name: "Lantern",
     drop: Some(items::LANTERN),
     light: 15,
-    fixture: Some(Fixture { stem: (0.12, 0.05), head: (0.2, 0.36), stem_look: BASALT }),
+    fixture: Some(Fixture { stem: (0.12, 0.05), head: (0.2, 0.36), stem_look: BASALT, hangs: true }),
     look: Look::speckle([1.0, 0.84, 0.5], 0.92, 0.1).with(Pattern::Bricks, [0.16, 0.15, 0.17], [0.0; 3]).glowing(),
     colour: [1.0, 0.84, 0.5],
     sound: Sound::Stone,
@@ -299,7 +300,7 @@ pub(super) const ROW_MARKER: BlockDef = BlockDef {
 
 pub(super) const ROW_SIGN: BlockDef = BlockDef {
     name: "Sign", drop: Some(items::SIGN),
-    fixture: Some(Fixture { stem: (0.05, 0.24), head: (0.48, 0.26), stem_look: LOG }),
+    fixture: Some(Fixture { stem: (0.05, 0.24), head: (0.48, 0.26), stem_look: LOG, hangs: false }),
     look: Look::flat([0.94, 0.74, 0.44]), colour: [0.94, 0.74, 0.44], ..FIXTURE
 };
 

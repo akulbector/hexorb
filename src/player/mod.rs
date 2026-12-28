@@ -168,7 +168,7 @@ impl Body {
             }
             let kf = k as f32;
             match d.shape {
-                Shape::Full => return Some(full()),
+                Shape::Full | Shape::Pane => return Some(full()),
                 Shape::Half => {
                     let (lo, hi) = match v.state() {
                         0 => (0.0, 0.5),

@@ -267,7 +267,9 @@ impl Game {
             }
             self.realm.drop_block_contents((u, j), old, up);
             if let Some(item) = old.block().def().drop {
-                self.realm.drops.mined(&self.realm.world, (u, j), item, up);
+                for _ in 0..world::drop_count(old.block(), old.state()) {
+                    self.realm.drops.mined(&self.realm.world, (u, j), item, up);
+                }
             }
             if old.block().def().display.is_some() {
                 self.shown.stale();
@@ -302,8 +304,8 @@ impl Game {
                             if !self.role.is_guest() {
                                 self.realm.motes.mine(&self.realm.world,cell,b);
                                 for _ in 0..=extra { self.realm.drops.mined(&self.realm.world, cell, item, self.player.up()); }
-                                // A merged double slab drops both slabs.
-                                if b.def().shape == world::Shape::Half && old_voxel.state() == 2 {
+                                // A double slab drops both slabs and a tile of combwicks each one.
+                                for _ in 1..world::drop_count(b, old_voxel.state()) {
                                     self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
                                 }
                             }
@@ -399,7 +401,7 @@ impl Game {
                 self.edit_sign(hit);
                 return true;
             }
-            if !shift && b == world::BED {
+            if !shift && b.def().bed {
                 self.use_bed(hit);
                 return true;
             }
@@ -453,6 +455,11 @@ impl Game {
                 return true;
             }
         }
+        // Another combwick on a tile of fewer than four joins them.
+        if let Some(more) = world::candle_added(self.realm.world.voxel(hit.0, hit.1), block) {
+            self.place_at(hit, more, item);
+            return true;
+        }
         // Clicking the inner face of a matching half-slab merges it into a double slab.
         if block.def().shape == world::Shape::Half {
             let hv = self.realm.world.voxel(hit.0, hit.1);
@@ -467,8 +474,8 @@ impl Game {
             self.smoke_note(|| "place: no target".into());
             return false;
         };
-        let state = if block.def().fixture.is_some() {
-            self.realm.world.fixture_state(cell, hit).map(|s| {
+        let state = if let Some(f) = block.def().fixture {
+            self.realm.world.fixture_state(cell, hit, f.hangs).map(|s| {
                 if block == world::SIGN && s == 0 { 7 + self.realm.world.facing_edge(cell.0, self.player.body.dir) } else { s }
             })
         } else if block.def().display == Some(world::Display::Frame) {
@@ -487,8 +494,10 @@ impl Game {
             Some(u8::from(upper))
         } else if block.def().shape == world::Shape::Step || block.def().display == Some(world::Display::Stand) {
             Some(self.realm.world.facing_edge(cell.0, self.player.body.dir))
-        } else if block.def().marker {
+        } else if block.def().marker || block.def().decor.is_some() {
             self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, 0)).then_some(0)
+        } else if block.def().shape == world::Shape::Pane {
+            Some(self.realm.world.pane_edge(cell.0, self.player.body.dir))
         } else if block.def().signal.is_some() {
             let s = signal::place_state(&self.realm.world, block, cell, self.player.body.dir, self.player.look_dir());
             self.realm.world.can_place(cell.0, cell.1, world::Voxel::new(block, s)).then_some(s)

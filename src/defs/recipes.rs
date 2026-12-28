@@ -299,7 +299,49 @@ const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {
     Recipe { station: Some(blocks::STEEPER), ..pattern([base, ingredient, E, E, E, E, E], result) }
 }
 
-const COUNT: usize = HAND_AND_KILN.len() + 6 * tonics::BREWS.len();
+/// Builder's blocks in each dye colour, after the tonics so older indices keep their place.
+const DECOR: &[Recipe] = &[
+    // six glass round a dye make six tintglass; six glass in a ring make sixteen sheerpanes
+    Recipe { output: (SHEERPANE, 16), ..pattern([E, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], SHEERPANE) },
+    Recipe { output: (GOLD_TINTGLASS, 6), ..pattern([GOLD_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], GOLD_TINTGLASS) },
+    Recipe { output: (SKY_TINTGLASS, 6), ..pattern([SKY_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], SKY_TINTGLASS) },
+    Recipe { output: (ROSE_TINTGLASS, 6), ..pattern([ROSE_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], ROSE_TINTGLASS) },
+    Recipe { output: (MINT_TINTGLASS, 6), ..pattern([MINT_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], MINT_TINTGLASS) },
+    Recipe { output: (EMBER_TINTGLASS, 6), ..pattern([EMBER_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], EMBER_TINTGLASS) },
+    Recipe { output: (BLACK_TINTGLASS, 6), ..pattern([INK, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS], BLACK_TINTGLASS) },
+    // six tintglass in a ring make sixteen sheerpanes of that colour
+    Recipe { output: (GOLD_SHEERPANE, 16), ..pattern([E, GOLD_TINTGLASS, GOLD_TINTGLASS, GOLD_TINTGLASS, GOLD_TINTGLASS, GOLD_TINTGLASS, GOLD_TINTGLASS], GOLD_SHEERPANE) },
+    Recipe { output: (SKY_SHEERPANE, 16), ..pattern([E, SKY_TINTGLASS, SKY_TINTGLASS, SKY_TINTGLASS, SKY_TINTGLASS, SKY_TINTGLASS, SKY_TINTGLASS], SKY_SHEERPANE) },
+    Recipe { output: (ROSE_SHEERPANE, 16), ..pattern([E, ROSE_TINTGLASS, ROSE_TINTGLASS, ROSE_TINTGLASS, ROSE_TINTGLASS, ROSE_TINTGLASS, ROSE_TINTGLASS], ROSE_SHEERPANE) },
+    Recipe { output: (MINT_SHEERPANE, 16), ..pattern([E, MINT_TINTGLASS, MINT_TINTGLASS, MINT_TINTGLASS, MINT_TINTGLASS, MINT_TINTGLASS, MINT_TINTGLASS], MINT_SHEERPANE) },
+    Recipe { output: (EMBER_SHEERPANE, 16), ..pattern([E, EMBER_TINTGLASS, EMBER_TINTGLASS, EMBER_TINTGLASS, EMBER_TINTGLASS, EMBER_TINTGLASS, EMBER_TINTGLASS], EMBER_SHEERPANE) },
+    Recipe { output: (BLACK_SHEERPANE, 16), ..pattern([E, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS], BLACK_SHEERPANE) },
+    // a dye with four sand and two stone make six siltmix
+    mix([GOLD_DYE, SAND, SAND, SAND, SAND, STONE, STONE], (GOLD_SILTMIX, 6)),
+    mix([SKY_DYE, SAND, SAND, SAND, SAND, STONE, STONE], (SKY_SILTMIX, 6)),
+    mix([ROSE_DYE, SAND, SAND, SAND, SAND, STONE, STONE], (ROSE_SILTMIX, 6)),
+    mix([MINT_DYE, SAND, SAND, SAND, SAND, STONE, STONE], (MINT_SILTMIX, 6)),
+    mix([EMBER_DYE, SAND, SAND, SAND, SAND, STONE, STONE], (EMBER_SILTMIX, 6)),
+    mix([INK, SAND, SAND, SAND, SAND, STONE, STONE], (BLACK_SILTMIX, 6)),
+    // a dye with two wool make three floorweaves, and a dye turns a bed its colour
+    mix([GOLD_DYE, WOOL, WOOL, E, E, E, E], (GOLD_FLOORWEAVE, 3)),
+    mix([SKY_DYE, WOOL, WOOL, E, E, E, E], (SKY_FLOORWEAVE, 3)),
+    mix([ROSE_DYE, WOOL, WOOL, E, E, E, E], (ROSE_FLOORWEAVE, 3)),
+    mix([MINT_DYE, WOOL, WOOL, E, E, E, E], (MINT_FLOORWEAVE, 3)),
+    mix([EMBER_DYE, WOOL, WOOL, E, E, E, E], (EMBER_FLOORWEAVE, 3)),
+    mix([INK, WOOL, WOOL, E, E, E, E], (BLACK_FLOORWEAVE, 3)),
+    mix([GOLD_DYE, BED, E, E, E, E, E], (GOLD_BED, 1)),
+    mix([SKY_DYE, BED, E, E, E, E, E], (SKY_BED, 1)),
+    mix([ROSE_DYE, BED, E, E, E, E, E], (ROSE_BED, 1)),
+    mix([MINT_DYE, BED, E, E, E, E, E], (MINT_BED, 1)),
+    mix([EMBER_DYE, BED, E, E, E, E, E], (EMBER_BED, 1)),
+    mix([INK, BED, E, E, E, E, E], (BLACK_BED, 1)),
+    // a honeycomb and wool make two combwicks, and three iron bars in a line six hangchains
+    mix([HONEYCOMB, WOOL, E, E, E, E, E], (COMBWICK, 2)),
+    Recipe { output: (HANGCHAIN, 6), ..pattern([IRON_BAR, IRON_BAR, E, E, IRON_BAR, E, E], HANGCHAIN) },
+];
+
+const COUNT: usize = HAND_AND_KILN.len() + 6 * tonics::BREWS.len() + DECOR.len();
 pub const RECIPES: &[Recipe] = &recipes();
 
 const fn recipes() -> [Recipe; COUNT] {
@@ -323,6 +365,12 @@ const fn recipes() -> [Recipe; COUNT] {
         }
         i += 6;
         row += 1;
+    }
+    let mut d = 0;
+    while d < DECOR.len() {
+        out[i] = DECOR[d];
+        i += 1;
+        d += 1;
     }
     out
 }
@@ -416,5 +464,31 @@ mod tests {
         assert_eq!(matching(cells, None), None);
         assert_eq!(matching(RECIPES[16].cells, None), None);
         assert_eq!(matching([PLANKS, RAW_IRON, E, E, E, E, E], Some(blocks::FURNACE)), None);
+    }
+    #[test]
+    fn builders_blocks_come_from_their_recipes() {
+        let made = |cells| matching(cells, None).map(|i| RECIPES[i].output);
+        assert_eq!(made([MINT_DYE, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS]), Some((MINT_TINTGLASS, 6)));
+        assert_eq!(made([E, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS]), Some((SHEERPANE, 16)));
+        let ring = [E, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS, BLACK_TINTGLASS];
+        assert_eq!(made(ring), Some((BLACK_SHEERPANE, 16)));
+        assert_eq!(made([STONE, SAND, GOLD_DYE, SAND, STONE, SAND, SAND]), Some((GOLD_SILTMIX, 6)));
+        assert_eq!(made([WOOL, E, ROSE_DYE, E, WOOL, E, E]), Some((ROSE_FLOORWEAVE, 3)));
+        assert_eq!(made([E, BED, E, E, INK, E, E]), Some((BLACK_BED, 1)));
+        assert_eq!(made([E, E, WOOL, HONEYCOMB, E, E, E]), Some((COMBWICK, 2)));
+        assert_eq!(made([IRON_BAR, E, IRON_BAR, E, E, IRON_BAR, E]), Some((HANGCHAIN, 6)));
+        // each dye makes its own colour of every dyed block
+        let dyes = [GOLD_DYE, SKY_DYE, ROSE_DYE, MINT_DYE, EMBER_DYE, INK];
+        let beds = [GOLD_BED, SKY_BED, ROSE_BED, MINT_BED, EMBER_BED, BLACK_BED];
+        let rugs = [GOLD_FLOORWEAVE, SKY_FLOORWEAVE, ROSE_FLOORWEAVE, MINT_FLOORWEAVE, EMBER_FLOORWEAVE, BLACK_FLOORWEAVE];
+        for (d, dye) in dyes.into_iter().enumerate() {
+            assert_eq!(made([dye, BED, E, E, E, E, E]), Some((beds[d], 1)));
+            assert_eq!(made([dye, WOOL, WOOL, E, E, E, E]), Some((rugs[d], 3)));
+            let glass = made([dye, GLASS, GLASS, GLASS, GLASS, GLASS, GLASS]).unwrap().0;
+            assert_eq!(made([E, glass, glass, glass, glass, glass, glass]).unwrap().0.def().places.unwrap().def().colour, blocks::DYES[d]);
+            let silt = made([dye, SAND, SAND, SAND, SAND, STONE, STONE]).unwrap().0.def().places.unwrap();
+            assert_eq!(silt.def().hardens.unwrap().def().colour, blocks::DYES[d]);
+            assert!(beds[d].def().places.unwrap().def().bed);
+        }
     }
 }

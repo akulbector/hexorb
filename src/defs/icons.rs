@@ -48,7 +48,7 @@ fn draw(item: Item) -> Option<Pixels> {
 pub fn draws_as_column(b: Block) -> bool {
     let d = b.def();
     d.look.pattern != Pattern::Plant && d.fixture.is_none() && d.climb.is_none() && !d.marker
-        && !d.rail && d.tray.is_none() && d.shape != Shape::Hatch && (d.signal.is_none() || d.solid)
+        && !d.rail && d.tray.is_none() && !matches!(d.shape, Shape::Hatch | Shape::Pane) && d.decor.is_none() && (d.signal.is_none() || d.solid)
         && b != super::blocks::TURTLE_EGG
 }
 
@@ -285,7 +285,7 @@ fn column(b: Block) -> Pixels {
     match def.shape {
         Shape::Half => return shaped_column(b, &SLAB_MASK),
         Shape::Step => return shaped_column(b, &STEP_MASK),
-        Shape::Full | Shape::Hatch => {}
+        Shape::Full | Shape::Hatch | Shape::Pane => {}
     }
     let solid = pieces();
     let (sin, cos) = PITCH.sin_cos();

@@ -138,7 +138,7 @@ impl Game {
         let north = self.realm.world.grid.center(c).cross(east);
         let inner = self.tiles_toward(c, north, 3);
         let outer = self.tiles_toward(c, north, 4);
-        if let Some(s) = self.realm.world.fixture_state((inner, h0 + 2), (outer, h0 + 2)) {
+        if let Some(s) = self.realm.world.fixture_state((inner, h0 + 2), (outer, h0 + 2), false) {
             self.realm.world.set_edit(inner, h0 + 2, world::Voxel::new(world::PITCH_TORCH, s));
         }
         self.stand_looking(self.tiles_toward(c, -east, 2), h0 as f32 + 0.01, self.cell_point(mid, h0 as f32 + 1.6));

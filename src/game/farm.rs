@@ -92,6 +92,7 @@ impl Game {
             || hive
             || bin
             || block.gate
+            || world::candle_lit_by(self.realm.world.voxel(cell.0, cell.1), held).is_some()
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
             || (block.marker && self.held().def().dye.is_some())
             || block.kindle.is_some_and(|(fuel, _)| fuel == self.held())
@@ -224,6 +225,9 @@ pub(super) fn use_cell(
     }
     if soil.def().gate {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
+    }
+    if let Some(lit) = world::candle_lit_by(w.voxel(t, k), item) {
+        return w.set_edit(t, k, lit);
     }
     if signal::clicks(soil) {
         return signal::click(w, (t, k));

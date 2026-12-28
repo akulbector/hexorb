@@ -5,7 +5,8 @@
 //! above and below, losing one level per step plus the `dim` of the block
 //! it enters. Sky light enters at the top layer at 15 and falls straight
 //! down through blocks with `dim` 0 without losing any. Block light starts
-//! at a block's `light`. A cell's light is the most any path brings it, so
+//! at a block's `light`, or less for a tile of fewer than four lit
+//! combwicks (`defs::blocks::glow`). A cell's light is the most any path brings it, so
 //! the result does not depend on the order of edits or of region loads.
 //!
 //! A region is lit on the thread that generates it, as if it had no
@@ -17,7 +18,8 @@
 //!
 //! Light is not saved or sent over the network: it follows from the cells.
 
-use crate::defs::blocks::{BlockDef, BLOCKS_LIGHT};
+use crate::defs::blocks::{glow, BlockDef, BLOCKS_LIGHT};
+use crate::world::Voxel;
 
 pub mod region;
 mod spread;
@@ -73,12 +75,13 @@ pub fn spread(from: Light, d: &BlockDef, down: bool) -> Light {
     pack(s, block(from).saturating_sub(cost))
 }
 
-/// The light a cell of block `d` makes by itself: the block's own light,
+/// The light a cell holding `v` makes by itself: the block's own light,
 /// and sky light if it is in the top layer.
 #[inline]
-pub fn source(d: &BlockDef, top: bool) -> Light {
+pub fn source(v: Voxel, top: bool) -> Light {
+    let d = v.block().def();
     let sky = if top { spread(OPEN_SKY, d, true) } else { 0 };
-    brighter(sky, pack(0, d.light))
+    brighter(sky, pack(0, glow(v.block(), v.state())))
 }
 
 /// True if `from` reaching a cell of block `d` would brighten `cur` there.
@@ -87,11 +90,11 @@ pub fn raises(from: Light, d: &BlockDef, down: bool, cur: Light) -> bool {
     brighter(cur, spread(from, d, down)) != cur
 }
 
-/// Whether two blocks treat light the same way, so swapping one for the
+/// Whether two cells treat light the same way, so swapping one for the
 /// other changes no light.
 #[inline]
-pub fn same_light(a: &BlockDef, b: &BlockDef) -> bool {
-    a.dim == b.dim && a.light == b.light
+pub fn same_light(a: Voxel, b: Voxel) -> bool {
+    a.block().def().dim == b.block().def().dim && glow(a.block(), a.state()) == glow(b.block(), b.state())
 }
 
 /// Plants grow and grass spreads where sky or block light reaches this.

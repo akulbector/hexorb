@@ -38,6 +38,7 @@ pub mod weather;
 pub mod rail;
 use region::slot;
 
+pub use fixture::{candle_added, candle_lit_by};
 pub use fluids::*;
 pub use save::*;
 pub use save_legacy::*;
@@ -81,7 +82,17 @@ impl Voxel {
         let d = BLOCKS.get(self.block().0 as usize)?;
         if d.gate && self.state()>1 {return None;}
         if crate::defs::creatures::HIVES.contains(&self.block()) && self.state() > crate::defs::creatures::HONEY_FULL {return None;}
-        if d.fixture.is_some() && self.state() > if self.block() == SIGN { 12 } else { 6 } {return None;}
+        if let Some(f) = d.fixture
+            && self.state() > if self.block() == SIGN { 12 } else { 6 }
+            && !(f.hangs && self.state() == HANG)
+        {
+            return None;
+        }
+        match d.decor {
+            Some(Decor::Candle) if self.state() >= MAX_CANDLES => return None,
+            Some(Decor::Rug | Decor::Chain) if self.state() != 0 => return None,
+            _ => {}
+        }
         if d.display.is_some_and(|d| !d.accepts(self.state())) {return None;}
         match d.climb {
             Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,
@@ -90,7 +101,7 @@ impl Voxel {
         }
         match d.shape {
             Shape::Half if self.state() > 2 => return None,
-            Shape::Step if self.state() >= 6 => return None,
+            Shape::Step | Shape::Pane if self.state() >= 6 => return None,
             _ => {}
         }
         if d.marker && self.state() >= MARKER_COLORS.len() as u8 {
@@ -527,7 +538,7 @@ impl World {
         } else if old.block() == TUNE_BOX {
             self.music_boxes.remove(&(t, k));
         }
-        self.light_edit(t, k, old.block().def(), v.block().def());
+        self.light_edit(t, k, old, v);
         true
     }
 
@@ -567,7 +578,8 @@ impl World {
                 y += 1;
             }
         }
-        if prev.is_solid() && !next.is_solid() {
+        let held_chain = prev.def().decor == Some(Decor::Chain) && next != prev;
+        if (prev.is_solid() && !next.is_solid()) || held_chain {
             self.drop_held_fixtures(t, k);
         }
         true
@@ -592,6 +604,9 @@ impl World {
         let (t, k) = self.cell_of(i);
         self.note_edit_visibility(t, k, v.block());
         self.changed.push((t, k));
+        if is_water_like(v.block()) || v.block().def().hardens.is_some() {
+            self.set_siltmix_near(t, k);
+        }
     }
 
     /// Set a cell that the LAN host decided (or that this guest just

@@ -89,6 +89,9 @@ pub enum Shape {
     Step,
     /// Horizontal hinged lid across the top of the cell: state 0 closed [0.78, 1], 1 open.
     Hatch,
+    /// Thin see-through wall through the middle of the cell, at right
+    /// angles to edge `state`; it blocks movement like a full block.
+    Pane,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -166,11 +169,18 @@ pub struct BlockDef {
     pub smokes: bool,
     /// shows an item or gear it holds (`defs::blocks::display`)
     pub display: Option<Display>,
+    /// sleeping in it sets the spawn point (`game::rest`)
+    pub bed: bool,
+    /// the block it turns into when it touches water, as siltmix sets into setstone
+    pub hardens: Option<Block>,
+    /// drawn as a thin decoration (`defs::blocks::decor`)
+    pub decor: Option<Decor>,
 }
 
 /// A small light fitting such as a torch: a stem with a head on top. A
 /// state of 0 stands it on the block below; 1 + n fixes it to the side of
-/// neighbour n. It goes when the block holding it goes (`world::fixture`).
+/// neighbour n; `HANG` hangs it from the block or hangchain above when
+/// `hangs` is set. It goes when the block holding it goes (`world::fixture`).
 #[derive(Clone, Copy, Debug)]
 pub struct Fixture {
     /// half width and height of the stem, as fractions of a cell
@@ -179,7 +189,12 @@ pub struct Fixture {
     pub head: (f32, f32),
     /// the stem is drawn with this block's look, the head with the fixture's
     pub stem_look: Block,
+    /// it may hang from a ceiling or a hangchain
+    pub hangs: bool,
 }
+
+/// The fixture state of one that hangs from the cell above.
+pub const HANG: u8 = 13;
 
 pub const UNBREAKABLE: f32 = f32::INFINITY;
 /// `dim` of a block that no light passes through.
@@ -236,6 +251,9 @@ const SOLID: BlockDef = BlockDef {
     leads: None,
     smokes: false,
     display: None,
+    bed: false,
+    hardens: None,
+    decor: None,
 };
 const FLUID: BlockDef = BlockDef { solid: false, opaque: false, spawn_on: false, ..SOLID };
 // Fixtures are taken by hand at once, like plants, and let light past.
@@ -296,6 +314,8 @@ mod bees;
 mod building;
 mod compost;
 pub use compost::*;
+mod decor;
+pub use decor::*;
 mod display;
 pub use display::*;
 mod circuits;
@@ -487,6 +507,46 @@ blocks! {
     179 COPPER_BLOCK building::ROW_COPPER_BLOCK;
     180 IRON_BLOCK building::ROW_IRON_BLOCK;
     181 MENDING_BENCH building::ROW_MENDING_BENCH;
+    182 GOLD_TINTGLASS decor::tintglass("Gold tintglass", items::GOLD_TINTGLASS, 0);
+    183 SKY_TINTGLASS decor::tintglass("Sky tintglass", items::SKY_TINTGLASS, 1);
+    184 ROSE_TINTGLASS decor::tintglass("Rose tintglass", items::ROSE_TINTGLASS, 2);
+    185 MINT_TINTGLASS decor::tintglass("Mint tintglass", items::MINT_TINTGLASS, 3);
+    186 EMBER_TINTGLASS decor::tintglass("Ember tintglass", items::EMBER_TINTGLASS, 4);
+    187 BLACK_TINTGLASS decor::tintglass("Black tintglass", items::BLACK_TINTGLASS, 5);
+    188 SHEERPANE decor::ROW_SHEERPANE;
+    189 GOLD_SHEERPANE decor::sheerpane("Gold sheerpane", items::GOLD_SHEERPANE, 0);
+    190 SKY_SHEERPANE decor::sheerpane("Sky sheerpane", items::SKY_SHEERPANE, 1);
+    191 ROSE_SHEERPANE decor::sheerpane("Rose sheerpane", items::ROSE_SHEERPANE, 2);
+    192 MINT_SHEERPANE decor::sheerpane("Mint sheerpane", items::MINT_SHEERPANE, 3);
+    193 EMBER_SHEERPANE decor::sheerpane("Ember sheerpane", items::EMBER_SHEERPANE, 4);
+    194 BLACK_SHEERPANE decor::sheerpane("Black sheerpane", items::BLACK_SHEERPANE, 5);
+    195 GOLD_SILTMIX decor::siltmix("Gold siltmix", items::GOLD_SILTMIX, 0, GOLD_SETSTONE);
+    196 SKY_SILTMIX decor::siltmix("Sky siltmix", items::SKY_SILTMIX, 1, SKY_SETSTONE);
+    197 ROSE_SILTMIX decor::siltmix("Rose siltmix", items::ROSE_SILTMIX, 2, ROSE_SETSTONE);
+    198 MINT_SILTMIX decor::siltmix("Mint siltmix", items::MINT_SILTMIX, 3, MINT_SETSTONE);
+    199 EMBER_SILTMIX decor::siltmix("Ember siltmix", items::EMBER_SILTMIX, 4, EMBER_SETSTONE);
+    200 BLACK_SILTMIX decor::siltmix("Black siltmix", items::BLACK_SILTMIX, 5, BLACK_SETSTONE);
+    201 GOLD_SETSTONE decor::setstone("Gold setstone", items::GOLD_SETSTONE, 0);
+    202 SKY_SETSTONE decor::setstone("Sky setstone", items::SKY_SETSTONE, 1);
+    203 ROSE_SETSTONE decor::setstone("Rose setstone", items::ROSE_SETSTONE, 2);
+    204 MINT_SETSTONE decor::setstone("Mint setstone", items::MINT_SETSTONE, 3);
+    205 EMBER_SETSTONE decor::setstone("Ember setstone", items::EMBER_SETSTONE, 4);
+    206 BLACK_SETSTONE decor::setstone("Black setstone", items::BLACK_SETSTONE, 5);
+    207 GOLD_FLOORWEAVE decor::floorweave("Gold floorweave", items::GOLD_FLOORWEAVE, 0);
+    208 SKY_FLOORWEAVE decor::floorweave("Sky floorweave", items::SKY_FLOORWEAVE, 1);
+    209 ROSE_FLOORWEAVE decor::floorweave("Rose floorweave", items::ROSE_FLOORWEAVE, 2);
+    210 MINT_FLOORWEAVE decor::floorweave("Mint floorweave", items::MINT_FLOORWEAVE, 3);
+    211 EMBER_FLOORWEAVE decor::floorweave("Ember floorweave", items::EMBER_FLOORWEAVE, 4);
+    212 BLACK_FLOORWEAVE decor::floorweave("Black floorweave", items::BLACK_FLOORWEAVE, 5);
+    213 GOLD_BED decor::bed("Gold bed", items::GOLD_BED, 0);
+    214 SKY_BED decor::bed("Sky bed", items::SKY_BED, 1);
+    215 ROSE_BED decor::bed("Rose bed", items::ROSE_BED, 2);
+    216 MINT_BED decor::bed("Mint bed", items::MINT_BED, 3);
+    217 EMBER_BED decor::bed("Ember bed", items::EMBER_BED, 4);
+    218 BLACK_BED decor::bed("Black bed", items::BLACK_BED, 5);
+    219 COMBWICK decor::ROW_COMBWICK;
+    220 COMBWICK_LIT decor::ROW_COMBWICK_LIT;
+    221 HANGCHAIN decor::ROW_HANGCHAIN;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -591,6 +651,7 @@ pub fn check() -> Result<(), String> {
         }
         ensure!(d.signal.is_none() || (d.fixture.is_none() && d.climb.is_none() && !d.marker && d.shape == Shape::Full), "{n}: signal parts are drawn by the signal mesher");
         ensure!(d.leads.is_none() || (!d.solid && !d.breakable()), "{n}: a travel light can be walked into and not dug");
+        decor::check(d)?;
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }

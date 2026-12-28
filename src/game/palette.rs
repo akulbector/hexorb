@@ -152,12 +152,12 @@ mod tests {
             }
         }
         assert!(seen[1..].iter().all(|&v| v));
-        // A lit or switched form is placed as its other form, and a
-        // pusher makes its own arm.
+        // A lit or switched form is placed as its other form, a pusher
+        // makes its own arm and an unlit combwick is a lit one put out.
         for i in 1..crate::defs::blocks::BLOCKS.len() {
             let b = world::Block(i as u16);
             let other = b.def().flip.and_then(Item::placing);
-            assert!(Item::placing(b).or(other).is_some() || b == world::PUSH_ARM, "{}", b.name());
+            assert!(Item::placing(b).or(other).is_some() || b == world::PUSH_ARM || b == world::COMBWICK, "{}", b.name());
         }
     }
 }

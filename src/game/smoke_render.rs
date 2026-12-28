@@ -195,7 +195,7 @@ impl Game {
         }
         self.realm.world.set_edit(center, base_h + 1, world::LAMP);
         let torch_t = self.tiles_toward(p2, -north, 1);
-        if let Some(s) = self.realm.world.fixture_state((torch_t, base_h + 2), (p2, base_h + 2)) {
+        if let Some(s) = self.realm.world.fixture_state((torch_t, base_h + 2), (p2, base_h + 2), false) {
             self.realm.world.set_edit(torch_t, base_h + 2, world::Voxel::new(world::PITCH_TORCH, s));
         }
         self.realm.world.settle_light();
