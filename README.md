@@ -283,3 +283,6 @@ The host can type `/rule keep_items false`, `/difficulty hard`, `/give iron_swor
 
 ### Wildlife
 The Veilhook hunts players on their third sleepless night. Cragclasps wait above cave paths and Foldbats fly below the roof. Sandfins dive under dunes, and breaking Pitstone frees four Pitmotes. Look for Reedfrogs in the fen, Wickflies after sunset and Petalwings in meadows. Put each new drop alone in the crafting grid to process it.
+
+### Festival tubes
+Craft Sky tubes with copper and reed paper. Load a tube with pitchcoal and dye. Rope shapes a ring and a sunpetal shapes a bloom. Use the charge by hand or pulse a dropper. Firing one during a sailwing glide adds lift and forward speed. Court residents launch charges after a raid victory.

@@ -64,6 +64,7 @@ pub struct Signals {
     parked: HashMap<usize, Vec<(Cell, Job, u64)>>,
     /// chimes struck in the last tick
     pub rang: Vec<Ring>,
+    pub launches: Vec<(Vec3,u8)>,
     /// court bells rung by signal power in the last tick
     pub bells: Vec<Cell>,
     flashes: Vec<(Vec3, u64, u8)>,
@@ -241,7 +242,9 @@ impl Signals {
     fn throw_out(&mut self, w: &World, around: &mut Around, c: Cell, front: (u32, i32)) {
         let Some(one) = take_first(around.storage, w.cell_of(c)) else { return };
         let pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.3);
-        around.drops.spawn(w, pos, one);
+        if let Some(code)=crate::defs::items::festival::code(one.item) {
+            self.launches.push((pos,code));
+        } else { around.drops.spawn(w, pos, one); }
         self.emptied.push(c);
     }
 

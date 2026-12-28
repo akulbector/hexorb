@@ -218,6 +218,7 @@ const PLAIN: ItemDef = ItemDef {
 
 mod tools;
 mod wildlife;
+pub mod festival;
 use tools::*;
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
@@ -752,6 +753,19 @@ items! {
     511 WICK_DROP wildlife::part("Wick drop", &sp::GLOW, [1.,0.89,0.17]);
     512 PETAL_DUST wildlife::part("Petal dust", &sp::GLOW, [0.99,0.36,0.67]);
     513 PITSTONE block_item("Pitstone", blocks::PITSTONE);
+    514 SKY_TUBE festival::TUBE;
+    515 GOLD_RING festival::charge("Gold ring charge", 0, false);
+    516 GOLD_BLOOM festival::charge("Gold bloom charge", 0, true);
+    517 SKY_RING festival::charge("Sky ring charge", 1, false);
+    518 SKY_BLOOM festival::charge("Sky bloom charge", 1, true);
+    519 ROSE_RING festival::charge("Rose ring charge", 2, false);
+    520 ROSE_BLOOM festival::charge("Rose bloom charge", 2, true);
+    521 MINT_RING festival::charge("Mint ring charge", 3, false);
+    522 MINT_BLOOM festival::charge("Mint bloom charge", 3, true);
+    523 EMBER_RING festival::charge("Ember ring charge", 4, false);
+    524 EMBER_BLOOM festival::charge("Ember bloom charge", 4, true);
+    525 BLACK_RING festival::charge("Black ring charge", 5, false);
+    526 BLACK_BLOOM festival::charge("Black bloom charge", 5, true);
 }
 
 mod goods;

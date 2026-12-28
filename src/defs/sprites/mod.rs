@@ -27,6 +27,7 @@ pub mod signs;
 pub mod effects;
 pub mod portraits;
 pub mod caverns;
+pub mod festival;
 mod tack;
 mod terrain;
 mod heart;

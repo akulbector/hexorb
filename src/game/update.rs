@@ -149,6 +149,7 @@ impl Game {
 
         self.update_mobs(dt, guest);
         self.update_drops(dt);
+        self.fireworks.retain_mut(|f| { f.age+=dt; f.age<2.4 });
         self.update_shots(dt);
         self.update_rafts(dt);
         self.update_carts(dt);

@@ -246,6 +246,7 @@ impl Game {
     /// The right button: use what is held on the target. True when the
     /// click did something, which may still have failed with a message.
     fn use_held(&mut self) -> bool {
+        if self.fire_charge() { return true; }
         if let Some(bed) = self.resident_bed() {
             self.use_bed(bed);
             return true;

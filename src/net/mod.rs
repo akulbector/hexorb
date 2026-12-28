@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 44;
+pub const PROTOCOL: u32 = 45;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -253,6 +253,8 @@ pub enum Msg {
     Courts(Vec<u8>),
     Mode(bool),
     Rules(u16),
+    Launch(u8),
+    Burst([f32;3],u8),
     /// host -> guest: authoritative planet weather intensity, storm, drift and override
     Weather {
         wet: f32,

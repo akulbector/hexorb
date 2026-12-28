@@ -685,3 +685,17 @@ fn watcher_pulses_behind_it_when_the_front_block_changes() {
     assert_eq!(r.at(l[1]).block(), WATCHER_LIT, "watcher fires on block break");
     assert_eq!(r.at(l[2]), Voxel::new(WIRE_LIT, RANGE));
 }
+
+#[test]
+fn a_powered_dropper_fires_one_loaded_tube() {
+    let mut r=Rig::new();
+    let l=r.line(3);
+    r.put(l[0],Voxel::new(DROPPER,side_to(&r.w,l[0],l[1]).unwrap()));
+    r.storage.ensure((l[0],K),9).slots[0]=crate::craft::Stack::new(crate::craft::SKY_RING,2);
+    r.put(l[2],LEVER);
+    r.put(l[1],WIRE);
+    r.flip(l[2]);
+    r.run(3);
+    assert_eq!(r.s.launches.len(),1);
+    assert!(r.drops.list.is_empty());
+}

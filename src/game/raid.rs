@@ -349,6 +349,11 @@ impl Game {
     }
 
     fn finish_raid_victory(&mut self, raid: &Raid) {
+        let w=&self.realm.world;
+        let centre=w.grid.center(raid.court);
+        let residents:Vec<_>=self.realm.mobs.list.iter().filter(|m| m.state.kind.def().trade.is_some()
+            && w.spec().blocks_between(m.body.dir,centre)<32.).take(4).map(|m| m.body.world_at(w.spec(),1.5)).collect();
+        for (i,pos) in residents.into_iter().enumerate() { self.launch(pos,i as u8*3); }
         if let Some(town) = self.realm.courts.records.get_mut(&raid.court) {
             town.favor_timer = FAVOR_SECS;
             town.rest_until = self.time + REST_SECS;
@@ -518,6 +523,7 @@ pub(super) mod tests {
         g.step_raids(0.1);
         assert!(g.realm.courts.raid.is_none(), "raid won and cleared");
         assert!(g.inv.count(craft::GLIMMER) >= 3, "victory reward given");
+        assert!(!g.fireworks.is_empty());
         assert!(g.realm.courts.records[&t].favor_timer > 500.0, "favor discount active");
         let disc_price = g.realm.courts.records[&t].quote(barter::Deal { id: resident_id, row: 0, give: 1 }, resident_kind, "").unwrap().need;
         assert!(disc_price < base_price, "trade price discounted from {base_price} to {disc_price}");

@@ -31,6 +31,7 @@ impl Game {
         let sun = (realm.id.def().sky != crate::defs::realms::Sky::Vault).then(|| rest::sun_at(self.time));
         let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, carts: &mut realm.carts, sun };
         realm.signals.step(&mut realm.world, &mut around);
+        while let Some((pos,code))=self.realm.signals.launches.pop() { self.launch(pos,code); }
         for i in 0..self.realm.signals.rang.len() {
             let (c, note) = self.realm.signals.rang[i];
             self.hear_chime(c, note);

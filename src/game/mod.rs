@@ -12,6 +12,7 @@ mod signs;
 mod riding;
 mod chat;
 mod wildlife;
+mod festival;
 pub(crate) mod rules;
 mod palette;
 mod calls;
@@ -176,6 +177,7 @@ struct Game {
     rules: rules::Rules,
     rules_page: rules::Page,
     spectator: bool,
+    fireworks: Vec<festival::Burst>,
     follow: Option<u16>,
     settings_open: bool,
     settings_sel: usize,
@@ -426,6 +428,7 @@ impl Game {
             help: false,
             pause_open: false,
             pause_sel: 0,
+            fireworks: Vec::new(),
             rules: Default::default(), rules_page: Default::default(), spectator: false, follow: None,
             settings_open: false,
             settings_sel: 0,

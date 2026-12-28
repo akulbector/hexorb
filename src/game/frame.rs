@@ -136,6 +136,7 @@ impl Game {
         self.particles.build_instances(&self.realm.world);
         self.show_companion_signs();
         self.show_chimes();
+        self.show_fireworks();
         if self.orbit || self.sleeping {
             self.hand_buf.clear();
         } else {

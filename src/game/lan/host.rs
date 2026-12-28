@@ -277,6 +277,7 @@ impl Game {
         match m {
             Msg::Sign(cell, line) => self.write_sign(Some(id), cell, line),
             Msg::Chat(line) => self.guest_chat(id, &line),
+            Msg::Launch(slot) => self.guest_charge(id,slot as usize),
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),
             Msg::InvAction { action } => self.host_inv_action(id, action),
             Msg::Bed { cell } => self.guest_bed(id, cell),
