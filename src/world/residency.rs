@@ -33,6 +33,15 @@ impl World {
         let tiles = geo.tiles.clone();
         self.grid.set_geometry(r, geo);
         self.regions[r] = Some(Box::new(region));
+        if let Some(reg) = &self.regions[r] {
+            let plates: Vec<(u32, i32)> = reg.plates.clone();
+            for (pt, pk) in plates {
+                let ci = self.cell_index(pt, pk);
+                if self.get(pt, pk) == PLATE {
+                    self.signal_plates.insert(ci);
+                }
+            }
+        }
         let edits: Vec<(Cell, Voxel)> = self.edits.range(self.region_cells(r)).map(|(&i, &v)| (i, v)).collect();
         let parked = self.parked.remove(&r);
         for &(i, v) in &edits {
@@ -133,6 +142,15 @@ impl World {
         self.parked.insert(r, Parked { ticks, water, lava });
         if let Some(geo) = self.grid.region_geo(r).cloned() {
             self.light_unjoin(r, &geo.tiles);
+        }
+        if let Some(reg) = &self.regions[r] {
+            let plates: Vec<(u32, i32)> = reg.plates.clone();
+            for (pt, pk) in plates {
+                let ci = self.cell_index(pt, pk);
+                if !self.edits.contains_key(&ci) {
+                    self.signal_plates.remove(&ci);
+                }
+            }
         }
         self.regions[r] = None;
         self.grid.forget_geometry(r);

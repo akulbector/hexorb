@@ -17,7 +17,7 @@ impl Game {
         self.realm.weather.wet = 0.0;
 
         let ctx = GenCtx::of(&self.realm.world);
-        let mut picked: [Option<PlaceSite>; 6] = [None; 6];
+        let mut picked: [Option<PlaceSite>; PlaceKind::ALL.len()] = [None; PlaceKind::ALL.len()];
         for reg in self.realm.world.loaded_regions() {
             world::structures::places(&ctx, reg, |ps| {
                 let idx = ps.kind as usize;
@@ -50,6 +50,8 @@ impl Game {
                 PlaceKind::Tower => self.shoot_surface_place(r, ps, "smoke_place_tower.png", 14, 7.5, 6.0),
                 PlaceKind::SunSpire => self.shoot_surface_place(r, ps, "smoke_place_sun_spire.png", 15, 7.5, 5.0),
                 PlaceKind::TrenchShrine => self.shoot_trench(r, ps),
+                PlaceKind::DuneTemple => self.shoot_surface_place(r, ps, "smoke_place_dune_temple.png", 16, 7.5, 5.0),
+                PlaceKind::MossTemple => self.shoot_surface_place(r, ps, "smoke_place_moss_temple.png", 16, 7.5, 5.0),
             }
             println!("place gallery: {name} at floor {}", ps.site.floor);
         }

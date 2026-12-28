@@ -769,6 +769,16 @@ items! {
     527 WAKER_HEAD pictured(builder(Group::Blocks, block_item("Waker mask", blocks::WAKER_HEAD)), sp::drawn(&sp::WAKER_MASK, sp::WAKER_PAL));
     528 CALL_IRON_WARDEN call("Iron warden callstone", Kind::IronWarden);
     529 CALL_DRIFTLING call("Driftling callstone", Kind::Driftling);
+    530 TREASURE_CHART ItemDef {
+        name: "Treasure chart",
+        group: Some(Group::Tools),
+        max_stack: 1,
+        off_hand: true,
+        map_scale: Some(1),
+        model: Model::Chunk([0.84, 0.76, 0.56]),
+        sprite: Some(sp::drawn(&sp::TREASURE_MAP, sp::CHART_PAL)),
+        ..PLAIN
+    };
 }
 
 mod goods;

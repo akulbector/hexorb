@@ -24,6 +24,49 @@ impl Default for MapScratch {
     }
 }
 
+/// Pick a loaded dry tile 24 to 64 blocks away from `origin`, bury a treasure
+/// crate two layers below its surface, stock it with `LootTable::Cache`, and
+/// return its unit direction so a Treasure chart can mark it with an X.
+fn bury_treasure_cache(world: &mut World, storage: &mut storage::Storage, origin: Vec3, tag: u64) -> Vec3 {
+    let spec = world.spec().clone();
+    let (east, north) = crate::world::maps::tangent_en(origin);
+    let mut best: Option<(u32, i32)> = None;
+    for attempt in 0..32u64 {
+        let h = crate::noise::splitmix(world.seed ^ tag.wrapping_mul(0x9E37_79B9) ^ attempt.wrapping_mul(0xBF58_476D_1CE4_E5B9));
+        let angle = (h & 0xffff) as f32 / 65536.0 * std::f32::consts::TAU;
+        let dist = 24.0 + ((h >> 16) & 0xff) as f32 / 255.0 * 40.0;
+        let c = (dist / spec.r_sea).min(0.6);
+        let dir = (origin * c.cos() + (east * angle.cos() + north * angle.sin()) * c.sin()).normalize();
+        let t = world.grid.locate(dir);
+        if !world.is_loaded(t) {
+            continue;
+        }
+        let surf = world.height(t) as i32;
+        if surf < spec.sea_level || surf < 6 || surf + 2 >= spec.layers {
+            continue;
+        }
+        let top = world.get(t, surf);
+        if matches!(top, world::SAND | world::RED_SAND | world::GRASS | world::DIRT | world::SNOW | world::CLAY_MUD) {
+            best = Some((t, surf));
+            break;
+        }
+        if best.is_none() && top.is_solid() {
+            best = Some((t, surf));
+        }
+    }
+    let (t, surf) = best.unwrap_or_else(|| {
+        let t = world.grid.locate(origin);
+        (t, (world.height(t) as i32).max(5))
+    });
+    let bury_k = (surf - 2).max(2);
+    world.set_edit(t, bury_k, world::CRATE);
+    let cap = world::CRATE.def().storage as usize;
+    let slots = crate::defs::loot::roll_loot(world.seed, t, bury_k, crate::defs::loot::LootTable::Cache, cap);
+    storage.rolled.insert((t, bury_k));
+    storage.boxes.insert((t, bury_k).into(), storage::Container { slots });
+    world.grid.center(t)
+}
+
 impl Game {
     /// Shared first-person hand state for both arm/backing mesh and map quad.
     pub(super) fn hand_state(&self) -> hand::HandState {
@@ -66,7 +109,14 @@ impl Game {
                     }
                     let id = self.realm.world.maps.create(scale, dir, spec.r_sea);
                     self.inv.set_map_id(slot, id);
-                    if let Some(chart) = self.realm.world.maps.get_mut(id) {
+                    if st.item == craft::TREASURE_CHART {
+                        let cache = bury_treasure_cache(&mut self.realm.world, &mut self.realm.storage, dir, id as u64);
+                        if let Some(chart) = self.realm.world.maps.get_mut(id) {
+                            chart.origin = (dir + cache).normalize_or(cache);
+                            chart.treasure = Some(cache);
+                            let _ = chart.explore(seed, &spec, dir, 128);
+                        }
+                    } else if let Some(chart) = self.realm.world.maps.get_mut(id) {
                         let _ = chart.explore(seed, &spec, dir, 128);
                     }
                     created.push(id);
@@ -98,7 +148,14 @@ impl Game {
                         let id = self.realm.world.maps.create(scale, dir, spec.r_sea);
                         c.inv.set_map_id(slot, id);
                         inv_changed = true;
-                        if let Some(chart) = self.realm.world.maps.get_mut(id) {
+                        if st.item == craft::TREASURE_CHART {
+                            let cache = bury_treasure_cache(&mut self.realm.world, &mut self.realm.storage, dir, id as u64);
+                            if let Some(chart) = self.realm.world.maps.get_mut(id) {
+                                chart.origin = (dir + cache).normalize_or(cache);
+                                chart.treasure = Some(cache);
+                                let _ = chart.explore(seed, &spec, dir, 128);
+                            }
+                        } else if let Some(chart) = self.realm.world.maps.get_mut(id) {
                             let _ = chart.explore(seed, &spec, dir, 128);
                         }
                         created.push(id);
@@ -195,5 +252,123 @@ impl Game {
             in_main,
         );
         renderer.set_held_map(Some(render::MapDraw { verts, rgba: &*self.map_scratch.rgba }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::structures::{PlaceKind, PlaceSite};
+
+    #[test]
+    fn treasure_chart_buries_cache_draws_red_x_and_round_trips() {
+        let mut g = Game::new(World::flat(Grid::new(planet::PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        g.inv.stock(0, craft::TREASURE_CHART);
+        g.hotbar = 0;
+        g.step_held_maps();
+
+        let map_id = g.inv.slot(0).unwrap().map_id;
+        assert_ne!(map_id, 0, "treasure chart should bind when held");
+        let chart = g.realm.world.maps.get(map_id).unwrap().clone();
+        let cache_dir = chart.treasure.expect("treasure chart must mark a buried cache");
+
+        // Verify the buried crate exists and holds Cache loot.
+        let t = g.realm.world.grid.locate(cache_dir);
+        let crate_k = (1..=50).find(|&k| g.realm.world.get(t, k) == world::CRATE).expect("buried cache crate exists");
+        assert!(crate_k < 50, "cache crate should be buried below the surface");
+        let slots = g.realm.storage.slots_at((t, crate_k), world::CRATE.def().storage as usize);
+        assert!(slots.iter().any(Option::is_some), "buried cache crate should hold loot");
+
+        // Render and check bright crimson X pixels appear.
+        let mut rgba = Box::new([0u8; MAP_PIXELS * 4]);
+        let marks = ChartMarks { player: None, others: &[], courts: &[], markers: &[], bed: None };
+        chart.render_rgba(&marks, &mut rgba);
+        let red_px = rgba.chunks_exact(4).filter(|p| p[0] == 226 && p[1] == 38 && p[2] == 34).count();
+        assert!(red_px >= 9, "expected crimson X on rendered treasure chart, got {red_px} red px");
+
+        // Serialize and read back with treasure intact.
+        let mut w = crate::net::W::default();
+        chart.write(&mut w);
+        let back = crate::world::maps::Chart::read(&mut crate::net::R::new(&w.0)).unwrap();
+        assert_eq!(back.treasure, chart.treasure);
+    }
+
+    fn find_place(w: &World, kind: PlaceKind) -> PlaceSite {
+        let ctx = world::regiongen::GenCtx::of(w);
+        let mut found = None;
+        for r in w.loaded_regions() {
+            world::structures::places(&ctx, r, |ps| {
+                if ps.kind == kind && found.is_none() {
+                    found = Some(ps);
+                }
+            });
+        }
+        found.unwrap_or_else(|| panic!("expected a {:?} on generated world", kind))
+    }
+
+    #[test]
+    fn dune_temple_traps_fire_arrows_and_open_pit_hatch() {
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let ps = find_place(&w, PlaceKind::DuneTemple);
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        let lat = g.realm.world.grid.lat.clone();
+        let k = ps.site.floor;
+
+        // Step on entry plate -> arrow-firing dropper fires a real arrow.
+        let plate_t = ps.tile(&lat, world::structures::TEMPLE_PLATE);
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(plate_t), k as f32 + 1.01);
+        for _ in 0..16 {
+            g.step_signals();
+        }
+        assert!(
+            g.realm.shots.list.iter().any(|s| s.kind.def().arrow.is_some()),
+            "Stepping on Sun Crypt entry plate must fire an arrow from the trap dropper"
+        );
+
+        // Step on central pit plate -> pit hatch opens over the fang pit.
+        let pit_plate_t = ps.tile(&lat, world::structures::DUNE_PIT_PLATE);
+        let hatch_t = ps.tile(&lat, world::structures::DUNE_PIT_HATCH);
+        assert_eq!(g.realm.world.voxel(hatch_t, k).state(), 0, "pit hatch starts closed");
+        g.player = Player::new(&g.realm.world, g.realm.world.grid.center(pit_plate_t), k as f32 + 1.01);
+        for _ in 0..16 {
+            g.step_signals();
+        }
+        assert_eq!(g.realm.world.voxel(hatch_t, k).state(), 1, "pit hatch opens when plate is stepped on");
+    }
+
+    #[test]
+    fn moss_temple_lever_puzzle_opens_vault_only_on_correct_combination() {
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let ps = find_place(&w, PlaceKind::MossTemple);
+        let mut g = Game::new(w, GameOpts { smoke: true });
+        let lat = g.realm.world.grid.lat.clone();
+        let k = ps.site.floor;
+        let shutter_t = ps.tile(&lat, world::structures::MOSS_SHUTTER);
+        let levers = world::structures::MOSS_LEVERS.map(|off| ps.tile(&lat, off));
+
+        // Shutter starts closed.
+        assert_eq!(g.realm.world.voxel(shutter_t, k + 1).state(), 0, "vault shutter starts closed");
+
+        // Flip only lever A: bus still powered by Torch C -> shutter stays closed.
+        assert!(signal::click(&mut g.realm.world, (levers[0], k + 1)));
+        for _ in 0..30 {
+            g.step_signals();
+        }
+        assert_eq!(g.realm.world.voxel(shutter_t, k + 1).state(), 0, "only lever A should not unlock vault");
+
+        // Flip lever C too (A=ON, B=OFF, C=ON): bus drops -> final torch lights -> shutter opens!
+        assert!(signal::click(&mut g.realm.world, (levers[2], k + 1)));
+        for _ in 0..40 {
+            g.step_signals();
+        }
+        assert_eq!(g.realm.world.voxel(shutter_t, k + 1).state(), 1, "A=ON, B=OFF, C=ON must open vault shutter");
+
+        // Flip lever B on (A=ON, B=ON, C=ON): bus powers back up -> shutter closes again.
+        assert!(signal::click(&mut g.realm.world, (levers[1], k + 1)));
+        for _ in 0..40 {
+            g.step_signals();
+        }
+        assert_eq!(g.realm.world.voxel(shutter_t, k + 1).state(), 0, "wrong lever B closes vault shutter again");
     }
 }

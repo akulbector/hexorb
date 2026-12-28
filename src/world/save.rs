@@ -66,7 +66,8 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Version 13 hangs wild hives in some trees of Hex Meadow and Ochre Scrub.
 /// Version 14 gives half the courts a Steeper in place of a dye vat.
 /// Version 15 dresses caves and deep halls. Version 16 adds Pitstone.
-pub const GENERATOR_VERSION: u32 = 16;
+/// Version 17 adds Sun Crypt and Moss Vault trap temples.
+pub const GENERATOR_VERSION: u32 = 17;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// versions 6 and 10 change only the core and add a realm, so edits from

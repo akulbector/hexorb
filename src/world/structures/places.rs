@@ -16,7 +16,10 @@ use crate::world::climate::ClimateGen;
 use crate::world::region::slot;
 use crate::world::{regiongen::GenCtx, Block, Region, Voxel};
 
+mod temples;
 mod wreck;
+#[cfg(test)]
+pub use temples::{DUNE_PIT_HATCH, DUNE_PIT_PLATE, MOSS_LEVERS, MOSS_SHUTTER, TEMPLE_DROPPER, TEMPLE_PLATE};
 
 /// Which generated structure sits at a site.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -27,6 +30,8 @@ pub enum PlaceKind {
     Tower,
     SunSpire,
     TrenchShrine,
+    DuneTemple,
+    MossTemple,
 }
 
 impl PlaceKind {
@@ -37,6 +42,8 @@ impl PlaceKind {
         PlaceKind::Tower,
         PlaceKind::SunSpire,
         PlaceKind::TrenchShrine,
+        PlaceKind::DuneTemple,
+        PlaceKind::MossTemple,
     ];
 
     pub fn spec(self) -> &'static PlaceSpec {
@@ -52,7 +59,14 @@ impl PlaceKind {
 
 /// The farthest any surface place reaches in worlds made by `gen_version`.
 fn surface_reach(gen_version: u32) -> i32 {
-    [PlaceKind::Wreck, PlaceKind::Tower, PlaceKind::SunSpire, PlaceKind::TrenchShrine]
+    [
+        PlaceKind::Wreck,
+        PlaceKind::Tower,
+        PlaceKind::SunSpire,
+        PlaceKind::TrenchShrine,
+        PlaceKind::DuneTemple,
+        PlaceKind::MossTemple,
+    ]
         .iter()
         .map(|k| k.reach(gen_version))
         .max()
@@ -127,6 +141,22 @@ pub static PLACES: &[PlaceSpec] = &[
         biomes: &[biomes::COLD_DEEPS],
         loot: LootTable::Trench,
         landmark: None,
+    },
+    PlaceSpec {
+        name: "Sun Crypt",
+        reach: 4,
+        odds: 7,
+        biomes: &[biomes::SUN_DUNES],
+        loot: LootTable::Temple,
+        landmark: Some(LandmarkKind::SunSpire),
+    },
+    PlaceSpec {
+        name: "Moss Vault",
+        reach: 4,
+        odds: 7,
+        biomes: &[biomes::BOREAL, biomes::MEADOW, biomes::MIRE_FEN],
+        loot: LootTable::Temple,
+        landmark: Some(LandmarkKind::Tower),
     },
 ];
 
@@ -231,8 +261,18 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
     let wreck = PlaceKind::Wreck.spec();
     let tower = PlaceKind::Tower.spec();
     let trench = PlaceKind::TrenchShrine.spec();
+    let dune_t = PlaceKind::DuneTemple.spec();
+    let moss_t = PlaceKind::MossTemple.spec();
     let may_trench = gen_version >= 12 && h.is_multiple_of(trench.odds);
-    if !h.is_multiple_of(sun.odds) && !h.is_multiple_of(wreck.odds) && !h.is_multiple_of(tower.odds) && !may_trench {
+    let may_dune_t = gen_version >= 17 && (h >> 7).is_multiple_of(dune_t.odds);
+    let may_moss_t = gen_version >= 17 && (h >> 9).is_multiple_of(moss_t.odds);
+    if !h.is_multiple_of(sun.odds)
+        && !h.is_multiple_of(wreck.odds)
+        && !h.is_multiple_of(tower.odds)
+        && !may_trench
+        && !may_dune_t
+        && !may_moss_t
+    {
         return None;
     }
     let sample = |p: Pt| clim.sample(lat.legacy(p), lat.position(p).as_vec3());
@@ -319,6 +359,47 @@ pub(crate) fn survey_surface(lat: &Lattice, clim: &ClimateGen, spec: &PlanetSpec
             if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, trench.reach) {
                 return Some(PlaceSite { kind: PlaceKind::TrenchShrine, site });
             }
+        }
+    }
+
+    // 5. Sun Crypt trap temple in Sun Dunes (generator v17+).
+    if may_dune_t
+        && dune_t.biomes.contains(&c.biome)
+        && c.height > sea + 1
+        && c.height >= 10
+        && c.height + 9 < spec.layers
+        && in_face_bounds(lat, origin, dune_t.reach)
+    {
+        let site = Site { origin, turn, floor: c.height, biome: c.biome };
+        let ok = disk(dune_t.reach).all(|off| {
+            lat.point_of_tile(site.tile(lat, off))
+                .is_some_and(|p| {
+                    let s = sample(p);
+                    s.height >= sea && (s.height - c.height).abs() <= 4
+                })
+        });
+        if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, dune_t.reach) {
+            return Some(PlaceSite { kind: PlaceKind::DuneTemple, site });
+        }
+    }
+
+    // 6. Moss Vault trap temple in forested biomes (generator v17+).
+    if may_moss_t
+        && moss_t.biomes.contains(&c.biome)
+        && c.height > sea + 1
+        && c.height + 8 < spec.layers
+        && in_face_bounds(lat, origin, moss_t.reach)
+    {
+        let site = Site { origin, turn, floor: c.height, biome: c.biome };
+        let ok = disk(moss_t.reach).all(|off| {
+            lat.point_of_tile(site.tile(lat, off))
+                .is_some_and(|p| {
+                    let s = sample(p);
+                    s.height > sea && (s.height - c.height).abs() <= 4
+                })
+        });
+        if ok && clear_of_courts_and_wells(lat, clim, spec, seed, origin, moss_t.reach) {
+            return Some(PlaceSite { kind: PlaceKind::MossTemple, site });
         }
     }
     None
@@ -567,6 +648,8 @@ impl PlaceBuilder<'_> {
             PlaceKind::Tower => self.build_tower(),
             PlaceKind::SunSpire => self.build_sun_spire(),
             PlaceKind::TrenchShrine => self.build_trench_shrine(),
+            PlaceKind::DuneTemple => self.build_dune_temple(),
+            PlaceKind::MossTemple => self.build_moss_temple(),
         }
     }
 
@@ -744,8 +827,9 @@ mod tests {
                     cells.fill(STONE.into());
                     let mut out = Region::blank(n);
                     PlaceBuilder { ps, ctx: &ctx, region, out: &mut out, cells: &mut cells }.build();
-                    for (t, k, _) in out.loot_crates {
-                        assert_eq!(cells[slot(t) * n + k as usize].block(), CRATE, "{kind:?} turn {turn}");
+                    for (t, k, table) in out.loot_crates {
+                        let expect = if table == LootTable::TrapArrows { DROPPER } else { CRATE };
+                        assert_eq!(cells[slot(t) * n + k as usize].block(), expect, "{kind:?} turn {turn}");
                         count += 1;
                     }
                 }

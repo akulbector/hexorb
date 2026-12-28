@@ -6,6 +6,8 @@ use crate::planet::{Lattice, Pt, REGION_STEPS};
 
 pub mod places;
 pub use places::{landmarks_in_box, places, LandmarkKind, LandmarkQuery, PlaceKind, PlaceSite};
+#[cfg(test)]
+pub use places::{DUNE_PIT_HATCH, DUNE_PIT_PLATE, MOSS_LEVERS, MOSS_SHUTTER, TEMPLE_PLATE};
 
 pub(super) type Hex = (i32, i32);
 const STEP: i32 = 26;
@@ -520,7 +522,7 @@ mod tests {
         }
         let mut seen_centres = HashSet::new();
         let mut halls=0;
-        let mut counts = [0usize; 6];
+        let mut counts = [0usize; PlaceKind::ALL.len()];
         for r in w.loaded_regions() {
             places(&ctx, r, |ps| {
                 let c = ps.centre(&ctx.lat);
@@ -583,6 +585,21 @@ mod tests {
                         assert_eq!(w.get(c, ps.site.floor + 7), SEA_LAMP);
                         let crate_n = disk(2).filter(|&off| w.get(ps.tile(&ctx.lat, off), ps.site.floor + 2) == CRATE).count();
                         assert_eq!(crate_n, 2, "trench shrine must hold two crates");
+                    }
+                    PlaceKind::DuneTemple => {
+                        assert_eq!(ps.site.biome, biomes::SUN_DUNES);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::TEMPLE_PLATE), ps.site.floor + 1), PLATE);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::TEMPLE_DROPPER), ps.site.floor + 1), DROPPER);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::DUNE_PIT_HATCH), ps.site.floor), HATCH);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::DUNE_PIT_HATCH), ps.site.floor - 4), FLOOR_FANG);
+                    }
+                    PlaceKind::MossTemple => {
+                        assert!(ps.kind.spec().biomes.contains(&ps.site.biome));
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::TEMPLE_PLATE), ps.site.floor + 1), PLATE);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::MOSS_SHUTTER), ps.site.floor + 1), SHUTTER);
+                        for lv in places::MOSS_LEVERS {
+                            assert_eq!(w.get(ps.tile(&ctx.lat, lv), ps.site.floor + 1), LEVER);
+                        }
                     }
                 }
             });

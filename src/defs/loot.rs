@@ -24,6 +24,9 @@ pub enum LootTable {
     Lens = 6,
     Stacks = 7,
     Trench = 8,
+    Cache = 9,
+    Temple = 10,
+    TrapArrows = 11,
 }
 
 impl LootTable {
@@ -36,6 +39,9 @@ impl LootTable {
         LootTable::Lens,
         LootTable::Stacks,
         LootTable::Trench,
+        LootTable::Cache,
+        LootTable::Temple,
+        LootTable::TrapArrows,
     ];
 
     pub fn def(self) -> &'static LootTableDef {
@@ -108,6 +114,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             gear(items::IRON_SWORD, 5, 22),
             gear(items::IRON_HELM, 4, 18),
             gear(items::IRON_BOOTS, 4, 18),
+            row(items::TREASURE_CHART, 1, 1, 9),
         ],
     },
     LootTableDef {
@@ -127,6 +134,7 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::STAR_GRIT, 1, 2, 6),
             gear(items::IRON_AXE, 4, 16),
             gear(items::WAYGLASS, 4, 0),
+            row(items::TREASURE_CHART, 1, 1, 12),
         ],
     },
     LootTableDef {
@@ -199,6 +207,48 @@ pub static LOOT_TABLES: &[LootTableDef] = &[
             row(items::IRON_BAR, 2, 5, 10),
             gear(items::DIVING_HELM, 6, 25),
             gear(items::GLIMMER_SWORD, 3, 25),
+        ],
+    },
+    LootTableDef {
+        id: LootTable::Cache,
+        name: "Buried Cache",
+        rolls: (4, 6),
+        entries: &[
+            row(items::GLIMMER, 2, 5, 18),
+            row(items::IRON_BAR, 3, 7, 16),
+            row(items::STAR_GRIT, 2, 5, 14),
+            row(items::SEAM_CRYSTAL, 1, 3, 10),
+            row(items::LOAF, 3, 6, 12),
+            row(items::CINDER_ARROW, 6, 12, 10),
+            gear(items::GLIMMER_PICK, 5, 35),
+            gear(items::GLIMMER_SWORD, 5, 35),
+            gear(items::GLIMMER_CUIRASS, 4, 30),
+        ],
+    },
+    LootTableDef {
+        id: LootTable::Temple,
+        name: "Trap Temple",
+        rolls: (4, 6),
+        entries: &[
+            row(items::GLIMMER, 2, 5, 16),
+            row(items::CORESTONE, 1, 3, 12),
+            row(items::STAR_GRIT, 2, 5, 14),
+            row(items::IRON_BAR, 3, 6, 14),
+            row(items::REPEATER, 2, 4, 10),
+            row(items::SIGNAL_TORCH, 2, 5, 10),
+            row(items::GLIMMER_ARROW, 6, 12, 10),
+            gear(items::GLIMMER_SWORD, 5, 35),
+            gear(items::CORESTONE_PICK, 4, 40),
+            gear(items::GLIMMER_HELM, 4, 30),
+        ],
+    },
+    LootTableDef {
+        id: LootTable::TrapArrows,
+        name: "Trap Dropper",
+        rolls: (1, 2),
+        entries: &[
+            row(items::ARROW, 8, 16, 20),
+            row(items::CINDER_ARROW, 4, 8, 6),
         ],
     },
 ];

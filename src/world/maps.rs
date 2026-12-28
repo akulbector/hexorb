@@ -40,6 +40,8 @@ pub struct Chart {
     pub explored: [u8; MASK_BYTES],
     /// Explored terrain sRGB colour per pixel (valid when explored bit is set).
     pub rgb: [[u8; 3]; MAP_PIXELS],
+    /// Optional buried treasure cache direction marked with a crimson X on the map.
+    pub treasure: Option<Vec3>,
 }
 
 /// Live marks drawn on top of a chart's explored terrain.
@@ -74,6 +76,7 @@ impl Chart {
             r_sea: r_sea.max(16.0),
             explored: [0; MASK_BYTES],
             rgb: [[0; 3]; MAP_PIXELS],
+            treasure: None,
         }
     }
 
@@ -277,6 +280,13 @@ impl Chart {
             draw_bed_mark(out, px, py);
         }
 
+        // Buried treasure cache: bold crimson X.
+        if let Some(tdir) = self.treasure
+            && let Some((px, py, true)) = self.pixel_of(tdir)
+        {
+            draw_treasure_x(out, px, py);
+        }
+
         // Other LAN players: distinct bright pins (clamped to border if outside chart).
         const OTHER_COLS: [[u8; 3]; 4] = [
             [70, 224, 248],
@@ -315,7 +325,8 @@ impl Chart {
 
     pub fn write(&self, w: &mut W) {
         w.u16(self.id);
-        w.u8(self.scale);
+        let flags = self.scale | if self.treasure.is_some() { 0x80 } else { 0 };
+        w.u8(flags);
         w.f32(self.origin.x);
         w.f32(self.origin.y);
         w.f32(self.origin.z);
@@ -326,11 +337,18 @@ impl Chart {
                 w.0.extend_from_slice(&self.rgb[idx]);
             }
         }
+        if let Some(t) = self.treasure {
+            w.f32(t.x);
+            w.f32(t.y);
+            w.f32(t.z);
+        }
     }
 
     pub fn read(r: &mut R) -> Result<Self, String> {
         let id = r.u16()?;
-        let scale = r.u8()?;
+        let flags = r.u8()?;
+        let scale = flags & 0x7f;
+        let has_treasure = (flags & 0x80) != 0;
         let ox = r.f32()?;
         let oy = r.f32()?;
         let oz = r.f32()?;
@@ -350,7 +368,8 @@ impl Chart {
             *b = r.u8()?;
         }
         let count: usize = explored.iter().map(|b| b.count_ones() as usize).sum();
-        if count.saturating_mul(3) > r.remaining() {
+        let tail = if has_treasure { 12 } else { 0 };
+        if count.saturating_mul(3) + tail > r.remaining() {
             return Err("truncated chart pixels".into());
         }
         let mut chart = Chart::new(id, scale, origin, r_sea);
@@ -359,6 +378,16 @@ impl Chart {
             if chart.is_explored(idx) {
                 chart.rgb[idx] = [r.u8()?, r.u8()?, r.u8()?];
             }
+        }
+        if has_treasure {
+            let tx = r.f32()?;
+            let ty = r.f32()?;
+            let tz = r.f32()?;
+            let t = Vec3::new(tx, ty, tz);
+            if !t.is_finite() || t.length_squared() < 0.01 {
+                return Err("invalid treasure mark".into());
+            }
+            chart.treasure = Some(t.normalize());
         }
         Ok(chart)
     }
@@ -452,6 +481,21 @@ fn draw_pin(out: &mut [u8; MAP_PIXELS * 4], cx: i32, cy: i32, fill: [u8; 3]) {
     put_px(out, cx, cy, fill);
     for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
         put_px(out, cx + dx, cy + dy, fill);
+    }
+}
+
+fn draw_treasure_x(out: &mut [u8; MAP_PIXELS * 4], cx: i32, cy: i32) {
+    // Dark outline around both diagonals, then bright crimson cross.
+    for d in -3i32..=3 {
+        for (dx, dy) in [(d, d), (d, -d)] {
+            for (ox, oy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                put_px(out, cx + dx + ox, cy + dy + oy, [34, 14, 14]);
+            }
+        }
+    }
+    for d in -3i32..=3 {
+        put_px(out, cx + d, cy + d, [226, 38, 34]);
+        put_px(out, cx + d, cy - d, [226, 38, 34]);
     }
 }
 

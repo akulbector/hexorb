@@ -18,6 +18,8 @@ pub struct Region {
     pub heart: Vec<(u32, i32)>,
     /// generated structure loot crates in this region and their loot tables
     pub loot_crates: Vec<(u32, i32, crate::defs::loot::LootTable)>,
+    /// generated pressure plates in this region for signal tracking
+    pub plates: Vec<(u32, i32)>,
     /// generated creature nests in this region
     pub nests: Vec<(u32, i32)>,
     /// generated abandoned mine centres in this region `(tile, floor, radius_blocks)`
@@ -52,6 +54,7 @@ impl Region {
             hearth: Vec::new(),
             heart: Vec::new(),
             loot_crates: Vec::new(),
+            plates: Vec::new(),
             nests: Vec::new(),
             mine_zones: Vec::new(),
             cells: CellStore::filled(layers, AIR.into()),

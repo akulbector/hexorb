@@ -65,6 +65,8 @@ pub struct Signals {
     /// chimes struck in the last tick
     pub rang: Vec<Ring>,
     pub launches: Vec<(Vec3,u8)>,
+    /// arrows fired by droppers in the last tick: `(origin, aim, shot)`
+    pub fired: Vec<(Vec3, Vec3, crate::defs::shots::Shot)>,
     /// court bells rung by signal power in the last tick
     pub bells: Vec<Cell>,
     flashes: Vec<(Vec3, u64, u8)>,
@@ -240,11 +242,20 @@ impl Signals {
 
     /// A stored item thrown out of dropper `c` into the cell in front.
     fn throw_out(&mut self, w: &World, around: &mut Around, c: Cell, front: (u32, i32)) {
-        let Some(one) = take_first(around.storage, w.cell_of(c)) else { return };
-        let pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.3);
-        if let Some(code)=crate::defs::items::festival::code(one.item) {
-            self.launches.push((pos,code));
-        } else { around.drops.spawn(w, pos, one); }
+        let at = w.cell_of(c);
+        around.storage.ensure_loot(w, at, world::DROPPER.def().storage as usize);
+        let Some(one) = take_first(around.storage, at) else { return };
+        let pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.5);
+        if let Some(code) = crate::defs::items::festival::code(one.item) {
+            self.launches.push((pos, code));
+        } else if let Some(shot) = one.item.def().ammo.filter(|s| s.def().arrow.is_some()) {
+            let from_c = w.grid.center(at.0) * w.spec().radius(at.1 as f32 + 0.5);
+            let aim = (pos - from_c).normalize_or(w.grid.center(front.0));
+            self.fired.push((pos, aim, shot));
+        } else {
+            let drop_pos = w.grid.center(front.0) * w.spec().radius(front.1 as f32 + 0.3);
+            around.drops.spawn(w, drop_pos, one);
+        }
         self.emptied.push(c);
     }
 

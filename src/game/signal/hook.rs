@@ -32,6 +32,11 @@ impl Game {
         let mut around = Around { storage: &mut realm.storage, drops: &mut realm.drops, carts: &mut realm.carts, sun };
         realm.signals.step(&mut realm.world, &mut around);
         while let Some((pos,code))=self.realm.signals.launches.pop() { self.launch(pos,code); }
+        while let Some((pos, aim, shot)) = self.realm.signals.fired.pop() {
+            let spec = self.realm.world.spec().clone();
+            self.realm.shots.fire(&spec, shot, pos, aim, 0.85, shots::Owner::Creature(0));
+            self.audio.play(Sfx::StiltSpit(0.6));
+        }
         for i in 0..self.realm.signals.rang.len() {
             let (c, note) = self.realm.signals.rang[i];
             self.hear_chime(c, note);

@@ -474,6 +474,26 @@ pub const CHART: Grid = [
     "................",
 ];
 
+// Rolled parchment map with a bold red X marking a buried cache.
+pub const TREASURE_MAP: Grid = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".kjjjjjjjjjjjjk.",
+    ".kjppppppppppqk.",
+    ".kjpppprpprppqk.",
+    ".kjppppprrpppqk.",
+    ".kjpppprpprppqk.",
+    ".kjppkpppppppqk.",
+    ".kjppppkpppppqk.",
+    ".kjppkpppppppqk.",
+    ".kjpkppuuuuppqk.",
+    ".kjqqquuuuuuqqk.",
+    ".khhhhhhhhhhhhk.",
+    "..kkkkkkkkkkkk..",
+    "................",
+    "................",
+];
+
 pub const BOOK: Grid = [
     "................", "...kkkkkkkkkkk..", "..k1222222222k..", "..k1333333332k..",
     "..k13jjjjjj32k..", "..k13j4444j32k..", "..k13jjjjjj32k..", "..k1333333332k..",
