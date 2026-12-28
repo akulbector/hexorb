@@ -93,3 +93,18 @@ pub(super) const ROW_KEEPER_TROPHY: BlockDef = BlockDef { name: "Keeper's crown"
 
 pub(super) const ROW_QUILL_LAMP: BlockDef = BlockDef { name: "Quill lamp", drop: Some(items::QUILL_LAMP), hardness: 0.8, tool: ToolClass::Pick, light: 15,
     look: Look::speckle(QUILL_BLUE, 0.9, 0.1).with(Pattern::Bricks, [0.90, 0.86, 0.80], [0.0; 3]).glowing(), colour: QUILL_BLUE, sound: Sound::Stone, ..SOLID };
+
+pub(super) const ROW_HEARTSPIRE: BlockDef = BlockDef {
+    name: "Heartspire",
+    drop: Some(items::HEARTSPIRE),
+    hardness: 3.5,
+    tool: ToolClass::Pick,
+    min_tier: 2,
+    light: 15,
+    opaque: false,
+    dim: 0,
+    look: Look::flat([0.96, 0.88, 0.56]).with(Pattern::Pane, [0.64, 0.94, 1.0], [0.18, 1.0, 0.0]).glowing(),
+    colour: [0.96, 0.88, 0.56],
+    sound: Sound::Stone,
+    ..SOLID
+};

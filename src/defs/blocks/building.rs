@@ -346,3 +346,27 @@ pub(super) const ROW_STAND: BlockDef = BlockDef {
     colour: [0.42, 0.23, 0.13], look: Look::speckle([0.42, 0.23, 0.13], 0.8, 0.22)
         .with(Pattern::Rings, [0.87, 0.71, 0.31], [0.24, 0.11, 0.06]), ..ROW_SHELF
 };
+
+pub(super) const ROW_COPPER_BLOCK: BlockDef = BlockDef {
+    name: "Copper block",
+    drop: Some(items::COPPER_BLOCK),
+    hardness: 4.0,
+    tool: ToolClass::Pick,
+    min_tier: 1,
+    look: Look::speckle([0.84, 0.48, 0.26], 0.92, 0.10).with(Pattern::Bricks, [0.52, 0.26, 0.14], [0.0; 3]),
+    colour: [0.84, 0.48, 0.26],
+    sound: Sound::Stone,
+    ..SOLID
+};
+
+pub(super) const ROW_IRON_BLOCK: BlockDef = BlockDef {
+    name: "Iron block",
+    drop: Some(items::IRON_BLOCK),
+    hardness: 5.0,
+    tool: ToolClass::Pick,
+    min_tier: 2,
+    look: Look::speckle([0.78, 0.82, 0.87], 0.92, 0.08).with(Pattern::Bricks, [0.46, 0.50, 0.56], [0.0; 3]),
+    colour: [0.78, 0.82, 0.87],
+    sound: Sound::Stone,
+    ..SOLID
+};

@@ -487,8 +487,10 @@ impl Game {
             self.realm.world.set_synced(i, b);
             g.conn.send(&Msg::SetCell { cell: i, expect: old, to: b, slot: self.hotbar as u8 });
         } else {
+            let old = self.realm.world.get(t, k);
             self.realm.world.set_edit(t, k, b);
             self.flush_detached();
+            self.on_beacon_block_changed((t, k), old, b.block());
         }
     }
 

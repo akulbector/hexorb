@@ -29,6 +29,7 @@ pub struct Realm {
     /// the Heartkeeper, in Hollowheart
     pub boss: super::boss::Boss,
     pub hives: super::bees::Hives,
+    pub beacons: super::beacon::Beacons,
 }
 
 /// Regions an away realm installs per frame at most.
@@ -113,6 +114,7 @@ impl Realm {
             parked_entities: HashMap::new(),
             boss: Default::default(),
             hives: Default::default(),
+            beacons: Default::default(),
         }
     }
 

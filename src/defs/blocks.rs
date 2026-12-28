@@ -483,6 +483,9 @@ blocks! {
     175 WATCHER circuits::ROW_WATCHER;
     176 WATCHER_LIT circuits::ROW_WATCHER_LIT;
     177 COURT_BELL circuits::ROW_COURT_BELL;
+    178 HEARTSPIRE realms::ROW_HEARTSPIRE;
+    179 COPPER_BLOCK building::ROW_COPPER_BLOCK;
+    180 IRON_BLOCK building::ROW_IRON_BLOCK;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

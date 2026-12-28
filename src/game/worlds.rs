@@ -124,6 +124,7 @@ impl Game {
                 self.realm.world.load_signs(&place.dir);
                 self.realm.storage = storage::Storage::read_file(&place.dir.join("storage.bin"), &self.realm.world.grid);
                 self.realm.signals = signal::Signals::read_file(&place.dir.join(realm_save::SIGNALS_FILE), &self.realm.world);
+                self.realm.beacons = beacon::Beacons::read_file(&place.dir.join(beacon::BEACON_FILE));
                 self.realm.restore_entities(&saved.entities);
                 self.realm.park_unloaded_entities();
             }

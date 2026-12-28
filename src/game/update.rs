@@ -156,6 +156,7 @@ impl Game {
         self.dig_block(dt);
         self.place_block();
         self.step_steepers(dt);
+        self.step_beacons(dt);
         self.step_goals(dt);
         if self.sim_steps.is_multiple_of(4) && !guest {
             self.step_held_maps();

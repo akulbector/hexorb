@@ -1,4 +1,5 @@
 mod bees;
+mod beacon;
 mod compost;
 mod bench;
 mod books;

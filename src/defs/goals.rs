@@ -115,7 +115,7 @@ pub const GOALS: [GoalDef; 40] = [
     g(ENTER_HOLLOWHEART, items::CHALKSTONE, Some(CRAFT_HEARTKEY), 4, 4),
     g(DEFEAT_KEEPER, items::KEEPER_TROPHY, Some(ENTER_HOLLOWHEART), 4, 5),
     g(GLIDE_WING, items::SAILWING, Some(DEFEAT_KEEPER), 4, 6),
-    g(BUILD_BEACON, items::QUILL_LAMP, Some(GLIDE_WING), 4, 7),
+    g(BUILD_BEACON, items::HEARTSPIRE, Some(GLIDE_WING), 4, 7),
 ];
 
 pub const ALL_MASK: u64 = (1u64 << GOALS.len()) - 1;

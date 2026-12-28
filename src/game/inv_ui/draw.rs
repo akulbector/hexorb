@@ -153,6 +153,7 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
         if self.inv_ui.bench.is_some() { return self.draw_bench(hud); }
+        if self.inv_ui.beacon.is_some() { return self.draw_beacon(hud); }
         if let Some(d)=self.inv_ui.deal {self.draw_deal(hud,d);return}
         if let Some(open) = &self.inv_ui.store {
             self.draw_store_screen(hud, open);

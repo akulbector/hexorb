@@ -90,6 +90,7 @@ impl Game {
         self.realm.rafts.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.realm.carts.mesh(self.realm.world.spec(), &mut self.mob_buf);
         self.storm.mesh_bolts(&mut self.mob_buf);
+        self.mesh_beacons();
         self.mesh_keeper();
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);

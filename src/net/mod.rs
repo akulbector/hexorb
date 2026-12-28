@@ -146,6 +146,7 @@ pub enum InvAction {
     WriteBook { slot: u8, book: crate::craft::book::Book },
     Stock { slot: u8, item: u16 },
     Imprint { cell: u64, slot: u8, offer: u8 },
+    Beacon { cell: u64, effect: u8, slot: u8 },
     Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},
     /// name creature `id` with the name tag in hotbar `slot`
@@ -286,4 +287,6 @@ pub enum Msg {
     Lightning { pos: [f32; 3], top: [f32; 3], rod: bool },
     /// host -> guest: earned progression goals bitmask
     Goals { bits: u64 },
+    /// host -> guest: active Heartspire beacons in the guest's realm
+    Beacons(Vec<u8>),
 }

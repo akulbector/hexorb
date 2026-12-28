@@ -377,13 +377,17 @@ impl Game {
             if !shift && b == world::COMPOST_BIN && v.state() >= crate::defs::blocks::BIN_FULL {
                 return true;
             }
-            let bench = b == world::FACET_BENCH || craft::is_station(b);
+            let bench = b == world::FACET_BENCH || b == world::HEARTSPIRE || craft::is_station(b);
             if !shift && bench && !craft::station_in_reach(&self.realm.world, self.player.body.tile, self.player.body.y, hit) {
                 self.say_failed("Too far");
                 return true;
             }
             if !shift && b == world::FACET_BENCH {
                 self.open_bench(hit);
+                return true;
+            }
+            if !shift && b == world::HEARTSPIRE {
+                self.open_beacon(hit);
                 return true;
             }
             if !shift && b == world::SIGN {

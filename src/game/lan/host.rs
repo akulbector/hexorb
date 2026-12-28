@@ -182,6 +182,9 @@ impl Game {
         }
         let guest_goals = self.goals.saved.get(&name.to_lowercase()).copied().unwrap_or(0);
         c.send(&Msg::Goals { bits: guest_goals });
+        if !self.realm.beacons.list.is_empty() {
+            c.send(&Msg::Beacons(self.realm.beacons.encode()));
+        }
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -366,11 +369,24 @@ impl Game {
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
         let mut rung_bell: Option<(u32, i32)> = None;
+        let mut beacon_updated = false;
         match action {
             net::InvAction::WriteBook { slot, book } => { c.inv.write_book(slot as usize, book); }
             net::InvAction::Imprint{cell,slot,offer} => {
                 if let Some(body) = &c.body {
                     crate::game::bench::imprint(world, body, &mut c.inv, &mut c.needs.vitals, cell, slot as usize, offer as usize);
+                }
+            }
+            net::InvAction::Beacon { cell, effect, slot } => {
+                if let Some(body) = &c.body
+                    && self.realm.beacons.activate(world, body, &mut c.inv, cell, effect as usize, slot as usize)
+                {
+                    let bit = 1u64 << crate::defs::goals::BUILD_BEACON;
+                    if c.goals & bit == 0 {
+                        c.goals |= bit;
+                        c.conn.send(&Msg::Goals { bits: c.goals });
+                    }
+                    beacon_updated = true;
                 }
             }
             net::InvAction::Stock { slot, item } => {
@@ -478,6 +494,9 @@ impl Game {
         c.sync_inventory();
         if let Some(bell) = rung_bell {
             self.ring_court_bell(bell);
+        }
+        if beacon_updated {
+            self.broadcast_beacons();
         }
     }
 
@@ -715,6 +734,7 @@ impl Game {
             if cur != block {
                 self.realm.world.set_edit(t, k, block);
                 self.flush_detached();
+                self.on_beacon_block_changed((t, k), cb, bb);
                 if world::rail::is_rail(bb) {
                     world::rail::join_neighbors(&mut self.realm.world, t, k);
                 }

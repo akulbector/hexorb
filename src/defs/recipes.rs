@@ -284,6 +284,13 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([STONE, STONE, COPPER_BAR, GLASS, GLIMMER, E, E], (WATCHER, 1)),
     mix([COPPER_BAR, COPPER_BAR, IRON_BAR, STICK, PLANKS, E, E], (COURT_BELL, 1)),
     mix([RAID_BANNER, E, E, E, E, E, E], (WOOL, 3)),
+    // solid metal blocks for stepped Heartspire bases, and the Heartspire itself
+    pattern([E, COPPER_BAR, COPPER_BAR, COPPER_BAR, COPPER_BAR, COPPER_BAR, COPPER_BAR], COPPER_BLOCK),
+    mix([COPPER_BLOCK, E, E, E, E, E, E], (COPPER_BAR, 6)),
+    pattern([E, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR], IRON_BLOCK),
+    mix([IRON_BLOCK, E, E, E, E, E, E], (IRON_BAR, 6)),
+    mix([KEEPER_TROPHY, VEILGLASS, VEILGLASS, HEARTSTONE, E, E, E], (HEARTSPIRE, 1)),
+    mix([SKYQUILL, SKYQUILL, SKYQUILL, VEIL_SILK, VEIL_SILK, VEILGLASS, HEARTSTONE], (HEARTSPIRE, 1)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

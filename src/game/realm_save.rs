@@ -97,6 +97,7 @@ impl Game {
             g.realm.world.save_folder(dir, about, &state, &players, &entities)?;
             g.realm.world.save_signs(dir)?;
             g.realm.signals.write_file(&dir.join(SIGNALS_FILE), &g.realm.world)?;
+            g.realm.beacons.write_file(&dir.join(beacon::BEACON_FILE))?;
             g.realm.storage.write_file(&dir.join("storage.bin"))
         });
         surface.unwrap_or(Ok(()))?;
@@ -107,6 +108,7 @@ impl Game {
             r.world.save_signs(&rdir)?;
             r.storage.write_file(&rdir.join("storage.bin"))?;
             r.signals.write_file(&rdir.join(SIGNALS_FILE), &r.world)?;
+            r.beacons.write_file(&rdir.join(beacon::BEACON_FILE))?;
         }
         Ok(())
     }
@@ -119,6 +121,7 @@ impl Game {
         r.world.load_signs(&rdir);
         r.storage = storage::Storage::read_file(&rdir.join("storage.bin"), &r.world.grid);
         r.signals = super::signal::Signals::read_file(&rdir.join(SIGNALS_FILE), &r.world);
+        r.beacons = super::beacon::Beacons::read_file(&rdir.join(beacon::BEACON_FILE));
         r.restore_entities(&entities);
         r.park_unloaded_entities();
     }

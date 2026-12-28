@@ -160,6 +160,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
         InvAction::WriteBook { slot, book } => { w.u8(12); w.u8(slot); book.write(w); }
         InvAction::Stock { slot, item } => { w.u8(9); w.u8(slot); w.u16(item); }
         InvAction::Imprint{cell,slot,offer} => { w.u8(10); w.u64(cell); w.u8(slot); w.u8(offer); }
+        InvAction::Beacon { cell, effect, slot } => { w.u8(15); w.u64(cell); w.u8(effect); w.u8(slot); }
         InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
         InvAction::Tend{slot,id}=>{w.u8(7);w.u8(slot);w.u32(id);}
         InvAction::Name { slot, id, name } => { w.u8(11); w.u8(slot); w.u32(id); w.str(name.as_str()); }
@@ -195,6 +196,11 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     match r.u8()? {
+        15 => {
+            let (cell, effect, slot) = (r.u64()?, r.u8()?, r.u8()?);
+            if slot as usize >= crate::craft::SLOTS || effect >= 6 { return Err("Invalid beacon action".into()); }
+            Ok(InvAction::Beacon { cell, effect, slot })
+        }
         14 => Ok(InvAction::Dress { slot: hotbar(r)?, cell: r.u64()? }),
         13 => Ok(InvAction::Take { cell: r.u64()? }),
         12 => Ok(InvAction::WriteBook { slot: hotbar(r)?, book: crate::craft::book::Book::read(r)? }),
@@ -463,6 +469,7 @@ impl Msg {
             Msg::Lightning { .. } => 46,
             Msg::Reel => 47,
             Msg::Goals { .. } => 48,
+            Msg::Beacons(_) => 49,
         }
     }
 
@@ -595,6 +602,7 @@ impl Msg {
                 w.u8(*rod as u8);
             }
             Msg::Goals { bits } => w.u64(*bits),
+            Msg::Beacons(bytes) => w.bytes(bytes),
         }
     }
 
@@ -736,6 +744,13 @@ impl Msg {
             }
             46 => get_lightning(&mut r)?,
             48 => Msg::Goals { bits: r.u64()? },
+            49 => {
+                let data = r.bytes()?;
+                if data.len() > 32_768 {
+                    return Err("Beacon data too large".into());
+                }
+                Msg::Beacons(data)
+            }
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

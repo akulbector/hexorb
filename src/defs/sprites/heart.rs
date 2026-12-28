@@ -171,3 +171,50 @@ pub const GLOWBULB: Grid = [
 ];
 
 pub const GLOWBULB_PAL: &Palette = &[('y', 0xffe9a0), ('o', 0xf0b850), ('g', 0x3f8a7c)];
+
+/// A glowing crystal spire on a stepped gold plinth with a vertical light beam.
+pub const HEARTSPIRE: Grid = [
+    "......cwwc......",
+    "......cwwc......",
+    "......cwwc......",
+    ".....kcwwck.....",
+    "....kccwwcck....",
+    "...kccwwwwcck...",
+    "...kcwwyywwck...",
+    "...kccwwwwcck...",
+    "...kcccyyccck...",
+    "....kcccccck....",
+    "...kkggggggkk...",
+    "..kggyyyyyyggk..",
+    ".kggggggggggggk.",
+    ".kddddddddddddk.",
+    ".kkkkkkkkkkkkkk.",
+    "................",
+];
+
+pub const HEARTSPIRE_PAL: &Palette = &[
+    ('c', 0x62d6f8),
+    ('y', 0xffe68a),
+    ('g', 0xd8a83c),
+    ('d', 0x805a1e),
+];
+
+/// A forged solid metal block with beveled rim and corner rivets, in its tint.
+pub const METAL_BLOCK: Grid = [
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    ".k444444444443k.",
+    ".k414444444413k.",
+    ".k443333333323k.",
+    ".k443w44433323k.",
+    ".k443444333323k.",
+    ".k443443333223k.",
+    ".k443333332223k.",
+    ".k443333322223k.",
+    ".k443333222223k.",
+    ".k442222222223k.",
+    ".k412222222212k.",
+    ".k322222222222k.",
+    ".kkkkkkkkkkkkkk.",
+    "................",
+];

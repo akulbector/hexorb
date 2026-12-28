@@ -89,6 +89,12 @@ impl Game {
             cl.start_dir = at;
             cl.conn.send(&Msg::Moved { realm: j.to.0, dir: at.into(), y });
             let name = cl.name.clone();
+            if let Some(bytes) = self.in_realm(j.to, |g| g.realm.beacons.encode())
+                && let Role::Host(h) = &mut self.role
+                && let Some(cl) = h.clients.iter_mut().find(|x| x.id == id)
+            {
+                cl.conn.send(&Msg::Beacons(bytes));
+            }
             self.net_log(format!("{name} went to {}", j.to.def().name));
         }
     }

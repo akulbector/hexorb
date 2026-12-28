@@ -145,6 +145,7 @@ fn every_message() -> Vec<Msg> {
         Msg::Reel,
         Msg::Mode(true),
         Msg::InvAction { action: InvAction::Stock { slot: 4, item: craft::BRICK.0 } },
+        Msg::InvAction { action: InvAction::Beacon { cell: 42, effect: 2, slot: 1 } },
         Msg::InvAction{action:InvAction::Barter{id:7,row:1,give:4}},
         Msg::InvAction{action:InvAction::Tend{slot:1,id:9}},
         Msg::InvAction { action: InvAction::Name { slot: 2, id: 9, name: crate::mobs::Name::new("Pip").unwrap() } },
@@ -170,6 +171,7 @@ fn every_message() -> Vec<Msg> {
         Msg::RaftAction { action: RaftAction::Break { id: 1 << 30 | 7 } },
         Msg::RaftAction { action: RaftAction::Leap { id: 7, power: 200 } },
         Msg::Goals { bits: 0x55AA_0001 },
+        Msg::Beacons(vec![b'H', b'X', b'B', b'C', 1, 0, 0]),
     ]
 }
 
@@ -233,7 +235,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 45, "a message type is missing from the test");
+    assert_eq!(tags.len(), 46, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Lightning { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();
