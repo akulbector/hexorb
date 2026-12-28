@@ -335,10 +335,8 @@ impl Game {
                     q.dodge = -q.dodge;
                 }
             }
-            Phase::Strike(Attack::Charge) => {
-                if !self.quake_advance(q, CHARGE_SPEED * dt) {
-                    stopped = q.k.stopped();
-                }
+            Phase::Strike(Attack::Charge) if !self.quake_advance(q, CHARGE_SPEED * dt) => {
+                stopped = q.k.stopped();
             }
             _ => {}
         }

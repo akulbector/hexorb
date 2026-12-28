@@ -84,7 +84,7 @@ impl FrameSummary {
             }
         }
         let mut slow_stages: Vec<(&'static str, usize)> = stage_counts.into_iter().filter(|&(_, c)| c > 0).collect();
-        slow_stages.sort_by(|a, b| b.1.cmp(&a.1));
+        slow_stages.sort_by_key(|stage| std::cmp::Reverse(stage.1));
         FrameSummary {
             count: samples.len(),
             median_ms: pct(0.50),

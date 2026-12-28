@@ -223,13 +223,11 @@ fn plant_sea(s: &mut Scratch<'_>, cells: &mut [Voxel]) {
                     cells[at(h + 1)] = SEA_GRASS.into();
                 }
             }
-            biomes::COLD_DEEPS => {
-                if cells[at(h)].block() == ABYSS_STONE {
-                    if roll < 0.032 {
-                        cells[at(h)] = BRINE_VENT.into();
-                    } else if roll < 0.115 {
-                        cells[at(h + 1)] = BRINE_BULB.into();
-                    }
+            biomes::COLD_DEEPS if cells[at(h)].block() == ABYSS_STONE => {
+                if roll < 0.032 {
+                    cells[at(h)] = BRINE_VENT.into();
+                } else if roll < 0.115 {
+                    cells[at(h + 1)] = BRINE_BULB.into();
                 }
             }
             _ => {}
