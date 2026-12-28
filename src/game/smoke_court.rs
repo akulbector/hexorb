@@ -131,6 +131,48 @@ impl Game {
         self.render_shot(r, "smoke_court_crown.png", false, false);
         self.time = noon_at(dir);
         self.inside_views(r, s, id);
+        self.wayfarer_views(r, s, east);
+    }
+
+    /// A wayfarer visiting the court with its haulhorns, and its stall.
+    fn wayfarer_views(&mut self, r: &mut Renderer, s: Site, east: Vec3) {
+        let w = &self.realm.world;
+        let t = s.tile(&w.grid.lat, (0, 0));
+        // open ground on the way into the court, clear of houses and trees
+        let open = |a: u32| std::iter::once(a).chain(w.grid.neighbors(a)).all(|n| w.surface_height(n) <= s.floor + 1);
+        let at = (8..20).map(|d| self.tiles_toward(t, east, d)).find(|&a| open(a)).unwrap_or(t);
+        let side = w.grid.center(t).cross(east);
+        let spots = [at, self.tiles_toward(at, side, 2), self.tiles_toward(at, -side, 2)];
+        let eye = self.tiles_toward(at, east, 6);
+        // the stalker from the attack view is gone by day
+        self.realm.mobs.list.retain(|m| !m.state.kind.hostile());
+        self.realm.courts.records.get_mut(&t).unwrap().reward("", 2);
+        assert_eq!(self.pedlar_goal(), t, "the wayfarer heads for a court the player traded with");
+        assert!(self.start_visit(), "a wayfarer comes");
+        // show the most haulhorns a wayfarer brings
+        if self.realm.pedlar.packs.len() < 2 {
+            let i = self.realm.mobs.spawn(&self.realm.world, Kind::Haulhorn, self.realm.world.grid.center(at), 100.);
+            self.realm.pedlar.packs.push(self.realm.mobs.list[i].id);
+        }
+        let v = &self.realm.pedlar;
+        let ids: Vec<u32> = std::iter::once(v.visitor).chain(v.packs.iter().copied()).collect();
+        for (&id, &spot) in ids.iter().zip(&spots) {
+            let w = &self.realm.world;
+            let i = self.realm.mobs.index_of(id).unwrap();
+            let m = &mut self.realm.mobs.list[i];
+            m.body = player::Body::new(w, w.grid.center(spot), w.surface_height(spot) as f32 + 1.01, m.body.half_w, m.body.height);
+            m.state.heading = mobs::toward(w.grid.center(spot), w.grid.center(eye));
+        }
+        let ground = |t: u32| self.realm.world.surface_height(t) as f32 + 1.;
+        self.stand_looking(eye, ground(eye) + 2.2, self.cell_point(at, ground(at) + 0.8));
+        self.render_shot(r, "smoke_court_wayfarer.png", false, false);
+        let ware = self.realm.pedlar.wares[0];
+        self.inv.add(craft::GLIMMER, u32::from(ware.price));
+        self.open_inventory(inv_ui::InvFocus::Slots);
+        self.inv_ui.deal = Some(barter::Deal { id: ids[0], row: 0, give: ware.price });
+        self.render_shot_sized(r, "smoke_court_wayfarer_stall_800.png", 800, 600, true, false);
+        self.inv_ui.deal = None;
+        self.close_craft();
     }
     fn attack_view(&mut self, r: &mut Renderer, s: Site) {
         let h = s.floor as f32;
