@@ -81,3 +81,27 @@ fn a_guest_who_joins_mid_fight_sees_the_stage_toughens_the_keeper_and_hurts_it()
     g.swing_at_keeper(blow);
     until(&mut h, &mut g, "the guest's blow never landed", |h, _| h.realm.boss.k.health < before);
 }
+
+#[test]
+fn every_first_time_winner_on_the_floor_sees_the_ending() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Birch", small());
+    step_all(&mut [&mut h, &mut g], 10);
+    h.enter_realm(RealmId::HOLLOW, Vec3::Y, 120.0);
+    let plan = heart::keep_plan(&h.realm.world.grid.lat, h.realm.world.seed);
+    let centre = h.realm.world.grid.center(plan.centre);
+    let map = world::stream::RegionMap::new(&h.realm.world.grid);
+    h.realm.world.load_near(&map, &[centre], 30.0, 2);
+    let altar = h.keep_altar().expect("the keep is loaded");
+    h.player = crate::player::Player::new(&h.realm.world, h.realm.world.grid.center(plan.tethers[0]), altar.1 as f32 + 1.0);
+    let home = h.realm.world.grid.center(plan.home);
+    send_guest(&mut h, home, altar.1 as f32 + 0.01);
+    until(&mut h, &mut g, "the keeper never grew for two", |h, g| {
+        g.realm.id == RealmId::HOLLOW && h.realm.boss.k.max_health == Keeper::scaled(2) && h.realm.boss.k.phase == Phase::Hover
+    });
+    h.hurt_keeper(h.realm.boss.k.max_health + 1.0, crate::game::boss::machine::Hit::Shard);
+    until(&mut h, &mut g, "the keeper never fell", |h, _| h.realm.boss.k.phase == Phase::Dormant);
+    assert!(h.ending.is_some(), "the host sees the ending");
+    until(&mut h, &mut g, "the guest never saw the ending", |_, g| g.ending.is_some());
+}

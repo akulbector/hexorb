@@ -229,7 +229,8 @@ impl Game {
         }
         let Some(altar) = self.keep_altar() else { return };
         self.gather_fighters();
-        let fighters = std::mem::take(&mut self.realm.boss.fighters);
+        // a copy, since the death event reads the list to show the ending
+        let fighters = self.realm.boss.fighters.clone();
         let in_keep = fighters.iter().filter(|f| self.on_floor(altar, f.dir, f.y)).count();
         let tethers = heart::keep_tethers(&self.realm.world.grid.lat, self.realm.world.seed);
         let now = tethers.map(|t| self.realm.world.get(t, altar.1) == TETHER_STONE);
@@ -245,7 +246,6 @@ impl Game {
             self.keeper_event(e, altar, &fighters);
         }
         self.wave_hits(altar, &fighters);
-        self.realm.boss.fighters = fighters;
         let after = self.realm.boss.k.phase;
         if after != before {
             self.keeper_sound(after);
