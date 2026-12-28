@@ -44,6 +44,7 @@ use std::io::{Read, Write};
 const MAGIC_V13: &[u8; 8] = b"HEXW0013";
 const MAGIC_V14: &[u8; 8] = b"HEXW0014";
 const MAGIC_V15: &[u8; 8] = b"HEXW0015";
+const MAGIC_V16: &[u8; 8] = b"HEXW0016";
 const MAGIC_V12: &[u8; 8] = b"HEXW0012";
 const MAGIC_V11: &[u8; 8] = b"HEXW0011";
 const MAGIC_V10: &[u8; 8] = b"HEXW0010";
@@ -86,6 +87,7 @@ mod section {
     pub const EDITS: &str = "edits";
     pub const MAPS: &str = "maps";
     pub const WEATHER: &str = "weather";
+    pub const LOOKS: &str = "looks";
 }
 
 /// What a save file holds about one player.
@@ -101,6 +103,8 @@ pub struct SaveState {
     pub pitch: f32,
     /// selected hotbar slot (0..HOTBAR_SLOTS)
     pub hotbar: u8,
+    /// packed PlayerLook bits (0 = default look)
+    pub look: u32,
 }
 
 /// A save file: the world edits, the local player and every LAN guest by
@@ -169,7 +173,7 @@ pub fn get_state(r: &mut R) -> Result<SaveState, String> {
     for p in player.iter_mut() {
         *p = r.f32()?;
     }
-    Ok(SaveState { vitals:Vitals::read(r)?, player, slots: get_slots(r)?, spawn: None, pitch: 0.0, hotbar: 0 })
+    Ok(SaveState { vitals:Vitals::read(r)?, player, slots: get_slots(r)?, spawn: None, pitch: 0.0, hotbar: 0, look: 0 })
 }
 
 /// Nine item ids (u16); ids this version does not know become empty.
@@ -228,7 +232,7 @@ fn get_legacy_state(r: &mut R) -> Result<SaveState, String> {
     let hotbar = get_legacy_hotbar(r)?;
     let items = get_legacy_inventory(r)?;
     let inv = Inventory::from_legacy(&items, hotbar);
-    Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
+    Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0, look: 0 })
 }
 
 /// Replace the file at `path` with `bytes` so that a crash leaves either
@@ -260,7 +264,7 @@ impl World {
     /// A save in format 15; a world folder keeps its edits in other files.
     pub(super) fn encode_save(&self, state: &SaveState, players: &[(String, SaveState)], entities: &[NetEntity], with_edits: bool) -> W {
         let mut out = W(Vec::with_capacity(512 + self.edits.len() * 6));
-        out.0.extend_from_slice(MAGIC_V15);
+        out.0.extend_from_slice(MAGIC_V16);
         put_section(&mut out, section::WORLD, |w| w.u64(self.seed));
         put_section(&mut out, section::GENERATOR, |w| w.u32(self.gen_version));
         put_section(&mut out, section::PLAYER, |w| {
@@ -311,6 +315,14 @@ impl World {
         if let Some(ref weather) = self.saved_weather {
             put_section(&mut out, section::WEATHER, |w| weather.write(w));
         }
+        put_section(&mut out, section::LOOKS, |w| {
+            w.u32(state.look);
+            w.u32(players.len() as u32);
+            for (name, st) in players {
+                w.str(name);
+                w.u32(st.look);
+            }
+        });
         if with_edits {
             self.put_edits(&mut out);
         }
@@ -348,7 +360,7 @@ impl World {
         match magic {
             b"HEXW0001" => parse_v1_v2(1, body),
             b"HEXW0002" => parse_v1_v2(2, body),
-            m if m == MAGIC_V15 || m == MAGIC_V14 || m == MAGIC_V13 || m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
+            m if m == MAGIC_V16 || m == MAGIC_V15 || m == MAGIC_V14 || m == MAGIC_V13 || m == MAGIC_V12 || m == MAGIC_V11 || m == MAGIC_V10 || m == MAGIC_V9 => parse_v3(body, Vitals::read),
             m if m == MAGIC_V3 || m == MAGIC_V4 || m == MAGIC_V5 || m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 => parse_v3(body, if m == MAGIC_V6 || m == MAGIC_V7 || m == MAGIC_V8 { Vitals::with_xp } else { Vitals::legacy }),
             _ => None,
         }
@@ -391,6 +403,7 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
     let mut spawns: Vec<(String, [f32; 4])> = Vec::new();
     let mut maps = maps::MapBook::default();
     let mut weather_bytes: Option<Vec<u8>> = None;
+    let mut saved_looks: HashMap<String, u32> = HashMap::new();
     while !r.done() {
         let name = r.str().ok()?;
         let body = r.bytes().ok()?;
@@ -461,6 +474,19 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
             section::WEATHER => {
                 weather_bytes = Some(body);
             }
+            section::LOOKS => {
+                let mine = b.u32().ok()?;
+                saved_looks.insert(String::new(), mine);
+                let n = b.count(6).ok()?;
+                for _ in 0..n {
+                    let who = b.str().ok()?;
+                    let look = b.u32().ok()?;
+                    saved_looks.insert(who, look);
+                }
+                if !b.done() {
+                    return None;
+                }
+            }
             section::EDITS if b.u16().ok()? == 0 => {
                 let n = b.count(6).ok()?;
                 edits.reserve(n.min(1 << 24));
@@ -475,6 +501,12 @@ fn parse_v3(data: &[u8], read: fn(&mut R) -> Result<Vitals, String>) -> Option<S
     let mut state = state?;
     if let Some(v)=vitals.remove(""){state.vitals=v;}
     for (name,st) in &mut players {if let Some(v)=vitals.remove(name){st.vitals=v;}}
+    if let Some(l) = saved_looks.remove("") { state.look = l; }
+    for (name, st) in &mut players {
+        if let Some(l) = saved_looks.remove(name) {
+            st.look = l;
+        }
+    }
     if let Some((mine, others)) = saved_slots {
         state.slots = mine;
         for (name, sl) in others {

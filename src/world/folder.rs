@@ -320,7 +320,7 @@ mod tests {
     }
 
     fn state() -> SaveState {
-        SaveState { vitals: Default::default(), player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots: [None; crate::craft::SLOTS], spawn: None, pitch: 0.0, hotbar: 2 }
+        SaveState { vitals: Default::default(), player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots: [None; crate::craft::SLOTS], spawn: None, pitch: 0.0, hotbar: 2, look: 0 }
     }
 
     #[test]

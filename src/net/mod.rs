@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 49;
+pub const PROTOCOL: u32 = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -107,6 +107,7 @@ pub struct NetPlayer {
     pub held: u16,
     pub off_hand: u16,
     pub draw: u8,
+    pub look: u32,
 }
 
 /// One moving thing in the world, as the host sends it in snapshots.

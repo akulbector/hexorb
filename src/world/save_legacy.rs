@@ -58,7 +58,7 @@ fn get_v1_state(r: &mut R) -> Result<SaveState, String> {
         }
     }
     let inv = craft::Inventory::from_legacy(&inventory, hotbar);
-    Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0 })
+    Ok(SaveState { vitals:Default::default(), player, slots: *inv.slots(), spawn: None, pitch: 0.0, hotbar: 0, look: 0 })
 }
 
 /// Read a format 1 or 2 file; `data` starts after the 8-byte header.
@@ -131,11 +131,11 @@ mod tests {
         slots[2] = craft::Stack::new(GLIMMER, 3);
         slots[7] = craft::Stack::new(STICK, 4);
         slots[8] = craft::Stack::new(craft::LAVA, 1);
-        let state = SaveState { vitals:Default::default(), player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots, spawn: None, pitch: 0.0, hotbar: 0 };
+        let state = SaveState { vitals:Default::default(), player: [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 55.0, 17.0], slots, spawn: None, pitch: 0.0, hotbar: 0, look: 0 };
         let mut gslots = [None; SLOTS];
         gslots[0] = craft::Stack::new(craft::DIRT, 7);
         gslots[1] = craft::Stack::new(STONE_PICK, 1);
-        let guest = SaveState { vitals:Default::default(), player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], slots: gslots, spawn: None, pitch: 0.0, hotbar: 0 };
+        let guest = SaveState { vitals:Default::default(), player: [9.0, 8.0, 7.0, 1.0, 0.0, 0.0, 55.0, 6.5], slots: gslots, spawn: None, pitch: 0.0, hotbar: 0, look: 0 };
         for f in [&v1, &v2] {
             assert_eq!(f.seed, 1);
             assert_eq!(f.edits, edits);

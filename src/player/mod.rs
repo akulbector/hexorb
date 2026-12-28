@@ -7,6 +7,9 @@
 //! the body along a great circle, so walking straight ahead goes all the way
 //! around the planet.
 
+pub mod look;
+pub use look::PlayerLook;
+
 use crate::planet::{self, tangent_frame, PlanetSpec};
 use crate::world::{fluid_at, is_lava, World};
 use glam::{Quat, Vec2, Vec3};

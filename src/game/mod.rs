@@ -136,6 +136,25 @@ const MAX_HEALTH: f32 = 20.0;
 
 type Cell = (u32, i32);
 
+/// Camera view mode, cycled with F5.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CameraView {
+    #[default]
+    First,
+    ThirdBack,
+    ThirdFront,
+}
+
+impl CameraView {
+    pub fn next(self) -> Self {
+        match self {
+            Self::First => Self::ThirdBack,
+            Self::ThirdBack => Self::ThirdFront,
+            Self::ThirdFront => Self::First,
+        }
+    }
+}
+
 struct Game {
     /// the realm this game's player is in, with its world and creatures
     realm: realm::Realm,
@@ -177,6 +196,9 @@ struct Game {
     help: bool,
     pause_open: bool,
     pause_sel: usize,
+    looks_open: bool,
+    pub(crate) player_look: player::PlayerLook,
+    pub(crate) camera_view: CameraView,
     rules: rules::Rules,
     rules_page: rules::Page,
     spectator: bool,
@@ -432,6 +454,9 @@ impl Game {
             help: false,
             pause_open: false,
             pause_sel: 0,
+            looks_open: false,
+            player_look: player::PlayerLook::DEFAULT,
+            camera_view: CameraView::First,
             stats: Default::default(),
             fireworks: Vec::new(),
             rules: Default::default(), rules_page: Default::default(), spectator: false, follow: None,

@@ -51,16 +51,32 @@ impl Game {
         }
     }
 
-    /// The view and projection, the camera's position, its height above
-    /// the ground as a share of the way to orbit, and the hollow uniform.
-    pub(super) fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32, [f32; 4]) {
-        let (eye, dir, up) = if self.orbit {
+    pub(super) fn camera_pose(&self) -> (Vec3, Vec3, Vec3) {
+        if self.orbit {
             let up = self.player.up();
             let eye = up * self.realm.world.spec().orbit_distance();
             (eye, -up, self.player.heading)
+        } else if self.camera_view != CameraView::First && !self.spectator {
+            let base = self.player.eye_world(self.realm.world.spec());
+            let look = self.player.look_dir();
+            let up = self.player.up();
+            let scale = self.realm.world.spec().radius(self.player.body.y + 1.0)
+                - self.realm.world.spec().radius(self.player.body.y);
+            let want = 3.6 * scale;
+            let ray = if self.camera_view == CameraView::ThirdBack { -look } else { look };
+            let dist = actions::solid_distance(&self.realm.world, base, ray, want, self.player.body.tile)
+                .map_or(want, |d| (d - 0.35 * scale).max(0.45 * scale));
+            let cam_dir = if self.camera_view == CameraView::ThirdBack { look } else { -look };
+            (base + ray * dist, cam_dir, up)
         } else {
             (self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
-        };
+        }
+    }
+
+    /// The view and projection, the camera's position, its height above
+    /// the ground as a share of the way to orbit, and the hollow uniform.
+    pub(super) fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32, [f32; 4]) {
+        let (eye, dir, up) = self.camera_pose();
         let fov = self.effective_fov_deg().to_radians();
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(fov, aspect, 0.05);
         let c = self.hollow_c();
@@ -104,7 +120,7 @@ impl Game {
                 continue;
             }
             let feet = mobs::stance(&self.realm.world, r.feet, r.tile, r.y);
-            let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held, off_hand: r.off_hand, draw: r.draw };
+            let outfit = mobs::Outfit { shirt: (r.id % 4) as u8, hurt: r.hurt, armour: r.armour, guard: r.guarding, held: r.held, off_hand: r.off_hand, draw: r.draw, look: player::PlayerLook::unpack(r.look) };
             if let Some(i) = self.realm.mobs.mount_of(r.id) {
                 let m = &self.realm.mobs.list[i];
                 let spec = self.realm.world.spec();
@@ -127,7 +143,38 @@ impl Game {
                 mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim }, outfit);
             }
         }
-        if !self.orbit {
+        if self.camera_view != CameraView::First && !self.orbit && !self.spectator {
+            let spec = self.realm.world.spec();
+            let feet = mobs::stance(&self.realm.world, self.player.feet_world(spec), self.player.body.tile, self.player.body.y);
+            let outfit = mobs::Outfit {
+                shirt: 0,
+                hurt: self.player.hurt_timer > 0.05,
+                armour: self.inv.worn(),
+                guard: self.guarding(),
+                held: self.held(),
+                off_hand: self.inv.off_hand(),
+                draw: self.draw_fraction(),
+                look: self.player_look,
+            };
+            let swim = if self.player.body.in_water && !self.player.flying { 1.0 } else { 0.0 };
+            let walk = self.bob_phase * 1.1;
+            let me = self.local_player_id();
+            if let Some(i) = self.realm.mobs.mount_of(me) {
+                let m = &self.realm.mobs.list[i];
+                let mfeet = m.body.world_at(spec, m.state.kind.def().mount.as_ref().map_or(0., |d| d.seat));
+                let pose = mobs::Posture { feet: mfeet, up: m.body.dir, heading: m.state.heading, pitch: self.player.pitch, walk: 0., swim: 0. };
+                mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
+            } else if let Some(ci) = self.realm.carts.rider_cart(me) {
+                let c = &self.realm.carts.list[ci];
+                let cfeet = c.body.world_at(spec, -0.10);
+                let pose = mobs::Posture { feet: cfeet, up: c.body.dir, heading: c.heading, pitch: self.player.pitch, walk: 0., swim: 0. };
+                mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
+            } else {
+                let pose = mobs::Posture { feet, up: self.player.up(), heading: self.player.heading, pitch: self.player.pitch, walk, swim };
+                mobs::mesh_player_into(spec, &mut self.mob_buf, pose, outfit);
+            }
+        }
+        if !self.orbit && self.camera_view == CameraView::First {
             let radius = eye.length() * (self.realm.world.spec().q - 1.0) * 0.48;
             let camera = eye + self.camera_bob_offset();
             clip_figures(&mut self.mob_buf, camera, radius);
@@ -137,7 +184,7 @@ impl Game {
         self.show_companion_signs();
         self.show_chimes();
         self.show_fireworks();
-        if self.orbit || self.sleeping {
+        if self.orbit || self.sleeping || self.camera_view != CameraView::First {
             self.hand_buf.clear();
         } else {
             let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
@@ -415,6 +462,61 @@ mod tests {
             g.update_camera_motion(&Input::none(), STEP);
         }
         assert!((g.effective_fov_deg() - base_fov).abs() < 0.2, "FOV should return to base");
+    }
+
+    #[test]
+    fn third_person_camera_cycles_pulls_before_walls_and_meshes_player_look() {
+        let world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+        let mut g = Game::new(world, GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        g.player_look = player::PlayerLook { skin: 3, hair_col: 2, shirt: 4, pants: 5, hair_style: 2, cloak_style: 1, head_style: 2 };
+        assert_eq!(g.camera_view, CameraView::First);
+        let (eye1, fwd1, _) = g.camera_pose();
+
+        g.camera_view = g.camera_view.next();
+        assert_eq!(g.camera_view, CameraView::ThirdBack);
+        let (eye_back, fwd_back, _) = g.camera_pose();
+        assert!((eye_back - eye1).dot(fwd1) < -2.0, "third-person back places camera behind eye");
+        assert!(fwd_back.dot(fwd1) > 0.9, "third-person back looks forward");
+
+        g.camera_view = g.camera_view.next();
+        assert_eq!(g.camera_view, CameraView::ThirdFront);
+        let (eye_front, fwd_front, _) = g.camera_pose();
+        assert!((eye_front - eye1).dot(fwd1) > 2.0, "third-person front places camera ahead of eye");
+        assert!(fwd_front.dot(fwd1) < -0.9, "third-person front looks back at player");
+
+        // Local player figure uses chosen look materials in third-person.
+        let mut v = Vec::new();
+        let outfit = mobs::Outfit {
+            shirt: 0, hurt: false, armour: g.inv.worn(), guard: false,
+            held: craft::NOTHING, off_hand: craft::NOTHING, draw: 0., look: g.player_look,
+        };
+        let up = g.player.body.dir;
+        let pose = mobs::Posture {
+            feet: g.player.body.feet_world(g.realm.world.spec()), up, heading: g.player.heading,
+            pitch: g.player.pitch, walk: 0., swim: 0.,
+        };
+        mobs::mesh_player_into(g.realm.world.spec(), &mut v, pose, outfit);
+        assert!(v.iter().any(|p| crate::defs::looks::unpack_material(p.data) == g.player_look.shirt_mat()));
+        assert!(v.iter().any(|p| crate::defs::looks::unpack_material(p.data) == g.player_look.skin_mat()));
+
+        // A wall behind the player pulls the third-person camera forward.
+        g.camera_view = CameraView::ThirdBack;
+        let scale = g.realm.world.spec().radius(g.player.body.y + 1.0)
+            - g.realm.world.spec().radius(g.player.body.y);
+        let tile_behind = g.realm.world.grid.locate((eye1 - fwd1 * 2.0 * scale).normalize());
+        let k0 = g.player.body.y.floor() as i32;
+        let nbs: Vec<u32> = g.realm.world.grid.neighbors(tile_behind).into_iter().collect();
+        for k in (k0 - 1)..=(k0 + 5) {
+            g.realm.world.set_edit(tile_behind, k, world::STONE);
+            for &nb in &nbs {
+                if nb != g.player.body.tile {
+                    g.realm.world.set_edit(nb, k, world::STONE);
+                }
+            }
+        }
+        let (eye_pulled, _, _) = g.camera_pose();
+        assert!(eye_pulled.distance(eye1) < eye_back.distance(eye1), "wall pulls third-person camera closer");
     }
 }
 

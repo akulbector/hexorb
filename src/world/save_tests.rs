@@ -23,6 +23,7 @@ fn sample_world() -> (World, SaveState) {
         spawn: Some([0.0, 1.0, 0.0, 42.01]),
         pitch: -0.65,
         hotbar: 7,
+        look: crate::player::PlayerLook { skin: 2, hair_col: 3, shirt: 4, pants: 1, hair_style: 2, cloak_style: 1, head_style: 2 }.pack(),
     };
     (w, state)
 }
@@ -45,7 +46,7 @@ fn save_and_load_round_trip() {
     gslots[4].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:2});
     gslots[4].as_mut().unwrap().name = craft::mend::item_name("Ridge axe").unwrap();
     gslots[20] = Stack::new(craft::IRON_BAR, 16);
-    let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.,..Default::default()}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
+    let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.,..Default::default()}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0, look: crate::player::PlayerLook { skin: 4, hair_col: 1, shirt: 2, pants: 3, hair_style: 1, cloak_style: 2, head_style: 3 }.pack() })];
     let mut weather = weather::Weather::new(w.seed);
     weather.set_forced_storm();
     w.saved_weather = Some(weather);
@@ -53,14 +54,23 @@ fn save_and_load_round_trip() {
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V15);
+    assert_eq!(&data[..8], MAGIC_V16);
     let mut older = data.clone();
-    for magic in [MAGIC_V13,MAGIC_V14] {
+    for magic in [MAGIC_V13, MAGIC_V14, MAGIC_V15] {
         older[..8].copy_from_slice(magic);
-        assert_eq!(World::parse_save(&older).unwrap().state,state);
+        assert_eq!(World::parse_save(&older).unwrap().state, state);
     }
     older[..8].copy_from_slice(MAGIC_V12);
     assert_eq!(World::parse_save(&older).unwrap().state, state, "format 12 still loads");
+    // A v15 save without a looks section loads cleanly with default look 0.
+    let mut v15 = W(MAGIC_V15.to_vec());
+    put_section(&mut v15, section::WORLD, |b| b.u64(42));
+    put_section(&mut v15, section::PLAYER, |b| {
+        for v in state.player { b.f32(v); }
+        put_legacy_hotbar(b, &[NOTHING; HOTBAR_SLOTS]);
+        put_legacy_inventory(b, &[]);
+    });
+    assert_eq!(World::parse_save(&v15.0).unwrap().state.look, 0);
     assert_eq!(f.weather, Some(weather));
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);

@@ -156,7 +156,7 @@ impl Rig {
             FLASH
         } else if carved && matches!(look, EYE | GOLD) {
             crate::world::LOG.material()
-        } else if carved && (matches!(look, SKIN | SHIRT | TROUSERS | BOOT_HIDE | PATCH) || (TUNIC..TUNIC + 4).contains(&look)) {
+        } else if carved && (matches!(look, SKIN | SHIRT | TROUSERS | BOOT_HIDE | PATCH) || (TUNIC..TUNIC + 4).contains(&look) || (LOOK_SKIN_BASE..LOOK_PANTS_BASE + 6).contains(&look)) {
             crate::world::PLANKS.material()
         } else {
             look
@@ -178,11 +178,11 @@ impl Rig {
         }
     }
 
-    fn leg(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, armour: &[Item; 4]) {
+    fn leg(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, armour: &[Item; 4], pants_mat: Material) {
         let thigh = self.joint(sign * 0.115, 0.80, angle);
         let bend = angle.min(0.) * 0.5;
         let shin = thigh.joint(0., -0.34, bend);
-        let pants = armour[2].def().wear.map_or(TROUSERS, |w| w.look);
+        let pants = armour[2].def().wear.map_or(pants_mat, |w| w.look);
         thigh.draw(out, [0., -0.16, 0.], [0.111, 0.19, 0.124], pants, 0., 0.);
         // Extend the leading shin just enough to plant the sole. The
         // trailing heel can lift as the foot rolls over the toe.
@@ -193,8 +193,8 @@ impl Rig {
         ankle.draw(out, [0., -0.07, 0.018], [0.112, 0.07, 0.143], shoe, 0., 0.);
     }
 
-    fn riding_leg(&self, out: &mut Vec<Vertex>, sign: f32, armour: &[Item; 4]) {
-        let pants = armour[2].def().wear.map_or(TROUSERS, |w| w.look);
+    fn riding_leg(&self, out: &mut Vec<Vertex>, sign: f32, armour: &[Item; 4], pants_mat: Material) {
+        let pants = armour[2].def().wear.map_or(pants_mat, |w| w.look);
         let hip = self.joint(sign * 0.19, 0.82, 0.);
         // Turn the thigh out as well as forward to clear the saddle.
         let turn = Quat::from_axis_angle(self.up, -sign * 0.65);
@@ -207,12 +207,15 @@ impl Rig {
         shin.joint(0., -0.32, 0.31).draw(out, [0., -0.06, 0.04], [0.11, 0.07, 0.15], shoe, 0., 0.);
     }
 
-    fn arm(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, outfit: Outfit) {
+    fn arm(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, outfit: Outfit, sleeve: Material, skin: Material) {
         let shoulder = self.joint(sign * 0.324, 1.37, angle);
         let elbow = shoulder.joint(0., -0.23, angle.abs().min(0.22) * 0.55);
-        shoulder.draw(out, [0., -0.097, 0.], [0.104, 0.156, 0.126], SHIRT, 0., 0.);
-        elbow.draw(out, [0., -0.08, 0.], [0.101, 0.105, 0.123], SHIRT, 0., 0.);
-        elbow.draw(out, [0., -0.255, 0.], [0.098, 0.085, 0.118], SKIN, 0., 0.);
+        shoulder.draw(out, [0., -0.097, 0.], [0.104, 0.156, 0.126], sleeve, 0., 0.);
+        elbow.draw(out, [0., -0.08, 0.], [0.101, 0.105, 0.123], sleeve, 0., 0.);
+        if outfit.look.cloak_style == 3 {
+            elbow.draw(out, [0., -0.175, 0.], [0.106, 0.025, 0.128], GOLD, 0., 0.);
+        }
+        elbow.draw(out, [0., -0.255, 0.], [0.098, 0.085, 0.118], skin, 0., 0.);
         if let Some(wear) = outfit.armour[1].def().wear {
             shoulder.draw(out, [0., -0.028, 0.], [0.111, 0.099, 0.136], wear.look, 0., 0.);
         }
@@ -257,6 +260,7 @@ pub struct Outfit {
     pub held: Item,
     pub off_hand: Item,
     pub draw: f32,
+    pub look: crate::player::PlayerLook,
 }
 
 /// Where a player figure stands and how it is turned.
@@ -275,21 +279,70 @@ pub struct Posture {
     pub swim: f32,
 }
 
-fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool) {
-    let mut part = |c, h, look| head.draw(out, c, h, look, 0., 0.);
-    part([0., 0.155, 0.], [0.18, 0.18, 0.18], SKIN);
+fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool, look: crate::player::PlayerLook, shirt: Material) {
+    let skin = look.skin_mat();
+    let hair = look.hair_mat();
+    let mut part = |c, h, mat| head.draw(out, c, h, mat, 0., 0.);
+    part([0., 0.155, 0.], [0.18, 0.18, 0.18], skin);
     for sign in [-1., 1.] {
         part([sign * 0.082, 0.15, 0.181], [0.023, 0.031, 0.005], EYE);
         if !helmet {
-            part([sign * 0.18, 0.208, -0.04], [0.012, 0.094, 0.155], PATCH);
-            part([sign * 0.18, 0.124, 0.025], [0.018, 0.038, 0.035], SKIN);
+            part([sign * 0.18, 0.124, 0.025], [0.018, 0.038, 0.035], skin);
         }
     }
-    part([0., 0.052, 0.181], [0.042, 0.009, 0.004], PATCH);
+    part([0., 0.052, 0.181], [0.042, 0.009, 0.004], hair);
     if !helmet {
-        part([0., 0.32, 0.], [0.196, 0.047, 0.196], PATCH);
-        part([0., 0.16, -0.17], [0.19, 0.127, 0.025], PATCH);
-        part([-0.108, 0.26, 0.177], [0.074, 0.033, 0.015], PATCH);
+        match look.hair_style {
+            0 => {
+                for sign in [-1., 1.] {
+                    part([sign * 0.18, 0.208, -0.04], [0.012, 0.094, 0.155], hair);
+                }
+                part([0., 0.32, 0.], [0.196, 0.047, 0.196], hair);
+                part([0., 0.16, -0.17], [0.19, 0.127, 0.025], hair);
+                part([-0.108, 0.26, 0.177], [0.074, 0.033, 0.015], hair);
+            }
+            1 => {
+                // Long drape past the neck.
+                part([0., 0.32, 0.], [0.20, 0.05, 0.20], hair);
+                part([0., 0.04, -0.175], [0.20, 0.26, 0.035], hair);
+                for sign in [-1., 1.] {
+                    part([sign * 0.19, 0.11, -0.03], [0.025, 0.20, 0.16], hair);
+                }
+            }
+            2 => {
+                // Tall central crest.
+                part([0., 0.39, 0.], [0.07, 0.09, 0.20], hair);
+                part([0., 0.32, -0.02], [0.17, 0.04, 0.19], hair);
+            }
+            _ => {
+                // Twin side tufts.
+                part([0., 0.32, 0.], [0.195, 0.045, 0.195], hair);
+                for sign in [-1., 1.] {
+                    part([sign * 0.23, 0.25, -0.02], [0.06, 0.075, 0.08], hair);
+                }
+            }
+        }
+        match look.head_style {
+            1 => {
+                // Brow headband.
+                part([0., 0.245, 0.], [0.195, 0.032, 0.195], shirt);
+            }
+            2 => {
+                // Wide brim hat.
+                part([0., 0.34, 0.], [0.31, 0.025, 0.31], shirt);
+                part([0., 0.41, 0.], [0.18, 0.065, 0.18], shirt);
+                part([0., 0.37, 0.], [0.188, 0.02, 0.188], GOLD);
+            }
+            3 => {
+                // Hooded cowl framing the face.
+                part([0., 0.34, -0.01], [0.215, 0.055, 0.215], shirt);
+                part([0., 0.16, -0.19], [0.21, 0.17, 0.035], shirt);
+                for sign in [-1., 1.] {
+                    part([sign * 0.20, 0.17, -0.02], [0.025, 0.16, 0.19], shirt);
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -311,7 +364,7 @@ pub fn mesh_rider_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, ou
 /// A gear stand: a wooden player figure wearing `armour` and holding
 /// `held`, drawn with the same parts as a player.
 pub fn mesh_stand_into(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, armour: [Item; 4], held: Item) {
-    let outfit = Outfit { shirt: 0, hurt: false, armour, guard: false, held, off_hand: crate::craft::NOTHING, draw: 0. };
+    let outfit = Outfit { shirt: 0, hurt: false, armour, guard: false, held, off_hand: crate::craft::NOTHING, draw: 0., look: crate::player::PlayerLook::DEFAULT };
     player_pose(spec, out, at, outfit, false, true);
 }
 
@@ -346,7 +399,13 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         lerp(-sign * swing * 1.25, stroke(sign), swim)
     };
     let kick = |sign: f32| lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim);
-    let colour = TUNIC + (shirt % 4) as Material;
+    let colour = if outfit.look == crate::player::PlayerLook::DEFAULT && shirt != 0 {
+        TUNIC + (shirt % 4) as Material
+    } else {
+        outfit.look.shirt_mat()
+    };
+    let skin_mat = outfit.look.skin_mat();
+    let pants_mat = outfit.look.pants_mat();
     // Tip the body forward about the hips so a swimmer lies in the water.
     let tilt = Quat::from_axis_angle(right, -SWIM_TILT * swim);
     let hips = feet + up * 0.8 * s;
@@ -363,17 +422,35 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     };
     for sign in [-1., 1.] {
         if riding {
-            rig.riding_leg(out, sign, &armour);
-            rig.arm(out, sign, 0.92, outfit);
+            rig.riding_leg(out, sign, &armour, pants_mat);
+            rig.arm(out, sign, 0.92, outfit, colour, skin_mat);
         } else {
-            rig.leg(out, sign, kick(sign), &armour);
-            rig.arm(out, sign, arm(sign), outfit);
+            rig.leg(out, sign, kick(sign), &armour, pants_mat);
+            rig.arm(out, sign, arm(sign), outfit, colour, skin_mat);
         }
     }
     rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
+    if !carved {
+        match outfit.look.cloak_style {
+            1 => {
+                // Back shoulder cape.
+                rig.draw(out, [0., 0.94, -0.19], [0.26, 0.44, 0.025], colour, 0., 0.);
+                rig.draw(out, [0., 1.38, 0.0], [0.24, 0.04, 0.17], GOLD, 0., 0.);
+            }
+            2 => {
+                // Bright woven waist sash.
+                rig.draw(out, [0., 0.85, 0.], [0.235, 0.065, 0.17], GOLD, 0., 0.);
+            }
+            3 => {
+                // High folded collar.
+                rig.draw(out, [0., 1.42, -0.02], [0.18, 0.055, 0.15], GOLD, 0., 0.);
+            }
+            _ => {}
+        }
+    }
     rig.draw(out, [0., 0.816, 0.], [0.226, 0.045, 0.162], BOOT_HIDE, 0., 0.);
     rig.draw(out, [0., 0.816, 0.163], [0.055, 0.032, 0.006], GOLD, 0., 0.);
-    rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], SKIN, 0., 0.);
+    rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], skin_mat, 0., 0.);
     // Positive pitch looks up. Rotate the whole head about one neck joint;
     // a swimmer lifts it to look ahead.
     let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75 + SWIM_TILT * 0.7 * swim);
@@ -383,7 +460,7 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         fwd: q * fwd,
         ..rig
     };
-    face(&head, out, armour[0] != crate::craft::NOTHING || carved);
+    face(&head, out, armour[0] != crate::craft::NOTHING || carved, outfit.look, colour);
     if let Some(wear) = armour[0].def().wear {
         head.draw(out, [0., 0.3, 0.], [0.2, 0.07, 0.2], wear.look, 0., 0.);
         for sign in [-1., 1.] {
@@ -427,9 +504,10 @@ mod tests {
         for shirt in 0..4 {
             v.clear();
             let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
-            let outfit = Outfit { shirt, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+            let outfit = Outfit { shirt, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
             mesh_player_into(&spec, &mut v, pose, outfit);
-            assert!(v.iter().any(|p| unpack_material(p.data) == TUNIC + shirt as Material));
+            let want_shirt = if shirt == 0 { outfit.look.shirt_mat() } else { TUNIC + shirt as Material };
+            assert!(v.iter().any(|p| unpack_material(p.data) == want_shirt));
             for side in [-1., 1.] {
                 assert!(v.iter().any(|p| unpack_material(p.data) == EYE && p.pos[0] * side > 0.));
             }
@@ -440,12 +518,12 @@ mod tests {
     fn hands_reach_forward_to_guard_and_the_leading_shoe_stays_level() {
         let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false, carved: false };
         let mut v = Vec::new();
-        let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
-        rig.arm(&mut v, 1., 1.25, outfit);
-        let mut hands = v.iter().filter(|p| unpack_material(p.data) == SKIN).peekable();
+        let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
+        rig.arm(&mut v, 1., 1.25, outfit, outfit.look.shirt_mat(), outfit.look.skin_mat());
+        let mut hands = v.iter().filter(|p| unpack_material(p.data) == outfit.look.skin_mat()).peekable();
         assert!(hands.peek().is_some() && hands.all(|p| p.pos[2] < -0.3 && p.pos[0] > 0.));
         v.clear();
-        rig.leg(&mut v, 1., 0.2, &outfit.armour);
+        rig.leg(&mut v, 1., 0.2, &outfit.armour, outfit.look.pants_mat());
         let mut sole = v.iter().filter(|p| unpack_material(p.data) == BOOT_HIDE && p.pos[1] < 0.05);
         let y = sole.next().unwrap().pos[1];
         assert!(y.abs() < 1e-5 && sole.all(|p| (p.pos[1] - y).abs() < 1e-5));
@@ -488,7 +566,7 @@ mod tests {
         let spec = PlanetSpec::default_size();
         let feet = Vec3::Y * spec.r_sea;
         let s = feet.length() * (spec.q - 1.0);
-        let outfit = Outfit { shirt: 0, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false };
+        let outfit = Outfit { shirt: 0, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
         let eyes = |swim: f32| {
             let mut v = Vec::new();
             mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim }, outfit);

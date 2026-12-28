@@ -218,6 +218,7 @@ impl Game {
             health: MAX_HEALTH,
             armour: [craft::IRON_HELM, craft::NOTHING, craft::NOTHING, craft::NOTHING],
             held: craft::NOTHING,
+            look: 0,
             off_hand: craft::NOTHING,
             draw: 0.0,
             guarding: false,

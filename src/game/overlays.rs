@@ -39,7 +39,7 @@ const PANELS: &[(&str, &str)] = &[
     ("Hold B", "Fast time"),
     ("P", "Save"),
     ("V", "Settings"),
-    ("F3", "Debug"),
+    ("F3 / F5", "Debug / view"),
     ("Z", "Swap hands"),
     ("X", "Goals"),
     ("H / Esc", "Close help"),
@@ -111,6 +111,7 @@ impl Game {
         match btn {
             PauseBtn::Resume => {
                 self.pause_open = false;
+        self.looks_open = false;
                 self.regrab = true;
                 PauseAction::None
             }
@@ -125,6 +126,7 @@ impl Game {
     }
 
     pub(super) fn pause_key(&mut self, key: KeyCode) -> PauseAction {
+        if self.looks_open { if key == KeyCode::Escape { self.looks_open = false; } return PauseAction::None; }
         if self.stats.open { if key==KeyCode::Escape { self.stats.open=false; } return PauseAction::None; }
         if self.rules_page.open { if key==KeyCode::Escape { self.rules_page.open=false; } return PauseAction::None; }
         let n = PAUSE_BUTTONS.len();
@@ -147,7 +149,7 @@ impl Game {
 
     pub(super) fn pause_hover(&mut self, x: f32, y: f32) {
         self.rules_page.pointer=(x,y);
-        if self.rules_page.open { return; }
+        if self.rules_page.open || self.looks_open { return; }
         let (w, h) = self.screen;
         let layout = Self::pause_layout(w, h);
         if let Some(i) = layout.buttons.iter().position(|(r, _, _)| crate::menu::hit_rect(*r, x, y)) {
@@ -156,8 +158,24 @@ impl Game {
     }
 
     pub(super) fn pause_click(&mut self, x: f32, y: f32) -> PauseAction {
+        if self.looks_open {
+            match player::look::click_picker(&mut self.player_look, self.screen, x, y) {
+                player::look::PickerAction::Changed => {
+                    if !self.smoke {
+                        player::look::save_local(self.player_look);
+                    }
+                }
+                player::look::PickerAction::Back => self.looks_open = false,
+                player::look::PickerAction::None => {}
+            }
+            return PauseAction::None;
+        }
         if self.stats.open {
             if crate::menu::hit_rect(stats::button(self.screen),x,y) { self.stats.open=false; }
+            return PauseAction::None;
+        }
+        if !self.rules_page.open && crate::menu::hit_rect(Self::looks_button(self.screen), x, y) {
+            self.looks_open = true;
             return PauseAction::None;
         }
         if !self.rules_page.open && crate::menu::hit_rect(stats::button(self.screen),x,y) {
@@ -192,12 +210,19 @@ impl Game {
         [w-112.*s,10.*s,w-10.*s,44.*s]
     }
 
+    fn looks_button((w, h): (f32, f32)) -> [f32; 4] {
+        let s = text::ui_scale(w, h).min(h / 480.);
+        [120. * s, 10. * s, 222. * s, 44. * s]
+    }
+
     pub(super) fn draw_pause(&self, hud: &mut Hud) {
+        if self.looks_open { return player::look::draw_picker(hud, self.player_look, self.rules_page.pointer); }
         if self.stats.open { return self.stats.draw(hud,self.rules_page.pointer); }
         if self.rules_page.open { return self.rules_page.draw(hud,rules::Rules(self.rules.bits(self.pvp))); }
         hud.rect(0.0, 0.0, hud.w, hud.h, [0.02, 0.03, 0.06, 0.50]);
         let layout = Self::pause_layout(hud.w, hud.h);
         crate::menu::draw_button(hud,stats::button((hud.w,hud.h)),"Stats",false,false);
+        crate::menu::draw_button(hud,Self::looks_button((hud.w,hud.h)),"Looks",false,false);
         if !self.role.is_guest() { crate::menu::draw_button(hud,Self::rules_button((hud.w,hud.h)),"Rules",false,false); }
         let s = layout.scale;
         let [left, top, right, bottom] = layout.panel;
@@ -510,7 +535,7 @@ mod tests {
             hud.labels = Some(Vec::new());
             g.draw_pause(&mut hud);
             let labels = hud.labels.as_ref().unwrap();
-            assert_eq!(labels.len(), 7);
+            assert_eq!(labels.len(), 8);
             for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {
                 assert!(*l >= 6. && *t >= 6. && *r <= w - 6. && *b <= h - 6., "{lbl} out of bounds at {w}x{h}");
                 for ([x, y, u, v], other) in &labels[..i] {

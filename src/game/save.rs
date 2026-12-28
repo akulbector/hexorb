@@ -60,6 +60,9 @@ impl Game {
             self.hotbar = st.hotbar as usize;
         }
         self.inv.set_slots(st.slots);
+        if st.look != 0 {
+            self.player_look = player::PlayerLook::unpack(st.look);
+        }
     }
 
     /// Put the player where a save says (position, heading, health, items).
@@ -87,6 +90,9 @@ impl Game {
                 self.player.health = p[7];
             }
             self.inv.set_slots(st.slots);
+            if st.look != 0 {
+                self.player_look = player::PlayerLook::unpack(st.look);
+            }
             if let Some(s) = st.spawn {
                 let dir = Vec3::new(s[0], s[1], s[2]);
                 if dir.length() > 0.5 {
@@ -114,6 +120,7 @@ impl Game {
             spawn: Some([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1]),
             pitch: self.player.pitch,
             hotbar: self.hotbar as u8,
+            look: self.player_look.pack(),
         }
     }
 
@@ -184,6 +191,7 @@ mod tests {
             spawn: Some([1.0, 0.0, 0.0, 12.0]),
             pitch: -0.25,
             hotbar: 5,
+            look: 0,
         };
         let old_save = world::SaveFile {
             seed: g.realm.world.seed,

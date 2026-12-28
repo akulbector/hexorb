@@ -20,6 +20,7 @@ fn put_player(w: &mut W, p: &NetPlayer) {
     w.u16(p.held);
     w.u16(p.off_hand);
     w.u8(p.draw);
+    w.u32(p.look);
 }
 
 fn hotbar(r:&mut R)->Result<u8,String>{
@@ -43,6 +44,7 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         held: r.u16()?,
         off_hand: r.u16()?,
         draw: r.u8()?,
+        look: r.u32()?,
     };
     if p.off_hand != 0 && !crate::craft::Item::known(p.off_hand).is_some_and(|i| i.def().off_hand) {
         return Err("Invalid off hand".into());

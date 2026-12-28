@@ -225,6 +225,9 @@ impl App {
 
     /// Mesh the whole world on worker threads and start playing.
     fn start_game(&mut self, mut game: Game) {
+        if game.player_look == player::PlayerLook::DEFAULT {
+            game.player_look = self.menu.look;
+        }
         self.menu_audio = None;
         let Some(renderer) = &mut self.renderer else { return };
         renderer.set_planet(game.realm.world.spec());
@@ -354,6 +357,7 @@ impl App {
         self.set_grab(false);
         if let Some(g) = &mut self.game {
             self.menu.settings = g.settings;
+            self.menu.look = g.player_look;
             g.host_shutdown();
             g.guest_leave();
         }

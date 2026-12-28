@@ -272,7 +272,7 @@ impl Client {
 
 fn save_of(p: &NetPlayer, c: &Client) -> SaveState {
     let player = [p.pos[0], p.pos[1], p.pos[2], p.heading[0], p.heading[1], p.heading[2], 0.0, p.health];
-    SaveState { vitals:c.needs.vitals,player, slots: *c.inv.slots(), spawn: c.bed, pitch: p.pitch, hotbar: 0 }
+    SaveState { vitals:c.needs.vitals,player, slots: *c.inv.slots(), spawn: c.bed, pitch: p.pitch, hotbar: 0, look: p.look }
 }
 
 impl Game {
@@ -292,7 +292,7 @@ impl Game {
             | (combat::falling(self.player.body.on_ground, self.player.body.vy) as u8) << FALLING_BIT;
         let armour = self.inv.worn().map(|i| i.0);
         let held = self.held().0;
-        NetPlayer { vitals:self.needs.vitals,activity:self.activity(),slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour, held, off_hand: self.inv.off_hand().0, draw: (self.draw_fraction() * 255.) as u8 }
+        NetPlayer { vitals:self.needs.vitals,activity:self.activity(),slot:self.hotbar as u8,id, pos: p.into(), heading: self.player.heading.into(), pitch: self.player.pitch, health: self.player.health, flags, armour, held, off_hand: self.inv.off_hand().0, draw: (self.draw_fraction() * 255.) as u8, look: self.player_look.pack() }
     }
 
     pub fn players_online(&self) -> Vec<String> {

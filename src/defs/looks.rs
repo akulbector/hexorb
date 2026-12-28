@@ -260,6 +260,11 @@ pub const BIN_RIPE: Material = 322;
 pub const MURK_HIDE: Material = 323;
 pub const MURK_GLASS: Material = 324;
 pub const EMBER_WORN: Material = 325;
+/// Player look customization colours (6 each: skin, hair, tunic, trousers).
+pub const LOOK_SKIN_BASE: Material = 366;
+pub const LOOK_HAIR_BASE: Material = 372;
+pub const LOOK_SHIRT_BASE: Material = 378;
+pub const LOOK_PANTS_BASE: Material = 384;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -359,6 +364,30 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (MURK_HIDE, Look::speckle([0.30, 0.34, 0.36], 0.72, 0.35)), // murkbrewer hide
     (MURK_GLASS, Look::flat([0.46, 0.62, 0.95]).glowing()),     // murkbrewer flasks, glowing with Drag
     (EMBER_WORN, Look::speckle([0.24, 0.19, 0.27], 0.80, 0.26).with(Pattern::Flecks, [1.0, 0.52, 0.16], [0.0; 3])), // embersteel armour
+    (LOOK_SKIN_BASE, Look::flat([0.86, 0.68, 0.52])),
+    (LOOK_SKIN_BASE + 1, Look::flat([0.95, 0.83, 0.72])),
+    (LOOK_SKIN_BASE + 2, Look::flat([0.78, 0.58, 0.40])),
+    (LOOK_SKIN_BASE + 3, Look::flat([0.64, 0.47, 0.34])),
+    (LOOK_SKIN_BASE + 4, Look::flat([0.48, 0.32, 0.21])),
+    (LOOK_SKIN_BASE + 5, Look::flat([0.31, 0.20, 0.14])),
+    (LOOK_HAIR_BASE, Look::flat([0.20, 0.11, 0.06])),
+    (LOOK_HAIR_BASE + 1, Look::flat([0.10, 0.10, 0.13])),
+    (LOOK_HAIR_BASE + 2, Look::flat([0.62, 0.25, 0.12])),
+    (LOOK_HAIR_BASE + 3, Look::flat([0.86, 0.72, 0.34])),
+    (LOOK_HAIR_BASE + 4, Look::flat([0.84, 0.86, 0.90])),
+    (LOOK_HAIR_BASE + 5, Look::flat([0.24, 0.32, 0.66])),
+    (LOOK_SHIRT_BASE, Look::flat([0.21, 0.32, 0.50])),
+    (LOOK_SHIRT_BASE + 1, Look::flat([0.76, 0.22, 0.22])),
+    (LOOK_SHIRT_BASE + 2, Look::flat([0.22, 0.54, 0.30])),
+    (LOOK_SHIRT_BASE + 3, Look::flat([0.82, 0.58, 0.18])),
+    (LOOK_SHIRT_BASE + 4, Look::flat([0.52, 0.26, 0.58])),
+    (LOOK_SHIRT_BASE + 5, Look::flat([0.18, 0.58, 0.58])),
+    (LOOK_PANTS_BASE, Look::flat([0.36, 0.26, 0.18])),
+    (LOOK_PANTS_BASE + 1, Look::flat([0.18, 0.24, 0.38])),
+    (LOOK_PANTS_BASE + 2, Look::flat([0.22, 0.22, 0.25])),
+    (LOOK_PANTS_BASE + 3, Look::flat([0.26, 0.36, 0.22])),
+    (LOOK_PANTS_BASE + 4, Look::flat([0.68, 0.58, 0.42])),
+    (LOOK_PANTS_BASE + 5, Look::flat([0.46, 0.18, 0.22])),
 ];
 
 /// One palette entry as the shader reads it.

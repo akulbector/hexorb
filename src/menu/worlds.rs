@@ -412,7 +412,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let mut w = crate::world::World::flat(crate::planet::Grid::new(crate::planet::PlanetSize::by_name("Small").unwrap().spec()), 30);
         let p = place(base.join("Old"), "Old");
-        let st = crate::world::SaveState { vitals: Default::default(), player: [0.0; 8], slots: [None; crate::craft::SLOTS], spawn: None, pitch: 0.0, hotbar: 0 };
+        let st = crate::world::SaveState { vitals: Default::default(), player: [0.0; 8], slots: [None; crate::craft::SLOTS], spawn: None, pitch: 0.0, hotbar: 0, look: 0 };
         w.save_folder(&p.dir, &p.about, &st, &[], &[]).unwrap();
         let mut m = Menu::new("Player".into());
         m.worlds.list = vec![p];

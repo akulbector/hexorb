@@ -55,6 +55,7 @@ pub struct Pose {
     pub held: craft::Item,
     pub off_hand: craft::Item,
     pub draw: f32,
+    pub look: u32,
 }
 
 impl Pose {
@@ -76,6 +77,7 @@ impl Pose {
             held: b.held,
             off_hand: b.off_hand,
             draw: self.draw + (b.draw - self.draw) * f,
+            look: b.look,
         }
     }
     pub(super) fn of_player(p: &NetPlayer) -> Pose {
@@ -96,6 +98,7 @@ impl Pose {
             off_hand: craft::Item::known(p.off_hand).unwrap_or(craft::NOTHING),
             draw: f32::from(p.draw) / 255.,
             held: craft::Item::known(p.held).unwrap_or(craft::NOTHING),
+            look: p.look,
         }
     }
 }
@@ -158,6 +161,7 @@ pub struct RemoteView {
     /// 0 upright to 1 swimming, eased so a pause in the stroke does not
     /// snap the figure upright
     pub swim: f32,
+    pub look: u32,
 }
 
 impl RemoteView {
@@ -183,10 +187,11 @@ impl RemoteView {
         self.sleeping = flag_set(p.flags, SLEEP_BIT);
         let swimming = flag_set(p.flags, WATER_BIT) && !flag_set(p.flags, FLY_BIT) && moved > 0.0001;
         self.swim += (f32::from(u8::from(swimming)) - self.swim) * 0.12;
+        self.look = p.look;
         self.tile = world.grid.locate_from(self.up, if self.tile == planet::NONE { world.grid.locate(self.up) } else { self.tile });
     }
     pub(super) fn new(id: u16, name: &str) -> RemoteView {
-        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], held: craft::NOTHING, off_hand: craft::NOTHING, draw: 0., guarding: false, sleeping: false, swim: 0.0 }
+        RemoteView { id, name: name.to_string(), feet: Vec3::ZERO, up: Vec3::Y, y: 0.0, heading: Vec3::X, pitch: 0.0, walk: 0.0, hurt: false, tile: planet::NONE, health: MAX_HEALTH, armour: [craft::NOTHING; craft::ARMOUR_SLOTS], held: craft::NOTHING, off_hand: craft::NOTHING, draw: 0., guarding: false, sleeping: false, swim: 0.0, look: 0 }
     }
     pub fn body(&self, world: &World) -> Body {
         Body::new_at(world, self.up, self.y, PLAYER_HALF_W, PLAYER_HEIGHT, self.tile)

@@ -13,6 +13,7 @@ pub enum Screen {
     Main,
     Join,
     Settings,
+    Looks,
     Worlds,
     Create,
     Rename,
@@ -33,6 +34,7 @@ enum Btn {
     Single,
     Host,
     JoinScreen,
+    Looks,
     Settings,
     Setting(SettingRow),
     Quit,
@@ -85,6 +87,9 @@ pub struct Menu {
     sel: usize,
     pub settings: GraphicsSettings,
     pub worlds: worlds::WorldsMenu,
+    pub look: crate::player::PlayerLook,
+    pointer: (f32, f32),
+    screen_size: (f32, f32),
 }
 
 /// True when `(x, y)` lies inside rectangle `[l, t, r, b]`.
@@ -139,6 +144,9 @@ impl Menu {
             sel: 0,
             settings: GraphicsSettings::default(),
             worlds: Default::default(),
+            look: crate::player::look::load_local(),
+            pointer: (0.0, 0.0),
+            screen_size: (1280.0, 720.0),
         }
     }
 
@@ -210,6 +218,13 @@ impl Menu {
                 self.open_join();
                 MenuAction::None
             }
+            Btn::Looks => {
+                self.info("");
+                self.screen = Screen::Looks;
+                self.sel = 0;
+                self.focus = Field::None;
+                MenuAction::None
+            }
             Btn::Settings => {
                 self.info("");
                 self.screen = Screen::Settings;
@@ -224,7 +239,7 @@ impl Menu {
             Btn::Quit => MenuAction::Quit,
             Btn::Back => {
                 match self.screen {
-                    Screen::Main | Screen::Join | Screen::Settings | Screen::Worlds => self.close_join(),
+                    Screen::Main | Screen::Join | Screen::Settings | Screen::Looks | Screen::Worlds => self.close_join(),
                     _ => self.open_worlds(),
                 }
                 MenuAction::None
@@ -259,6 +274,14 @@ impl Menu {
     }
 
     pub fn click(&mut self, x: f32, y: f32) -> MenuAction {
+        if self.screen == Screen::Looks {
+            match crate::player::look::click_picker(&mut self.look, self.screen_size, x, y) {
+                crate::player::look::PickerAction::Changed => crate::player::look::save_local(self.look),
+                crate::player::look::PickerAction::Back => self.close_join(),
+                crate::player::look::PickerAction::None => {}
+            }
+            return MenuAction::None;
+        }
         if self.worlds.page.open { self.worlds.page.click(self.worlds.page.size,&mut self.worlds.rules,x,y); return MenuAction::None; }
         let hit = self.buttons.iter().copied().find(|&(r, _)| hit_rect(r, x, y));
         match hit {
@@ -282,6 +305,8 @@ impl Menu {
     }
 
     pub fn hover(&mut self, x: f32, y: f32) {
+        self.pointer = (x, y);
+        if self.screen == Screen::Looks { return; }
         if self.worlds.page.open { self.worlds.page.pointer=(x,y); return; }
         if let Some(i) = self.buttons.iter().position(|&(r, _)| hit_rect(r, x, y)) {
             self.sel = i;
@@ -315,6 +340,12 @@ impl Menu {
     }
 
     pub fn key(&mut self, code: KeyCode) -> MenuAction {
+        if self.screen == Screen::Looks {
+            if code == KeyCode::Escape {
+                self.close_join();
+            }
+            return MenuAction::None;
+        }
         if self.worlds.page.open { if code==KeyCode::Escape { self.worlds.page.open=false; } return MenuAction::None; }
         if self.focus != Field::None {
             match code {
@@ -438,6 +469,7 @@ impl Menu {
                 Btn::Single => "Single player".to_string(),
                 Btn::Host => "Host LAN".into(),
                 Btn::JoinScreen => "Join LAN".into(),
+                Btn::Looks => "Looks".into(),
                 Btn::Settings => "Settings".into(),
                 Btn::Setting(_) => String::new(),
                 Btn::Quit => "Quit".into(),
@@ -457,6 +489,11 @@ impl Menu {
     }
 
     pub fn draw(&mut self, hud: &mut Hud) {
+        self.screen_size = (hud.w, hud.h);
+        if self.screen == Screen::Looks {
+            crate::player::look::draw_picker(hud, self.look, self.pointer);
+            return;
+        }
         if self.worlds.page.open { self.worlds.page.size=(hud.w,hud.h); self.worlds.page.draw(hud,self.worlds.rules); return; }
         let (w, h, s) = (hud.w, hud.h, hud.scale);
         let px = 2.0 * s;
@@ -466,6 +503,7 @@ impl Menu {
             Screen::Main => "Hexorb",
             Screen::Join => "Join LAN",
             Screen::Settings => "Settings",
+            Screen::Looks => "Looks",
             Screen::Worlds => "Worlds",
             Screen::Create => "New world",
             Screen::Rename => "Rename",
@@ -482,12 +520,13 @@ impl Menu {
                 let r = Self::draw_field(hud, [x0, y, bw, bh], "Name", &self.name, self.focus == Field::Name);
                 self.buttons.push((r, Btn::NameField));
                 y = r[3] + 18.0 * s;
-                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Settings, Btn::Quit] {
+                for b in [Btn::Single, Btn::Host, Btn::JoinScreen, Btn::Looks, Btn::Settings, Btn::Quit] {
                     self.buttons.push(([x0, y, x0 + bw, y + bh], b));
-                    y += bh + 10.0 * s;
+                    y += bh + 8.0 * s;
                 }
             }
             Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
+            Screen::Looks => {}
             Screen::Settings => {
                 let row_h = (27.0 * s).min((h - y - 56.0 * s) / (SettingRow::ALL.len() as f32 + 1.5));
                 let gap = (6.0 * s).min(row_h * 0.25);
