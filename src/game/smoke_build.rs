@@ -31,6 +31,7 @@ impl Game {
         self.build_raft_shots(r, t, stand, north, k);
         self.build_hatch_shots(r, t, stand, north, k);
         self.build_marker_shots(r, t, stand, north, k);
+        self.build_decor_shots(r, t, stand, north, k);
         let input = Input { forward: 1., sprint: true, ..Input::none() };
         for _ in 0..30 { self.update_camera_motion(&input, STEP); }
         assert!(self.fov_boost > 0.95);
@@ -276,5 +277,51 @@ impl Game {
         self.sync_viewpoint_chunks(r, self.player.up(), y, true);
         self.render_shot(r, "build_markers.png", true, false);
         println!("Build marker posts gallery passed");
+    }
+
+    /// Sheerpanes, tintglass, floorweaves, combwicks, a dyed bed, setstone
+    /// and a lantern on a hangchain under a roof, by day and by night.
+    fn build_decor_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let site = self.tiles_toward(t, -north, 2);
+        let w = &mut self.realm.world;
+        for tile in w.grid.ring(site, 2) {
+            w.set_edit(tile, k + 3, world::PLANKS);
+        }
+        w.set_edit(site, k + 2, world::HANGCHAIN);
+        w.set_edit(site, k + 1, world::Voxel::new(world::LANTERN, world::HANG));
+        let eye = w.grid.center(stand);
+        for (i, pane) in [world::SHEERPANE, world::ROSE_SHEERPANE, world::SKY_SHEERPANE].into_iter().enumerate() {
+            let p = self.tiles_toward(site, north, i + 1);
+            let w = &mut self.realm.world;
+            let edge = w.pane_edge(p, eye);
+            w.set_edit(p, k, world::Voxel::new(pane, edge));
+            w.set_edit(p, k + 1, world::Voxel::new(pane, edge));
+        }
+        let back = self.tiles_toward(site, -east, 1);
+        let rug = self.tiles_toward(site, east, 1);
+        let candle = self.tiles_toward(rug, -north, 1);
+        let bed = self.tiles_toward(site, -north, 1);
+        let stone = self.tiles_toward(bed, -north, 1);
+        let w = &mut self.realm.world;
+        w.set_edit(back, k, world::GOLD_TINTGLASS);
+        w.set_edit(back, k + 1, world::MINT_TINTGLASS);
+        w.set_edit(site, k, world::MINT_FLOORWEAVE);
+        w.set_edit(rug, k, world::MINT_FLOORWEAVE);
+        w.set_edit(candle, k, world::Voxel::new(world::COMBWICK_LIT, 3));
+        w.set_edit(bed, k, world::EMBER_BED);
+        w.set_edit(stone, k, world::BLACK_SETSTONE);
+        w.set_edit(stone, k + 1, world::SKY_SILTMIX);
+        w.settle_light();
+        let y = k as f32;
+        self.stand_looking(stand, y + 1.4, self.cell_point(site, y + 0.8));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        let noon = noon_at(self.player.up());
+        self.time = noon;
+        self.render_shot(r, "build_decor.png", false, false);
+        self.time = noon + DAY_LENGTH * 0.5;
+        self.render_shot(r, "build_decor_night.png", false, false);
+        self.time = noon;
+        println!("Build decor gallery passed");
     }
 }
