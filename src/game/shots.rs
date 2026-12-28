@@ -318,6 +318,17 @@ impl Game {
                 }
             }
             Struck::Creature(i) => {
+                if s.kind == Shot::Pellet {
+                    if let Some(m) = self.realm.mobs.list.get_mut(i) {
+                        combat::knock(&mut m.body, from, s.kind.def().knockback);
+                        if let Owner::Creature(oid) = s.owner
+                            && (m.state.kind.hostile() || m.state.kind.raider())
+                        {
+                            m.state.taunt = Some((oid, crate::mobs::construct::TAUNT_SECS));
+                        }
+                    }
+                    return;
+                }
                 let landed = self.realm.mobs.strike(self.realm.world.spec(), i, &blow);
                 if landed {
                     let target = Owner::Creature(self.realm.mobs.list[i].id);

@@ -766,6 +766,9 @@ items! {
     524 EMBER_BLOOM festival::charge("Ember bloom charge", 4, true);
     525 BLACK_RING festival::charge("Black ring charge", 5, false);
     526 BLACK_BLOOM festival::charge("Black bloom charge", 5, true);
+    527 WAKER_HEAD pictured(builder(Group::Blocks, block_item("Waker mask", blocks::WAKER_HEAD)), sp::drawn(&sp::WAKER_MASK, sp::WAKER_PAL));
+    528 CALL_IRON_WARDEN call("Iron warden callstone", Kind::IronWarden);
+    529 CALL_DRIFTLING call("Driftling callstone", Kind::Driftling);
 }
 
 mod goods;

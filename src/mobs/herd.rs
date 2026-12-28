@@ -92,6 +92,8 @@ impl Mob {
             && matches!(held, NOTHING | crate::craft::LINE | crate::craft::BUCKET);
         catchable
             || (self.state.kind == Kind::Poolskip && held == crate::craft::BUCKET)
+            || (self.state.kind == Kind::IronWarden && held == crate::craft::IRON_BAR)
+            || (self.state.kind == Kind::Driftling && matches!(held, crate::craft::SNOW | crate::craft::CLAY_MUD))
             || self.state.kind.lure() == Some(held)
             || d.farm.as_ref().is_some_and(|f| f.collect.is_some_and(|(need, _)| need == held))
             || d.tame.as_ref().is_some_and(|t| t.food == held)
@@ -136,6 +138,21 @@ impl Mobs {
         }
         let m = &mut self.list[i];
         let held = inv.hotbar_item(slot);
+        let repair = match kind {
+            Kind::IronWarden if held == crate::craft::IRON_BAR => Some(20.0),
+            Kind::Driftling if matches!(held, crate::craft::SNOW | crate::craft::CLAY_MUD) => Some(6.0),
+            _ => None,
+        };
+        if let Some(heal) = repair {
+            let full = kind.def().health;
+            if m.state.health >= full {
+                return false;
+            }
+            inv.take_from_slot(slot, 1);
+            m.state.health = (m.state.health + heal).min(full);
+            m.state.bond.cheer = super::companion::CHEER;
+            return true;
+        }
         if kind == Kind::Poolskip && held == crate::craft::BUCKET {
             inv.replace_single(slot, crate::craft::POOLSKIP_PAIL);
             m.state.alive = false;

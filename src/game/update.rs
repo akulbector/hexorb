@@ -512,6 +512,14 @@ impl Game {
                 }
                 MobEvent::Pollinate { tile, layer } => self.realm.world.pollinate(tile, layer),
                 MobEvent::Home { hive, pollen } => self.realm.bee_home(hive, pollen),
+                MobEvent::Trail { tile, layer, block } => {
+                    if self.realm.world.is_loaded(tile)
+                        && self.realm.world.get(tile, layer) == AIR
+                        && self.realm.world.get(tile, layer - 1).is_opaque()
+                    {
+                        self.realm.world.set_edit(tile, layer, block);
+                    }
+                }
                 MobEvent::Died { kind, pos, id, saddle, pack } => {
                     if pack || saddle { self.drop_tack(id, pos, saddle, pack); }
                     if kind.def().behaviour == crate::defs::creatures::Behaviour::Resident {

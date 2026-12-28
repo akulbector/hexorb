@@ -598,6 +598,9 @@ blocks! {
     246 HUSH_FELT caverns::HUSH_FELT;
     247 HUSH_FROND caverns::HUSH_FROND;
     248 PITSTONE caverns::PITSTONE;
+    249 WAKER_HEAD decor::ROW_WAKER_HEAD;
+    250 RIME_TRACE decor::ROW_RIME_TRACE;
+    251 SILT_TRACE decor::ROW_SILT_TRACE;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

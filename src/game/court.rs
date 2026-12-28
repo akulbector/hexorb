@@ -15,6 +15,7 @@ pub(super) struct Courts {
     nearby: Vec<Site>,
     route: Route,
     indices: HashMap<u32, usize>,
+    guard_cd: HashMap<u32, f32>,
 }
 pub(super) struct Court {
     pub lenses: u8,
@@ -382,6 +383,30 @@ impl Courts {
             }
             town.grow(w, m, s);
             let present = town.people.map(|id| self.indices.contains_key(&id));
+            let living = present.iter().filter(|&&p| p).count();
+            if living >= super::construct::COURT_WARDEN_MIN_RESIDENTS {
+                let cdir = w.grid.center(id);
+                let has_warden = m.list.iter().any(|mob| {
+                    mob.state.kind == Kind::IronWarden
+                        && w.spec().blocks_between(mob.body.dir, cdir) < super::construct::COURT_WARDEN_RADIUS
+                });
+                let cd = self.guard_cd.entry(id).or_insert(0.0);
+                if has_warden {
+                    *cd = super::construct::COURT_WARDEN_CD;
+                } else {
+                    *cd = (*cd - INTERVAL).max(0.0);
+                    if *cd <= 0.0 {
+                        let spot = s.tile(&w.grid.lat, (0, 1));
+                        if w.is_loaded(spot) {
+                            let y = floor(w, spot, s.floor) + 1;
+                            if w.get(spot, y) == AIR && w.get(spot, y + 1) == AIR {
+                                spawn(w, m, Kind::IronWarden, spot, y, false);
+                                *cd = super::construct::COURT_WARDEN_CD;
+                            }
+                        }
+                    }
+                }
+            }
             let mut claimed = [None; 7];
             for (slot, id) in town.people.iter().enumerate() {
                 let Some(&i) = self.indices.get(id) else {

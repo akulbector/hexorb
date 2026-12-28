@@ -6,6 +6,7 @@ use crate::sound::Sfx;
 
 mod bee;
 mod caverns;
+mod constructs;
 mod wildlife;
 mod folk;
 mod raiders;
@@ -54,6 +55,8 @@ pub enum Behaviour {
     /// flies from its hive to flowers and back; stings when angry
     /// (`mobs::bee`)
     Hive,
+    /// player-built or court-raised helper construct (`mobs::construct`)
+    Construct,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Habitat {
@@ -71,6 +74,8 @@ pub enum Habitat {
     Raid,
     /// comes only on a wayfarer's visit (`game::pedlar`)
     Visit,
+    /// assembled from blocks or raised by a court, never spawned wild
+    Construct,
 }
 
 /// What a `Trade` creature takes from a player's hand and gives back.
@@ -715,6 +720,8 @@ creatures! {
     49 Reedfrog wildlife::REEDFROG;
     50 Wickfly wildlife::WICKFLY;
     51 Petalwing wildlife::PETALWING;
+    52 IronWarden constructs::IRON_WARDEN;
+    53 Driftling constructs::DRIFTLING;
 }
 
 /// The burst tonic a murkbrewer throws.

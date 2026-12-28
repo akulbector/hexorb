@@ -24,6 +24,7 @@ mod actions;
 mod dig;
 mod farm;
 mod firering;
+mod construct;
 mod court;
 mod court_save;
 mod pedlar;

@@ -183,6 +183,44 @@ pub(super) const ROW_HANGCHAIN: BlockDef = BlockDef {
     ..THIN
 };
 
+const WAKER_BRONZE: [f32; 3] = [0.82, 0.56, 0.28];
+
+pub(super) const ROW_WAKER_HEAD: BlockDef = BlockDef {
+    name: "Waker mask",
+    drop: Some(items::WAKER_HEAD),
+    hardness: 1.5,
+    tool: ToolClass::Pick,
+    light: 4,
+    look: Look::speckle(WAKER_BRONZE, 0.85, 0.22).with(Pattern::Pane, [0.98, 0.82, 0.36], [0.0; 3]),
+    colour: WAKER_BRONZE,
+    sound: Sound::Stone,
+    ..SOLID
+};
+
+const RIME_WHITE: [f32; 3] = [0.92, 0.96, 1.0];
+
+pub(super) const ROW_RIME_TRACE: BlockDef = BlockDef {
+    name: "Rime trace",
+    drop: Some(items::SNOW),
+    hardness: 0.15,
+    decor: Some(Decor::Rug),
+    look: Look::speckle(RIME_WHITE, 0.92, 0.10),
+    colour: RIME_WHITE,
+    ..THIN
+};
+
+const SILT_TAN: [f32; 3] = [0.62, 0.55, 0.46];
+
+pub(super) const ROW_SILT_TRACE: BlockDef = BlockDef {
+    name: "Silt trace",
+    drop: Some(items::CLAY_MUD),
+    hardness: 0.2,
+    decor: Some(Decor::Rug),
+    look: Look::speckle(SILT_TAN, 0.86, 0.20),
+    colour: SILT_TAN,
+    ..THIN
+};
+
 /// Checks the rows of this file; the error names the bad row.
 pub(super) fn check(d: &BlockDef) -> Result<(), String> {
     let n = d.name;

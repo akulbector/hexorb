@@ -432,6 +432,9 @@ impl Game {
             self.change_block(cell.0, cell.1, block);
             if !self.role.is_guest() {
                 self.realm.unpack_crate(cell, held);
+                if block.block() == world::WAKER_HEAD {
+                    self.wake_construct(cell);
+                }
             }
             if world::rail::is_rail(block.block()) && !self.role.is_guest() {
                 world::rail::join_neighbors(&mut self.realm.world, cell.0, cell.1);

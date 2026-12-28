@@ -93,7 +93,14 @@ pub(super) fn mob_boxes(world: &World, time: f32, m: &Mob, out: &mut impl Sink) 
         for sign in [1., -1.].into_iter().take(if part.pair { 2 } else { 1 }) {
             let mut c = part.center;
             c[0] *= sign;
-            rig.draw(out, c, half, if clipped { SLATE } else { part.look }, sign * walk * part.stride + charge * part.raise, half[1]);
+            let look = if clipped {
+                SLATE
+            } else if m.state.kind == Kind::Driftling && bond.collar == 1 && part.look == HARE_FUR {
+                BEAK
+            } else {
+                part.look
+            };
+            rig.draw(out, c, half, look, sign * walk * part.stride + charge * part.raise, half[1]);
         }
     }
     if bond.pack {

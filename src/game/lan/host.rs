@@ -643,6 +643,9 @@ impl Game {
                     world::rail::join_neighbors(&mut self.realm.world, t, k);
                 }
                 self.realm.unpack_crate((t, k), placed);
+                if bb == world::WAKER_HEAD {
+                    self.wake_construct((t, k));
+                }
             }
             if bb == world::AIR {
                 self.guest_broke((t, k), cur);

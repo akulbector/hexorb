@@ -93,6 +93,12 @@ shots! {
         fishes: false, name: "Raider stone", speed: 17., gravity: 0.45, lifetime: 4., damage: 3., knockback: 3.,
         size: 0.08, look: PEBBLE,
     };
+    // a driftling's harmless snow or clay pellet: draws hostile creatures away
+    10 Pellet ShotDef {
+        arrow: None, burn: false, glow: false,
+        fishes: false, name: "Pellet", speed: 19., gravity: 0.55, lifetime: 3.5, damage: 0., knockback: 2.5,
+        size: 0.09, look: HARE_FUR,
+    };
 }
 
 pub fn check() -> Result<(), String> {
@@ -100,7 +106,7 @@ pub fn check() -> Result<(), String> {
         let d = s.def();
         ensure!(s as usize == i, "bad projectile id {s:?}");
         ensure!(
-            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && (d.damage > 0. || d.fishes || s == Shot::Flask) && d.size > 0.,
+            d.speed > 0. && d.gravity >= 0. && d.lifetime > 0. && (d.damage > 0. || d.fishes || s == Shot::Flask || s == Shot::Pellet) && d.size > 0.,
             "bad projectile {}",
             d.name
         );

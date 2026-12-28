@@ -246,6 +246,46 @@ const RAID_CAPTAIN: Grid = [
     "................",
 ];
 
+// Iron warden: broad square iron helm with a visor slit and glowing chest core.
+const IRON_WARDEN: Grid = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".kIiiiiiiiiiiIk.",
+    ".kIiiIIIIIIiiIk.",
+    ".kIkkkkkkkkkkIk.",
+    ".kIkkyyIIyykkIk.",
+    ".kIkkkkkkkkkkIk.",
+    ".kIiiiiiiiiiiIk.",
+    "..kIiiIIIIiiIk..",
+    ".kkIiiiiiiiiIkk.",
+    "kIiiIiYYYYiIiiIk",
+    "kIiiIiywwyiIiiIk",
+    "kIiiIiYYYYiIiiIk",
+    ".kkkkkkkkkkkkkk.",
+    "................",
+    "................",
+];
+
+// Driftling: rounded snow head topped by a carved bronze waker mask.
+const DRIFTLING: Grid = [
+    "................",
+    "....kkkkkkkk....",
+    "...kbbbbbbbbk...",
+    "..kbbkkyykkbbk..",
+    "..kbbkywwykbbk..",
+    "..kbbkkyykkbbk..",
+    "...kBbbbbbbBk...",
+    "....kkkkkkkk....",
+    "...kwwwwwwwwk...",
+    "..kwwttwwttwwk..",
+    "..kwwwwwwwwwwk..",
+    ".khhkwwwwwwkhhk.",
+    "..kk.kwwwwk.kk..",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+];
+
 const SPINNER_PAL: &Palette = &[
     ('s', 0xd8b490), ('S', 0xa67f5e), ('t', 0xe2c496), ('T', 0xb69464),
     ('y', 0xe8c45c), ('Y', 0xa8822c), ('c', 0x58a6c4), ('C', 0x2c5c78),
@@ -264,6 +304,8 @@ pub fn portrait(kind: Kind) -> Option<Sprite> {
         Kind::Hexreaver => drawn(&HEXREAVER, PAL),
         Kind::Slingraider => drawn(&SLINGRAIDER, PAL),
         Kind::RaidCaptain => drawn(&RAID_CAPTAIN, PAL),
+        Kind::IronWarden => drawn(&IRON_WARDEN, PAL),
+        Kind::Driftling => drawn(&DRIFTLING, PAL),
         _ => return None,
     })
 }
@@ -278,6 +320,7 @@ mod tests {
             Kind::CordSpinner, Kind::SeedPresser, Kind::SkyFocuser, Kind::MistCurer,
             Kind::BloomDyer, Kind::HearthBinder, Kind::FlaskSteeper, Kind::Wayfarer,
             Kind::Hexreaver, Kind::Slingraider, Kind::RaidCaptain,
+            Kind::IronWarden, Kind::Driftling,
         ];
         let mut shapes: Vec<[u16; 16]> = Vec::new();
         for kind in kinds {

@@ -480,3 +480,27 @@ pub const BOOK: Grid = [
     "..k1333333332k..", "..k1333333332k..", "..k1222222222k..", "..kkkkkkkkkkkk..",
     "..kwwwwwwwwwhk..", "..khjjjjj22jhk..", "...kkkkkk22kkk..", ".........2k.....",
 ];
+
+pub const WAKER_PAL: &Palette = &[
+    ('b', 0xd69648), ('B', 0x986224), ('d', 0x5c3a14),
+    ('g', 0xffdf5e), ('G', 0xe8a428),
+];
+
+pub const WAKER_MASK: Grid = [
+    "................",
+    "....kkkkkkkk....",
+    "...kbbbbbbbbk...",
+    "..kbBbbbbbbBbk..",
+    "..kbbBBBBBBbbk..",
+    "..kbbkggggkbbk..",
+    "..kbkGgkkGgkBk..",
+    "..kbbkggggkbbk..",
+    "..kbbBbbbbBbbk..",
+    "..kbBBbbbbBBbk..",
+    "...kBbkddkbBk...",
+    "...kBBkddkBBk...",
+    "....kBddddBk....",
+    ".....kBBBBk.....",
+    "......kkkk......",
+    "................",
+];

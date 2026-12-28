@@ -34,6 +34,8 @@ pub(super) struct Foe {
 pub(super) struct Gathered {
     pub foes: Vec<Foe>,
     pub wards: Vec<(Kind, Vec3)>,
+    pub hostiles: Vec<(u32, Vec3, f32)>,
+    pub constructs: Vec<(u32, Vec3, f32)>,
 }
 
 impl Mobs {
@@ -78,15 +80,31 @@ impl Mobs {
     pub(super) fn gather(&mut self, out: &mut Gathered) {
         out.foes.clear();
         out.wards.clear();
+        out.hostiles.clear();
+        out.constructs.clear();
         self.foes.retain(|&(_, id)| self.list.iter().any(|m| m.id == id));
         for &(owner, id) in &self.foes {
             if let Some(m) = self.list.iter().find(|m| m.id == id) {
                 out.foes.push(Foe { owner, id, dir: m.body.dir, y: m.body.y });
             }
         }
-        for m in self.list.iter().filter(|m| m.state.bond.owner.is_some()) {
-            if let Some(Duty::Ward(kind)) = m.state.kind.def().tame.as_ref().map(|t| t.duty) {
+        let mut any_construct = false;
+        for m in &self.list {
+            if m.state.bond.owner.is_some()
+                && let Some(Duty::Ward(kind)) = m.state.kind.def().tame.as_ref().map(|t| t.duty)
+            {
                 out.wards.push((kind, m.body.dir));
+            }
+            if m.state.kind.def().behaviour == Behaviour::Construct {
+                any_construct = true;
+                out.constructs.push((m.id, m.body.dir, m.body.y));
+            }
+        }
+        if any_construct {
+            for m in &self.list {
+                if m.state.kind.hostile() || m.state.kind.raider() {
+                    out.hostiles.push((m.id, m.body.dir, m.body.y));
+                }
             }
         }
     }

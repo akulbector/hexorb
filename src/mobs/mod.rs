@@ -13,6 +13,7 @@ use glam::{Quat, Vec3};
 
 mod bond;
 pub use bond::{owner_key, Bond, Label, Lead, Name, OwnerKey, NAME_MAX};
+pub mod construct;
 mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;
@@ -60,6 +61,8 @@ pub struct Creature {
     pub(super) inked: bool,
     /// where a bee is going and what it carries
     pub bee: bee::Trip,
+    /// `(mob_id, seconds)` of a Driftling currently drawing this hostile away
+    pub taunt: Option<(u32, f32)>,
 }
 
 /// Which of a creature's sounds an event plays.
@@ -143,6 +146,12 @@ pub enum MobEvent {
         hive: (u32, i32),
         pollen: bool,
     },
+    /// a Driftling laid a thin snow or silt trace at `(tile, layer)`
+    Trail {
+        tile: u32,
+        layer: i32,
+        block: crate::defs::blocks::Block,
+    },
 }
 
 pub struct Mobs {
@@ -222,6 +231,12 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     m.state.guard.tick(dt);
     m.state.hurt_flash = (m.state.hurt_flash - dt).max(0.0);
     m.state.flee = (m.state.flee - dt).max(0.0);
+    if let Some((_, left)) = &mut m.state.taunt {
+        *left -= dt;
+        if *left <= 0.0 {
+            m.state.taunt = None;
+        }
+    }
     m.state.think -= dt;
     m.state.call_timer -= dt;
     let hidden = |j: usize| ctx.safe.get(j).copied().unwrap_or(0.0) > SAFE_TIME - SAFE_HIDDEN;
@@ -242,7 +257,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let player = ctx.players[target];
     m.age(ctx.world,dt);
-    if dist > DESPAWN_DIST && !m.state.herd.kept && !m.state.bond.keeps() {
+    if dist > DESPAWN_DIST && !m.state.herd.kept && !m.state.bond.keeps() && m.state.kind.def().behaviour != Behaviour::Construct {
         m.state.alive = false;
         return;
     }
@@ -255,6 +270,10 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     let s = Senses { world: ctx.world, players: ctx.players, prey, sunlit, kin, r, dt };
     let mut swim_vy: Option<f32> = None;
     let speed = if let Some(s) = m.ridden(dt, r[2]).or_else(|| m.leashed(ctx)).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
+        s
+    } else if (m.state.kind.hostile() || m.state.kind.raider())
+        && let Some(s) = construct::chase_taunt(m, ctx, bites)
+    {
         s
     } else if (def.behaviour==Behaviour::Chase || m.state.kind.raider()) && let Some(t)=m.state.waypoint {
         m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
@@ -293,6 +312,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             swim_vy = Some(vy);
             sp
         }
+        Behaviour::Construct => construct::step(m, ctx, r, events, bites),
     }};
     if m.state.call_timer <= 0. {
         m.state.call_timer = if m.state.kind.hostile() { 3. + r[1] * 5. } else { 5. + r[0] * 8. };
@@ -302,7 +322,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     }
     let (speed,vy) = wildlife::motion(m,ctx.world,dist,speed,swim_vy,dt);
     if m.state.burrow==0. || m.state.burrow>=2.5 { ai::advance_with_vy(m, ctx.world, speed, vy, dt); }
-    if !def.swims && m.state.effects.level(crate::effects::Effect::Gills) == 0. && m.body.in_water && m.body.fluid_depth>=m.body.height {
+    if !def.swims && def.behaviour != Behaviour::Construct && m.state.effects.level(crate::effects::Effect::Gills) == 0. && m.body.in_water && m.body.fluid_depth>=m.body.height {
         m.state.health-=dt*1.5;
     }
     if m.body.in_lava {
@@ -455,6 +475,7 @@ impl Mobs {
                 inked: false,
                 ride: Ride::default(),
                 bee: Default::default(),
+                taunt: None,
             },
         });
         self.list.len() - 1
@@ -492,6 +513,7 @@ impl Mobs {
                 inked: false,
                 ride: Ride::default(),
                 bee: Default::default(),
+                taunt: None,
             },
         }
     }
