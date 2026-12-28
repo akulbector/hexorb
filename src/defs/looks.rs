@@ -256,6 +256,8 @@ pub const BOX_FULL: Material = 320;
 pub const BIN_FILL: Material = 321;
 /// The compost in a ready bin.
 pub const BIN_RIPE: Material = 322;
+pub const MURK_HIDE: Material = 323;
+pub const MURK_GLASS: Material = 324;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -340,6 +342,8 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (BOX_FULL, Look::speckle([0.96, 0.72, 0.30], 0.9, 0.18).with(Pattern::Boards, [0.0; 3], [0.0; 3])), // a full hive box
     (BIN_FILL, Look::speckle([0.36, 0.50, 0.20], 0.6, 0.6)), // leaves and stalks in a compost bin
     (BIN_RIPE, Look::speckle([0.30, 0.20, 0.12], 0.7, 0.45)), // ready compost
+    (MURK_HIDE, Look::speckle([0.30, 0.34, 0.36], 0.72, 0.35)), // murkbrewer hide
+    (MURK_GLASS, Look::flat([0.46, 0.62, 0.95]).glowing()),     // murkbrewer flasks, glowing with Drag
 ];
 
 /// One palette entry as the shader reads it.

@@ -435,8 +435,8 @@ impl Game {
                     damage,
                     knockback,
                 } => self.blast(pos, radius, damage, knockback),
-                MobEvent::Shoot { owner, shot, from, aim } => {
-                    self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner));
+                MobEvent::Shoot { owner, shot, from, aim, tonic } => {
+                    self.realm.shots.fire(self.realm.world.spec(), shot, from, aim, 1.0, shots::Owner::Creature(owner)).tonic = tonic;
                 }
                 MobEvent::InkCloud { pos } => {
                     let tile = self.realm.world.grid.locate(pos.normalize());

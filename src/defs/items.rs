@@ -696,6 +696,7 @@ items! {
     411 BLOOM_POT display::BLOOM_POT;
     412 COMPOST_BIN pictured(block_item("Compost bin", blocks::COMPOST_BIN), sp::drawn(&sp::COMPOST_BIN, sp::COMPOST_BIN_PAL));
     413 CALL_FLASK_STEEPER call("Flask steeper callstone", Kind::FlaskSteeper);
+    414 CALL_MURKBREWER call("Murkbrewer callstone", Kind::Murkbrewer);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

@@ -1,7 +1,7 @@
 //! Append a stable id and a row to creatures! below. Models use half sizes
 //! and local coordinates (right, height above feet, forward). A pair mirrors
 //! across the centre line, with opposite strides for left and right limbs.
-use super::{biomes::*, items::*, looks::*, shots::Shot};
+use super::{biomes::*, items::{tonics::Tonic, *}, looks::*, shots::Shot};
 use crate::sound::Sfx;
 
 mod bee;
@@ -666,6 +666,39 @@ creatures! {
     31 TrenchMaw sea::TRENCH_MAW;
     32 Bee bee::ROW;
     33 FlaskSteeper folk::FLASK_STEEPER;
+    // A squat four-legged creature with glowing flasks growing on its back.
+    // The flasks swell and its arms rise before each throw.
+    34 Murkbrewer CreatureDef {
+        mount:None, tame:None, swims:false, farm:None, trade:None,
+        name:"Murkbrewer",half_width:0.4,height:1.3,health:16.,speed:1.8,
+        behaviour:Behaviour::Lob,habitat:Habitat::NightOrCave,biomes:&[MEADOW,BOREAL],call:Some(Sfx::MireDrone),warn:Some(Sfx::StiltDraw),release:Some(Sfx::StiltSpit),
+        attack:Attack{damage:2.,reach:10.,windup:1.1,cooldown:4.5,knockback:2.,interrupt:true},group:(1,1),sun_damage:1.,shot:Some(Shot::Flask),
+        drops:&[(ASH,1,0.7),(tonics::plain(crate::effects::Effect::Drag),1,0.15)],
+        model:&[
+            limb([0.26,0.16,0.2],[0.07,0.16,0.07],MURK_HIDE,1.),
+            limb([0.26,0.16,-0.2],[0.07,0.16,0.07],MURK_HIDE,-1.),
+            part([0.,0.5,0.],[0.36,0.2,0.4],MURK_HIDE),
+            part([0.,0.75,-0.08],[0.28,0.08,0.3],STILT_CHAR),
+            part([0.,0.97,-0.1],[0.11,0.14,0.11],MURK_GLASS).swelling(0.6),
+            pair([0.18,0.92,-0.2],[0.08,0.1,0.08],MURK_GLASS).swelling(0.6),
+            part([0.,1.15,-0.1],[0.04,0.04,0.04],CREAM),
+            part([0.,0.6,0.46],[0.24,0.14,0.14],MURK_HIDE),
+            part([0.,0.52,0.605],[0.18,0.02,0.01],SLATE),
+            pair([0.12,0.82,0.46],[0.025,0.09,0.025],MURK_HIDE),
+            pair([0.12,0.94,0.47],[0.045,0.045,0.045],MURK_GLASS),
+            pair([0.4,0.6,0.18],[0.05,0.2,0.05],MURK_HIDE).raised(1.2),
+        ]
+    };
+}
+
+/// The burst tonic a murkbrewer throws.
+const MURK_FLASK: Tonic = Tonic { kind: crate::effects::Effect::Drag, rank: 0, thrown: true };
+
+impl Kind {
+    /// The burst tonic this creature throws, if it throws flasks.
+    pub fn flask(self) -> Option<Tonic> {
+        (self == Kind::Murkbrewer).then_some(MURK_FLASK)
+    }
 }
 
 pub fn check() -> Result<(), String> {
@@ -683,6 +716,7 @@ pub fn check() -> Result<(), String> {
             "bad attack {k:?}"
         );
         ensure!((d.behaviour == Behaviour::Lob) == d.shot.is_some(), "{k:?}: only a thrower has a shot");
+        ensure!((d.shot == Some(Shot::Flask)) == k.flask().is_some_and(|t| t.thrown), "{k:?}: a flask thrower throws a burst tonic");
         ensure!((d.behaviour == Behaviour::Trade) == d.trade.is_some(), "{k:?}: only a trader has a trade");
         if let Some(t) = &d.tame {
             ensure!(!k.hostile() && (0. ..=1.).contains(&t.odds) && Item::known(t.food.0).is_some(), "{k:?}: bad taming");

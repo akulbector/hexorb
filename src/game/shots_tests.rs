@@ -162,7 +162,7 @@ fn ember_at_player(dodge: f32) -> (Game, f32) {
     let night = -up;
     for _ in 0..200 {
         let events = g.realm.mobs.update_safe(&g.realm.world, &[&g.player.body], &[0.0], night, &mobs::Spawning::OFF, STEP);
-        if let Some(MobEvent::Shoot { owner, shot, from, aim }) = events.into_iter().find(|e| matches!(e, MobEvent::Shoot { .. })) {
+        if let Some(MobEvent::Shoot { owner, shot, from, aim, .. }) = events.into_iter().find(|e| matches!(e, MobEvent::Shoot { .. })) {
             g.realm.shots.fire(g.realm.world.spec(), shot, from, aim, 1.0, Owner::Creature(owner));
             break;
         }
@@ -310,4 +310,35 @@ fn burst_flasks_fly_with_their_dose_and_reach_nearby_creatures_only() {
     assert_eq!(g.realm.mobs.list[near].state.effects.level(Drag), 2.);
     assert_eq!(g.needs.vitals.effects.level(Drag), 2.);
     assert_eq!(g.realm.mobs.list[far].state.effects.level(Drag), 0.);
+}
+
+#[test]
+fn a_murkbrewer_flask_carries_drag_over_lan_and_slows_the_player_where_it_bursts() {
+    use crate::effects::Effect::Drag;
+    let mut g = game();
+    let up = g.player.up();
+    g.time = noon_at(up) + DAY_LENGTH * 0.5;
+    g.safe = 0.0;
+    let r = g.realm.world.spec().radius(101.0);
+    let (e1, _) = planet::tangent_frame(up);
+    g.realm.mobs.spawn(&g.realm.world, Kind::Murkbrewer, (up + e1 * 7.0 / r).normalize(), 101.01);
+    let mut thrown = None;
+    for _ in 0..600 {
+        g.update_mobs(STEP, false);
+        if thrown.is_none() {
+            thrown = g.realm.shots.list.first().cloned();
+        }
+        g.update_shots(STEP);
+        if g.needs.vitals.effects.level(Drag) > 0. {
+            break;
+        }
+    }
+    let s = thrown.expect("it threw");
+    assert_eq!((s.kind, s.tonic, s.damage), (Shot::Flask, Kind::Murkbrewer.flask(), 0.0));
+    assert!(matches!(s.owner, Owner::Creature(_)));
+    let snap = Msg::Snapshot { host_t: 1.0, time: 2.0, players: vec![], entities: vec![shot_entity(&s)] }.encode();
+    let Ok(Msg::Snapshot { entities, .. }) = Msg::decode(&snap[4..]) else { panic!("snapshot did not decode") };
+    assert_eq!(read_shot(g.realm.world.spec(), &entities[0]), Some(s), "a guest sees the same flask and dose");
+    assert_eq!(g.needs.vitals.effects.level(Drag), 1., "the burst slowed the player");
+    assert_eq!(g.player.health, MAX_HEALTH, "the flask itself does no damage");
 }

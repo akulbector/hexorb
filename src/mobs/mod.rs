@@ -114,12 +114,14 @@ pub enum MobEvent {
         damage: f32,
         knockback: f32,
     },
-    /// creature `owner` throws `shot` from `from` along `aim`
+    /// creature `owner` throws `shot` from `from` along `aim`; a flask
+    /// carries the burst `tonic`
     Shoot {
         owner: u32,
         shot: crate::defs::shots::Shot,
         from: Vec3,
         aim: Vec3,
+        tonic: Option<crate::defs::items::tonics::Tonic>,
     },
     /// a startled squid released an ink cloud at `pos`
     InkCloud {

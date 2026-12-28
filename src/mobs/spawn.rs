@@ -424,6 +424,26 @@ mod tests {
     }
 
     #[test]
+    fn murkbrewers_come_out_only_at_night_in_hex_meadow_and_boreal_pines() {
+        use crate::defs::biomes::{BOREAL, MEADOW, OCHRE_SCRUB};
+        let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
+        for (biome, home) in [(MEADOW, true), (BOREAL, true), (OCHRE_SCRUB, false)] {
+            let mut world = meadow();
+            for t in world.tiles().collect::<Vec<_>>() {
+                world.set_biome(t, biome);
+            }
+            let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
+            let night = night_spawns(&world, &player, &Spawning::ALL, 60);
+            assert_eq!(night.iter().any(|(k, _)| *k == Kind::Murkbrewer), home, "night in biome {}", biome.0);
+            let mut mobs = Mobs::new(29);
+            for _ in 0..60 * 30 {
+                mobs.update_safe(&world, &[&player], &[], pd, &Spawning::ALL, 1.0 / 60.0);
+            }
+            assert!(mobs.list.iter().all(|m| m.state.kind != Kind::Murkbrewer), "never by day");
+        }
+    }
+
+    #[test]
     fn creature_nest_spawns_only_when_dark_and_near_and_stops_when_lit_or_broken() {
         let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::new(40)), 50);
         let centre = world.grid.locate(Vec3::Y);
