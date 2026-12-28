@@ -13,6 +13,8 @@ pub struct Stack {
     pub mark: Option<boon::Mark>,
     /// Bound chart id (`0` if not a bound chart).
     pub map_id: u16,
+    /// a name typed at the mending bench, empty for most stacks
+    pub name: mend::ItemName,
 }
 
 impl Stack {
@@ -40,7 +42,7 @@ impl Stack {
         } else {
             0
         };
-        Some(Stack { book: book::Book::BLANK, mark: None, map_id: 0, item, count: count.min(d.max_stack), durability: dur })
+        Some(Stack { book: book::Book::BLANK, mark: None, map_id: 0, name: mend::ItemName::default(), item, count: count.min(d.max_stack), durability: dur })
     }
 
     pub fn with_map(item: Item, map_id: u16) -> Option<Stack> {

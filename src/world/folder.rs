@@ -7,8 +7,9 @@
 //!   mode (u8, 0 for survival, 1 for creative).
 //! - `players.bin`: a format-5 save without edits or entities: the
 //!   players, the time of day and sections this version does not know.
-//! - `entities.bin`: `HEXE0006`, a u32 count, then entities as in format 5,
-//!   including those of regions that were not loaded.
+//! - `entities.bin`: `HEXE0007`, a u32 count, then entities as in format 5,
+//!   including those of regions that were not loaded. `HEXE0006` files,
+//!   whose ground stacks carry no typed names, still load.
 //! - `regions/N.bin`: the edits of regions 16N to 16N+15: `HEXG0006`, u32
 //!   N, u32 count, then per edit a u32 cell offset from the group's first
 //!   cell and a u16 cell value.
@@ -35,7 +36,7 @@ pub const CREATIVE: u8 = 1;
 /// Longest world name.
 pub const NAME_MAX: usize = 24;
 const ABOUT_MAGIC: &[u8; 8] = b"HEXD0007";
-const ENTITIES_MAGIC: &[u8; 8] = b"HEXE0006";
+const ENTITIES_MAGIC: &[u8; 8] = b"HEXE0007";
 const GROUP_MAGIC: &[u8; 8] = b"HEXG0006";
 const ABOUT: &str = "about";
 
@@ -148,7 +149,7 @@ fn encode_entities(entities: &[NetEntity]) -> Vec<u8> {
 
 fn parse_entities(data: &[u8]) -> Option<Vec<NetEntity>> {
     let (magic, body) = data.split_at_checked(8)?;
-    if magic != ENTITIES_MAGIC {
+    if magic != ENTITIES_MAGIC && magic != b"HEXE0006" {
         return None;
     }
     let mut r = R::new(body);
@@ -376,6 +377,9 @@ mod tests {
         let mut huge_count = ENTITIES_MAGIC.to_vec();
         huge_count.extend_from_slice(&u32::MAX.to_le_bytes());
         assert!(parse_entities(&huge_count).is_none());
+        let mut older = encode_entities(&[]);
+        older[..8].copy_from_slice(b"HEXE0006");
+        assert_eq!(parse_entities(&older), Some(Vec::new()), "format 6 still loads");
         let span = 1000;
         let group = |off: u32| {
             let mut w = W(GROUP_MAGIC.to_vec());

@@ -29,7 +29,7 @@ fn picture(boon: Boon) -> Item {
     }
 }
 
-fn pack(i: usize) -> (f32,f32) { if i == craft::OFF_HAND { return (232., -103.); } ((i%10) as f32*52.-234.,(i/10) as f32*52.-10.) }
+pub(super) fn pack(i: usize) -> (f32,f32) { if i == craft::OFF_HAND { return (232., -103.); } ((i%10) as f32*52.-234.,(i/10) as f32*52.-10.) }
 fn choice(i: usize) -> (f32,f32) { (i as f32*94.-50.,-101.) }
 
 impl Game {

@@ -173,6 +173,13 @@ impl Game {
         self.open_bench((self.player.body.tile, self.player.body.y as i32));
         self.ui_pair(r,"bench");
         self.close_craft();
+        self.inv.add(craft::IRON_PICK,1);
+        self.inv.add(craft::IRON_BAR,3);
+        self.inv.damage_slot(0,200);
+        self.open_mending((self.player.body.tile, self.player.body.y as i32));
+        if let Some(m) = &mut self.inv_ui.mending { m.picks = [Some(0), Some(5)]; }
+        self.ui_pair(r,"mending");
+        self.close_craft();
         self.inv = pack;
         self.needs.vitals.xp = xp;
         self.chat.push("Mira: Near the bridge".into());

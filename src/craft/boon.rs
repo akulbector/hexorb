@@ -1,5 +1,6 @@
-//! Each piece of gear carries at most one mark. The high bit of the
-//! stored count flags an extra byte. Old stacks keep their six bytes.
+//! Each piece of gear carries at most one mark. The top four bits of the
+//! stored count flag a boon byte, a chart id, book text and a typed name.
+//! Old stacks keep their six bytes.
 use super::*;
 use crate::net::{R,W};
 
@@ -11,7 +12,7 @@ pub enum Boon { Cut, Vein, Edge, Push, Tempo, Shell, Air, Mend, Brace, Draw }
 pub struct Mark { pub boon: Boon, pub rank: u8 }
 
 impl Boon {
-    fn fits(self, item: Item) -> bool {
+    pub(super) fn fits(self, item: Item) -> bool {
         let d = item.def();
         if d.durability == 0 || d.max_stack != 1 { return false; }
         match self {
@@ -31,7 +32,8 @@ impl Stack {
         w.u16(self.item.0);
         let flags = if self.book != book::Book::BLANK { 0x2000 } else { 0 }
             | if self.mark.is_some() { 0x8000 } else { 0 }
-            | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 };
+            | if self.map_id != 0 && self.item.def().map_scale.is_some() { 0x4000 } else { 0 }
+            | if self.name.is_empty() { 0 } else { 0x1000 };
         w.u16(self.count | flags);
         w.u16(self.durability);
         if let Some(m) = self.mark {
@@ -41,12 +43,13 @@ impl Stack {
             w.u16(self.map_id);
         }
         if flags & 0x2000 != 0 { self.book.write(w); }
+        if flags & 0x1000 != 0 { w.str(self.name.as_str()); }
     }
 
     pub fn read(r: &mut R) -> Result<Option<Self>, String> {
         use Boon::*;
         let (id, count, dur) = (r.u16()?, r.u16()?, r.u16()?);
-        let raw_count = count & 0x1fff;
+        let raw_count = count & 0x0fff;
         let mut stack = Item::known(id).and_then(|i| Self::with_durability(i, raw_count, dur));
         if count & 0x8000 != 0 {
             let code = r.u8()?;
@@ -72,6 +75,13 @@ impl Stack {
             let st = stack.as_mut().ok_or("Missing book")?;
             if raw_count != 1 || st.item != BOOK { return Err("Invalid book stack".into()); }
             st.book = book::Book::read(r)?;
+        }
+        if count & 0x1000 != 0 {
+            let st = stack.as_mut().ok_or("Missing named item")?;
+            let text = r.ascii(mend::ITEM_NAME_MAX)?;
+            let name = mend::ItemName::new(text).filter(|n| n.as_str() == text);
+            if raw_count != 1 || !mend::nameable(st.item) { return Err("Invalid named stack".into()); }
+            st.name = name.ok_or("Invalid item name")?;
         }
         Ok(stack)
     }

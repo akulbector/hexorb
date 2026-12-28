@@ -377,6 +377,12 @@ impl Game {
                     crate::game::bench::imprint(world, body, &mut c.inv, &mut c.needs.vitals, cell, slot as usize, offer as usize);
                 }
             }
+            net::InvAction::Mend { cell, a, b } => if let Some(body) = &c.body {
+                crate::game::mending::work(world, body, &mut c.inv, &mut c.needs.vitals, cell, a as usize, b as usize);
+            },
+            net::InvAction::NameItem { cell, slot, name } => if let Some(body) = &c.body {
+                crate::game::mending::rename(world, body, &mut c.inv, cell, slot as usize, name);
+            },
             net::InvAction::Beacon { cell, effect, slot } => {
                 if let Some(body) = &c.body
                     && self.realm.beacons.activate(world, body, &mut c.inv, cell, effect as usize, slot as usize)

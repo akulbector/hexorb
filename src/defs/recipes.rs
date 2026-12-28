@@ -291,6 +291,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     mix([IRON_BLOCK, E, E, E, E, E, E], (IRON_BAR, 6)),
     mix([KEEPER_TROPHY, VEILGLASS, VEILGLASS, HEARTSTONE, E, E, E], (HEARTSPIRE, 1)),
     mix([SKYQUILL, SKYQUILL, SKYQUILL, VEIL_SILK, VEIL_SILK, VEILGLASS, HEARTSTONE], (HEARTSPIRE, 1)),
+    // three iron bars and three planks with a leather pad
+    mix([IRON_BAR, IRON_BAR, IRON_BAR, PLANKS, PLANKS, PLANKS, LEATHER], (MENDING_BENCH, 1)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

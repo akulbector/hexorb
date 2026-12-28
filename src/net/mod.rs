@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 35;
+pub const PROTOCOL: u32 = 36;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -146,6 +146,10 @@ pub enum InvAction {
     WriteBook { slot: u8, book: crate::craft::book::Book },
     Stock { slot: u8, item: u16 },
     Imprint { cell: u64, slot: u8, offer: u8 },
+    /// work slot `a` with slot `b` at the mending bench in `cell`
+    Mend { cell: u64, a: u8, b: u8 },
+    /// name the item in `slot` at the mending bench in `cell`
+    NameItem { cell: u64, slot: u8, name: crate::craft::mend::ItemName },
     Beacon { cell: u64, effect: u8, slot: u8 },
     Barter {id:u32,row:u8,give:u8},
     Tend {slot:u8,id:u32},

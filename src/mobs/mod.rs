@@ -12,7 +12,7 @@ use crate::world::{self, World};
 use glam::{Quat, Vec3};
 
 mod bond;
-pub use bond::{owner_key, Bond, Lead, Name, OwnerKey, NAME_MAX};
+pub use bond::{owner_key, Bond, Label, Lead, Name, OwnerKey, NAME_MAX};
 mod herd;
 pub use herd::Herd;
 pub use spawn::Spawning;

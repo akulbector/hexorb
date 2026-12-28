@@ -447,6 +447,26 @@ pub const FACET_BENCH: Grid = [
     ".kkkkk....kkkkk.",
 ];
 
+pub const MENDING_PAL: &Palette = &[('i',0x4f545c),('I',0x8c939c),('L',0xd0d6dd)];
+pub const MENDING_BENCH: Grid = [
+    "................",
+    "................",
+    ".kkkkkkkkkkkk...",
+    "kLLLLLLLLLLLIkk.",
+    "kIIIIIIIIIIIIIIk",
+    ".kiiiiiiiiiiikk.",
+    "..kkkiiiiikk....",
+    "....kIIIik......",
+    "...kIIIIIik.....",
+    ".kkkkkkkkkkkkkk.",
+    "kjjjjjjjjjjjjjjk",
+    "kHHHHHHHHHHHHHHk",
+    ".khHkkkkkkkkhHk.",
+    "..kHk......kHk..",
+    "..kHk......kHk..",
+    "..kkk......kkk..",
+];
+
 pub const FUNNEL: Grid = [
     "................",
     ".kkkkkkkkkkkkkk.",

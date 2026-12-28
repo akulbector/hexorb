@@ -2,6 +2,7 @@ mod bees;
 mod beacon;
 mod compost;
 mod bench;
+mod mending;
 mod books;
 mod companions;
 mod display;

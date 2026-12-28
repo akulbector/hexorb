@@ -9,6 +9,7 @@ use crate::world::{Block, World};
 pub mod boon;
 pub mod book;
 mod inventory;
+pub mod mend;
 
 /// Hotbar slots (indices 0..HOTBAR_SLOTS).
 pub const HOTBAR_SLOTS: usize = 9;

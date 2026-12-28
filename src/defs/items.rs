@@ -708,6 +708,7 @@ items! {
     423 HEARTSPIRE pictured(grouped(Group::Realm, block_item("Heartspire", blocks::HEARTSPIRE)), sp::drawn(&sp::HEARTSPIRE, sp::HEARTSPIRE_PAL));
     424 COPPER_BLOCK pictured(block_item("Copper block", blocks::COPPER_BLOCK), sp::tinted(&sp::METAL_BLOCK, COPPER_COLOUR));
     425 IRON_BLOCK pictured(block_item("Iron block", blocks::IRON_BLOCK), sp::tinted(&sp::METAL_BLOCK, IRON_COLOUR));
+    426 MENDING_BENCH pictured(block_item("Mending bench", blocks::MENDING_BENCH), sp::drawn(&sp::MENDING_BENCH, sp::MENDING_PAL));
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

@@ -11,7 +11,8 @@ use crate::craft::{Stack, INV_SLOTS, SLOTS};
 use crate::net::{Msg, StoreKey, StoreOp, MAX_STORE_SLOTS, R, W};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"HEXS0004";
+/// Format 5 allows typed names on stacks.
+const MAGIC: &[u8; 8] = b"HEXS0005";
 const OPEN_REACH: f32 = 7.5;
 const KEEP_REACH: f32 = 9.0;
 
@@ -119,14 +120,14 @@ impl Storage {
         let (magic, body) = data.split_at_checked(8).ok_or("Storage file too short")?;
         let has_rolled = match magic {
             b"HEXS0001" | b"HEXS0002" => false,
-            b"HEXS0003" | b"HEXS0004" => true,
+            b"HEXS0003" | b"HEXS0004" | b"HEXS0005" => true,
             _ => return Err("Unknown storage format".into()),
         };
         let mut r = R::new(body);
         let count = r.count(7)?;
         let mut out = Storage::default();
         for _ in 0..count {
-            let key = if magic == MAGIC { StoreKey::read(&mut r)? } else {
+            let key = if magic == MAGIC || magic == b"HEXS0004" { StoreKey::read(&mut r)? } else {
                 StoreKey::Block((r.u32()?, i32::from(r.u16()?)))
             };
             let cap = r.u8()? as usize;
@@ -660,9 +661,13 @@ mod tests {
         c.slots[0] = Stack::new(craft::BRICK, 12);
         c.slots[17] = Stack::with_durability(craft::IRON_PICK, 1, 77);
         c.slots[17].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Mend,rank:1});
+        c.slots[17].as_mut().unwrap().name = craft::mend::item_name("Deep pick").unwrap();
         let bytes = s.encode();
         let back = Storage::decode(&bytes, &grid).unwrap();
         assert_eq!(back, s);
+        let mut older = bytes.clone();
+        older[..8].copy_from_slice(b"HEXS0004");
+        assert_eq!(Storage::decode(&older, &grid).unwrap(), s, "format 4 still loads");
         // Legacy HEXS0002 payload without rolled count still loads cleanly.
         let mut legacy = b"HEXS0002".to_vec();
         legacy.extend_from_slice(&bytes[8..12]);

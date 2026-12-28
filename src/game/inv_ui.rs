@@ -8,6 +8,7 @@ use craft::{HOTBAR_SLOTS, INV_SLOTS, SLOTS, STORAGE_ROWS};
 const ARMOUR_COLUMN: usize = HOTBAR_SLOTS;
 mod draw;
 use draw::{inv_layout, store_layout};
+pub(super) use draw::{count, icon};
 
 pub(super) struct OpenStore {
     pub cell: crate::net::StoreKey,
@@ -41,6 +42,7 @@ pub(super) struct InvUi {
     pub reader: Option<books::Reader>,
     pub palette: palette::Palette,
     pub bench: Option<world::Cell>,
+    pub mending: Option<mending::Mending>,
     pub beacon: Option<world::Cell>,
     pub beacon_effect: u8,
     pub deal:Option<barter::Deal>,
@@ -62,7 +64,7 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { reader: None, bench: None, beacon: None, beacon_effect: 0, palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { reader: None, bench: None, mending: None, beacon: None, beacon_effect: 0, palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     /// Show new contents for the open container at `cell`, if that is the
     /// one open. A picked container slot whose stack changed (another
@@ -88,6 +90,7 @@ impl InvUi {
         self.reader = None;
         self.palette.open = false;
         self.bench = None;
+        self.mending = None;
         self.beacon = None;
         self.deal=None;
         self.store = None;
@@ -226,7 +229,7 @@ impl Game {
         true
     }
     pub(super) fn inv_hover(&mut self, x: f32, y: f32) {
-        if self.inv_ui.bench.is_some() || self.inv_ui.beacon.is_some() { return; }
+        if self.inv_ui.bench.is_some() || self.inv_ui.mending.is_some() || self.inv_ui.beacon.is_some() { return; }
         if let Some(open) = &mut self.inv_ui.store {
             let lay = store_layout(self.screen.0, self.screen.1, open.rows());
             if let Some(slot) = lay.slot_at(x, y, open.slots.len()) {
@@ -239,6 +242,7 @@ impl Game {
     pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
         if self.inv_ui.reader.is_some() { return self.book_click(x, y); }
         if let Some(cell) = self.inv_ui.bench { return self.bench_click(cell,x,y); }
+        if self.inv_ui.mending.is_some() { return self.mending_click(x, y); }
         if let Some(cell) = self.inv_ui.beacon { return self.beacon_click(cell, x, y); }
         if self.inv_ui.store.is_some() {
             let quick = !right && (self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight));
@@ -254,7 +258,7 @@ impl Game {
         }
     }
     pub(super) fn inv_scroll(&mut self, delta: f32) {
-        if self.inv_ui.bench.is_some() || self.inv_ui.beacon.is_some() { return; }
+        if self.inv_ui.bench.is_some() || self.inv_ui.mending.is_some() || self.inv_ui.beacon.is_some() { return; }
         if self.inv_ui.store.is_some() { return; }
         if self.inv_ui.palette.open { self.inv_ui.palette.scroll(delta); return; }
         if self.inv_ui.deal.is_some(){return}
@@ -271,7 +275,7 @@ impl Game {
         if self.inv_ui.store.is_some() {
             return self.store_key(code);
         }
-        if (self.inv_ui.bench.is_some() || self.inv_ui.beacon.is_some()) && !matches!(code, KeyC | KeyE | Escape) { return false; }
+        if (self.inv_ui.bench.is_some() || self.inv_ui.mending.is_some() || self.inv_ui.beacon.is_some()) && !matches!(code, KeyC | KeyE | Escape) { return false; }
         if self.inv_ui.palette.open && !matches!(code, KeyC | KeyE | Escape) {
             if let Some(i) = digit_to_hotbar(code) { self.hotbar = i; }
             return false;

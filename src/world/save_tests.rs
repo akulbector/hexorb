@@ -43,6 +43,7 @@ fn save_and_load_round_trip() {
     gslots[0] = Stack::new(craft::SAND, 2);
     gslots[4] = Stack::with_durability(craft::STONE_AXE, 1, 41);
     gslots[4].as_mut().unwrap().mark = Some(craft::boon::Mark{boon:craft::boon::Boon::Cut,rank:2});
+    gslots[4].as_mut().unwrap().name = craft::mend::item_name("Ridge axe").unwrap();
     gslots[20] = Stack::new(craft::IRON_BAR, 16);
     let others = vec![("Guest".to_string(), SaveState { vitals:Vitals{xp:0,food:15.,air:5.,..Default::default()}, player: [9.0; 8], slots: gslots, spawn: Some([1.0, 0.0, 0.0, 41.01]), pitch: 0.0, hotbar: 0 })];
     let mut weather = weather::Weather::new(w.seed);
@@ -52,7 +53,10 @@ fn save_and_load_round_trip() {
     let data = std::fs::read(&path).unwrap();
     let f = World::read_save(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    assert_eq!(&data[..8], MAGIC_V11);
+    assert_eq!(&data[..8], MAGIC_V12);
+    let mut older = data.clone();
+    older[..8].copy_from_slice(MAGIC_V11);
+    assert_eq!(World::parse_save(&older).unwrap().state, state, "format 11 still loads");
     assert_eq!(f.weather, Some(weather));
     assert_eq!(f.seed, w.seed);
     assert_eq!(f.gen_version, GENERATOR_VERSION);

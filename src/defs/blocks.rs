@@ -486,6 +486,7 @@ blocks! {
     178 HEARTSPIRE realms::ROW_HEARTSPIRE;
     179 COPPER_BLOCK building::ROW_COPPER_BLOCK;
     180 IRON_BLOCK building::ROW_IRON_BLOCK;
+    181 MENDING_BENCH building::ROW_MENDING_BENCH;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

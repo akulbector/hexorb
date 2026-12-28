@@ -105,6 +105,10 @@ impl App {
                 g.book_key(code, event.text.as_deref().unwrap_or_default());
                 return;
             }
+            if let Some(g) = &mut self.game && g.typing_item_name() && g.lost_reason().is_none() {
+                g.mending_key(code, event.text.as_deref().unwrap_or_default());
+                return;
+            }
             if let Some(g) = &mut self.game && g.chat.entry.is_some() && g.lost_reason().is_none() {
                 g.type_line(code, event.text.as_deref().unwrap_or_default());
                 return;

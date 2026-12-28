@@ -399,6 +399,44 @@ fn bench_spending_uses_the_hosts_points_and_gear() {
 }
 
 #[test]
+fn mending_and_naming_happen_on_the_host_and_reach_the_guest() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h,addr) = host();
+    let mut g = join(&mut h,&addr,"Jo",flat_world());
+    let t = g.player.body.tile;
+    h.change_block(t,101,world::MENDING_BENCH);
+    let cell = h.realm.world.cell_index(t,101);
+    let Role::Host(host) = &mut h.role else { unreachable!() };
+    let c = &mut host.clients[0];
+    c.inv = craft::Inventory::new();
+    c.inv.add_stack(craft::Stack::with_durability(craft::IRON_SWORD,1,20).unwrap());
+    c.inv.add_stack(craft::Stack::with_durability(craft::IRON_SWORD,1,30).unwrap());
+    c.sync_inventory();
+    let name = craft::mend::item_name("Ember tooth").unwrap();
+    g.send_inv_action(net::InvAction::NameItem{cell:cell+1,slot:0,name});
+    settle(&mut [&mut h,&mut g]);
+    assert!(g.inv.slot(0).unwrap().name.is_empty(), "no bench in that cell");
+    g.send_inv_action(net::InvAction::NameItem{cell,slot:0,name});
+    g.send_inv_action(net::InvAction::Mend{cell,a:0,b:1});
+    settle(&mut [&mut h,&mut g]);
+    let sword = g.inv.slot(0).unwrap();
+    assert_eq!((sword.name, sword.durability, g.inv.slot(1)), (name, 50+13, None));
+    for action in [net::InvAction::NameItem{cell,slot:3,name}, net::InvAction::Mend{cell,a:2,b:40}] {
+        let msg = Msg::InvAction{action};
+        assert!(matches!(Msg::decode(&msg.encode()[4..]), Ok(Msg::InvAction{action:a}) if a == action));
+    }
+    for bad in [net::InvAction::NameItem{cell,slot:41,name}, net::InvAction::Mend{cell,a:2,b:2}] {
+        assert!(Msg::decode(&Msg::InvAction{action:bad}.encode()[4..]).is_err());
+    }
+    let mut long = Msg::InvAction{action:net::InvAction::NameItem{cell,slot:0,name}}.encode();
+    let at = long.len()-name.as_str().len()-2;
+    long.truncate(at);
+    long.extend_from_slice(&21u16.to_le_bytes());
+    long.extend_from_slice(&[b'a';21]);
+    assert!(Msg::decode(&long[4..]).is_err(), "names longer than 20 are refused");
+}
+
+#[test]
 fn host_relays_clean_chat_once_and_denies_guest_commands() {
     use winit::keyboard::KeyCode;
     use crate::text::Hud;

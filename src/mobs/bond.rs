@@ -28,23 +28,33 @@ pub enum Lead {
     Post(u32, i32),
 }
 
-/// A name from a name tag, kept inline so a bond stays `Copy`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Name {
+/// A short typed name of at most `N` printable ASCII characters, kept
+/// inline so a bond or an item stack stays `Copy`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Label<const N: usize> {
     len: u8,
-    bytes: [u8; NAME_MAX],
+    bytes: [u8; N],
 }
 
-impl Name {
+/// A name from a name tag.
+pub type Name = Label<NAME_MAX>;
+
+impl<const N: usize> Default for Label<N> {
+    fn default() -> Self {
+        Label { len: 0, bytes: [0; N] }
+    }
+}
+
+impl<const N: usize> Label<N> {
     /// The name, or None if `text` is empty, too long or not printable ASCII.
-    pub fn new(text: &str) -> Option<Name> {
+    pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
-        if text.is_empty() || text.len() > NAME_MAX || !text.bytes().all(|c| (32..127).contains(&c)) {
+        if text.is_empty() || text.len() > N || !text.bytes().all(|c| (32..127).contains(&c)) {
             return None;
         }
-        let mut bytes = [0; NAME_MAX];
+        let mut bytes = [0; N];
         bytes[..text.len()].copy_from_slice(text.as_bytes());
-        Some(Name { len: text.len() as u8, bytes })
+        Some(Label { len: text.len() as u8, bytes })
     }
     pub fn as_str(&self) -> &str {
         std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or("")

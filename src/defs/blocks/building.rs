@@ -309,6 +309,12 @@ pub(super) const ROW_FACET_BENCH: BlockDef = BlockDef {
     colour: [0.32,0.22,0.42], ..SOLID
 };
 
+pub(super) const ROW_MENDING_BENCH: BlockDef = BlockDef {
+    name: "Mending bench", drop: Some(items::MENDING_BENCH), hardness: 2.4, tool: ToolClass::Axe,
+    look: Look::speckle([0.46,0.31,0.18],0.85,0.15).with(Pattern::Capped,[0.66,0.69,0.73],[0.32,0.33,0.36]),
+    colour: [0.46,0.31,0.18], sound: Sound::Wood, ..SOLID
+};
+
 pub(super) const ROW_NEST: BlockDef = BlockDef {
     name: "Creature nest", drop: Some(items::STAR_GRIT), hardness: 4.5, tool: ToolClass::Pick, min_tier: 1,
     look: Look::speckle([0.16, 0.13, 0.20], 0.80, 0.25).with(Pattern::Bricks, [0.76, 0.22, 0.28], [0.0; 3]),

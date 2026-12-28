@@ -135,7 +135,7 @@ fn armour_outline(a: usize) -> Option<Item> {
 fn square(hud: &mut Hud, x: f32, y: f32, r: f32, color: Color) {
     hud.rect(x - r, y - r, x + r, y + r, color);
 }
-fn icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item, dim: bool) {
+pub(in crate::game) fn icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item, dim: bool) {
     let start = hud.v.len();
     Game::draw_item_icon(hud, x - size / 2., y - size / 2., size, item);
     if dim {
@@ -144,7 +144,7 @@ fn icon(hud: &mut Hud, x: f32, y: f32, size: f32, item: Item, dim: bool) {
         }
     }
 }
-fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
+pub(in crate::game) fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
     let label = value.to_string();
     let px = 1.65 * s;
     hud.text(x - Hud::text_width(&label, px), y - 7. * px, &label, px, WHITE);
@@ -153,6 +153,7 @@ fn count(hud: &mut Hud, x: f32, y: f32, value: u16, s: f32) {
 impl Game {
     pub(in crate::game) fn draw_inv_screen(&self, hud: &mut Hud) {
         if self.inv_ui.bench.is_some() { return self.draw_bench(hud); }
+        if self.inv_ui.mending.is_some() { return self.draw_mending(hud); }
         if self.inv_ui.beacon.is_some() { return self.draw_beacon(hud); }
         if let Some(d)=self.inv_ui.deal {self.draw_deal(hud,d);return}
         if let Some(open) = &self.inv_ui.store {
@@ -186,21 +187,24 @@ impl Game {
         let free = self.available();
         self.draw_cells(hud, &lay, &free);
         self.draw_slots(hud, &lay, &free);
+        // a held stack is described while the cursor rests on an empty slot
+        let pointed = free.slot(ui.slot_cursor).or_else(|| ui.held.and_then(|(i, _)| free.slot(i)));
         let selected = match ui.focus {
-            Slots => free.slot(ui.slot_cursor).map(|st| st.item),
+            Slots => pointed.map(|st| st.item),
             Book => book.get(ui.book).map(|&id| RECIPES[id].output.0),
             Craft if ui.cursor == ui.count() => ui.result().map(|id| RECIPES[id].output.0),
             Craft => Some(if ui.cells[ui.cursor] != NOTHING { ui.cells[ui.cursor] } else { ui.ghost.map_or(NOTHING, |id| RECIPES[id].cells[ui.cursor]) }),
         };
         if let Some(item) = selected.filter(|&i| i != NOTHING) {
             let (x, y) = lay.xy(530., 351.);
-            let mark = free.slot(ui.slot_cursor).filter(|_| ui.focus == Slots).and_then(|s| s.mark);
-            let title = free.slot(ui.slot_cursor).filter(|st| ui.focus == Slots && st.book.signed());
-            let label = if let Some(st) = title {
-                st.book.title().to_owned()
-            } else {
-                mark.map_or_else(|| item.name().into(), |m| format!("{}   {}", item.name(),m.label()))
+            let pointed = pointed.filter(|_| ui.focus == Slots);
+            let mark = pointed.and_then(|s| s.mark);
+            let name = match &pointed {
+                Some(st) if st.book.signed() => st.book.title(),
+                Some(st) if !st.name.is_empty() => st.name.as_str(),
+                _ => item.name(),
             };
+            let label = mark.map_or_else(|| name.to_owned(), |m| format!("{name}   {}", m.label()));
             let px = Hud::fit_px(&label, 2.1 * lay.s, 490. * lay.s);
             hud.text(x - Hud::text_width(&label, px) / 2., y, &label, px, WHITE);
         }
