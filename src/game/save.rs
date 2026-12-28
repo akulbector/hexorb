@@ -25,6 +25,7 @@ impl Game {
             return;
         }
         self.load_courts();
+        self.load_goals();
         self.realm.world.apply_edits(&f.edits);
         println!("Loaded save: {} edited blocks", f.edits.len());
         for (n, st) in f.players {

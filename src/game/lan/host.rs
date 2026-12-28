@@ -180,6 +180,8 @@ impl Game {
         for data in charts {
             c.send(&Msg::MapData { data });
         }
+        let guest_goals = self.goals.saved.get(&name.to_lowercase()).copied().unwrap_or(0);
+        c.send(&Msg::Goals { bits: guest_goals });
         c.send(&Msg::InitDone);
         c.flush();
         for o in &mut h.clients {
@@ -203,6 +205,7 @@ impl Game {
             attack_cd: 0.0,
             glide_secs: 0.0,
             raid_omen: 0,
+            goals: guest_goals,
             guard: Guard::default(),
             bed,
             last_chat: None,
@@ -243,6 +246,7 @@ impl Game {
             self.saved_players.insert(c.name.to_lowercase(), (c.name.clone(), save_of(p, &c)));
             self.saved_realms.insert(c.name.to_lowercase(), c.realm);
         }
+        self.goals.saved.insert(c.name.to_lowercase(), c.goals);
         self.remotes.retain(|r| r.id != id);
         let realm = c.realm;
         self.in_realm(realm, |g| {
@@ -376,7 +380,13 @@ impl Game {
             }
             net::InvAction::Barter{id,row,give}=>{
                 if let Some(body)=&c.body {
-                    self.realm.trade(self.creative,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase());
+                    if self.realm.trade(self.creative,body,&mut c.inv,crate::game::barter::Deal{id,row,give},&c.name.to_lowercase()) {
+                        let bit = 1u64 << crate::defs::goals::COURT_TRADE;
+                        if c.goals & bit == 0 {
+                            c.goals |= bit;
+                            c.conn.send(&Msg::Goals { bits: c.goals });
+                        }
+                    }
                     c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
                 }
             }

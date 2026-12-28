@@ -462,6 +462,7 @@ impl Msg {
             Msg::Ending => 45,
             Msg::Lightning { .. } => 46,
             Msg::Reel => 47,
+            Msg::Goals { .. } => 48,
         }
     }
 
@@ -593,6 +594,7 @@ impl Msg {
                 w.v3(*top);
                 w.u8(*rod as u8);
             }
+            Msg::Goals { bits } => w.u64(*bits),
         }
     }
 
@@ -733,6 +735,7 @@ impl Msg {
                 Msg::MapPatch { id, pixels }
             }
             46 => get_lightning(&mut r)?,
+            48 => Msg::Goals { bits: r.u64()? },
             t => return Err(format!("unknown message type {t}")),
         };
         if !r.done() {

@@ -157,7 +157,7 @@ impl App {
             }
             return;
         }
-        if g.chat.entry.is_some() || g.help {
+        if g.chat.entry.is_some() || g.help || g.goals_open {
             return;
         }
         if state == ElementState::Pressed && g.skip_ending() {

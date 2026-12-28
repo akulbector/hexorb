@@ -83,14 +83,16 @@ impl Game {
         let wells = self.wells.encode();
         let hearth = hearth::encode(self.kindled);
         let ending = boss::reward::encode(&self.seen_ending);
+        let goals = self.encode_goals();
         let surface = self.in_realm(RealmId::SURFACE, |g| {
             g.save_courts();
             let kept = &mut g.realm.world.kept_sections;
-            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION && n != boss::reward::SECTION);
+            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION && n != boss::reward::SECTION && n != goals::SECTION);
             kept.push((SECTION.to_string(), section));
             kept.push((wells::SECTION.to_string(), wells));
             kept.push((hearth::SECTION.to_string(), hearth));
             kept.push((boss::reward::SECTION.to_string(), ending));
+            kept.push((goals::SECTION.to_string(), goals));
             let entities = g.realm.saved_entities();
             g.realm.world.save_folder(dir, about, &state, &players, &entities)?;
             g.realm.world.save_signs(dir)?;

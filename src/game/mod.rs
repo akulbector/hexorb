@@ -37,6 +37,7 @@ mod app;
 mod chunks;
 mod frame;
 mod gallery;
+mod goals;
 pub(crate) mod hand;
 mod hud;
 mod icon_sheet;
@@ -185,6 +186,9 @@ struct Game {
     cart_view_ref: Option<(u32, Vec3, Vec3)>,
     /// raid mark level (0..=3) from defeating a roaming raider captain
     raid_omen: u8,
+    /// per-player progression goals, saved per world and synced to guests
+    goals: goals::GoalState,
+    goals_open: bool,
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
@@ -416,6 +420,8 @@ impl Game {
             mount_lock: 0.0,
             cart_view_ref: None,
             raid_omen: 0,
+            goals: goals::GoalState::default(),
+            goals_open: false,
             sleeping: false,
             slept: 0.0,
             pending_place: false,

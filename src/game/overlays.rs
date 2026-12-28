@@ -41,6 +41,7 @@ const PANELS: &[(&str, &str)] = &[
     ("V", "Settings"),
     ("F3", "Debug"),
     ("Z", "Swap hands"),
+    ("X", "Goals"),
     ("H / Esc", "Close help"),
 ];
 
@@ -219,6 +220,19 @@ impl Game {
         if key == KeyCode::KeyH || (self.help && key == KeyCode::Escape) {
             self.help = !self.help;
             if self.help {
+                self.settings_open = false;
+                self.goals_open = false;
+            }
+            self.pending_attack = false;
+            self.pending_place = false;
+            self.mouse_left = false;
+            self.mouse_right = false;
+            self.drawn = 0.0;
+            return true;
+        }
+        if (key == KeyCode::KeyX && !self.craft_open && !self.help) || (self.goals_open && key == KeyCode::Escape) {
+            self.goals_open = !self.goals_open;
+            if self.goals_open {
                 self.settings_open = false;
             }
             self.pending_attack = false;

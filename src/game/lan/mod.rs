@@ -297,6 +297,8 @@ pub struct Client {
     pub glide_secs: f32,
     /// raid mark level (0..=3) from defeating a raider captain
     pub raid_omen: u8,
+    /// earned progression goals bitmask for this guest
+    pub goals: u64,
     /// invulnerable time left after the last hit on this guest
     pub guard: Guard,
     /// the spawn point their bed set (direction xyz and layer)

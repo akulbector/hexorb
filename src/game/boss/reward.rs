@@ -95,12 +95,18 @@ impl Game {
     }
 
     fn show_ending(&mut self, altar: (u32, i32)) {
-        if self.here() && self.near_keep(altar, self.player.body.dir) && self.seen_ending.insert(String::new()) {
-            self.ending = Some(0.0);
+        if self.here() && self.near_keep(altar, self.player.body.dir) {
+            self.earn_goal(crate::defs::goals::DEFEAT_KEEPER);
+            if self.seen_ending.insert(String::new()) {
+                self.ending = Some(0.0);
+            }
         }
         let fighters = std::mem::take(&mut self.realm.boss.fighters);
         let on: Vec<u16> = fighters.iter().filter(|f| f.id != 0 && self.near_keep(altar, f.dir)).map(|f| f.id).collect();
         self.realm.boss.fighters = fighters;
+        for &cid in &on {
+            self.earn_goal_for(cid, crate::defs::goals::DEFEAT_KEEPER);
+        }
         if let Role::Host(h) = &mut self.role {
             for c in h.clients.iter_mut().filter(|c| on.contains(&c.id)) {
                 if self.seen_ending.insert(c.name.to_lowercase()) {

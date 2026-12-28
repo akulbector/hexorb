@@ -298,6 +298,7 @@ impl Game {
                     d.give = 1;
                 } else if self.realm.trade(self.creative, &self.player.body, &mut self.inv, d, "") {
                     d.give = 1;
+                    self.earn_goal(crate::defs::goals::COURT_TRADE);
                     self.audio.play(Sfx::Place);
                 }
             }
@@ -363,18 +364,23 @@ impl Game {
         };
         self.realm.mobs.mark_foe(mobs::owner_key(&name), self.realm.mobs.list[i].id);
         let m = &self.realm.mobs.list[i];
+        let kind = m.state.kind;
+        let dead = m.state.health <= 0.;
         if let Some(t) = self.realm.courts.merchant(m.id)
             && let Some(c) = self.realm.courts.records.get_mut(&t)
         {
             c.reward(&name, -6);
-        } else if m.state.kind == Kind::RaidCaptain && m.state.health <= 0. {
+        } else if kind == Kind::RaidCaptain && dead {
             self.note_captain_killed(player);
-        } else if m.state.kind.hostile()
-            && m.state.health <= 0.
-            && m.body.dir.dot(self.sun_dir()) < 0.
-            && let Some(c) = self.realm.courts.near(&self.realm.world, m.body.tile)
-        {
-            c.reward(&name, 3);
+            self.earn_goal_for(player, crate::defs::goals::CAPTAIN_DOWN);
+            self.earn_goal_for(player, crate::defs::goals::FIRST_HUNT);
+        } else if kind.hostile() && dead {
+            if m.body.dir.dot(self.sun_dir()) < 0.
+                && let Some(c) = self.realm.courts.near(&self.realm.world, m.body.tile)
+            {
+                c.reward(&name, 3);
+            }
+            self.earn_goal_for(player, crate::defs::goals::FIRST_HUNT);
         }
     }
 }

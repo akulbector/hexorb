@@ -61,6 +61,10 @@ impl Game {
             self.draw_help(hud);
             return;
         }
+        if self.goals_open {
+            self.draw_goals_screen(hud);
+            return;
+        }
         if self.settings_open {
             self.draw_settings(hud);
             return;
@@ -87,6 +91,7 @@ impl Game {
         self.draw_xp(hud,hotbar_top);
         self.draw_health(hud);
         self.draw_needs(hud);
+        self.draw_goal_toast(hud);
         if self.draw_chat(hud, hotbar_top) { return; }
         if self.debug {
             self.draw_debug(hud);

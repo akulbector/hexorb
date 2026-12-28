@@ -42,6 +42,7 @@ pub mod realms;
 pub mod blocks;
 pub mod combat;
 pub mod creatures;
+pub mod goals;
 pub mod icons;
 pub mod items;
 pub mod looks;
@@ -66,6 +67,7 @@ pub fn check_tables() -> Result<(), String> {
     shots::check()?;
     realms::check()?;
     recipes::check()?;
+    goals::check()?;
     loot::check()
 }
 

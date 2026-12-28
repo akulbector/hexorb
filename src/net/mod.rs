@@ -284,4 +284,6 @@ pub enum Msg {
     MapPatch { id: u16, pixels: Vec<(u16, [u8; 3])> },
     /// host -> guest: lightning bolt strike from `top` down to `pos`
     Lightning { pos: [f32; 3], top: [f32; 3], rod: bool },
+    /// host -> guest: earned progression goals bitmask
+    Goals { bits: u64 },
 }

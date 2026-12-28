@@ -268,6 +268,13 @@ impl Game {
             Msg::Chat(line) => self.chat.push(line),
             Msg::Notice { text } => self.say(text),
             Msg::Ending => self.ending = Some(0.0),
+            Msg::Goals { bits } => {
+                let initial = match &self.role {
+                    Role::Guest(g) => g.in_world_at.is_none(),
+                    _ => false,
+                };
+                self.apply_guest_goals(bits, initial);
+            }
             Msg::Courts(bytes)=>{let _=self.realm.courts.decode(&self.realm.world,&bytes);}
             Msg::KnownCourts { courts } => {
                 self.known_courts = courts.into_iter().filter(|&t| self.realm.world.grid.is_tile(t)).collect();

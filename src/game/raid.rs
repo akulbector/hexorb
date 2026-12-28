@@ -341,6 +341,7 @@ impl Game {
         }
         let rewards = [(craft::GLIMMER, 3u32), (craft::IRON_BAR, 4), (craft::SUN_CAKE, 2)];
         for def in &raid.defenders {
+            self.earn_goal_named(def, crate::defs::goals::WIN_RAID);
             if def.is_empty() {
                 for (item, n) in rewards {
                     let left = self.inv.add(item, n);

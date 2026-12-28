@@ -169,6 +169,7 @@ fn every_message() -> Vec<Msg> {
         Msg::RaftAction { action: RaftAction::Steer { id: 1 << 30 | 7, forward: 1, turn: -1 } },
         Msg::RaftAction { action: RaftAction::Break { id: 1 << 30 | 7 } },
         Msg::RaftAction { action: RaftAction::Leap { id: 7, power: 200 } },
+        Msg::Goals { bits: 0x55AA_0001 },
     ]
 }
 
@@ -232,7 +233,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 44, "a message type is missing from the test");
+    assert_eq!(tags.len(), 45, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Lightning { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

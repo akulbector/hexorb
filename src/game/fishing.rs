@@ -76,7 +76,12 @@ impl Game {
         });
         self.realm.shots.list.remove(i);
         match catch {
-            Some(item) => self.shot_landed(shots::Struck::Catch(item), &s, s.pos),
+            Some(item) => {
+                if let Owner::Player(pid) = owner {
+                    self.earn_goal_for(pid, crate::defs::goals::CATCH_FISH);
+                }
+                self.shot_landed(shots::Struck::Catch(item), &s, s.pos);
+            }
             None => self.particles.emit(crate::particles::ParticleKind::Splash, s.pos, None, self.settings.particles, self.player.body.tile),
         }
         true
