@@ -345,7 +345,11 @@ impl Game {
         if self.use_display_block(shift) { return true; }
         if self.open_saddlebags() || self.use_callstone() || self.open_deal() || self.ring_bell() || self.use_raft() || self.use_cart() || self.board_mount() || self.use_field() { return true; }
         if let Some((hit, _)) = self.target {
-            let b = self.realm.world.get(hit.0, hit.1);
+            let v = self.realm.world.voxel(hit.0, hit.1);
+            let b = v.block();
+            if !shift && b == world::COMPOST_BIN && v.state() >= crate::defs::blocks::BIN_FULL {
+                return true;
+            }
             let bench = b == world::FACET_BENCH || craft::is_station(b);
             if !shift && bench && !craft::station_in_reach(&self.realm.world, self.player.body.tile, self.player.body.y, hit) {
                 self.say_failed("Too far");

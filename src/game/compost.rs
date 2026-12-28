@@ -122,6 +122,11 @@ mod tests {
         }
         let left = g.inv.count(craft::LEAVES);
         assert!(!g.use_field(), "a full bin takes no more");
+        // Right-clicking a full bin with leaves must not place leaves on top of it.
+        g.target = Some((at, Some((at.0, at.1 + 1))));
+        g.pending_place = true;
+        g.place_block();
+        assert_eq!(g.realm.world.get(at.0, at.1 + 1), AIR, "a full bin does not place leaves on top");
         assert_eq!(g.inv.count(craft::LEAVES), left);
         wait(&mut g, 5);
         assert_eq!(fill(&g, at), BIN_FULL, "it is not ready at once");
