@@ -68,8 +68,9 @@ impl PlaceBuilder<'_> {
                     } else {
                         // Exposed stone wall with depth-appropriate ore veins.
                         let oh = splitmix(seed_mix ^ ((bi as u64) << 8) ^ (d as u64 * 17) ^ (side as u64));
-                        let b1 = if oh.is_multiple_of(3) { ore_for_layer(k + 1, oh >> 4) } else { STONE };
-                        let b2 = if (oh >> 6).is_multiple_of(4) { ore_for_layer(k + 2, oh >> 10) } else { STONE };
+                        let gv = self.ctx.gen_version;
+                        let b1 = if oh.is_multiple_of(3) { ore_for_layer(k + 1, oh >> 4, gv) } else { STONE };
+                        let b2 = if (oh >> 6).is_multiple_of(4) { ore_for_layer(k + 2, oh >> 10, gv) } else { STONE };
                         self.put(wall, k + 1, b1);
                         self.put(wall, k + 2, b2);
                         self.put(wall, k + 3, STONE);
@@ -78,8 +79,9 @@ impl PlaceBuilder<'_> {
             }
             // Dead-end ore face at d = 5 and crate in the end alcove of arms 2 & 4.
             let face = rotate((5, 0), arm);
-            let ore_1 = ore_for_layer(k + 1, seed_mix.wrapping_add(bi as u64));
-            let ore_2 = ore_for_layer(k + 2, seed_mix.wrapping_add(bi as u64 + 3));
+            let gv = self.ctx.gen_version;
+            let ore_1 = ore_for_layer(k + 1, seed_mix.wrapping_add(bi as u64), gv);
+            let ore_2 = ore_for_layer(k + 2, seed_mix.wrapping_add(bi as u64 + 3), gv);
             self.put(face, k, STONE);
             self.put(face, k + 1, ore_1);
             self.put(face, k + 2, ore_2);

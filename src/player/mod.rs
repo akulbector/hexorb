@@ -329,7 +329,7 @@ impl Body {
     /// If the body is stuck inside solid blocks, move it to the nearest
     /// non-overlapping spot. Returns true if it was moved.
     pub fn unstuck(&mut self, world: &World) -> bool {
-        if !self.overlaps(world, self.dir, self.tile, self.y) {
+        if !world.is_loaded(self.tile) || !self.overlaps(world, self.dir, self.tile, self.y) {
             return false;
         }
         if self.push_out(world) {

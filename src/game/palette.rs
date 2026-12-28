@@ -164,7 +164,7 @@ mod tests {
         // makes its own arm, an unlit combwick or a cold firering is a lit
         // one put out, a hexcanvas hangs tall where it fits, and a
         // kinchest's first mark is dyed on after it is placed.
-        let made_otherwise = [world::PUSH_ARM, world::COMBWICK, world::FIRERING_COLD, world::TALL_HEXCANVAS];
+        let made_otherwise = [world::PUSH_ARM, world::COMBWICK, world::FIRERING_COLD, world::TALL_HEXCANVAS, world::RIME_TRACE, world::SILT_TRACE];
         for i in 1..crate::defs::blocks::BLOCKS.len() {
             let b = world::Block(i as u16);
             let other = b.def().flip.and_then(Item::placing);

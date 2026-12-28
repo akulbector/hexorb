@@ -555,10 +555,13 @@ pub fn landmarks_in_box(
     }
 }
 
-fn ore_for_layer(layer: i32, h: u64) -> Block {
+fn ore_for_layer(layer: i32, h: u64, gen_version: u32) -> Block {
     let mut valid = [STONE; 8];
     let mut n = 0;
     for ore in crate::defs::ores::ORES {
+        if ore.block == crate::defs::blocks::SLAG_ORE && gen_version < 18 {
+            continue;
+        }
         if layer >= ore.min_k && layer <= ore.max_k && n < valid.len() {
             valid[n] = ore.block;
             n += 1;
