@@ -216,4 +216,34 @@ mod tests {
             g.close_pause();
         }
     }
+
+    #[test]
+    fn leaving_spectator_or_loading_inside_rock_moves_player_to_free_space() {
+        let mut g = Game::new(World::flat(Grid::new(PlanetSpec::new(40)), 50), GameOpts { smoke: true });
+        g.admin("/mode spectator");
+        g.player.body.y = 30.0;
+        assert!(g.player.body.overlaps(&g.realm.world, g.player.body.dir, g.player.body.tile, g.player.body.y));
+        g.admin("/mode survival");
+        assert!(!g.spectator);
+        assert!(
+            !g.player.body.overlaps(&g.realm.world, g.player.body.dir, g.player.body.tile, g.player.body.y),
+            "leaving spectator in deep rock must place player in free space"
+        );
+        g.admin("/mode spectator");
+        g.player.body.y = 28.0;
+        g.admin("/mode creative");
+        assert!(
+            !g.player.body.overlaps(&g.realm.world, g.player.body.dir, g.player.body.tile, g.player.body.y),
+            "leaving spectator into creative must place player in free space"
+        );
+        let mut st = g.save_state();
+        let buried = g.player.body.dir * g.realm.world.spec().radius(25.0);
+        st.player[0..3].copy_from_slice(&buried.to_array());
+        g.spectator = false;
+        g.apply_save_state(&st, false);
+        assert!(
+            !g.player.body.overlaps(&g.realm.world, g.player.body.dir, g.player.body.tile, g.player.body.y),
+            "loading a save trapped in rock must place player in free space"
+        );
+    }
 }

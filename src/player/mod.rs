@@ -336,28 +336,35 @@ impl Body {
         let origin_y = self.y;
         let base_k = origin_y.floor() as i32;
         let max_k = (world.spec().layers - 2).max(1);
-        let lo_k = (base_k - 2).max(1);
-        let hi_k = (base_k + 6).min(max_k);
-        let mut best: Option<(f32, Vec3, u32, f32)> = None;
-        for t in world.grid.ring(self.tile, 3) {
-            if !world.is_loaded(t) {
-                continue;
-            }
-            let cdir = world.grid.center(t);
-            let horiz = world.spec().blocks_between(origin_dir, cdir);
-            for k in lo_k..=hi_k {
-                for cand_y in [k as f32 + 0.01, k as f32 + 0.51] {
-                    let dy = cand_y - origin_y;
-                    let dist = horiz.hypot(dy);
-                    if best.is_some_and(|b| dist >= b.0) {
-                        continue;
-                    }
-                    if !self.overlaps(world, cdir, t, cand_y) {
-                        best = Some((dist, cdir, t, cand_y));
+        let search = |ring_r: usize, lo_k: i32, hi_k: i32| -> Option<(f32, Vec3, u32, f32)> {
+            let mut best: Option<(f32, Vec3, u32, f32)> = None;
+            for t in world.grid.ring(self.tile, ring_r) {
+                if !world.is_loaded(t) {
+                    continue;
+                }
+                let cdir = world.grid.center(t);
+                let horiz = world.spec().blocks_between(origin_dir, cdir);
+                for k in lo_k..=hi_k {
+                    for cand_y in [k as f32 + 0.01, k as f32 + 0.51] {
+                        let dy = cand_y - origin_y;
+                        let dist = horiz.hypot(dy);
+                        if best.is_some_and(|b| dist >= b.0) {
+                            continue;
+                        }
+                        if !self.overlaps(world, cdir, t, cand_y) {
+                            best = Some((dist, cdir, t, cand_y));
+                        }
                     }
                 }
             }
-        }
+            best
+        };
+        let best = search(3, (base_k - 2).max(1), (base_k + 6).min(max_k))
+            .or_else(|| search(6, 1, max_k))
+            .or_else(|| {
+                let top = (world.surface_height(self.tile) + 1).clamp(1, max_k) as f32 + 0.01;
+                Some((0.0, world.grid.center(self.tile), self.tile, top))
+            });
         if let Some((_, dir, tile, y)) = best {
             self.dir = dir;
             self.tile = tile;

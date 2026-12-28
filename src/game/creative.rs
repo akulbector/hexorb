@@ -30,6 +30,7 @@ impl Game {
         self.mouse_right = false;
         self.needs.bite = 0.;
         if !creative { self.player.flying = false; }
+        self.player.unstuck(&self.realm.world);
         self.say(if creative { "Creative" } else { "Survival" });
     }
 

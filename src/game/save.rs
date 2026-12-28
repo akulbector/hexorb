@@ -93,6 +93,9 @@ impl Game {
                     self.spawn = (dir.normalize(), s[3]);
                 }
             }
+            if !self.spectator {
+                self.player.unstuck(&self.realm.world);
+            }
             // A save made in mid-air (fly mode) must not drop the player to their death.
             let ground = self.realm.world.surface_height(self.player.body.tile) as f32;
             if self.player.body.y > ground + 3.0 {
