@@ -519,6 +519,7 @@ mod tests {
             ruins(&ctx, r, |s| occupied.extend(disk(RUIN_REACH).map(|p| s.tile(&ctx.lat, p))));
         }
         let mut seen_centres = HashSet::new();
+        let mut halls=0;
         let mut counts = [0usize; 6];
         for r in w.loaded_regions() {
             places(&ctx, r, |ps| {
@@ -546,9 +547,12 @@ mod tests {
                     }
                     PlaceKind::Vault => {
                         assert!(ps.site.floor >= 10 && ps.site.floor + 7 <= surf, "vault depth {} vs surf {surf}", ps.site.floor);
-                        assert_eq!(w.get(c, ps.site.floor + 1), NEST);
+                        let hall = (19..=26).contains(&ps.site.floor);
+                        halls+=usize::from(hall);
+                        assert_eq!(w.get(c, ps.site.floor + 1), if hall { CRATE } else { NEST });
+                        if hall { assert_eq!(w.get(c,ps.site.floor), HUSH_FELT); }
                         let crate_n = disk(2).filter(|&off| w.get(ps.tile(&ctx.lat, off), ps.site.floor + 1) == CRATE).count();
-                        assert_eq!(crate_n, 2, "vault must hold two crates");
+                        assert_eq!(crate_n, if hall {3} else {2});
                     }
                     PlaceKind::Wreck => {
                         let k = ps.site.floor;
@@ -590,7 +594,8 @@ mod tests {
         let total_nests: usize = w.loaded_regions().map(|r| w.region(r).unwrap().nests.len()).sum();
         let total_mines: usize = w.loaded_regions().map(|r| w.region(r).unwrap().mine_zones.len()).sum();
         assert!(total_crates >= counts.iter().sum::<usize>());
-        assert_eq!(total_nests, counts[PlaceKind::Vault as usize]);
+        assert!(halls>0);
+        assert_eq!(total_nests+halls, counts[PlaceKind::Vault as usize]);
         assert_eq!(total_mines, counts[PlaceKind::Mine as usize]);
     }
 
