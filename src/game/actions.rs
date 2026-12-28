@@ -26,7 +26,7 @@ pub(super) fn trace(world:&World,origin:Vec3,dir:Vec3,max:f32,hint:u32,sources:b
 
 /// How far along the ray the first solid block is. Thin blocks such as
 /// rails, plates, wire and plants do not hide what stands on them.
-fn solid_distance(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<f32> {
+pub(super) fn solid_distance(world: &World, origin: Vec3, dir: Vec3, max: f32, hint: u32) -> Option<f32> {
     trace_until(world, origin, dir, max, hint, |b, _| b.def().solid).map(|(_, _, d)| d)
 }
 

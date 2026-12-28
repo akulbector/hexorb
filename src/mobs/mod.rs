@@ -246,7 +246,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     let mut swim_vy: Option<f32> = None;
     let speed = if let Some(s) = m.ridden(dt, r[2]).or_else(|| m.leashed(ctx)).or_else(|| m.companion(ctx, bites)).or_else(|| m.warded(ctx)) {
         s
-    } else if def.behaviour==Behaviour::Chase && let Some(t)=m.state.waypoint {
+    } else if (def.behaviour==Behaviour::Chase || m.state.kind.raider()) && let Some(t)=m.state.waypoint {
         m.state.heading=toward(m.body.dir,ctx.world.grid.center(t));
         def.speed
     } else {match def.behaviour {

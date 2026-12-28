@@ -237,7 +237,7 @@ impl Game {
         }
     }
 
-    fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
+    pub(super) fn move_player(&mut self, input: &Input, dt: f32, guest: bool) {
         if self.step_riding_player(input, dt) || self.step_riding_cart(input, dt) || self.step_riding_mount(input, dt) {
             return;
         }

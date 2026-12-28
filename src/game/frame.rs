@@ -52,7 +52,7 @@ impl Game {
 
     /// The view and projection, the camera's position, its height above
     /// the ground as a share of the way to orbit, and the hollow uniform.
-    fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32, [f32; 4]) {
+    pub(super) fn camera(&self, aspect: f32) -> (Mat4, Vec3, f32, [f32; 4]) {
         let (eye, dir, up) = if self.orbit {
             let up = self.player.up();
             let eye = up * self.realm.world.spec().orbit_distance();

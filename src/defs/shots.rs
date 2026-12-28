@@ -86,6 +86,13 @@ shots! {
         fishes: false, name: "Burst flask", speed: 16., gravity: 0.85, lifetime: 4., damage: 0., knockback: 0.,
         size: 0.13, look: VEIL,
     };
+    // a slingraider's stone: slower and lighter than a player's, so it can
+    // be stepped away from and an armoured player can stand a few
+    9 RaiderStone ShotDef {
+        arrow: None, burn: false, glow: false,
+        fishes: false, name: "Raider stone", speed: 17., gravity: 0.45, lifetime: 4., damage: 3., knockback: 3.,
+        size: 0.08, look: PEBBLE,
+    };
 }
 
 pub fn check() -> Result<(), String> {

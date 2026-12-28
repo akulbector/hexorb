@@ -268,6 +268,12 @@ fn free_bed(w: &World, s: Site, slot: usize, present: [bool; 7], taken: (&HashSe
 }
 
 impl Courts {
+    /// The first tile on a walk from layer `y` of `start` to `goal`, if a
+    /// walk is found.
+    pub fn route_step(&mut self, w: &World, start: u32, y: i32, goal: u32) -> Option<u32> {
+        self.route.next(w, start, y, goal)
+    }
+
     /// Whether creature `id` fights in the current raid.
     pub fn in_raid(&self, id: u32) -> bool {
         self.raid.as_ref().is_some_and(|r| r.alive.contains(&id))
@@ -327,8 +333,11 @@ impl Courts {
         self.timer = INTERVAL;
         self.reserved.retain(|&tile| w.grid.center(tile).dot(sun) < 0.06);
         self.find_courts(w, players);
+        // Raiders in a raid are steered by `raid_ai`.
+        let raiding: Vec<u32> = self.raid.as_ref().map_or(Vec::new(), |r| r.alive.clone());
         for m in &mut m.list {
-            if m.state.kind.def().behaviour == crate::defs::creatures::Behaviour::Chase {
+            let chases = m.state.kind.def().behaviour == crate::defs::creatures::Behaviour::Chase || m.state.kind.raider();
+            if chases && !raiding.contains(&m.id) {
                 m.state.waypoint = None;
             }
         }
@@ -432,7 +441,9 @@ fn defend(w: &World, m: &mut Mobs, s: Site, target: Option<usize>) -> bool {
         alarm = true;
         if let Some((tile, dir, y)) = victim {
             let reach = w.spec().blocks_between(intruder.body.dir, dir);
-            intruder.state.waypoint = Some(tile);
+            if !intruder.state.kind.raider() {
+                intruder.state.waypoint = Some(tile);
+            }
             if reach < 1.3 && (y - intruder.body.y).abs() < 1.4 {
                 hit = Some(combat::Blow {
                     damage: intruder.state.kind.def().attack.damage,
@@ -442,7 +453,10 @@ fn defend(w: &World, m: &mut Mobs, s: Site, target: Option<usize>) -> bool {
             }
         }
         if armed && (focused || d < 10.) {
-            intruder.state.health -= if focused { 3.2 } else { 1.6 };
+            // Raiders wear iron, so the lamp burns them a quarter as much and
+            // a raid still has to be fought.
+            let share = if intruder.state.kind.raider() { 0.25 } else { 1.0 };
+            intruder.state.health -= share * if focused { 3.2 } else { 1.6 };
             intruder.state.hurt_flash = 0.14;
         }
     }

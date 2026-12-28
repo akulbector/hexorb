@@ -43,6 +43,10 @@ pub(super) struct Raid {
     pub prep: f32,
     /// Defender names ("" for host/solo, lowercase guest name for LAN guests).
     pub defenders: Vec<String>,
+    /// Seconds since the current wave came.
+    pub elapsed: f32,
+    /// What the host remembers about each raider's walk; not saved.
+    pub steer: HashMap<u32, super::raid_ai::Steer>,
 }
 
 impl Raid {
@@ -57,6 +61,8 @@ impl Raid {
             guest_remaining: 0,
             prep: 0.5,
             defenders: Vec::new(),
+            elapsed: 0.0,
+            steer: HashMap::new(),
         }
     }
 
@@ -84,7 +90,7 @@ pub(super) fn wave_count(omen: u8, lenses: u8, players: usize) -> u8 {
 /// Raider kinds spawned for `wave` (1-indexed) of `total_waves`.
 pub(super) fn wave_roster(wave: u8, total_waves: u8) -> Vec<Kind> {
     let reavers = (2 + wave / 2) as usize;
-    let slingers = (1 + wave / 2) as usize;
+    let slingers = (1 + wave.saturating_sub(1) / 2) as usize;
     let mut out = Vec::with_capacity(reavers + slingers + 1);
     for _ in 0..reavers {
         out.push(Kind::Hexreaver);
@@ -99,7 +105,7 @@ pub(super) fn wave_roster(wave: u8, total_waves: u8) -> Vec<Kind> {
 }
 
 /// Find a dry, open spawn tile `min_d..=max_d` steps around `origin`.
-fn spawn_spot(w: &World, origin: u32, min_d: usize, max_d: usize, seed: u64) -> Option<(u32, i32)> {
+pub(super) fn spawn_spot(w: &World, origin: u32, min_d: usize, max_d: usize, seed: u64) -> Option<(u32, i32)> {
     let ring = w.grid.ring(origin, max_d);
     let inner: HashSet<u32> = w.grid.ring(origin, min_d.saturating_sub(1)).into_iter().collect();
     let mut cands: Vec<(u32, i32)> = Vec::new();
@@ -306,16 +312,9 @@ impl Game {
                 }
             }
         }
-        // Prune defeated raiders and steer active raiders toward the court.
+        // Prune defeated raiders and steer the rest.
         raid.alive.retain(|&id| self.realm.mobs.index_of(id).is_some() || self.realm.parks_raider(id));
-        for &id in &raid.alive {
-            if let Some(i) = self.realm.mobs.index_of(id) {
-                let m = &mut self.realm.mobs.list[i];
-                if w.spec().blocks_between(m.body.dir, centre) > 8.0 {
-                    m.state.waypoint = Some(raid.court);
-                }
-            }
-        }
+        self.steer_raiders(&mut raid, dt);
         raid.guest_remaining = raid.alive.len().min(255) as u8;
         if !raid.alive.is_empty() {
             self.realm.courts.raid = Some(raid);
@@ -330,6 +329,7 @@ impl Game {
         if raid.prep <= 0.0 {
             raid.wave += 1;
             raid.prep = WAVE_PREP_SECS;
+            raid.elapsed = 0.0;
             let roster = wave_roster(raid.wave, raid.total_waves);
             raid.wave_total = roster.len() as u8;
             for (idx, kind) in roster.into_iter().enumerate() {
@@ -452,10 +452,11 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    fn court_game() -> (Game, u32) {
+    /// A Small world with the player standing in a court at noon.
+    pub(in crate::game) fn court_game() -> (Game, u32) {
         let mut g = Game::new(World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4), GameOpts { smoke: true });
         let s = g.realm.world.loaded_regions().find_map(|r| g.realm.world.region(r)?.sites.first().copied()).unwrap();
         let t = s.tile(&g.realm.world.grid.lat, (0, 0));

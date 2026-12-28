@@ -48,6 +48,7 @@ mod lan;
 mod maps;
 mod overlays;
 mod raid;
+mod raid_ai;
 mod save;
 mod signal;
 mod storage;
