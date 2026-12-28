@@ -399,6 +399,7 @@ impl Game {
             return;
         }
         const N: usize = crate::net::MAX_PLAYERS;
+        self.check_nights();
         let mut bodies = [&self.player.body; N];
         let mut homes = [self.spawn.0; N + hearth::WARDS];
         let mut safe = [self.safe; N];

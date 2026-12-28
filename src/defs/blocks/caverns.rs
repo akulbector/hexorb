@@ -24,3 +24,5 @@ pub(super) const CHOIR_CRYSTAL: BlockDef = stone("Choir crystal", items::CHOIR_C
 pub(super) const HUSH_FELT: BlockDef = BlockDef { tick: SLOW, sound: Sound::Soft,
     ..stone("Hush felt", items::HUSH_FELT, [0.05, 0.1, 0.16], 0) };
 pub(super) const HUSH_FROND: BlockDef = sprig("Hush frond", items::HUSH_FROND, [0.14, 0.35, 0.38], 1);
+
+pub(super) const PITSTONE: BlockDef = stone("Pitstone",items::STONE,[0.39,0.36,0.31],0);

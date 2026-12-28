@@ -216,60 +216,9 @@ const PLAIN: ItemDef = ItemDef {
     cleaves: false,
 };
 
-const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
-    ItemDef { name, ammo: Some(shot), off_hand: true, model: Model::Chunk(tint),
-        sprite: Some(sp::sprite(&sp::ARROW, sp::TACK_PAL, tint)), ..PLAIN }
-}
-
-const fn block_item(name: &'static str, b: Block) -> ItemDef {
-    ItemDef { name, places: Some(b), ..PLAIN }
-}
-
-const fn tool(name: &'static str, model: Model, class: ToolClass, tier: u8, speeds: &'static [(ToolClass, f32)], damage: f32, durability: u16) -> ItemDef {
-    ItemDef { name, tool: Some(Tool { class, tier, speeds }), damage, max_stack: 1, durability, model, sprite: tool_sprite(model, class), ..PLAIN }
-}
-
-/// The picture of a digging tool: its class decides the shape and the
-/// colour of its model's head the tint.
-const fn tool_sprite(model: Model, class: ToolClass) -> Option<Sprite> {
-    let colour = match model {
-        Model::Pick(c) | Model::Shovel(c) | Model::Axe(c) => c,
-        _ => return None,
-    };
-    let grid = match class {
-        ToolClass::Pick => &sp::PICK,
-        ToolClass::Shovel => &sp::SHOVEL,
-        ToolClass::Axe => &sp::AXE,
-        ToolClass::Hoe => &sp::HOE,
-        _ => return None,
-    };
-    Some(sp::tinted(grid, colour))
-}
-
-const fn sword(name: &'static str, colour: [f32; 3], tier: u8, damage: f32, durability: u16, knockback: f32) -> ItemDef {
-    ItemDef {
-        name,
-        tool: Some(Tool { class: ToolClass::Sword, tier, speeds: &[] }),
-        damage,
-        attack_cooldown: 0.45,
-        knockback,
-        max_stack: 1,
-        durability,
-        model: Model::Sword(colour),
-        sprite: Some(sp::sprite(&sp::SWORD, sp::SWORD_PAL, colour)),
-        ..PLAIN
-    }
-}
-
-const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3], look: Material, defence: f32, durability: u16) -> ItemDef {
-    let grid = match slot {
-        Head => &sp::HELMET,
-        Body => &sp::CHESTPLATE,
-        Legs => &sp::LEGGINGS,
-        Feet => &sp::BOOTS,
-    };
-    ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), sprite: Some(sp::tinted(grid, colour)), wear: Some(Wear { slot, defence, look, breath: 0.0 }), ..PLAIN }
-}
+mod tools;
+mod wildlife;
+use tools::*;
 
 /// Defines a constant per item and the `ITEMS` table in id order, like
 /// `blocks!` in blocks.rs.
@@ -786,6 +735,23 @@ items! {
     494 CALL_LIMECRAWLER call("Limecrawler callstone", Kind::Limecrawler);
     495 CALL_CHIMEWING call("Chimewing callstone", Kind::Chimewing);
     496 CALL_STILLJAW call("Stilljaw callstone", Kind::Stilljaw);
+    497 CALL_VEILHOOK call("Veilhook callstone", Kind::Veilhook);
+    498 CALL_CRAGCLASP call("Cragclasp callstone", Kind::Cragclasp);
+    499 CALL_SANDFIN call("Sandfin callstone", Kind::Sandfin);
+    500 CALL_PITMOTE call("Pitmote callstone", Kind::Pitmote);
+    501 CALL_FOLDBAT call("Foldbat callstone", Kind::Foldbat);
+    502 CALL_REEDFROG call("Reedfrog callstone", Kind::Reedfrog);
+    503 CALL_WICKFLY call("Wickfly callstone", Kind::Wickfly);
+    504 CALL_PETALWING call("Petalwing callstone", Kind::Petalwing);
+    505 NIGHT_PLUME wildlife::part("Night plume", &sp::QUILL, [0.6,0.4,1.]);
+    506 CLASP_THREAD wildlife::part("Clasp thread", &sp::SPOOL, [0.73,0.86,0.74]);
+    507 OCHRE_SCALE wildlife::part("Ochre scale", &sp::SHARD, [1.,0.56,0.19]);
+    508 PIT_TOOTH wildlife::part("Pit tooth", &sp::SHARD, [0.97,0.9,0.68]);
+    509 FOLD_HIDE wildlife::part("Fold hide", &sp::HIDE, [0.4,0.29,0.42]);
+    510 REED_JELLY wildlife::part("Reed jelly", &sp::DROP, [0.46,0.92,0.33]);
+    511 WICK_DROP wildlife::part("Wick drop", &sp::GLOW, [1.,0.89,0.17]);
+    512 PETAL_DUST wildlife::part("Petal dust", &sp::GLOW, [0.99,0.36,0.67]);
+    513 PITSTONE block_item("Pitstone", blocks::PITSTONE);
 }
 
 mod goods;

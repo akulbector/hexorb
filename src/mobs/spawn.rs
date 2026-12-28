@@ -119,6 +119,9 @@ impl Mobs {
         let local = underground.then(|| cave_floor(world, t, player.y as i32))
             .flatten().and_then(|y| world::caverns::resident(world.get(t, y as i32 - 1)))
             .filter(|_| self.rand() < 0.62);
+        let local=local.or_else(|| if deep { None } else {
+            wildlife::choose(world.biome(t),underground,dir.dot(sun)< -0.05,self.sleepless.iter().any(|v| *v),self.rand())
+        });
         let hostile = if let Some(kind) = local { kind.hostile() } else if deep { self.rand() < DEEP_HOSTILE } else { dir.dot(sun) < -0.05 || underground };
         let (cap, room) = if hostile {
             let max_h = if in_mine { MAX_HOSTILE + 2 } else { MAX_HOSTILE };
@@ -158,7 +161,11 @@ impl Mobs {
         let spots = std::iter::once(t).chain(world.grid.neighbors(t));
         let level = spots.filter_map(|s| floor(s).filter(|f| (f - y).abs() < 1.5).map(|f| (s, f)));
         for (spot, at) in level.take(n).collect::<Vec<_>>() {
-            self.spawn(world, kind, world.grid.center(spot), at);
+            let y=if kind==Kind::Cragclasp {
+                let Some(roof)=(at as i32+2..at as i32+10).find(|&k| world.get(spot,k).is_solid()) else {continue};
+                roof as f32-kind.def().height-0.01
+            } else {at};
+            self.spawn(world, kind, world.grid.center(spot), y);
         }
     }
 

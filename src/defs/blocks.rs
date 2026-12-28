@@ -597,6 +597,7 @@ blocks! {
     245 CHOIR_CRYSTAL caverns::CHOIR_CRYSTAL;
     246 HUSH_FELT caverns::HUSH_FELT;
     247 HUSH_FROND caverns::HUSH_FROND;
+    248 PITSTONE caverns::PITSTONE;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

@@ -51,6 +51,7 @@ impl Mobs {
     pub fn mesh_into(&self, world: &World, time: f32, out: &mut Vec<Vertex>) {
         out.clear();
         for m in &self.list {
+            if self.hide_hook && m.state.kind==super::Kind::Veilhook { continue; }
             mob_boxes(world, time, m, out);
         }
     }

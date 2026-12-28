@@ -11,6 +11,7 @@ mod experience;
 mod signs;
 mod riding;
 mod chat;
+mod wildlife;
 pub(crate) mod rules;
 mod palette;
 mod calls;
@@ -269,6 +270,7 @@ struct Game {
     safe: f32,
     /// no hostile creatures spawn before this time of a new world
     first_day_end: f32,
+    nights: HashMap<String,(u8,bool)>,
     /// the crafting screen closed by itself; take the mouse back
     regrab: bool,
     /// an in-world interaction opened a screen; free the mouse
@@ -491,6 +493,7 @@ impl Game {
             deaths: 0,
             safe: 0.0,
             first_day_end: time + DAY_LENGTH,
+            nights: HashMap::new(),
             regrab: false,
             ungrab: false,
             kills: 0,

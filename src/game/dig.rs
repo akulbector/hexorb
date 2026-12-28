@@ -22,6 +22,7 @@ impl Game {
         }
         let fill = if b.def().submerged && self.realm.world.touches_water(t, k) { world::WATER } else { AIR };
         self.change_block(t, k, fill);
+        if !self.role.is_guest() { self.release_swarm(b,t,k); }
         if b == crate::defs::blocks::WELLSTONE && !self.role.is_guest() {
             self.well_stone_broken(cell);
         }

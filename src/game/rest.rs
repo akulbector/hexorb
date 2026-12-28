@@ -213,6 +213,7 @@ impl Game {
         }
         if let Some(t) = next_morning(self.time, &ups[..n]) {
             self.time = t;
+            self.nights.clear();
             self.wake();
             if self.realm.weather.wet > 0.0 || self.realm.weather.storm > 0.0 || self.realm.weather.target > 0.0 {
                 self.realm.weather.clear_storm();

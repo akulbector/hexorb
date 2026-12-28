@@ -6,6 +6,7 @@ use crate::sound::Sfx;
 
 mod bee;
 mod caverns;
+mod wildlife;
 mod folk;
 mod raiders;
 mod sea;
@@ -706,6 +707,14 @@ creatures! {
     41 Limecrawler caverns::LIMECRAWLER;
     42 Chimewing caverns::CHIMEWING;
     43 Stilljaw caverns::STILLJAW;
+    44 Veilhook wildlife::VEILHOOK;
+    45 Cragclasp wildlife::CRAGCLASP;
+    46 Sandfin wildlife::SANDFIN;
+    47 Pitmote wildlife::PITMOTE;
+    48 Foldbat wildlife::FOLDBAT;
+    49 Reedfrog wildlife::REEDFROG;
+    50 Wickfly wildlife::WICKFLY;
+    51 Petalwing wildlife::PETALWING;
 }
 
 /// The burst tonic a murkbrewer throws.

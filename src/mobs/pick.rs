@@ -60,6 +60,7 @@ impl Mobs {
         let spec = world.spec();
         let mut seen: Option<(usize, f32)> = None;
         for (i, m) in self.list.iter().enumerate() {
+            if self.hide_hook && m.state.kind==super::Kind::Veilhook { continue; }
             // Skip creatures that cannot be within reach before building their boxes.
             let centre = m.body.world_at(spec, m.body.height * 0.5);
             let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);

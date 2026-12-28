@@ -34,6 +34,7 @@ pub struct Entity<T> {
 pub type Mob = Entity<Creature>;
 pub struct Creature {
     pub effects: crate::effects::Effects,
+    burrow: f32,
     pub waypoint:Option<u32>,
     pub herd:Herd,
     pub bond: Bond,
@@ -159,6 +160,8 @@ pub struct Mobs {
     pub list: Vec<Mob>,
     spawn_timer: f32,
     pub spawn_rate: f32,
+    pub sleepless: [bool; crate::net::MAX_PLAYERS],
+    pub hide_hook: bool,
     nest_timer: f32,
     rng: u64,
     next_id: u32,
@@ -197,6 +200,7 @@ fn kin_near(spec: &PlanetSpec, places: &[(Kind, Vec3)], i: usize) -> Option<Vec3
 }
 
 struct StepCtx<'a> {
+    sleepless: &'a [bool],
     vibrations: &'a [(Vec3, f32)],
     ignore_players: bool,
     keys: &'a [OwnerKey],
@@ -224,6 +228,7 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
     let (mut target, mut dist) = (0usize, f32::MAX);
     let mut prey: Option<(usize, f32)> = None;
     for (j, p) in ctx.players.iter().enumerate() {
+        if m.state.kind==Kind::Veilhook && !ctx.sleepless[j] { continue; }
         let d = ctx.world.spec().blocks_between(m.body.dir, p.dir);
         if d < dist {
             target = j;
@@ -295,7 +300,8 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
             events.push(m.cry(ctx.world.spec(), Cry::Call));
         }
     }
-    ai::advance_with_vy(m, ctx.world, speed, swim_vy, dt);
+    let (speed,vy) = wildlife::motion(m,ctx.world,dist,speed,swim_vy,dt);
+    if m.state.burrow==0. || m.state.burrow>=2.5 { ai::advance_with_vy(m, ctx.world, speed, vy, dt); }
     if !def.swims && m.state.effects.level(crate::effects::Effect::Gills) == 0. && m.body.in_water && m.body.fluid_depth>=m.body.height {
         m.state.health-=dt*1.5;
     }
@@ -393,6 +399,7 @@ impl Mobs {
             list: Vec::new(),
             spawn_timer: 0.0,
             spawn_rate: 1.,
+            sleepless: [false; crate::net::MAX_PLAYERS], hide_hook:false,
             nest_timer: 0.0,
             rng: seed | 1,
             next_id: 1,
@@ -426,6 +433,7 @@ impl Mobs {
             id,
             body,
             state: Creature {
+                burrow: 0.,
                 effects: Default::default(),
                 herd:Default::default(),
                 bond: Bond { gait: (splitmix(self.rng ^ id as u64) >> 56) as u8, ..Default::default() },
@@ -462,6 +470,7 @@ impl Mobs {
             id: m.id,
             body,
             state: Creature {
+                burrow: 0.,
                 effects: Default::default(),
                 herd:Default::default(),
                 bond: Bond::default(),
@@ -550,7 +559,8 @@ impl Mobs {
         let (held, keys, ids) = (self.held, self.keys, self.ids);
         self.settle_mounts(&ids[..players.len()], &keys[..players.len()]);
         let vibrations = std::mem::take(&mut self.vibrations);
-        let ctx = StepCtx { vibrations: &vibrations, ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, foul: self.foul, dt };
+        let sleepless=self.sleepless;
+        let ctx = StepCtx { sleepless:&sleepless, vibrations: &vibrations, ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, foul: self.foul, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             let before = events.len();
@@ -654,6 +664,7 @@ mod deep;
 mod lob;
 mod plod;
 mod spawn;
+mod wildlife;
 mod swim;
 pub use figure::{mesh_player_into, mesh_rider_into, mesh_stand_into, ray_hits_figure, stance, stand_posture, Outfit, Posture, STAND_BASE};
 #[cfg(test)]

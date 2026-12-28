@@ -139,7 +139,12 @@ impl Game {
             if self.sim_steps.is_multiple_of(30) && let Some(body)=&c.body && !self.realm.courts.records.is_empty(){
                 c.conn.send(&Msg::Courts(self.realm.courts.encode(Some((&c.name.to_lowercase(),body,&self.realm.world)))));
             }
-            c.conn.send(&snap);
+            let rested=!self.creative && self.nights.get(&c.name).is_none_or(|&(n,dark)| n<3 || !dark);
+            if rested && let Msg::Snapshot{entities,..}=&snap && entities.iter().any(|e| e.kind==Kind::Veilhook.net_kind()) {
+                let mut filtered=snap.clone();
+                if let Msg::Snapshot{entities,..}=&mut filtered { entities.retain(|e| e.kind!=Kind::Veilhook.net_kind()); }
+                c.conn.send(&filtered);
+            } else { c.conn.send(&snap); }
             c.conn.flush();
         }
     }

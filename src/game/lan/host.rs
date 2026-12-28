@@ -642,6 +642,7 @@ impl Game {
             }
             if bb == world::AIR {
                 self.guest_broke((t, k), cur);
+                self.release_swarm(cb,t,k);
             }
         } else if let Some(d) = &mut self.realm.world.net_dirty {
             // tell the guest what is really there

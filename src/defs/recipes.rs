@@ -54,6 +54,14 @@ const fn sword(m: Item, out: Item) -> Recipe {
 }
 
 const HAND_AND_KILN: &[Recipe] = &[
+    mix([NIGHT_PLUME,E,E,E,E,E,E], (FEATHER,1)),
+    mix([CLASP_THREAD,E,E,E,E,E,E], (ROPE,1)),
+    mix([OCHRE_SCALE,E,E,E,E,E,E], (LEATHER,1)),
+    mix([PIT_TOOTH,E,E,E,E,E,E], (SHARD,1)),
+    mix([FOLD_HIDE,E,E,E,E,E,E], (LEATHER,1)),
+    mix([REED_JELLY,E,E,E,E,E,E], (POD,1)),
+    mix([WICK_DROP,E,E,E,E,E,E], (GLIMMER,1)),
+    mix([PETAL_DUST,E,E,E,E,E,E], (SUNPETAL,1)),
     mix([LOG, E, E, E, E, E, E], (PLANKS, 4)),
     mix([PLANKS, PLANKS, E, E, E, E, E], (STICK, 4)),
     pick(PLANKS, WOOD_PICK),

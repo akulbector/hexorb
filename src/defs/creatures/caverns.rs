@@ -1,6 +1,6 @@
 use super::*;
 
-const fn denizen(name: &'static str, model: &'static [Part], drops: &'static [(Item, u16, f32)]) -> CreatureDef {
+pub(super) const fn denizen(name: &'static str, model: &'static [Part], drops: &'static [(Item, u16, f32)]) -> CreatureDef {
     CreatureDef {
         name, model, drops, mount: None, tame: None, swims: true, farm: None, trade: None,
         half_width: 0.25, height: 0.5, health: 6., speed: 1.6, behaviour: Behaviour::Wander,

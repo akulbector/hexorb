@@ -85,6 +85,10 @@ impl Terrain {
         let sample = self.caves.carve_column(d, eff_h, cave_max_k, col);
         if gen_version >= 15 && sample != 0 {
             caverns::dress(col, sb, sample as usize, eff_h, d);
+            if gen_version >= 16 && d.z.to_bits().is_multiple_of(23) {
+                let k=sample as usize;
+                if k>1 && col[k-2].block()==STONE { col[k-2]=PITSTONE.into(); }
+            }
         }
         sample
     }
