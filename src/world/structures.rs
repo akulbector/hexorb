@@ -42,6 +42,14 @@ impl Site {
         self.tile(lat, rotate((self.span() + q, r), arm))
     }
     pub fn meeting(self,lat:&Lattice,arm:u8)->u32 {self.tile(lat,rotate((1,0),arm))}
+    /// The arm whose house has a Steeper and a flask steeper in place of
+    /// the dye vat and the bloom dyer. Half the courts of worlds made by
+    /// generator version 14 or later have one.
+    pub fn steeper_arm(self, seed: u64, gen_version: u32) -> Option<u8> {
+        let Pt { f, i, j } = self.origin;
+        let hash = crate::noise::splitmix(seed ^ 0x57EE_9E72 ^ (u64::from(i) << 32 | u64::from(j)) ^ u64::from(f) << 58);
+        (gen_version >= 14 && hash.is_multiple_of(2)).then_some(4)
+    }
     fn span(self) -> i32 {
         6 + (self.origin.f % 3) as i32
     }
@@ -324,7 +332,8 @@ impl Builder<'_> {
             self.put(rotate((site.span(), -1), arm), h + 1, BED);
         }
 
-        self.put(rotate((site.span(), 1), arm), h + 1, STATIONS[arm as usize]);
+        let station = if site.steeper_arm(self.ctx.seed, self.ctx.gen_version) == Some(arm) { STEEPER } else { STATIONS[arm as usize] };
+        self.put(rotate((site.span(), 1), arm), h + 1, station);
         self.put(a, h + 6, if arm.is_multiple_of(2) { LANTERN } else { roof });
     }
     fn put(&mut self, p: Hex, k: i32, b: Block) {

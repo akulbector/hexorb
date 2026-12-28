@@ -665,6 +665,7 @@ creatures! {
     30 TideRunner sea::TIDE_RUNNER;
     31 TrenchMaw sea::TRENCH_MAW;
     32 Bee bee::ROW;
+    33 FlaskSteeper folk::FLASK_STEEPER;
 }
 
 pub fn check() -> Result<(), String> {

@@ -57,7 +57,8 @@ const MAGIC_V3: &[u8; 8] = b"HEXW0003";
 /// Version 11 adds the outer observatory and archive in Hollowheart.
 /// Version 12 adds underwater sea biomes, flora, coral reefs, deep vents and ice floes.
 /// Version 13 hangs wild hives in some trees of Hex Meadow and Ochre Scrub.
-pub const GENERATOR_VERSION: u32 = 13;
+/// Version 14 gives half the courts a Steeper in place of a dye vat.
+pub const GENERATOR_VERSION: u32 = 14;
 /// Oldest generator whose saved edits still fit the current terrain. Version
 /// 3 moved only a few trees and veins, version 5 only adds small ruins and
 /// versions 6 and 10 change only the core and add a realm, so edits from

@@ -695,6 +695,7 @@ items! {
     410 GEAR_STAND display::GEAR_STAND;
     411 BLOOM_POT display::BLOOM_POT;
     412 COMPOST_BIN pictured(block_item("Compost bin", blocks::COMPOST_BIN), sp::drawn(&sp::COMPOST_BIN, sp::COMPOST_BIN_PAL));
+    413 CALL_FLASK_STEEPER call("Flask steeper callstone", Kind::FlaskSteeper);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
@@ -708,4 +709,13 @@ pub const GOODS: [(Item, Item); 6] = [
     (RAW_MEAT, FOG_ROLL),
     (SUNPETAL, PETAL_CAP),
     (RAW_COPPER, FORK_AXE),
+];
+
+/// What a flask steeper takes as its work material and the tonic it sells
+/// for it. Each steeper keeps to one row, picked by its id
+/// (`game::barter`).
+pub const STEEPED: [(Item, Item); 3] = [
+    (SKYBELL, tonics::plain(crate::effects::Effect::Pace)),
+    (ROOT, tonics::plain(crate::effects::Effect::Mend)),
+    (CINDER, tonics::plain(crate::effects::Effect::Might)),
 ];

@@ -317,7 +317,7 @@ mod tests {
                     progress = true;
                 }
             }
-            for (want,give) in GOODS {
+            for &(want,give) in GOODS.iter().chain(&STEEPED) {
                 if have.contains(&want) {progress |= have.insert(give);}
             }
             // the lens deal takes glimmer; once the lens is built, bells cost corestone (barter.rs)

@@ -55,6 +55,15 @@ impl Quote {
     }
 }
 
+/// The work material a resident of `kind` with entity id `id` takes and
+/// what it gives for it.
+fn wares(kind: Kind, id: u32) -> Option<(Item, Item)> {
+    if kind == Kind::FlaskSteeper {
+        return Some(STEEPED[id as usize % STEEPED.len()]);
+    }
+    GOODS.get(JOBS.iter().position(|&k| k == kind)?).copied()
+}
+
 impl Court {
     pub fn score(&self, name: &str) -> i8 {
         self.standing.get(name).copied().unwrap_or(0)
@@ -64,8 +73,16 @@ impl Court {
         self.standing.insert(name.to_owned(), score);
     }
 
-    pub fn quote(&self, d: Deal, name: &str) -> Option<Quote> {
-        let job = self.people.iter().position(|&id| id != 0 && id == d.id)? % 6;
+    /// The house of resident `id`, which keeps its stock. A grown child
+    /// shares the first house.
+    fn house(&self, id: u32) -> Option<usize> {
+        self.people.iter().position(|&p| p != 0 && p == id).map(|slot| slot % 6)
+    }
+
+    /// The price of deal `d` with this court's resident of `kind`.
+    pub fn quote(&self, d: Deal, kind: Kind, name: &str) -> Option<Quote> {
+        let house = self.house(d.id)?;
+        let (material, offer) = wares(kind, d.id)?;
         // once the lens is built, the lens makers cast bells for wells
         if d.row == 3 && self.lenses >= 3 {
             return Some(Quote { want: CORESTONE, need: 2, offer: DELVING_BELL, left: 1 });
@@ -78,8 +95,7 @@ impl Court {
                 left: 3 - self.lenses,
             });
         }
-        let (material, offer) = GOODS[job];
-        let left = self.stock[job];
+        let left = self.stock[house];
         let (want, base) = match d.row {
             0 => (material, 4),
             1 => (self.biome.def().fish, 3),
@@ -97,8 +113,8 @@ impl Court {
         })
     }
 
-    fn exchange(&mut self, inv: &mut Inventory, d: Deal, name: &str) -> bool {
-        let Some(q) = self.quote(d, name) else {
+    fn exchange(&mut self, inv: &mut Inventory, d: Deal, kind: Kind, name: &str) -> bool {
+        let Some(q) = self.quote(d, kind, name) else {
             return false;
         };
         if !q.fair(d.give) {
@@ -119,7 +135,7 @@ impl Court {
             *inv = next;
             return true;
         }
-        let Some(job) = GOODS.iter().position(|&(_, reward)| reward == q.offer) else {
+        let Some(house) = self.house(d.id) else {
             return false;
         };
         self.reward(
@@ -130,7 +146,7 @@ impl Court {
                 1
             },
         );
-        self.stock[job] -= 1;
+        self.stock[house] -= 1;
         if q.want.def().nutrition > 0 {
             self.food = self.food.saturating_add(d.give)
         }
@@ -153,9 +169,8 @@ impl realm::Realm {
     // Offer the job's goods at the starting price for creative practice.
     pub(super) fn practice_stall(&self, id: u32) -> Option<Court> {
         let actor = &self.mobs.list[self.mobs.index_of(id)?];
-        let job = JOBS.iter().position(|&kind| kind == actor.state.kind)?;
         let mut people = [0; 7];
-        people[job] = id;
+        people[0] = id;
         Some(Court {
             people, biome: self.world.biome(actor.body.tile), lenses: 3, stock: [4; 6],
             standing: HashMap::new(), restock: 0., food: 3, growth: 0.,
@@ -183,14 +198,15 @@ impl realm::Realm {
         {
             return false;
         }
+        let kind = actor.state.kind;
         let Some(t) = self.courts.merchant(d.id) else {
-            return creative && self.practice_stall(d.id).is_some_and(|mut c| c.exchange(inv, d, name));
+            return creative && self.practice_stall(d.id).is_some_and(|mut c| c.exchange(inv, d, kind, name));
         };
         let Some(c) = self.courts.records.get_mut(&t) else {
             return false;
         };
         let lenses = c.lenses;
-        if !c.exchange(inv, d, name) {
+        if !c.exchange(inv, d, kind, name) {
             return false;
         }
         self.motes.give(p.world_at(self.world.spec(),0.7),experience::Source::Trade);
@@ -227,9 +243,10 @@ impl Game {
     /// The quote of deal `d` at its court, or at a practice stall in creative.
     pub(super) fn deal_quote(&self, d: Deal) -> Option<Quote> {
         let courts = &self.realm.courts;
+        let kind = self.realm.mobs.list[self.realm.mobs.index_of(d.id)?].state.kind;
         match courts.merchant(d.id).and_then(|t| courts.records.get(&t)) {
-            Some(c) => c.quote(d, ""),
-            None if self.creative => self.realm.practice_stall(d.id)?.quote(d, ""),
+            Some(c) => c.quote(d, kind, ""),
+            None if self.creative => self.realm.practice_stall(d.id)?.quote(d, kind, ""),
             None => None,
         }
     }
@@ -324,6 +341,7 @@ impl Courts {
                     | world::LENS
                     | world::DYE
                     | world::RACK
+                    | world::STEEPER
             ) {
                 c.reward(name, -2);
             }
@@ -460,17 +478,18 @@ mod tests {
             give: 2,
         };
         for _ in 0..3 {
-            assert!(c.exchange(&mut supplies, lens, ""));
+            assert!(c.exchange(&mut supplies, lens, JOBS[0], ""));
         }
-        assert!(!c.exchange(&mut supplies, lens, ""));
+        assert!(!c.exchange(&mut supplies, lens, JOBS[0], ""));
         assert_eq!(c.lenses, 3);
-        assert_eq!(c.quote(lens, "").unwrap().offer, DELVING_BELL, "a built lens turns the deal to bells");
+        assert_eq!(c.quote(lens, JOBS[0], "").unwrap().offer, DELVING_BELL, "a built lens turns the deal to bells");
         supplies.add(CORESTONE, 4);
         for _ in 0..2 {
-            assert!(c.exchange(&mut supplies, lens, ""));
+            assert!(c.exchange(&mut supplies, lens, JOBS[0], ""));
         }
         assert_eq!((supplies.count(DELVING_BELL), supplies.count(CORESTONE), c.lenses), (2, 0, 3));
         for id in 1..=6 {
+            let kind = JOBS[id as usize - 1];
             c.standing.clear();
             c.reward("visitor", -6);
             let sample = Deal {
@@ -478,30 +497,70 @@ mod tests {
                 row: 0,
                 give: 4,
             };
-            assert!(!c.quote(sample, "visitor").unwrap().fair(4));
-            assert!(c.quote(sample, "").unwrap().fair(4));
+            assert!(!c.quote(sample, kind, "visitor").unwrap().fair(4));
+            assert!(c.quote(sample, kind, "").unwrap().fair(4));
             c.reward("friend", 6);
-            assert!(c.quote(sample, "friend").unwrap().fair(3));
+            assert!(c.quote(sample, kind, "friend").unwrap().fair(3));
             let mut inv = Inventory::new();
             let mut d = Deal {
                 id,
                 row: 0,
                 give: 1,
             };
-            let q = c.quote(d, "").unwrap();
+            let q = c.quote(d, kind, "").unwrap();
             inv.add(q.want, 12);
-            assert!(!c.exchange(&mut inv, d, ""));
+            assert!(!c.exchange(&mut inv, d, kind, ""));
             assert_eq!(inv.count(q.want), 12);
             d.give = q.need;
-            assert!(c.exchange(&mut inv, d, ""));
+            assert!(c.exchange(&mut inv, d, kind, ""));
             assert_eq!(inv.count(q.offer), 1);
-            assert!(c.quote(d, "").unwrap().need > q.need);
+            assert!(c.quote(d, kind, "").unwrap().need > q.need);
             d.row = 2;
             c.food = 0;
-            let hungry = c.quote(d, "").unwrap();
+            let hungry = c.quote(d, kind, "").unwrap();
             c.food = 9;
-            assert!(c.quote(d, "").unwrap().need > hungry.need);
+            assert!(c.quote(d, kind, "").unwrap().need > hungry.need);
         }
+    }
+
+    #[test]
+    fn a_flask_steeper_sells_a_plain_tonic_for_its_ingredient_fish_or_bread() {
+        let mut c = Court {
+            lenses: 0,
+            standing: HashMap::new(),
+            people: [1, 2, 3, 4, 5, 6, 0],
+            food: 3,
+            growth: 0.,
+            restock: 0.,
+            stock: [4; 6],
+            biome: world::biomes::MEADOW,
+        };
+        let mut sold = Vec::new();
+        for id in 20..23 {
+            c.people[4] = id;
+            c.stock = [4; 6];
+            c.standing.clear();
+            let (ingredient, tonic) = STEEPED[id as usize % STEEPED.len()];
+            let d = Deal { id, row: 0, give: 4 };
+            let q = c.quote(d, Kind::FlaskSteeper, "").unwrap();
+            assert_eq!((q.want, q.need, q.offer, q.left), (ingredient, 4, tonic, 4));
+            let mut inv = Inventory::new();
+            inv.add(ingredient, 4);
+            assert!(!c.exchange(&mut inv, Deal { give: 3, ..d }, Kind::FlaskSteeper, ""), "three is below the price");
+            assert!(c.exchange(&mut inv, d, Kind::FlaskSteeper, ""));
+            assert_eq!((inv.count(ingredient), inv.count(tonic)), (0, 1));
+            assert_eq!(c.stock[4], 3, "one dot fewer under the tonic");
+            assert!(c.quote(d, Kind::FlaskSteeper, "").unwrap().need > q.need, "scarcity raises the price");
+            for row in [1, 2] {
+                assert_eq!(c.quote(Deal { row, ..d }, Kind::FlaskSteeper, "").unwrap().offer, tonic, "fish and bread buy it too");
+            }
+            sold.push(tonic.name());
+        }
+        sold.sort();
+        assert_eq!(sold, ["Force tonic", "Renewal tonic", "Stride tonic"]);
+        assert!(STEEPED.iter().all(|&(ingredient, tonic)| tonic.def().tonic.is_some_and(|t| t.rank == 0 && !t.thrown)
+            && crate::defs::items::tonics::BREWS.iter().any(|b| b.ingredient == ingredient && b.base == WATER_FLASK)),
+            "each steeper takes the Steeper ingredient of a plain tonic it sells");
     }
 
     #[test]

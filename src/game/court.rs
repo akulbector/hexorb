@@ -37,9 +37,11 @@ impl Court {
             food: 3,
             growth: 0.,
         };
-        for (i, &kind) in JOBS.iter().enumerate() {
-            let t = s.spoke(&w.grid.lat, i as u8, 0, 0);
-            town.people[i] = spawn(w, m, kind, t, floor(w, t, s.floor) + 1, false);
+        let steeper = s.steeper_arm(w.seed, w.gen_version);
+        for arm in 0..6 {
+            let kind = if steeper == Some(arm) { Kind::FlaskSteeper } else { JOBS[arm as usize] };
+            let t = s.spoke(&w.grid.lat, arm, 0, 0);
+            town.people[arm as usize] = spawn(w, m, kind, t, floor(w, t, s.floor) + 1, false);
         }
         for p in [(4, 4), (5, 4)] {
             spawn(
@@ -533,6 +535,31 @@ mod tests {
         assert!(sun.dot(centre) < 0. && sun.dot(bed) > 0.);
         run(&mut w, &mut courts, &mut mobs, &p, sun, 30);
         assert!(!mobs.list[mobs.index_of(id).unwrap()].asleep());
+    }
+
+    #[test]
+    fn half_the_new_courts_house_a_flask_steeper_beside_a_steeper() {
+        let mut w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let sites: Vec<Site> = w.loaded_regions().flat_map(|r| w.region(r).unwrap().sites.clone()).collect();
+        let mut m = Mobs::new(7);
+        let mut st = storage::Storage::default();
+        let mut seen = [0; 2];
+        for s in sites {
+            assert_eq!(s.steeper_arm(w.seed, 13), None, "older worlds keep their dye vats");
+            let steeper = s.steeper_arm(w.seed, w.gen_version);
+            let town = Court::settle(&mut w, &mut m, &mut st, s);
+            let kind = |slot: usize| m.list[m.index_of(town.people[slot]).unwrap()].state.kind;
+            let t = s.spoke(&w.grid.lat, 4, 0, 1);
+            let station = w.get(t, floor(&w, t, s.floor) + 1);
+            if steeper == Some(4) {
+                assert_eq!((kind(4), station), (Kind::FlaskSteeper, world::STEEPER));
+            } else {
+                assert_eq!((kind(4), station), (Kind::BloomDyer, world::DYE));
+            }
+            assert!((0..6).filter(|&slot| slot != 4).all(|slot| kind(slot) == JOBS[slot]));
+            seen[usize::from(steeper.is_some())] += 1;
+        }
+        assert!(seen[0] > 0 && seen[1] > 0, "courts with and without a steeper: {seen:?}");
     }
 
     #[test]

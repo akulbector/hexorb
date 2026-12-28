@@ -33,5 +33,10 @@ pub(super) const SKY_FOCUSER: CreatureDef = folk("Sky focuser",mantle!(GLIMMER_W
 pub(super) const MIST_CURER: CreatureDef = folk("Mist curer",mantle!(BEAK,0.12));
 pub(super) const BLOOM_DYER: CreatureDef = folk("Bloom dyer",mantle!(BLOOM_SKIN,0.19));
 pub(super) const HEARTH_BINDER: CreatureDef = folk("Hearth binder",mantle!(DUNE_CREST,0.10));
+pub(super) const FLASK_STEEPER: CreatureDef = folk("Flask steeper",mantle!(SQUID_TENTACLE,0.14));
 
-pub const JOBS:[Kind;6]=[Kind::CordSpinner,Kind::SeedPresser,Kind::SkyFocuser,Kind::MistCurer,Kind::BloomDyer,Kind::HearthBinder];
+/// Every kind of Hexfolk resident, by the job index the court and the
+/// barter table use. The first six live on the six spokes of a court in
+/// this order. A flask steeper takes the place of a bloom dyer in some
+/// courts (`world::structures::Site::steeper_arm`).
+pub const JOBS:[Kind;7]=[Kind::CordSpinner,Kind::SeedPresser,Kind::SkyFocuser,Kind::MistCurer,Kind::BloomDyer,Kind::HearthBinder,Kind::FlaskSteeper];

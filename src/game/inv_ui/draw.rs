@@ -378,7 +378,9 @@ impl Game {
             let Some(c) = &stall else { return };
             c
         } else { return };
-        let Some(q)=c.quote(d,"") else{return};
+        let Some(m)=self.realm.mobs.index_of(d.id) else{return};
+        let kind=self.realm.mobs.list[m].state.kind;
+        let Some(q)=c.quote(d,kind,"") else{return};
         let (x,y)=(hud.w*0.5,hud.h*0.5);
         let flash=self.inv_ui.deal_flash;
         let mood=barter::mood(&q,d.give,self.inv.count(q.want),flash);
@@ -389,7 +391,7 @@ impl Game {
         };
         hud.rect(x-242.,y-165.,x+242.,y+154.,[0.025,0.04,0.07,0.96]);
         for row in 0..4{
-            let Some(r)=c.quote(barter::Deal{row,..d},"") else{continue};
+            let Some(r)=c.quote(barter::Deal{row,..d},kind,"") else{continue};
             let a=x+100.*(row as f32-1.5);
             hud.hex(a,y-100.,40.,if d.row==row {GOLD}else{EDGE});
             hud.hex(a,y-100.,37.,BASE);
