@@ -10,6 +10,7 @@ use super::*;
 
 /// Side of one enlarged picture: 16 pixels, six times larger.
 const ICON: f32 = 96.0;
+const SINGLE: f32 = 64.;
 const PAD: f32 = 8.0;
 const COLUMNS: usize = 12;
 /// The background of an inventory cell.
@@ -77,10 +78,16 @@ pub(crate) fn write_all() -> Result<(), String> {
         draw_cell(&mut sheet, x, y, item);
         let label = format!("{:03}", item.0);
         sheet.text(x + (cell - Hud::text_width(&label, 2.0)) * 0.5, y + cell + 5.0, &label, 2.0, [0.85, 0.88, 0.92, 1.0]);
-        let mut single = Hud::from_buf(Vec::new(), cell, cell);
-        draw_cell(&mut single, 0.0, 0.0, item);
+        let mut single = Hud::from_buf(Vec::new(), SINGLE, SINGLE);
+        single.rect(0., 0., SINGLE, SINGLE, CELL);
+        Game::draw_item_icon(&mut single, 0., 0., SINGLE, item);
         write(&format!("icon_sheet/{label}.png"), &single)?;
         index.push_str(&format!("{label} {}\n", item.name()));
+    }
+    for kind in crate::effects::ALL {
+        let mut single = Hud::from_buf(Vec::new(), SINGLE, SINGLE);
+        Game::effect_symbol(&mut single, 0., 0., SINGLE, kind);
+        write(&format!("icon_sheet/e{:02}.png", kind as u8), &single)?;
     }
     write("icon_sheet.png", &sheet)?;
     std::fs::write("icon_sheet.txt", index).map_err(|e| e.to_string())

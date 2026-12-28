@@ -67,7 +67,7 @@ Choose Creative in New world or run `cargo run -- --world Workshop --mode creati
 
 Open E and choose a picture tab for blocks and materials, tools and weapons, armour, food, farming, creatures, Hexfolk or Cinderdeep. Hover to read a name. Scroll or click the small hexagons below the grid for more pages. Click a hotbar slot or use 1–9, then click an item to **replace the selected stack**. Use C for ordinary inventory and crafting. Right-click armour to wear it.
 
-Fly with F. Each left click removes one block without loot. Placing blocks leaves the stack intact. Tools keep their durability, hostiles ignore you, and health, air and food cannot drain. Right-click open ground with a callstone to summon its creature. The limit is 128 active creatures per realm for callstone placement. Summoned Hexfolk offer practice trades at starting prices in Creative. Visit a village for persistent stock, reputation and the crown. Special block items and callstones work only in Creative.
+Fly with F. Each left click removes one block without loot. Placing blocks leaves the stack intact. Tools keep their durability, hostiles ignore you, and health, air and food cannot drain. Each callstone shows a creature portrait on grey stone. Right-click open ground with a callstone to summon its creature. The limit is 128 active creatures per realm for callstone placement. Summoned Hexfolk offer practice trades at starting prices in Creative. Visit a village for persistent stock, reputation and the crown. Special block items and callstones work only in Creative.
 
 J, K, L and N set the time of day and nothing else. Crops and saplings grow on their own schedule: about every five seconds of play each one may grow a stage, more often on wet soil and in its home biome. Setting the clock or holding B does not make them grow faster; compost does.
 
@@ -243,7 +243,7 @@ cargo run -- --smoke-realm        # light a well, go down to Cinderdeep, visit e
 cargo run -- --smoke-quake        # build a quake cairn, check that a cairn short of a brick keeps the banner, call up the Quakeback and fight it as a scripted player, then check its drops and dig with a Quakepick (quake_*.png: the cairn, the build-up, each stage, each attack's warning, winded, cracking and falling); no window
 cargo run -- --smoke-test --size Small  # small planet checks
 cargo run -- --smoke-test --size Huge   # short run on another size: distance gallery, fast flight, climb to orbit
-cargo run -- --icon-sheet         # writes icon_sheet.png (every inventory icon at 6x, numbered), icon_sheet.txt (number and name) and icon_sheet/NNN.png; no window
+cargo run -- --icon-sheet         # writes icon_sheet.png (every inventory icon at 6x, numbered), icon_sheet.txt (number and name) and individual 4x item and effect pictures in icon_sheet/; no window
 cargo run -- --render-audio DIR   # renders one WAV per music piece and per ambience layer into DIR without playing audio
 ```
 

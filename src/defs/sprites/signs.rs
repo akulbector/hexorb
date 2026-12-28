@@ -156,46 +156,6 @@ pub const SPARK_GRID: Grid = [
     "................",
 ];
 
-/// A heavy cleaver: the creature fights hand to hand.
-pub const CLEAVER_GRID: Grid = [
-    "................",
-    "..kkkkkkkkkkk...",
-    "..kwwwwwwwwwk...",
-    "..kmmmmmmmmmk...",
-    "..kmmmmmmmmmk...",
-    "..kmmmmmmmmmk...",
-    "..kmmmmmmmmmk...",
-    "..kmmmmmmmmmk...",
-    "..kmmmmmmmMMk...",
-    "..kkkkkkkkHHkk..",
-    ".........kHHHk..",
-    ".........kHHHkk.",
-    ".........kkHHHkk",
-    "..........kkHHHk",
-    "...........kHHHk",
-    "...........kkHHk",
-];
-
-/// A sling holding a stone: the creature throws from afar.
-pub const SLING_GRID: Grid = [
-    ".kkk........kkk.",
-    ".kHkk......kkHk.",
-    ".kHHk......kHHk.",
-    ".kkHkk....kkHkk.",
-    "..kHHk....kHHk..",
-    "..kkHk....kHkk..",
-    "...kHkk..kkHk...",
-    "...kHHk..kHHk...",
-    "...kkHkkkkHkk...",
-    "....kjmMMMjk....",
-    "....kjMMMMjk....",
-    "....kjMMMMjk....",
-    "....kjjjjjjk....",
-    "....kjjjjjjk....",
-    "....kkkkkkkk....",
-    "................",
-];
-
 pub const FIGHT: Sprite = drawn(&FIGHT_GRID, SIGN_PAL);
 pub const SWAP: Sprite = drawn(&SWAP_GRID, SIGN_PAL);
 pub const ENTER: Sprite = drawn(&ENTER_GRID, SIGN_PAL);
@@ -203,12 +163,10 @@ pub const HEART: Sprite = drawn(&HEART_GRID, SIGN_PAL);
 pub const HOOK: Sprite = drawn(&HOOK_GRID, SIGN_PAL);
 pub const GO: Sprite = drawn(&GO_GRID, SIGN_PAL);
 pub const SPARK: Sprite = drawn(&SPARK_GRID, SIGN_PAL);
-pub const CLEAVER: Sprite = drawn(&CLEAVER_GRID, SIGN_PAL);
-pub const SLING: Sprite = drawn(&SLING_GRID, SIGN_PAL);
 
 /// Every sign, for checks.
 #[cfg(test)]
-pub const SIGNS: [Sprite; 9] = [FIGHT, SWAP, ENTER, HEART, HOOK, GO, SPARK, CLEAVER, SLING];
+pub const SIGNS: [Sprite; 7] = [FIGHT, SWAP, ENTER, HEART, HOOK, GO, SPARK];
 
 #[cfg(test)]
 mod tests {
