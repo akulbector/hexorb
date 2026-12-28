@@ -54,6 +54,8 @@ mod boss_tests;
 #[cfg(test)]
 mod fishing_tests;
 #[cfg(test)]
+mod items_tests;
+#[cfg(test)]
 mod life_tests;
 #[cfg(test)]
 mod realm_tests;
