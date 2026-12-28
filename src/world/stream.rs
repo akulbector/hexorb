@@ -292,7 +292,10 @@ mod tests {
                 w.unload_region(r);
             }
             s.request(&w, &dirs);
-            for _ in 0..400 {
+            // generation runs on other threads, so wait by the clock: a
+            // busy machine can take far longer than an idle one
+            let start = std::time::Instant::now();
+            while start.elapsed() < std::time::Duration::from_secs(60) {
                 for (r, region, geo) in s.take_done(64) {
                     w.install_region(r, region, geo);
                 }
