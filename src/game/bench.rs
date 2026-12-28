@@ -8,7 +8,7 @@ use experience::LEVEL;
 pub(super) fn imprint(w: &World, body: &player::Body, inv: &mut Inventory, v: &mut world::Vitals,
                       cell: world::Cell, slot: usize, offer: usize) -> bool {
     if !w.is_cell(cell) || w.voxel_at(cell).block() != world::FACET_BENCH
-        || !storage::in_reach(w,body,w.cell_of(cell),6.) { return false; }
+        || !craft::station_in_reach(w,body.tile,body.y,w.cell_of(cell)) { return false; }
     let Some(mut gear) = inv.slot(slot).filter(|s| s.mark.is_none()) else { return false };
     let Some(mark) = offers(w.seed,gear.item).nth(offer) else { return false };
     if v.xp < mark.cost()*LEVEL || !inv.remove(craft::STAR_GRIT,1) { return false; }

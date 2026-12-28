@@ -35,18 +35,25 @@ pub fn recipe_text(r: &Recipe) -> String {
     }
 }
 
-/// True if block `station` is placed within reach of `(tile, y)`.
+/// Blocks from a player's chest to a bench, furnace or steeper they can
+/// open and use. Opening and using check the same distance.
+pub const BENCH_REACH: f32 = 6.0;
+
+/// True if the bench at `(t, k)` is within `BENCH_REACH` of a player
+/// standing at `(tile, y)`.
+pub fn station_in_reach(world: &World, tile: u32, y: f32, (t, k): (u32, i32)) -> bool {
+    let spec = world.spec();
+    let chest = world.grid.center(tile) * spec.radius(y + 1.5);
+    let at = world.grid.center(t) * spec.radius(k as f32 + 0.5);
+    at.distance(chest) <= BENCH_REACH * (spec.radius(y + 1.0) - spec.radius(y))
+}
+
+/// True if block `station` is placed within `BENCH_REACH` of `(tile, y)`.
 pub fn has_station_near(world: &World, tile: u32, y: f32, station: Block) -> bool {
-    let y0 = (y.floor() as i32 - 3).max(0);
-    let y1 = (y.floor() as i32 + 4).min(world.spec().layers - 1);
-    for t in world.grid.ring(tile, 4) {
-        for k in y0..=y1 {
-            if world.get(t, k) == station {
-                return true;
-            }
-        }
-    }
-    false
+    let reach = BENCH_REACH.ceil() as i32;
+    let y0 = (y.floor() as i32 + 1 - reach).max(0);
+    let y1 = (y.floor() as i32 + 2 + reach).min(world.spec().layers - 1);
+    world.grid.ring(tile, reach as usize).into_iter().any(|t| (y0..=y1).any(|k| world.get(t, k) == station && station_in_reach(world, tile, y, (t, k))))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

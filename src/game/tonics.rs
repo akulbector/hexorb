@@ -164,4 +164,24 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn the_steeper_opens_only_where_its_batch_can_start() {
+        let mut g = Game::new(World::flat(Grid::new(PlanetSpec::default_size()), 50), GameOpts { smoke: true });
+        let t = g.realm.world.grid.locate(Vec3::Y);
+        g.realm.world.set_edit(t, 51, world::STEEPER);
+        g.inv.add(craft::WATER_FLASK, 1);
+        g.inv.add(craft::ROOT, 1);
+        let id = RECIPES.iter().position(|r| r.output.0 == craft::tonics::plain(Mend)).unwrap();
+        // hovering straight above at every height
+        for up in 1..12 {
+            let y = 51.0 + up as f32;
+            g.player = Player::new(&g.realm.world, g.realm.world.grid.center(t), y);
+            let open = craft::station_in_reach(&g.realm.world, t, y, (t, 51));
+            let mut batch = Steeping::default();
+            assert_eq!(batch.start(id, &g.inv, &g.realm.world, &g.player.body), open, "{up} layers up");
+        }
+        assert!(craft::station_in_reach(&g.realm.world, t, 52.0, (t, 51)));
+        assert!(!craft::station_in_reach(&g.realm.world, t, 60.0, (t, 51)));
+    }
 }

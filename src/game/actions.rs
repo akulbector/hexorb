@@ -336,6 +336,11 @@ impl Game {
         if let Some((hit, _)) = self.target {
             let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.keys.contains(&KeyCode::ShiftRight);
             let b = self.realm.world.get(hit.0, hit.1);
+            let bench = b == world::FACET_BENCH || craft::is_station(b);
+            if !shift && bench && !craft::station_in_reach(&self.realm.world, self.player.body.tile, self.player.body.y, hit) {
+                self.say_failed("Too far");
+                return true;
+            }
             if !shift && b == world::FACET_BENCH {
                 self.open_bench(hit);
                 return true;
