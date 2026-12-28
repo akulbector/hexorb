@@ -107,6 +107,9 @@ pub struct Track {
 }
 
 impl Track {
+    pub fn clear(&mut self) {
+        self.buf.clear();
+    }
     pub fn push(&mut self, t: f64, p: Pose) {
         if self.buf.back().is_some_and(|b| t <= b.0) {
             return;

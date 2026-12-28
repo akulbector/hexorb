@@ -562,7 +562,7 @@ impl Game {
     }
 
     fn host_hit_player(&mut self, id: u16, target: u16, slot: usize, from: Vec3) {
-        if !self.pvp || !from.is_finite() {
+        if !self.pvp || !from.is_finite() || (target == 0 && self.spectator) {
             return;
         }
         let blow = {

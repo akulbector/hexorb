@@ -129,7 +129,7 @@ impl Game {
         let mut players = HashMap::new();
         for (id, n) in &wl.players {
             if *id != wl.id {
-                players.insert(*id, RemotePlayer { name: n.clone(), track: Track::default(), view: RemoteView::new(*id, n) });
+                players.insert(*id, RemotePlayer { name: n.clone(), track: Track::default(), view: RemoteView::new(*id, n), visible: false });
             }
         }
         game.role = Role::Guest(Box::new(GuestNet {
@@ -235,7 +235,7 @@ impl Game {
             Msg::Snapshot { host_t, time, players, entities } => self.guest_snapshot(host_t, time, &players, &entities),
             Msg::PlayerJoined { id, name } => {
                 if let Role::Guest(g) = &mut self.role {
-                    let rp = g.players.entry(id).or_insert_with(|| RemotePlayer { name: name.clone(), track: Track::default(), view: RemoteView::new(id, &name) });
+                    let rp = g.players.entry(id).or_insert_with(|| RemotePlayer { name: name.clone(), track: Track::default(), view: RemoteView::new(id, &name), visible: false });
                     rp.name = name.clone();
                     rp.view.name = name.clone();
                 }
@@ -364,16 +364,25 @@ impl Game {
         g.sleepers = (players.iter().filter(|p| flag_set(p.flags, SLEEP_BIT)).count(), players.len());
         g.clock.observe(host_t as f64, now);
         let t = host_t as f64;
+        for rp in g.players.values_mut() {
+            rp.visible = false;
+        }
         for p in players {
             if p.id == g.id {
                 self.needs.vitals=p.vitals;
                 continue;
             }
-            let rp = g.players.entry(p.id).or_insert_with(|| RemotePlayer { name: format!("Player {}", p.id), track: Track::default(), view: RemoteView::new(p.id, "") });
+            let rp = g.players.entry(p.id).or_insert_with(|| RemotePlayer { name: format!("Player {}", p.id), track: Track::default(), view: RemoteView::new(p.id, ""), visible: false });
             if rp.view.name.is_empty() {
                 rp.view.name = rp.name.clone();
             }
+            rp.visible = true;
             rp.track.push(t, Pose::of_player(p));
+        }
+        for rp in g.players.values_mut() {
+            if !rp.visible {
+                rp.track.clear();
+            }
         }
         self.realm.motes.receive(entities);
         self.realm.drops.list = entities.iter().filter_map(|e| read_drop(&self.realm.world, e)).collect();

@@ -552,3 +552,32 @@ fn a_guest_can_edit_only_nearby_signs() {
     assert_eq!(g.realm.world.signs,h.realm.world.signs);
     assert_eq!(h.realm.world.signs.len(),1);
 }
+
+#[test]
+fn spectating_host_is_hidden_from_guest_and_reappears_at_new_place() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Dana", flat_world());
+    step_all(&mut [&mut h, &mut g], 16);
+    assert!(g.remotes.iter().any(|r| r.id == 0), "guest sees host before spectator");
+    // Host enters spectator and flies away.
+    h.admin("/mode spectator");
+    let old_dir = h.player.body.dir;
+    let ring = h.realm.world.grid.ring(h.player.body.tile, 6);
+    let far_t = *ring.last().unwrap();
+    h.player.body.dir = h.realm.world.grid.center(far_t);
+    h.player.body.tile = far_t;
+    step_all(&mut [&mut h, &mut g], 16);
+    assert!(
+        !g.remotes.iter().any(|r| r.id == 0),
+        "spectating host must be invisible and untargetable on guest"
+    );
+    assert!(g.players_online().iter().any(|n| n == "Host"), "host still stays in online roster");
+    // Leaving spectator makes the host reappear at the new position, not the old one.
+    h.admin("/mode survival");
+    step_all(&mut [&mut h, &mut g], 16);
+    let view = g.remotes.iter().find(|r| r.id == 0).expect("host reappears after leaving spectator");
+    let dist_new = h.realm.world.spec().blocks_between(view.up, h.player.body.dir);
+    let dist_old = h.realm.world.spec().blocks_between(view.up, old_dir);
+    assert!(dist_new < 1.0 && dist_old > 2.0, "dist_new={dist_new} dist_old={dist_old}");
+}

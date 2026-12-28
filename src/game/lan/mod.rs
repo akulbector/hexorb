@@ -178,6 +178,7 @@ pub struct RemotePlayer {
     pub name: String,
     track: Track,
     pub view: RemoteView,
+    pub visible: bool,
 }
 
 pub struct MobTrack {
@@ -557,7 +558,8 @@ impl Game {
                 let rt = g.clock.remote_now(now);
                 let mut views = Vec::new();
                 for p in g.players.values_mut() {
-                    if let Some(rt) = rt
+                    if p.visible
+                        && let Some(rt) = rt
                         && let Some(pose) = p.track.at(rt - RENDER_DELAY)
                     {
                         p.view.update(&self.realm.world, &pose);
