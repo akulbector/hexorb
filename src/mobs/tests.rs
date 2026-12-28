@@ -180,3 +180,30 @@ fn spawning_respects_day_night_and_caps() {
     }
     assert!(mobs.hostile_count() > 0, "no stalkers at night");
 }
+
+#[test]
+fn overlapping_animals_select_the_body_nearest_the_crosshair_ray() {
+    let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
+    let spec = world.spec();
+    let up = Vec3::Y;
+    let (e1, e2) = tangent_frame(up);
+    let eye_dir = (up - e1 * (2.5 / spec.r_sea)).normalize();
+    let eye = eye_dir * spec.radius(52.62);
+
+    // Cow slightly closer along the ray and offset left; horse slightly behind and offset right, both overlapping one tile.
+    let cow_dir = (up - e1 * (0.15 / spec.r_sea) - e2 * (0.28 / spec.r_sea)).normalize();
+    let horse_dir = (up + e1 * (0.15 / spec.r_sea) + e2 * (0.28 / spec.r_sea)).normalize();
+    let mut mobs = Mobs::new(1);
+    let cow = mobs.spawn(&world, Kind::Cow, cow_dir, 51.0);
+    let horse = mobs.spawn(&world, Kind::Horse, horse_dir, 51.0);
+
+    // Aiming at the horse's body picks the horse even though the cow is closer along the ray.
+    let horse_mid = mobs.list[horse].body.world_at(spec, 1.1);
+    let aim_horse = (horse_mid - eye).normalize();
+    assert_eq!(mobs.ray_hit(spec, eye, aim_horse, 6.0).map(|(i, _)| i), Some(horse));
+
+    // Aiming at the cow's body picks the cow.
+    let cow_mid = mobs.list[cow].body.world_at(spec, 0.7);
+    let aim_cow = (cow_mid - eye).normalize();
+    assert_eq!(mobs.ray_hit(spec, eye, aim_cow, 6.0).map(|(i, _)| i), Some(cow));
+}

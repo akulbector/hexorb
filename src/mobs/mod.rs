@@ -557,27 +557,56 @@ impl Mobs {
         events
     }
 
-    /// Index of the first mob hit by a ray, with its distance.
+    /// Index of the creature hit by a ray, with its distance. When creatures
+    /// overlap at similar depth, the one whose body is nearest the crosshair
+    /// ray wins.
     pub fn ray_hit(&self, spec: &PlanetSpec, origin: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
-        let mut best: Option<(usize, f32)> = None;
+        let mut hits: Vec<(usize, f32, f32, f32)> = Vec::new();
         for i in 0..self.list.len() {
-            if let Some(t) = self.ray_dist(spec, i, origin, dir, max)
-                && best.is_none_or(|(_, bt)| t < bt)
-            {
-                best = Some((i, t));
+            if let Some((t, perp, scale)) = self.ray_measure(spec, i, origin, dir, max) {
+                hits.push((i, t, perp, scale));
             }
         }
-        best
+        let min_t = hits.iter().map(|h| h.1).reduce(f32::min)?;
+        hits.into_iter()
+            .filter(|&(_, t, _, scale)| t <= min_t + 1.2 * scale)
+            .min_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.1.total_cmp(&b.1)))
+            .map(|(i, t, _, _)| (i, t))
+    }
+
+    /// Distance along the ray and perpendicular distance from the ray to mob
+    /// i's vertical body axis, if the ray passes through its hit capsule.
+    fn ray_measure(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<(f32, f32, f32)> {
+        let m = &self.list[i];
+        let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);
+        let h = if m.asleep() { 0.62 } else { m.body.height };
+        let cap = (m.body.half_w * 0.85).min(h * 0.5);
+        let a = m.body.world_at(spec, cap);
+        let b = m.body.world_at(spec, (h - cap).max(cap));
+        let u = b - a;
+        let w0 = origin - a;
+        let b_dot = dir.dot(u);
+        let c_dot = u.dot(u);
+        let d_dot = dir.dot(w0);
+        let e_dot = u.dot(w0);
+        let denom = c_dot - b_dot * b_dot;
+        let s = if c_dot <= 1e-8 {
+            0.0
+        } else if denom <= 1e-8 {
+            (e_dot / c_dot).clamp(0.0, 1.0)
+        } else {
+            ((e_dot - b_dot * d_dot) / denom).clamp(0.0, 1.0)
+        };
+        let q = a + u * s;
+        let t = (q - origin).dot(dir);
+        let perp = (origin + dir * t - q).length();
+        let rad = (m.body.half_w + 0.22) * scale;
+        ((0.0..=max).contains(&t) && perp < rad).then_some((t, perp, scale))
     }
 
     /// How far along a ray mob i is, if the ray passes through it.
     pub fn ray_dist(&self, spec: &PlanetSpec, i: usize, origin: Vec3, dir: Vec3, max: f32) -> Option<f32> {
-        let m = &self.list[i];
-        let scale = spec.radius(m.body.y + 1.0) - spec.radius(m.body.y);
-        let c = m.body.world_at(spec, if m.asleep() { 0.31 } else { m.body.height * 0.5 });
-        let rad = (m.body.half_w + 0.25).max(m.body.height * 0.45) * scale;
-        let t = (c - origin).dot(dir);
-        ((0.0..=max).contains(&t) && (origin + dir * t - c).length() < rad).then_some(t)
+        self.ray_measure(spec, i, origin, dir, max).map(|(t, _, _)| t)
     }
 
     /// Damage mob i and knock it away from `from` (a direction).
