@@ -54,4 +54,3 @@ pub(super) const fn armour(name: &'static str, slot: ArmourSlot, colour: [f32; 3
     };
     ItemDef { name, max_stack: 1, durability, model: Model::Armour(slot, colour), sprite: Some(sp::tinted(grid, colour)), wear: Some(Wear { slot, defence, look, breath: 0.0 }), ..PLAIN }
 }
-

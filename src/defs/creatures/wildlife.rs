@@ -88,4 +88,3 @@ pub(super) const PETALWING: CreatureDef = CreatureDef {
         pair([0.15,0.19,0.],[0.1,0.16,0.11],BLOOM_SKIN),
     ], &[(PETAL_DUST,1,1.)])
 };
-
