@@ -53,3 +53,21 @@ pub const QUAKE_PAL: &Palette = &[
     ('b', 0x34292a),
     ('B', 0x5c4a46),
 ];
+pub const LIT_STONE: Grid = [
+    ".......y........",
+    ".....o...o......",
+    "....kkkykkk.....",
+    "..kkBByyyBBkk...",
+    ".kkBBoywyyoBBkk.",
+    "kBBBooyyyooBBBk.",
+    "kbBBBooyoBBBbbk.",
+    "kbbbBBByBBbbbrk.",
+    "kBrbbbbybbbrrbk.",
+    "kBBrobbybborbbk.",
+    "kBBBroyyyorbbbk.",
+    "kBBBBbyyybbbbbk.",
+    "kBBBBbbybbbbbbk.",
+    ".kkBBbbybbbbkk..",
+    "...kkbbybbkk....",
+    ".....kkkkk......",
+];
