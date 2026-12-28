@@ -14,9 +14,9 @@ use glam::Quat;
 use mesh::push_box;
 use std::f32::consts::{FRAC_PI_3, TAU};
 
-/// A ring of `n` short flat bars of light round `centre` at `radius`
+/// A ring of `n` short flat bars of `look` round `centre` at `radius`
 /// blocks, on the ground at layer `k`.
-fn ring(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, centre: Vec3, radius: f32, k: f32, n: usize, tall: f32) {
+pub(in crate::game) fn ring(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, (centre, radius): (Vec3, f32), k: f32, n: usize, tall: f32, look: crate::defs::looks::Material) {
     let s = spec.radius(k + 1.0) - spec.radius(k);
     for i in 0..n {
         let a = i as f32 / n as f32 * TAU;
@@ -26,7 +26,7 @@ fn ring(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, centre: Vec3, radius: f3
         let run = (next - d).normalize_or(planet::tangent_frame(d).0);
         let side = d.cross(run).normalize_or(planet::tangent_frame(d).1);
         let half = TAU * radius / n as f32 * 0.42;
-        push_box(out, p, [run * half * s, d * tall * 0.5 * s, side * 0.16 * s], LUMEN_GLOW, false);
+        push_box(out, p, [run * half * s, d * tall * 0.5 * s, side * 0.16 * s], look, false);
     }
 }
 
@@ -178,12 +178,12 @@ impl Game {
             push_box(out, core + up * (len + r), [e1 * 0.09 * s, up * len, e2 * 0.09 * s], LUMEN_GLOW, false);
         }
         if k.phase == Phase::Tell(Attack::Slam) {
-            ring(out, &spec, b.mark, SLAM_REACH, altar.1 as f32, 14, 0.12);
+            ring(out, &spec, (b.mark, SLAM_REACH), altar.1 as f32, 14, 0.12, LUMEN_GLOW);
         }
         if let Some(radius) = b.wave() {
             let centre = self.realm.world.grid.center(altar.0);
             let n = (radius * 5.0).clamp(12.0, 72.0) as usize;
-            ring(out, &spec, centre, radius, altar.1 as f32, n, 0.45);
+            ring(out, &spec, (centre, radius), altar.1 as f32, n, 0.45, LUMEN_GLOW);
         }
     }
 

@@ -93,6 +93,7 @@ impl Game {
         self.storm.mesh_bolts(&mut self.mob_buf);
         self.mesh_beacons();
         self.mesh_keeper();
+        self.mesh_quake();
         let eye = self.player.eye_world(self.realm.world.spec());
         self.mesh_name_label(eye);
         self.mesh_leads();

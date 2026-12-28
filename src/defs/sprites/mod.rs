@@ -27,6 +27,7 @@ pub mod signs;
 mod tack;
 mod terrain;
 mod heart;
+mod quake;
 mod things;
 
 pub use bees::*;
@@ -43,6 +44,7 @@ pub use signals::*;
 pub use tack::*;
 pub use terrain::*;
 pub use heart::*;
+pub use quake::*;
 pub use things::*;
 
 pub const SIZE: usize = 16;

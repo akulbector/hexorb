@@ -60,9 +60,48 @@ impl Game {
         }
     }
 
+    /// Break the dug block at `cell` with the held tool and drop what it
+    /// gives; the item it gives, if any.
+    fn mine_cell(&mut self, cell: Cell) -> Option<craft::Item> {
+        let old_voxel = self.realm.world.voxel(cell.0, cell.1);
+        let b = old_voxel.block();
+        let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
+        let extra = self.inv.extra_ore(self.hotbar, b);
+        let drop = craft::block_drop_rolled(b, self.held(), roll);
+        if !self.role.is_guest() {
+            self.realm.drops.bonus(&self.realm.world, cell, roll, self.player.up());
+        }
+        self.break_cell(cell);
+        if let Some(item) = drop
+            && !self.role.is_guest()
+        {
+            self.realm.motes.mine(&self.realm.world, cell, b);
+            for _ in 0..=extra {
+                self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
+            }
+            // A double slab drops both slabs and a tile of combwicks each one.
+            for _ in 1..world::drop_count(b, old_voxel.state()) {
+                self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
+            }
+        }
+        drop
+    }
+
+    /// Whether the held cleaving tool takes the block at `cell` along with
+    /// the one it dug: a block it digs faster, holding nothing and not
+    /// guarded.
+    fn cleavable(&self, cell @ (t, k): Cell) -> bool {
+        let w = &self.realm.world;
+        if !w.is_loaded(t) || !(0..w.spec().layers).contains(&k) {
+            return false;
+        }
+        let d = w.get(t, k).def();
+        d.solid && d.breakable() && d.storage == 0 && d.display.is_none() && self.held().dig_speed(d.tool) > 1.0 && !self.keep_guarded(cell) && !self.shows(cell)
+    }
+
     pub(super) fn dig_block(&mut self, dt: f32) {
         if self.creative { return; }
-        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
+        let digging = self.mouse_left && self.target_mob.is_none() && self.target_player.is_none() && self.target_boss.is_none() && !self.craft_open && !self.pause_open && !self.settings_open && !self.help && self.lost_reason().is_none();
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);
@@ -73,25 +112,17 @@ impl Game {
                     let need = self.inv.dig_seconds(self.hotbar,b);
                     let prog = dig_progress(self.dig, cell, dt, need);
                     if prog >= 1.0 {
-                        let old_voxel = self.realm.world.voxel(cell.0, cell.1);
-                        let roll = crate::noise::hash01(cell.0 as i64, cell.1 as i64, self.sim_steps as i64, self.realm.world.seed ^ 0x5EED);
-                        let extra = self.inv.extra_ore(self.hotbar,b);
-                        let drop = craft::block_drop_rolled(b, held, roll);
-                        if !self.role.is_guest() {
-                            self.realm.drops.bonus(&self.realm.world,cell,roll,self.player.up());
+                        let drop = self.mine_cell(cell);
+                        if held.def().cleaves {
+                            for c in [(cell.0, cell.1 + 1), (cell.0, cell.1 - 1)] {
+                                if self.cleavable(c) {
+                                    self.mine_cell(c);
+                                }
+                            }
                         }
-                        self.break_cell(cell);
                         self.action_worked();
                         self.wear_held_tool(1);
                         if let Some(item) = drop {
-                            if !self.role.is_guest() {
-                                self.realm.motes.mine(&self.realm.world,cell,b);
-                                for _ in 0..=extra { self.realm.drops.mined(&self.realm.world, cell, item, self.player.up()); }
-                                // A double slab drops both slabs and a tile of combwicks each one.
-                                for _ in 1..world::drop_count(b, old_voxel.state()) {
-                                    self.realm.drops.mined(&self.realm.world, cell, item, self.player.up());
-                                }
-                            }
                             if !self.inv.can_add(item, 1) {
                                 if !self.full_notice_shown {
                                     self.say("Inventory full");

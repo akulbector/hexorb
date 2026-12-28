@@ -96,6 +96,7 @@ impl Game {
             self.draw_wayglass(hud);
             self.draw_seeker(hud);
             self.draw_keeper_bar(hud);
+            self.draw_quake_bar(hud);
             self.draw_raid_bar(hud);
             self.draw_raider_marks(hud);
         }

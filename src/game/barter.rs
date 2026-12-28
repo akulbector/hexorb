@@ -341,15 +341,20 @@ impl Game {
     }
 }
 
+/// The centre tile of a Hexfolk court site in the region of tile `t`
+/// within `reach` blocks of it.
+pub(super) fn court_site_near(w: &World, t: u32, reach: f32) -> Option<u32> {
+    let dir = w.grid.center(t);
+    w.region(Grid::region_of(t))?
+        .sites
+        .iter()
+        .map(|s| s.tile(&w.grid.lat, (0, 0)))
+        .find(|&id| w.spec().blocks_between(dir, w.grid.center(id)) < reach)
+}
+
 impl Courts {
     fn near(&mut self, w: &World, t: u32) -> Option<&mut Court> {
-        let dir = w.grid.center(t);
-        let site = w
-            .region(Grid::region_of(t))?
-            .sites
-            .iter()
-            .map(|s| s.tile(&w.grid.lat, (0, 0)))
-            .find(|&id| w.spec().blocks_between(dir, w.grid.center(id)) < 11.)?;
+        let site = court_site_near(w, t, 11.)?;
         self.records.get_mut(&site)
     }
 

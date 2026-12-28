@@ -108,3 +108,12 @@ pub(super) const ROW_HEARTSPIRE: BlockDef = BlockDef {
     sound: Sound::Stone,
     ..SOLID
 };
+
+// The heart of a quake cairn: six cinder bricks round it and a raid banner
+// set on it call up the Quakeback (game/quake/cairn.rs). Lit, it cannot be
+// dug, and it goes dark again by itself if nothing comes of it.
+pub(super) const ROW_QUAKESTONE: BlockDef = BlockDef { name: "Quakestone", drop: Some(items::QUAKESTONE), hardness: 5.0, tool: ToolClass::Pick, min_tier: 3, light: 4, kindle: Some((items::RAID_BANNER, QUAKESTONE_LIT)),
+    look: Look::speckle([0.98, 0.50, 0.16], 0.85, 0.25).with(Pattern::Capped, CINDER_RED, [0.20, 0.18, 0.19]), colour: [0.98, 0.50, 0.16], sound: Sound::Stone, ..SOLID };
+
+pub(super) const ROW_QUAKESTONE_LIT: BlockDef = BlockDef { name: "Lit quakestone", hardness: UNBREAKABLE, light: 15, tick: Some((900, 0, Tick::Burnout(QUAKESTONE))),
+    look: Look::flat([1.0, 0.52, 0.14]).with(Pattern::Molten, [1.0, 0.90, 0.52], [0.0; 3]).glowing(), colour: [1.0, 0.52, 0.14], sound: Sound::Stone, ..SOLID };

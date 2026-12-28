@@ -360,6 +360,10 @@ const DECOR: &[Recipe] = &[
     pattern([CRATE, LEATHER, E, LEATHER, E, LEATHER, E], HAUL_CRATE),
     // a hex crate inside three glimmer makes two kinchests
     Recipe { output: (KINCHEST, 2), ..pattern([CRATE, GLIMMER, E, GLIMMER, E, GLIMMER, E], KINCHEST) },
+    // a seam crystal ringed by abyssal shale and chimestone, turn about
+    pattern([SEAM_CRYSTAL, ABYSS_STONE, CHIMESTONE, ABYSS_STONE, CHIMESTONE, ABYSS_STONE, CHIMESTONE], QUAKESTONE),
+    // a pick whose head is a quake tusk between two heartstones
+    pattern([STICK, QUAKE_TUSK, HEARTSTONE, E, STICK, E, HEARTSTONE], QUAKEPICK),
 ];
 
 const COUNT: usize = HAND_AND_KILN.len() + 6 * tonics::BREWS.len() + DECOR.len();

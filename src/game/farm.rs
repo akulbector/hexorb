@@ -107,6 +107,10 @@ impl Game {
         if !field_use {
             return false;
         }
+        if let Some(why) = self.realm.cairn_refusal(cell, held) {
+            self.say_failed(why);
+            return true;
+        }
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Use {
                 slot: self.hotbar as u8,
@@ -141,6 +145,8 @@ impl Game {
                 self.hear_chime(self.realm.world.cell_index(cell.0, cell.1), v.state() & 7);
             } else if v.block() == world::COURT_BELL {
                 self.ring_court_bell(cell);
+            } else if v.block() == world::QUAKESTONE_LIT {
+                self.cairn_lit(cell, self.player.body.dir);
             }
             if self.held().def().compost {
                 let pos = self.realm.world.grid.center(cell.0) * self.realm.world.spec().radius(cell.1 as f32 + 0.65);

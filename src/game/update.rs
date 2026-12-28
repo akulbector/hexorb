@@ -150,6 +150,7 @@ impl Game {
         self.update_rafts(dt);
         self.update_carts(dt);
         if guest { self.coast_keeper(dt) } else { self.step_keeper(dt) }
+        if guest { self.coast_quake(dt) } else { self.step_quake(dt) }
         self.step_ending(dt);
         self.update_targets();
         self.attack(dt);
@@ -555,7 +556,8 @@ impl Game {
 
         let near_court = !vault && self.near_any_court();
         let hollow = self.realm.id == crate::defs::realms::RealmId::HOLLOW;
-        let mood = if hollow && self.realm.boss.k.awake() && self.keep_altar().is_some() {
+        let quake = self.realm.quake.as_ref().is_some_and(|q| q.k.fighting() && spec.blocks_between(self.player.body.dir, q.at) < 64.0);
+        let mood = if (hollow && self.realm.boss.k.awake() && self.keep_altar().is_some()) || quake {
             sound::Mood::KeeperFight
         } else if hollow {
             sound::Mood::Hollowheart

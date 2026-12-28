@@ -83,6 +83,7 @@ impl Game {
                 self.in_realm(id, |g| g.simulate_unseen(dt));
             } else {
                 self.away[i].boss.k.rest();
+                self.away[i].quake_away();
             }
         }
     }
@@ -97,6 +98,7 @@ impl Game {
         self.update_rafts(dt);
         self.update_carts(dt);
         self.step_keeper(dt);
+        self.step_quake(dt);
         self.guest_needs(dt);
         self.step_steepers(dt);
         if self.sim_steps.is_multiple_of(4) {
@@ -160,6 +162,7 @@ impl Game {
             let left = self.away[i].id;
             if !matches!(&self.role, Role::Host(h) if h.clients.iter().any(|c| c.realm == left)) {
                 self.away[i].boss.k.rest();
+                self.away[i].quake_away();
             }
             if self.realm.stream.as_ref().is_some_and(|s| s.is_stopping()) {
                 self.realm.stream = None;

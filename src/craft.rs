@@ -310,6 +310,10 @@ mod tests {
                     progress |= have.insert(prize);
                 }
             }
+            // beating the Quakeback, called up at a cairn with a raid banner
+            if [crate::defs::items::QUAKESTONE, crate::defs::items::CINDER_BRICK, crate::defs::items::RAID_BANNER].iter().all(|i| have.contains(i)) {
+                progress |= have.insert(crate::defs::items::QUAKE_TUSK);
+            }
             for &b in natural_blocks.iter().chain(hollow_blocks.iter().filter(|_| gate)) {
                 if let Some(drop) = b.def().drop
                     && !have.contains(&drop)

@@ -28,6 +28,8 @@ pub struct Realm {
     pub parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
     /// the Heartkeeper, in Hollowheart
     pub boss: super::boss::Boss,
+    /// the Quakeback, while one is called up here
+    pub quake: Option<super::quake::Quakeback>,
     pub hives: super::bees::Hives,
     pub beacons: super::beacon::Beacons,
     /// the wayfarer's visits, on the surface
@@ -115,6 +117,7 @@ impl Realm {
             coarse: None,
             parked_entities: HashMap::new(),
             boss: Default::default(),
+            quake: None,
             hives: Default::default(),
             beacons: Default::default(),
             pedlar: Default::default(),

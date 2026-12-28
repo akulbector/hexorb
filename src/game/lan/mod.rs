@@ -52,6 +52,8 @@ mod display_tests;
 #[cfg(test)]
 mod boss_tests;
 #[cfg(test)]
+mod quake_tests;
+#[cfg(test)]
 mod fishing_tests;
 #[cfg(test)]
 mod items_tests;

@@ -267,6 +267,12 @@ pub const VEIL: Material = (LATE_FIGURE_BASE + 2) as Material;
 pub const KEEPER_PLATE: Material = (LATE_FIGURE_BASE + 3) as Material;
 pub const KEEPER_CORE: Material = (LATE_FIGURE_BASE + 4) as Material;
 pub const SAIL_WORN: Material = (LATE_FIGURE_BASE + 5) as Material;
+pub const QUAKE_HIDE: Material = (LATE_FIGURE_BASE + 6) as Material;
+pub const QUAKE_SHELL: Material = (LATE_FIGURE_BASE + 7) as Material;
+pub const QUAKE_SEAM: Material = (LATE_FIGURE_BASE + 8) as Material;
+pub const QUAKE_CORE: Material = (LATE_FIGURE_BASE + 9) as Material;
+pub const QUAKE_IVORY: Material = (LATE_FIGURE_BASE + 10) as Material;
+pub const QUAKE_MARK: Material = (LATE_FIGURE_BASE + 11) as Material;
 /// Creature and player body parts, by material index from
 /// `FIGURE_MATERIAL_BASE` on. mobs.rs refers to them by index.
 pub const FIGURE_LOOKS: &[(Material, Look)] = &[
@@ -326,6 +332,12 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (KEEPER_PLATE, Look::speckle([0.22, 0.18, 0.40], 0.8, 0.3)), // the Heartkeeper's plates
     (KEEPER_CORE, Look::flat([1.0, 0.92, 0.66]).glowing()),     // the Heartkeeper's core and trim
     (SAIL_WORN, Look::speckle([0.92, 0.90, 0.98], 0.9, 0.12)),  // the sailwing worn
+    (QUAKE_HIDE, Look::speckle([0.30, 0.25, 0.23], 0.72, 0.36)),  // the Quakeback's legs, head and belly
+    (QUAKE_SHELL, Look::speckle([0.56, 0.54, 0.52], 0.72, 0.38)), // the Quakeback's stone plates
+    (QUAKE_SEAM, Look::flat([1.0, 0.56, 0.18]).glowing()),        // its glowing seams and eyes
+    (QUAKE_CORE, Look::flat([1.0, 0.36, 0.10]).with(Pattern::Molten, [1.0, 0.86, 0.42], [0.0; 3]).glowing()), // its bare molten back
+    (QUAKE_IVORY, Look::speckle([0.92, 0.87, 0.77], 0.88, 0.14)), // its tusks
+    (QUAKE_MARK, Look::flat([1.0, 0.24, 0.12]).glowing()),        // the marks on the ground before its attacks
     (DIVING_WORN, Look::speckle([0.78, 0.50, 0.24], 0.85, 0.22)), // bronze diving helm worn
     (FIN_SILVER, Look::speckle([0.62, 0.82, 0.94], 0.88, 0.18)),  // shoal fin body
     (FIN_TEAL, Look::speckle([0.20, 0.72, 0.78], 0.85, 0.20)),    // shoal fin dorsal and tail

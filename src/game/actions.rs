@@ -94,11 +94,20 @@ impl Game {
                     i
                 })
         };
-        let keeper = self.keeper_ball().filter(|_| !self.orbit && self.target_mob.is_none() && self.realm.boss.k.awake());
-        self.target_keeper = keeper.is_some_and(|(c, r)| {
+        let free = !self.orbit && self.target_mob.is_none();
+        let keeper = self.keeper_ball().filter(|_| free && self.realm.boss.k.awake());
+        let quake = self.quake_ball().filter(|_| free);
+        let reaches = |ball: Option<(Vec3, f32)>| ball.is_some_and(|(c, r)| {
             let t = (c - eye).dot(look);
             (0.0..=hit_reach + r).contains(&t) && (eye + look * t - c).length() < r && in_front(t)
         });
+        self.target_boss = if reaches(keeper) {
+            Some(quake::BossAim::Keeper)
+        } else if reaches(quake) {
+            Some(quake::BossAim::Quake)
+        } else {
+            None
+        };
         self.target_raft = if self.orbit || self.target_mob.is_some() {
             None
         } else {
@@ -163,7 +172,7 @@ impl Game {
             self.break_cart(cid);
             return;
         }
-        if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
+        if self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && self.target_boss.is_none()
             && let Some((cell, _)) = self.target && self.hit_display(cell)
         {
             // the next press digs; holding on does not break the emptied block
@@ -172,7 +181,7 @@ impl Game {
             self.hand_swing = 0.01;
             return;
         }
-        if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper
+        if self.creative && self.pending_attack && want && self.target_mob.is_none() && self.target_player.is_none() && self.target_boss.is_none()
             && let Some((cell, _)) = self.target
         {
             self.break_cell(cell);
@@ -184,7 +193,7 @@ impl Game {
         let falling = combat::falling(self.player.body.on_ground, self.player.body.vy);
         let mut blow = combat::armed(&self.inv, self.hotbar, falling, self.player.up());
         blow.damage *= self.needs.vitals.effects.attack();
-        if self.target_mob.is_none() && self.target_player.is_none() && !self.target_keeper {
+        if self.target_mob.is_none() && self.target_player.is_none() && self.target_boss.is_none() {
             if self.dig.is_none() && self.hand_swing == 0.0 {
                 self.hand_swing = 0.01;
             }
@@ -195,8 +204,11 @@ impl Game {
         self.recovery.fought();
         self.wear_held_tool(1);
         self.audio.play(Sfx::MobHurt);
-        if self.target_keeper {
-            self.swing_at_keeper(blow);
+        if let Some(aim) = self.target_boss {
+            match aim {
+                quake::BossAim::Keeper => self.swing_at_keeper(blow),
+                quake::BossAim::Quake => self.swing_at_quake(blow),
+            }
         } else if let (None, Some(pid)) = (self.target_mob, self.target_player) {
             if let Some(r) = self.remotes.iter().find(|r| r.id == pid) {
                 let pos = r.feet + r.up * 1.0;

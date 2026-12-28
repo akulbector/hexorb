@@ -51,6 +51,8 @@ pub enum Struck {
     Player(u16),
     /// the Heartkeeper's core
     Keeper,
+    /// the Quakeback's body
+    Quake,
 }
 
 #[derive(Default)]
@@ -178,6 +180,8 @@ struct Targets<'a> {
     players: &'a [(u16, Vec3, Vec3)],
     /// the Heartkeeper's core, `(centre, radius)`, while it fights
     keeper: Option<(Vec3, f32)>,
+    /// the Quakeback's body, `(centre, radius)`, while it is out
+    quake: Option<(Vec3, f32)>,
     /// whether a projectile a player threw can hit other players
     pvp: bool,
 }
@@ -209,6 +213,12 @@ fn first_hit(world: &World, mobs: &Mobs, to: &Targets, s: &Flying, dir: Vec3, le
         let t = (c - s.pos).dot(dir);
         if (0.0..=len).contains(&t) && (s.pos + dir * t - c).length() < rad {
             keep(t, Struck::Keeper);
+        }
+    }
+    if let Some((c, rad)) = to.quake {
+        let t = (c - s.pos).dot(dir);
+        if (0.0..=len).contains(&t) && (s.pos + dir * t - c).length() < rad {
+            keep(t, Struck::Quake);
         }
     }
     for &(id, feet, up) in to.players {
@@ -255,7 +265,7 @@ impl Game {
             &host_targets
         };
         let mut hits = Vec::new();
-        let to = Targets { players: targets, keeper: self.keeper_ball().filter(|_| self.realm.boss.k.awake()), pvp: self.pvp };
+        let to = Targets { players: targets, keeper: self.keeper_ball().filter(|_| self.realm.boss.k.awake()), quake: self.quake_ball(), pvp: self.pvp };
         let (world, mobs) = (&self.realm.world, &self.realm.mobs);
         self.realm.shots.list.retain_mut(|s| {
             if s.impact.is_some() { return true; }
@@ -331,6 +341,7 @@ impl Game {
                 };
                 self.hurt_keeper(s.damage, by);
             }
+            Struck::Quake => self.hurt_quake(s.damage),
             Struck::Player(id) if s.kind == Shot::KeeperShard && self.shield_facing(id, from) => {
                 // the shield sends the shard back the way it came, into the core
                 let back = -s.vel.normalize_or(Vec3::ZERO);

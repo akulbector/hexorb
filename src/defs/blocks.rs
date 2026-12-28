@@ -584,6 +584,8 @@ blocks! {
     234 KINCHEST_MINT handy::kinchest("Mint kinchest");
     235 KINCHEST_EMBER handy::kinchest("Ember kinchest");
     236 KINCHEST_BLACK handy::kinchest("Black kinchest");
+    237 QUAKESTONE realms::ROW_QUAKESTONE;
+    238 QUAKESTONE_LIT realms::ROW_QUAKESTONE_LIT;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

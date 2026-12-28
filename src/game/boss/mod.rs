@@ -7,7 +7,7 @@
 //! and the warning as they are.
 
 pub(super) mod machine;
-mod draw;
+pub(in crate::game) mod draw;
 pub(super) mod reward;
 
 use super::*;
@@ -40,14 +40,14 @@ const WAVE_SPEED: f32 = 7.5;
 const WAVE_WIDTH: f32 = 0.8;
 const WAVE_DAMAGE: f32 = 5.0;
 
-/// A player the keeper can reach: id (0 for the host), direction, layer,
+/// A player a boss can reach: id (0 for the host), direction, layer,
 /// and whether they stand on the ground.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Fighter {
-    id: u16,
-    dir: Vec3,
-    y: f32,
-    on_ground: bool,
+pub(in crate::game) struct Fighter {
+    pub id: u16,
+    pub dir: Vec3,
+    pub y: f32,
+    pub on_ground: bool,
 }
 
 /// The keeper and where it is, as the host runs it and guests draw it.
@@ -208,9 +208,8 @@ impl Game {
         self.heart_cells().find(|c| c.0 == centre)
     }
 
-    /// The players in this realm who are standing, into the boss's list.
-    fn gather_fighters(&mut self) {
-        let mut list = std::mem::take(&mut self.realm.boss.fighters);
+    /// The players in this realm who are standing, into `list`.
+    pub(in crate::game) fn fighters_into(&self, list: &mut Vec<Fighter>) {
         list.clear();
         if self.here() {
             let b = &self.player.body;
@@ -220,6 +219,12 @@ impl Game {
             let here = self.realm.id;
             list.extend(h.clients.iter().filter(|c| c.realm == here).filter_map(|c| c.body.as_ref().map(|b| Fighter { id: c.id, dir: b.dir, y: b.y, on_ground: b.on_ground })));
         }
+    }
+
+    /// The players in this realm who are standing, into the keeper's list.
+    fn gather_fighters(&mut self) {
+        let mut list = std::mem::take(&mut self.realm.boss.fighters);
+        self.fighters_into(&mut list);
         self.realm.boss.fighters = list;
     }
 
@@ -323,7 +328,7 @@ impl Game {
         self.particles.emit(crate::particles::ParticleKind::DigChip, pos, Some([0.86, 0.82, 0.92]), self.settings.particles, altar.0);
         for f in fighters {
             if spec.blocks_between(f.dir, mark) < SLAM_REACH && (f.y - altar.1 as f32).abs() < 3.0 {
-                self.keeper_blow(f.id, SLAM_DAMAGE, mark);
+                self.boss_blow(f.id, SLAM_DAMAGE, mark);
             }
         }
     }
@@ -337,12 +342,14 @@ impl Game {
             let d = spec.blocks_between(f.dir, centre);
             if f.on_ground && (d - r).abs() < WAVE_WIDTH && !self.realm.boss.waved.contains(&f.id) {
                 self.realm.boss.waved.push(f.id);
-                self.keeper_blow(f.id, WAVE_DAMAGE, centre);
+                self.boss_blow(f.id, WAVE_DAMAGE, centre);
             }
         }
     }
 
-    fn keeper_blow(&mut self, id: u16, damage: f32, from: Vec3) {
+    /// A boss's blow of `damage` from direction `from` to player `id` (0
+    /// for this computer's player).
+    pub(in crate::game) fn boss_blow(&mut self, id: u16, damage: f32, from: Vec3) {
         let blow = combat::Blow { damage, knockback: 9.0, from };
         if id == 0 {
             self.strike(blow);

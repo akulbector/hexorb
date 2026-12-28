@@ -33,6 +33,7 @@ mod cart;
 mod hearth;
 mod gates;
 mod boss;
+mod quake;
 mod glide;
 mod travel;
 mod wells;
@@ -178,8 +179,8 @@ struct Game {
     target_mob: Option<usize>,
     target_raft: Option<u32>,
     target_cart: Option<u32>,
-    /// the crosshair is on the Heartkeeper's core
-    target_keeper: bool,
+    /// the boss whose body is under the crosshair
+    target_boss: Option<quake::BossAim>,
     /// seconds into the ending, while it shows
     ending: Option<f32>,
     /// players who have seen the ending, by lower-case name ("" for this one)
@@ -426,7 +427,7 @@ impl Game {
             target_mob: None,
             target_raft: None,
             target_cart: None,
-            target_keeper: false,
+            target_boss: None,
             ending: None,
             seen_ending: Default::default(),
             glide_secs: 0.0,

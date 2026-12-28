@@ -371,6 +371,7 @@ impl Game {
         let mut rung_bell: Option<(u32, i32)> = None;
         let mut redyed: Option<(u32, i32)> = None;
         let mut beacon_updated = false;
+        let mut cairn: Option<((u32, i32), Vec3)> = None;
         match action {
             net::InvAction::WriteBook { slot, book } => { c.inv.write_book(slot as usize, book); }
             net::InvAction::Imprint{cell,slot,offer} => {
@@ -448,11 +449,14 @@ impl Game {
                             && matches!(self.realm.world.get(at.0, at.1).def().tick, Some((_, _, world::Tick::Tree(_))))
                             && ((!self.visiting && self.realm.world.sapling_blocks_body(at.0, at.1, &self.player.body))
                                 || self.realm.mobs.list.iter().any(|m| self.realm.world.sapling_blocks_body(at.0, at.1, &m.body)));
-                        if !blocked
-                            && crate::game::farm::use_in_mode(self.creative, &mut self.realm.world, &mut c.inv, slot as usize, body, at)
-                            && self.realm.world.get(at.0, at.1) == world::COURT_BELL
-                        {
-                            rung_bell = Some(at);
+                        if let Some(why) = self.realm.cairn_refusal(at, c.inv.hotbar_item(slot as usize)) {
+                            notice = Some(why.into());
+                        } else if !blocked && crate::game::farm::use_in_mode(self.creative, &mut self.realm.world, &mut c.inv, slot as usize, body, at) {
+                            match self.realm.world.get(at.0, at.1) {
+                                world::COURT_BELL => rung_bell = Some(at),
+                                world::QUAKESTONE_LIT => cairn = Some((at, body.dir)),
+                                _ => {}
+                            }
                         }
                     }
                 }
@@ -512,6 +516,9 @@ impl Game {
         if beacon_updated {
             self.broadcast_beacons();
         }
+        if let Some((at, by)) = cairn {
+            self.cairn_lit(at, by);
+        }
     }
 
     fn host_hit_entity(&mut self, id: u16, mid: u32, slot: usize, from: Vec3) {
@@ -525,6 +532,10 @@ impl Game {
         };
         if mid == crate::game::boss::KEEPER_ID {
             self.guest_hit_keeper(id, hit, slot);
+            return;
+        }
+        if mid == crate::game::quake::QUAKE_ID {
+            self.guest_hit_quake(id, hit, slot);
             return;
         }
         if let (Some(blow), Some(i)) = (hit, self.realm.mobs.index_of(mid)) {

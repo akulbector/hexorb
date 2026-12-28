@@ -170,6 +170,8 @@ pub struct ItemDef {
     pub seeks: bool,
     /// held, it calms bees while their hive is emptied (game::bees)
     pub calms: bool,
+    /// a block dug with it takes the blocks just above and below it too (game::dig)
+    pub cleaves: bool,
 }
 
 pub mod tonics;
@@ -177,6 +179,7 @@ mod bees;
 mod decor;
 mod display;
 mod handy;
+mod quake;
 mod rig;
 mod rules;
 pub use rules::check;
@@ -210,6 +213,7 @@ const PLAIN: ItemDef = ItemDef {
     glides: false,
     seeks: false,
     calms: false,
+    cleaves: false,
 };
 
 const fn arrow(name: &'static str, shot: Shot, tint: [f32; 3]) -> ItemDef {
@@ -764,6 +768,10 @@ items! {
     476 KINCHEST handy::KINCHEST;
     477 CALL_WAYFARER call("Wayfarer callstone", Kind::Wayfarer);
     478 CALL_HAULHORN call("Haulhorn callstone", Kind::Haulhorn);
+    479 QUAKESTONE quake::QUAKESTONE;
+    480 QUAKE_TUSK quake::QUAKE_TUSK;
+    481 QUAKEPICK quake::QUAKEPICK;
+    482 PLACE_QUAKESTONE_LIT quake::PLACE_QUAKESTONE_LIT;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];
