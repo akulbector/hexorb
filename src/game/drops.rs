@@ -52,6 +52,14 @@ impl Drops {
         d.body.vy = 6.6;
     }
 
+    pub fn spill(&mut self, w: &World, p: &Body, inv: &mut Inventory) {
+        for slot in 0..inv.slots().len() {
+            if let Some(stack) = inv.take_from_slot(slot, u16::MAX) {
+                self.spawn(w,p.world_at(w.spec(),1.),stack).state.delay = 2.;
+            }
+        }
+    }
+
     pub fn toss(&mut self, w: &World, p: &Body, heading: Vec3, inv: &mut Inventory, slot: usize, all: bool) {
         if slot >= craft::HOTBAR_SLOTS {
             return;
@@ -207,12 +215,13 @@ impl Game {
     }
 
     pub(super) fn update_drops(&mut self, dt: f32) {
-        self.collect_motes(dt);
+        if !self.spectator { self.collect_motes(dt); }
         let r_sea = self.realm.world.spec().r_sea;
         if self.role.is_guest() || self.realm.drops.list.is_empty() {
             return;
         }
         self.realm.drops.tick(&self.realm.world, dt);
+        if self.spectator && matches!(self.role, Role::Single) { return; }
         if matches!(self.role, Role::Single) {
             let body = &self.player.body;
             let spec = self.realm.world.spec();
@@ -242,7 +251,7 @@ impl Game {
         const REACH2: f32 = 2.55 * 2.55;
         self.pickup_dirty.clear();
         let here = self.realm.id;
-        let local_here = !self.visiting;
+        let local_here = !self.visiting && !self.spectator;
         let local_body = &self.player.body;
         let local_inv = &mut self.inv;
         let role = &mut self.role;

@@ -125,6 +125,7 @@ impl Game {
     }
 
     pub(super) fn pause_key(&mut self, key: KeyCode) -> PauseAction {
+        if self.rules_page.open { if key==KeyCode::Escape { self.rules_page.open=false; } return PauseAction::None; }
         let n = PAUSE_BUTTONS.len();
         match key {
             KeyCode::Escape => self.pause_activate(PauseBtn::Resume),
@@ -144,6 +145,8 @@ impl Game {
     }
 
     pub(super) fn pause_hover(&mut self, x: f32, y: f32) {
+        self.rules_page.pointer=(x,y);
+        if self.rules_page.open { return; }
         let (w, h) = self.screen;
         let layout = Self::pause_layout(w, h);
         if let Some(i) = layout.buttons.iter().position(|(r, _, _)| crate::menu::hit_rect(*r, x, y)) {
@@ -152,6 +155,18 @@ impl Game {
     }
 
     pub(super) fn pause_click(&mut self, x: f32, y: f32) -> PauseAction {
+        if !self.role.is_guest() {
+            if self.rules_page.open {
+                let mut rules=rules::Rules(self.rules.bits(self.pvp));
+                self.rules_page.click(self.screen,&mut rules,x,y);
+                self.set_rules(rules.0);
+                return PauseAction::None;
+            }
+            if crate::menu::hit_rect(Self::rules_button(self.screen),x,y) {
+                self.rules_page.open=true;
+                return PauseAction::None;
+            }
+        }
         let (w, h) = self.screen;
         let layout = Self::pause_layout(w, h);
         for (i, (r, btn, _)) in layout.buttons.into_iter().enumerate() {
@@ -163,9 +178,16 @@ impl Game {
         PauseAction::None
     }
 
+    fn rules_button((w,h):(f32,f32))->[f32;4] {
+        let s=text::ui_scale(w,h).min(h/480.);
+        [w-112.*s,10.*s,w-10.*s,44.*s]
+    }
+
     pub(super) fn draw_pause(&self, hud: &mut Hud) {
+        if self.rules_page.open { return self.rules_page.draw(hud,rules::Rules(self.rules.bits(self.pvp))); }
         hud.rect(0.0, 0.0, hud.w, hud.h, [0.02, 0.03, 0.06, 0.50]);
         let layout = Self::pause_layout(hud.w, hud.h);
+        if !self.role.is_guest() { crate::menu::draw_button(hud,Self::rules_button((hud.w,hud.h)),"Rules",false,false); }
         let s = layout.scale;
         let [left, top, right, bottom] = layout.panel;
         hud.rect(left, top, right, bottom, PANEL);
@@ -477,7 +499,7 @@ mod tests {
             hud.labels = Some(Vec::new());
             g.draw_pause(&mut hud);
             let labels = hud.labels.as_ref().unwrap();
-            assert_eq!(labels.len(), 5);
+            assert_eq!(labels.len(), 6);
             for (i, ([l, t, r, b], lbl)) in labels.iter().enumerate() {
                 assert!(*l >= 6. && *t >= 6. && *r <= w - 6. && *b <= h - 6., "{lbl} out of bounds at {w}x{h}");
                 for ([x, y, u, v], other) in &labels[..i] {

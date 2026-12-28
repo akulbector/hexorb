@@ -275,3 +275,8 @@ The code was written by AI coding agents (Claude, Gemini and GPT models) directe
 Rust 2024 with [wgpu](https://wgpu.rs) 31, winit 0.30, glam, cpal 0.18, bytemuck, pollster and png. Noise, terrain, meshing, physics, networking and saving are written in this repository with no game engine.
 
 Blocks, creatures, items and recipes are rows in the tables in `src/defs/`; the comment at the top of `src/defs/mod.rs` says how to add one.
+
+### World rules
+Open Rules during creation or from the host's pause screen. A gold mark means on. The shield cycles through Peaceful, Easy, Normal and Hard. Difficulty changes incoming damage, hunger and spawn rates. Peaceful suppresses hostiles. Old saves keep items on death by default. Fire spread controls lightning ignition.
+
+The host can type `/rule keep_items false`, `/difficulty hard`, `/give iron_sword 1`, `/summon cow`, `/spawnpoint` on the surface or `/kick Mira`. Use the hover names with underscores for other rules. `/mode creative` and `/mode survival` change the shared mode. `/mode spectator` lets the host fly through terrain and click a player to follow their view. Hold Shift to leave that view.

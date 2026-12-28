@@ -203,10 +203,12 @@ mod tests {
         g.realm.parked_entities.insert(r, parked);
         g.place = Some(Place { dir: base.clone(), about: About::new("Parked", 160, 1), old_file: None });
         g.creative = true;
+        g.set_rules(128 | 3<<8);
         g.write_place().unwrap();
         let mut back = game();
         back.open_place(Place::at(base.clone()).unwrap());
         assert!(back.creative);
+        assert!(back.pvp && !back.rules.on(0) && back.rules.damage()>1.);
         assert_eq!(back.realm.mobs.list.len(), 1);
         std::fs::remove_dir_all(&base).unwrap();
     }

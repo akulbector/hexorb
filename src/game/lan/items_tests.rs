@@ -259,3 +259,18 @@ fn shared_container_syncs_between_host_and_guest_checks_reach_and_drops_on_break
     assert!(h.inv_ui.store.is_none() && g.inv_ui.store.is_none());
     assert!(h.realm.drops.list.iter().any(|d| d.state.stack == craft::Stack::new(craft::IRON_BAR, 3).unwrap()));
 }
+
+#[test]
+fn guests_receive_world_rules_on_join_and_change() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    h.set_rules(255);
+    let mut g = join(&mut h,&addr,"Mira",flat_world());
+    settle(&mut [&mut h,&mut g]);
+    assert!(g.pvp && !g.rules.hostiles());
+    h.set_rules(127 | 3<<8);
+    settle(&mut [&mut h,&mut g]);
+    assert!(!g.pvp && g.rules.damage()>1.);
+    h.admin("/kick Mira");
+    assert!(matches!(&h.role,Role::Host(h) if h.clients.is_empty()));
+}

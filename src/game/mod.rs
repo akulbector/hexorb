@@ -11,6 +11,7 @@ mod experience;
 mod signs;
 mod riding;
 mod chat;
+pub(crate) mod rules;
 mod palette;
 mod calls;
 mod carried;
@@ -171,6 +172,10 @@ struct Game {
     help: bool,
     pause_open: bool,
     pause_sel: usize,
+    rules: rules::Rules,
+    rules_page: rules::Page,
+    spectator: bool,
+    follow: Option<u16>,
     settings_open: bool,
     settings_sel: usize,
     disconnect_sel: Option<usize>,
@@ -419,6 +424,7 @@ impl Game {
             help: false,
             pause_open: false,
             pause_sel: 0,
+            rules: Default::default(), rules_page: Default::default(), spectator: false, follow: None,
             settings_open: false,
             settings_sel: 0,
             disconnect_sel: None,
@@ -596,6 +602,7 @@ impl Game {
     pub(super) fn open_pause(&mut self) {
         self.pause_open = true;
         self.pause_sel = 0;
+        self.rules_page.open = false;
         self.ungrab = true;
         self.pending_attack = false;
         self.pending_place = false;

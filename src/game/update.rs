@@ -28,7 +28,7 @@ impl Game {
     }
 
     fn can_be_hurt(&self) -> bool {
-        !self.creative && self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
+        !self.spectator && !self.creative && self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
     }
 
     /// Lose health from any cause, pushed away from `push` (a direction
@@ -42,7 +42,7 @@ impl Game {
         self.close_craft();
         self.close_pause();
         self.wake();
-        self.player.health -= amount;
+        self.player.health -= amount * self.rules.damage();
         self.player.hurt_timer = 0.45;
         self.player.guard = combat::Guard(combat::RULES.player_invulnerable);
         self.recovery.fought();
@@ -83,6 +83,7 @@ impl Game {
         self.deaths += 1;
         if !self.role.is_guest() {
             self.realm.motes.death(&self.realm.world, &self.player.body, &mut self.needs.vitals);
+            if !self.rules.on(0) { self.realm.drops.spill(&self.realm.world,&self.player.body,&mut self.inv); }
         }
         self.needs = Default::default();
         let home = crate::defs::realms::RealmId::SURFACE;
@@ -138,8 +139,10 @@ impl Game {
         let input = self.sprint_input(input, dt);
         let input = self.flight_input(input, dt);
         self.step_glide(dt);
-        self.move_player(&input, dt, guest);
-        self.check_well();
+        if self.spectator { self.observe(input,dt); } else {
+            self.move_player(&input, dt, guest);
+            self.check_well();
+        }
         self.step_travel(dt);
         self.advance_world(guest, dt);
         self.step_storm(guest, dt);
@@ -151,13 +154,15 @@ impl Game {
         self.update_carts(dt);
         if guest { self.coast_keeper(dt) } else { self.step_keeper(dt) }
         if guest { self.coast_quake(dt) } else { self.step_quake(dt) }
-        self.clear_quake_body();
+        if !self.spectator { self.clear_quake_body(); }
         self.step_ending(dt);
         self.update_targets();
-        self.attack(dt);
-        self.aim(dt);
-        self.dig_block(dt);
-        self.place_block();
+        if !self.spectator {
+            self.attack(dt);
+            self.aim(dt);
+            self.dig_block(dt);
+            self.place_block();
+        }
         self.step_steepers(dt);
         self.step_beacons(dt);
         self.step_goals(dt);
@@ -226,8 +231,8 @@ impl Game {
             self.smoke_note(|| "player died and respawned".into());
             self.respawn();
         }
-        self.survive(dt);
-        self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH, self.needs.vitals.food);
+        if self.spectator { self.guest_needs(dt); } else { self.survive(dt); }
+        if self.rules.on(6) { self.player.health += self.recovery.step(dt, self.player.health, MAX_HEALTH, self.needs.vitals.food); }
         self.update_ambience(dt);
         self.message.1 -= dt;
         self.step_deal(dt);
@@ -297,7 +302,7 @@ impl Game {
         } else {
             1.0
         };
-        self.time += dt * speed;
+        if self.rules.on(3) { self.time += dt * speed; }
         self.realm_weather(guest, dt * speed.min(6.0));
         if guest {
             // the host runs the signals and sends the cells they change
@@ -316,7 +321,7 @@ impl Game {
         if !self.realm.id.def().weather {
             return;
         }
-        if guest {
+        if guest || !self.rules.on(4) {
             self.realm.weather.ramp(dt);
         } else if self.realm.weather.update_authority(dt) {
             self.broadcast_weather();
@@ -401,7 +406,7 @@ impl Game {
         let (mut count, mut home_count) = (0, 0);
         // beds and the spawn point are on the surface
         let homes_here = self.realm.id == crate::defs::realms::RealmId::SURFACE;
-        if self.here() {
+        if self.here() && (!self.spectator || self.remotes.is_empty()) {
             self.realm.mobs.held[0] = self.held();
             self.realm.mobs.keys[0] = mobs::owner_key("");
             self.realm.mobs.ids[0] = 0;
@@ -434,7 +439,7 @@ impl Game {
         }
         let spawning = mobs::Spawning {
             on: !self.smoke,
-            hostile: self.time >= self.first_day_end,
+            hostile: self.rules.hostiles() && self.time >= self.first_day_end,
             homes: &homes[..home_count],
         };
         let daylight=self.sun_dir();
@@ -442,7 +447,9 @@ impl Game {
         if !self.smoke {
             self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&mut self.realm.storage,&bodies[..count],(daylight,self.realm.weather.wet),dt);
         }
-        self.realm.mobs.ignore_players = self.creative;
+        self.realm.mobs.ignore_players = self.creative || (self.spectator && ids[0]==0);
+        self.realm.mobs.spawn_rate = self.rules.rate();
+        if !self.rules.hostiles() { self.realm.mobs.list.retain(|m| !m.state.kind.hostile()); }
         self.realm.mobs.vibrations.clear();
         self.realm.mobs.vibrations.extend(self.realm.drops.list.iter()
             .filter(|d| d.state.age < 2.5).map(|d| (d.body.dir, d.body.y)));

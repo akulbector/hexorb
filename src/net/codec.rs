@@ -471,6 +471,7 @@ impl Msg {
             Msg::Moved { .. } => 29,
             Msg::Respawned => 30,
             Msg::Mode(_) => 31,
+            Msg::Rules(_) => 51,
             Msg::OpenStore { .. } => 32,
             Msg::CloseStore => 33,
             Msg::StoreContents { .. } => 34,
@@ -594,6 +595,7 @@ impl Msg {
                 w.u8(*slot);
             }
             Msg::Mode(creative) => w.u8(*creative as u8),
+            Msg::Rules(bits) => w.u16(*bits),
             Msg::Moved { realm, dir, y } => {
                 w.u8(*realm);
                 w.v3(*dir);
@@ -759,6 +761,7 @@ impl Msg {
             }
             46 => get_lightning(&mut r)?,
             48 => Msg::Goals { bits: r.u64()? },
+            51 => Msg::Rules(r.u16()?),
             49 => {
                 let data = r.bytes()?;
                 if data.len() > 32_768 {

@@ -26,6 +26,12 @@ impl Game {
         }
         self.load_courts();
         self.load_goals();
+        if let Some((_, bytes)) = self.realm.world.kept_sections.iter().find(|(n,_)| n == "rules")
+            && let Ok(data) = bytes.as_slice().try_into() {
+            let bits = u16::from_le_bytes(data);
+            self.set_rules(bits);
+            self.spectator = bits & 1024 != 0;
+        }
         self.realm.world.apply_edits(&f.edits);
         println!("Loaded save: {} edited blocks", f.edits.len());
         for (n, st) in f.players {

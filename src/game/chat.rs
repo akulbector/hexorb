@@ -86,6 +86,7 @@ impl Game {
 
     fn command(&mut self, s: &str) {
         use KeyCode::*;
+        if !self.role.is_guest() && self.admin(s) { return; }
         if !self.creative || self.role.is_guest() { return self.chat.push("No permission".into()); }
         let key = match s {
             "/time day" => KeyK, "/time night" => KeyN,

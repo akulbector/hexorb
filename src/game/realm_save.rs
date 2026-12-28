@@ -84,10 +84,12 @@ impl Game {
         let hearth = hearth::encode(self.kindled);
         let ending = boss::reward::encode(&self.seen_ending);
         let goals = self.encode_goals();
+        let rules = self.rules.bits(self.pvp) | ((self.spectator as u16) << 10);
         let surface = self.in_realm(RealmId::SURFACE, |g| {
             g.save_courts();
             let kept = &mut g.realm.world.kept_sections;
-            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION && n != boss::reward::SECTION && n != goals::SECTION);
+            kept.retain(|(n, _)| n != SECTION && n != wells::SECTION && n != hearth::SECTION && n != boss::reward::SECTION && n != goals::SECTION && n != "rules");
+            kept.push(("rules".into(), rules.to_le_bytes().to_vec()));
             kept.push((SECTION.to_string(), section));
             kept.push((wells::SECTION.to_string(), wells));
             kept.push((hearth::SECTION.to_string(), hearth));

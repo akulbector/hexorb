@@ -302,6 +302,7 @@ impl App {
         let mut g = Game::new(w, opts);
         if let Some(p) = self.place.clone() {
             g.open_place(p);
+            if let Some(r)=self.menu.worlds.pending.take() { g.set_rules(r.0); }
         }
         g.smoke_state.realm.on = self.cli.realm_smoke;
         g.smoke_state.realm.quake.on = self.cli.quake_smoke;
@@ -321,7 +322,7 @@ impl App {
         }
         g.settings = self.menu.settings;
         g.name = if self.cli.net_smoke.is_some() { "Host".into() } else { lan::clean_name(&self.menu.name) };
-        g.start_hosting(listener, beacon, self.cli.pvp);
+        g.start_hosting(listener, beacon, self.cli.pvp || g.pvp);
         if let Role::Host(h) = &g.role {
             println!("Hosting a LAN game at {} as {}", h.address, g.name);
         }

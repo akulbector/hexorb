@@ -39,6 +39,7 @@ impl App {
             self.apply_pause_action(action);
             return;
         }
+        if game.spectator && !matches!(code, KeyCode::KeyT | KeyCode::Escape) { return; }
         if game.overlay_key(code) {
             return;
         }

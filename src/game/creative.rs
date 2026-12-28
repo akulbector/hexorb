@@ -19,6 +19,8 @@ impl Weather {
 
 impl Game {
     pub(super) fn apply_mode(&mut self, creative: bool) {
+        self.spectator = false;
+        self.follow = None;
         self.creative = creative;
         self.close_craft();
         self.drawn = 0.;

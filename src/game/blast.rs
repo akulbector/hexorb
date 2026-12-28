@@ -30,7 +30,7 @@ impl Game {
                 self.hurt_guest(id, b);
             }
         }
-        self.shatter(pos);
+        if self.rules.on(1) { self.shatter(pos); }
     }
 
     fn shatter(&mut self, pos: Vec3) {

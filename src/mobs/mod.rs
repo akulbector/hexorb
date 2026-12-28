@@ -158,6 +158,7 @@ pub struct Mobs {
     bites: Vec<(u32, Blow)>,
     pub list: Vec<Mob>,
     spawn_timer: f32,
+    pub spawn_rate: f32,
     nest_timer: f32,
     rng: u64,
     next_id: u32,
@@ -391,6 +392,7 @@ impl Mobs {
             bites: Vec::new(),
             list: Vec::new(),
             spawn_timer: 0.0,
+            spawn_rate: 1.,
             nest_timer: 0.0,
             rng: seed | 1,
             next_id: 1,
@@ -517,7 +519,7 @@ impl Mobs {
                 self.clear_stalkers_near(world.spec(), p.dir);
             }
         }
-        self.spawn_timer -= dt;
+        self.spawn_timer -= dt * self.spawn_rate;
         if spawning.on && self.spawn_timer <= 0.0 {
             let j = self.spawn_turn % players.len();
             self.spawn_turn = self.spawn_turn.wrapping_add(1);

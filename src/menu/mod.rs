@@ -51,6 +51,7 @@ enum Btn {
     ConfirmDelete,
     Size,
     Mode,
+    Rules,
     CreateGo,
     RenameGo,
     WorldNameField,
@@ -258,6 +259,7 @@ impl Menu {
     }
 
     pub fn click(&mut self, x: f32, y: f32) -> MenuAction {
+        if self.worlds.page.open { self.worlds.page.click(self.worlds.page.size,&mut self.worlds.rules,x,y); return MenuAction::None; }
         let hit = self.buttons.iter().copied().find(|&(r, _)| hit_rect(r, x, y));
         match hit {
             Some((r, b)) => {
@@ -280,6 +282,7 @@ impl Menu {
     }
 
     pub fn hover(&mut self, x: f32, y: f32) {
+        if self.worlds.page.open { self.worlds.page.pointer=(x,y); return; }
         if let Some(i) = self.buttons.iter().position(|&(r, _)| hit_rect(r, x, y)) {
             self.sel = i;
         }
@@ -312,6 +315,7 @@ impl Menu {
     }
 
     pub fn key(&mut self, code: KeyCode) -> MenuAction {
+        if self.worlds.page.open { if code==KeyCode::Escape { self.worlds.page.open=false; } return MenuAction::None; }
         if self.focus != Field::None {
             match code {
                 KeyCode::Backspace => {
@@ -453,6 +457,7 @@ impl Menu {
     }
 
     pub fn draw(&mut self, hud: &mut Hud) {
+        if self.worlds.page.open { self.worlds.page.size=(hud.w,hud.h); self.worlds.page.draw(hud,self.worlds.rules); return; }
         let (w, h, s) = (hud.w, hud.h, hud.scale);
         let px = 2.0 * s;
         self.buttons.clear();

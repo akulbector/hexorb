@@ -182,6 +182,7 @@ impl Game {
         }
         let guest_goals = self.goals.saved.get(&name.to_lowercase()).copied().unwrap_or(0);
         c.send(&Msg::Goals { bits: guest_goals });
+        c.send(&Msg::Rules(self.rules.bits(self.pvp)));
         if !self.realm.beacons.list.is_empty() {
             c.send(&Msg::Beacons(self.realm.beacons.encode()));
         }
@@ -235,7 +236,7 @@ impl Game {
         bed.or(over).unwrap_or([self.spawn.0.x, self.spawn.0.y, self.spawn.0.z, self.spawn.1])
     }
 
-    fn host_remove(&mut self, id: u16, why: &str) {
+    pub(in crate::game) fn host_remove(&mut self, id: u16, why: &str) {
         let Role::Host(h) = &mut self.role else { return };
         let Some(pos) = h.clients.iter().position(|c| c.id == id) else { return };
         let mut c = h.clients.remove(pos);

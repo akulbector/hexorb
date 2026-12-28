@@ -101,7 +101,7 @@ impl Game {
         let (here, realm) = (self.here(), self.realm.id);
         let Role::Host(h) = &mut self.role else { return };
         let mut players = Vec::new();
-        if here {
+        if here && !self.spectator {
             players.push(me);
         }
         players.extend(h.clients.iter().filter(|c| c.realm == realm).filter_map(|c| {

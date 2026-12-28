@@ -355,6 +355,7 @@ impl Game {
         match walk::way(&self.realm.world, t, base) {
             Way::Clear { .. } => {}
             Way::Crush { cells, .. } => {
+                if !self.rules.on(1) { return false; }
                 if q.crush_cd > 0.0 || q.crushed as usize + cells.len() > walk::CRUSH_LIMIT as usize {
                     return false;
                 }

@@ -13,6 +13,9 @@ const SEED_MAX: usize = 20;
 /// What the world screens are showing and editing.
 #[derive(Default)]
 pub struct WorldsMenu {
+    pub rules: crate::game::rules::Rules,
+    pub page: crate::game::rules::Page,
+    pub pending: Option<crate::game::rules::Rules>,
     pub list: Vec<Place>,
     pub picked: usize,
     /// first row shown
@@ -88,6 +91,8 @@ impl Menu {
     }
 
     fn open_create(&mut self) {
+        self.worlds.rules=Default::default();
+        self.worlds.page=Default::default();
         self.info("");
         self.worlds.new_name = format!("Planet {}", self.worlds.list.len() + 1);
         self.worlds.seed.clear();
@@ -151,6 +156,7 @@ impl Menu {
                 self.open_worlds();
             }
             Btn::Mode => self.worlds.creative = !self.worlds.creative,
+            Btn::Rules => { self.focus=Field::None; self.worlds.page.open=true; }
             Btn::Size => self.worlds.size = (self.worlds.size + 1) % SIZES.len(),
             Btn::CreateGo => return self.create_world(),
             Btn::RenameGo => self.rename_world(),
@@ -172,6 +178,7 @@ impl Menu {
             return MenuAction::None;
         }
         let size = SIZES.get(self.worlds.size).copied().unwrap_or(crate::planet::PlanetSize::STANDARD);
+        self.worlds.pending=Some(self.worlds.rules);
         MenuAction::Play(Place::create(&name, size, seed_from(&self.worlds.seed)).with_mode(self.worlds.creative))
     }
 
@@ -277,7 +284,8 @@ impl Menu {
         let lpx = Hud::fit_px(&label, 2.0 * s, bw - 2.0 * row_h);
         hud.text(x0 + (bw - Hud::text_width(&label, lpx)) * 0.5, y + (row_h - 7.0 * lpx) * 0.5, &label, lpx, [1.0; 4]);
         y += row_h + 8.0 * s;
-        self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::Mode));
+        self.buttons.push(([x0, y, x0 + bw*0.64, y + bh], Btn::Mode));
+        self.buttons.push(([x0+bw*0.66, y, x0 + bw, y + bh], Btn::Rules));
         y += bh + 14.0 * s;
         self.buttons.push(([x0, y, x0 + bw, y + bh], Btn::CreateGo));
         y += bh + 8.0 * s;
@@ -314,6 +322,7 @@ impl Menu {
             Btn::Delete | Btn::ConfirmDelete => "Delete".into(),
             Btn::Mode if self.worlds.creative => "Mode: Creative".into(),
             Btn::Mode => "Mode: Survival".into(),
+            Btn::Rules => "Rules".into(),
             Btn::CreateGo => "Create".into(),
             Btn::RenameGo => "Save".into(),
             _ => return None,

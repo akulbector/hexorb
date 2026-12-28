@@ -274,7 +274,7 @@ impl Game {
                 return None;
             }
             let hit = self.realm.world.get(candidate_tile, k);
-            if is_flammable(hit) && self.realm.world.get(candidate_tile, k + 1) == AIR {
+            if self.rules.on(2) && is_flammable(hit) && self.realm.world.get(candidate_tile, k + 1) == AIR {
                 self.realm.world.set_edit(candidate_tile, k + 1, world::SPARK_FIRE);
             }
             let dir = self.realm.world.grid.center(candidate_tile);
