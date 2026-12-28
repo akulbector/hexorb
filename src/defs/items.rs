@@ -171,6 +171,7 @@ pub struct ItemDef {
 }
 
 pub mod tonics;
+mod bees;
 
 const PLAIN: ItemDef = ItemDef {
     tonic: None,
@@ -677,6 +678,9 @@ items! {
     399 CRATE_CART pictured(grouped(Group::Signals, ItemDef { name: "Crate cart", max_stack: 1, model: Model::Ingot(WOOD_COLOUR), ..PLAIN }), sp::drawn(&sp::CRATE_CART, sp::SIGNAL_PAL));
     400 FUEL_CART pictured(grouped(Group::Signals, ItemDef { name: "Push cart", max_stack: 1, model: Model::Ingot(STONE_COLOUR), ..PLAIN }), sp::drawn(&sp::FUEL_CART, sp::SIGNAL_PAL));
     401 SEARED_FISH ItemDef { sprite: Some(sp::drawn(&sp::SEARED_FISH, sp::SEARED_PAL)), name: "Seared fish", nutrition: 30, model: Model::Chunk([0.75, 0.47, 0.22]), ..PLAIN };
+    402 HONEYCOMB bees::HONEYCOMB;
+    403 PLACE_WILD_HIVE bees::PLACE_WILD_HIVE;
+    404 CALL_BEE bees::CALL_BEE;
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

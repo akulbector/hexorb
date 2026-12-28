@@ -80,6 +80,7 @@ impl Voxel {
     pub fn known(self) -> Option<Voxel> {
         let d = BLOCKS.get(self.block().0 as usize)?;
         if d.gate && self.state()>1 {return None;}
+        if crate::defs::creatures::HIVES.contains(&self.block()) && self.state() > crate::defs::creatures::HONEY_FULL {return None;}
         if d.fixture.is_some() && self.state() > if self.block() == SIGN { 12 } else { 6 } {return None;}
         match d.climb {
             Some(Climb::Wall) if self.state() == 0 || self.state() > 6 => return None,

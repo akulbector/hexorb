@@ -405,6 +405,7 @@ impl Game {
             homes: &homes[..home_count],
         };
         let daylight=self.sun_dir();
+        self.realm.step_hives(&bodies[..count], daylight, dt);
         if !self.smoke {
             self.realm.courts.step(&mut self.realm.world,&mut self.realm.mobs,&mut self.realm.storage,&bodies[..count],(daylight,self.realm.weather.wet),dt);
         }
@@ -455,6 +456,8 @@ impl Game {
                         self.realm.world.set_edit(tile, layer, world::TURTLE_EGG);
                     }
                 }
+                MobEvent::Pollinate { .. } => {}
+                MobEvent::Home { hive, pollen } => self.realm.bee_home(hive, pollen),
                 MobEvent::Died { kind, pos, id, saddle, pack } => {
                     if pack || saddle { self.drop_tack(id, pos, saddle, pack); }
                     if kind.hostile() { self.realm.motes.give(pos, experience::Source::Hunt); }

@@ -28,6 +28,7 @@ pub struct Realm {
     pub parked_entities: HashMap<usize, Vec<crate::net::NetEntity>>,
     /// the Heartkeeper, in Hollowheart
     pub boss: super::boss::Boss,
+    pub hives: super::bees::Hives,
 }
 
 /// Regions an away realm installs per frame at most.
@@ -111,6 +112,7 @@ impl Realm {
             coarse: None,
             parked_entities: HashMap::new(),
             boss: Default::default(),
+            hives: Default::default(),
         }
     }
 

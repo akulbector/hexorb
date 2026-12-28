@@ -10,6 +10,7 @@
 //!
 //! Full blocks have no sprite: `icons.rs` draws them from their look.
 
+mod bees;
 mod blocks;
 mod food;
 mod gear;
@@ -20,6 +21,7 @@ mod terrain;
 mod heart;
 mod things;
 
+pub use bees::*;
 pub use blocks::*;
 pub use food::*;
 pub use gear::*;

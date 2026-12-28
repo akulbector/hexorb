@@ -141,6 +141,11 @@ pub fn plant_region(s: &mut Scratch<'_>, cells: &mut [Voxel], rings: &[Vec<u32>]
     for &(_, t, c) in &trees {
         place_tree(&mut site, t, c.h, c.tall, c.spec, seed);
     }
+    if site.s.ctx.gen_version >= 13 {
+        for &(_, t, c) in &trees {
+            hang_hive(&mut site, t, &c, seed);
+        }
+    }
     let RegionCells { s, cells } = site;
     plant_ground(s, cells, &trees);
     if s.ctx.gen_version >= 12 {
@@ -342,6 +347,20 @@ pub(super) fn place_tree(site: &mut impl TreeSite, t: u32, h: i32, tall: i32, sp
     site.put(t, h, root);
 }
 
+/// Hang a wild hive on one side of the trunk of the tree at `t`, in the
+/// highest open cell under its crown, if the tree's roll says so.
+fn hang_hive(site: &mut impl TreeSite, t: u32, c: &Candidate, seed: u64) {
+    let l = site.legacy(t) as i64;
+    if hash01(l, 13, 17, seed ^ 0xB0B) >= c.spec.hives {
+        return;
+    }
+    let sides: Vec<u32> = site.ring(t, 1).into_iter().filter(|&n| n != t).collect();
+    let Some(&n) = sides.get((hash01(l, 19, 23, seed ^ 0xB0B) * sides.len() as f32) as usize) else { return };
+    if let Some(k) = (c.h + 2..c.h + c.tall).rev().find(|&k| site.get(n, k) == AIR) {
+        site.put(n, k, crate::world::WILD_HIVE);
+    }
+}
+
 fn pick_tree(trees: &[TreeSpec], roll: f32) -> Option<&TreeSpec> {
     let mut acc = 0.0f32;
     for spec in trees {
@@ -447,6 +466,31 @@ mod tests {
             }
         }
         assert!(tree_kinds.iter().all(|&seen| seen), "missing tree kinds: {tree_kinds:?}");
+        // Wild hives hang beside a trunk of a tree that carries them. A
+        // court or another place built over a tree can take its trunk and
+        // leave the crown and the hive, so those are left out.
+        let mut built = std::collections::HashSet::new();
+        for r in w.loaded_regions() {
+            crate::world::structures::places(&ctx, r, |ps| built.extend(ps.footprint(&ctx.lat, ctx.gen_version)));
+            for site in &w.region(r).unwrap().sites {
+                built.extend(w.grid.ring(site.tile(&w.grid.lat, (0, 0)), 12));
+            }
+        }
+        let mut hives = 0;
+        for t in w.tiles() {
+            let h = w.height(t) as i32;
+            for k in (h + 1..h + 12).filter(|&k| w.get(t, k) == crate::world::WILD_HIVE) {
+                hives += 1;
+                let trunk = w.grid.neighbors(t).into_iter().find(|&n| matches!(w.get(n, k), LOG | SCRUB_LOG));
+                let Some(trunk) = trunk else {
+                    assert!(built.contains(&t), "hive at {t}/{k} hangs on no trunk");
+                    continue;
+                };
+                assert!(w.biome(trunk).def().trees.iter().any(|tree| tree.hives > 0.0 && tree.trunk == w.get(trunk, k)), "hive in {}", w.biome(trunk).def().name);
+                assert!(k >= w.height(trunk) as i32 + 2, "hives hang above the ground");
+            }
+        }
+        assert!(hives > 0, "no wild hives");
         assert!(plant_kinds.iter().all(|&seen| seen), "missing plant kinds: {plant_kinds:?}");
         assert!(w.all_cells().iter().any(|v| v.block() == FEN_LEAVES), "missing fen drooping trees");
         // Verify removing the block under a plant clears the plant too.

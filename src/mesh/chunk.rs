@@ -595,6 +595,8 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             };
             let m = if b == crate::world::LAMP && k > 0 {
                 lamp_on(reg.cells.get(tslot, k as usize - 1).block())
+            } else if crate::defs::creatures::HIVES.contains(&b) && cell.state() >= crate::defs::creatures::HONEY_FULL {
+                crate::defs::looks::HIVE_FULL
             } else {
                 b.material()
             };

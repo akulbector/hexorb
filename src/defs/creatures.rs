@@ -4,6 +4,9 @@
 use super::{biomes::*, items::*, looks::*, shots::Shot};
 use crate::sound::Sfx;
 
+mod bee;
+pub use bee::{FLOWERS, HIVES, HONEY_FULL};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SwimRole {
     /// stays with nearby fish of its kind and can be caught
@@ -42,6 +45,9 @@ pub enum Behaviour {
     Trade,
     /// shared 3D swimming behaviour for aquatic creatures
     Swim(SwimRole),
+    /// flies from its hive to flowers and back; stings when angry
+    /// (`mobs::bee`)
+    Hive,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Habitat {
@@ -52,6 +58,8 @@ pub enum Habitat {
     Deep,
     /// underwater surface ocean biomes
     Water,
+    /// comes only out of a hive, never from the spawner
+    Hive,
 }
 
 /// What a `Trade` creature takes from a player's hand and gives back.
@@ -758,6 +766,7 @@ creatures! {
             part([0.,0.42,-0.76],[0.05,0.28,0.22],MAW_FIN),
         ]
     };
+    32 Bee bee::ROW;
 }
 
 pub const JOBS:[Kind;6]=[Kind::CordSpinner,Kind::SeedPresser,Kind::SkyFocuser,Kind::MistCurer,Kind::BloomDyer,Kind::HearthBinder];
@@ -772,7 +781,7 @@ pub fn check() -> Result<(), String> {
         ensure!(d.group.0 >= 1 && d.group.0 <= d.group.1 && d.group.1 <= 7, "bad group {k:?}");
         let a = d.attack;
         ensure!(
-            !(k.hostile() || d.behaviour == Behaviour::Provoked) || (a.damage > 0. && a.reach > 0. && a.windup > 0. && a.cooldown > 0. && a.knockback >= 0.),
+            !(k.hostile() || matches!(d.behaviour, Behaviour::Provoked | Behaviour::Hive)) || (a.damage > 0. && a.reach > 0. && a.windup > 0. && a.cooldown > 0. && a.knockback >= 0.),
             "bad attack {k:?}"
         );
         ensure!((d.behaviour == Behaviour::Lob) == d.shot.is_some(), "{k:?}: only a thrower has a shot");

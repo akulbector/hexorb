@@ -284,6 +284,7 @@ const fn furrow(name: &'static str, colour: [f32;3]) -> BlockDef {
 }
 use super::biomes;
 
+mod bees;
 mod building;
 mod circuits;
 mod plants;
@@ -457,6 +458,7 @@ blocks! {
     162 POWERED_RAIL_LIT circuits::ROW_POWERED_RAIL_LIT;
     163 DETECTOR_RAIL circuits::ROW_DETECTOR_RAIL;
     164 DETECTOR_RAIL_LIT circuits::ROW_DETECTOR_RAIL_LIT;
+    165 WILD_HIVE bees::ROW_WILD_HIVE;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

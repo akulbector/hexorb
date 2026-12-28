@@ -57,6 +57,8 @@ pub struct Creature {
     pub(super) egg_cd: f32,
     /// whether a fleeing squid has already released its ink cloud
     pub(super) inked: bool,
+    /// where a bee is going and what it carries
+    bee: bee::Trip,
 }
 
 /// Which of a creature's sounds an event plays.
@@ -128,6 +130,16 @@ pub enum MobEvent {
         tile: u32,
         layer: i32,
     },
+    /// a bee took pollen from the flower at `(tile, layer)`
+    Pollinate {
+        tile: u32,
+        layer: i32,
+    },
+    /// a bee went back into the hive at `hive`, with pollen or without
+    Home {
+        hive: (u32, i32),
+        pollen: bool,
+    },
 }
 
 pub struct Mobs {
@@ -150,6 +162,8 @@ pub struct Mobs {
     places: Vec<(Kind, Vec3)>,
     /// directions of active rafts on the planet, refreshed before each update
     pub rafts: Vec<Vec3>,
+    /// the weather keeps bees in their hives
+    pub foul: bool,
 }
 
 /// What a creature knows about its surroundings during one step.
@@ -189,6 +203,7 @@ struct StepCtx<'a> {
     sun: Vec3,
     places: &'a [(Kind, Vec3)],
     rafts: &'a [Vec3],
+    foul: bool,
     dt: f32,
 }
 
@@ -249,6 +264,11 @@ fn step_mob(m: &mut Mob, ctx: &StepCtx<'_>, i: usize, r: [f32; 3], events: &mut 
         Behaviour::Swim(role) => {
             let (sp, vy) = swim::step(m, ctx, i, role, prey, r, events);
             swim_vy = vy;
+            sp
+        }
+        Behaviour::Hive => {
+            let (sp, vy) = bee::step(m, ctx, prey, r, events);
+            swim_vy = Some(vy);
             sp
         }
     }};
@@ -360,6 +380,7 @@ impl Mobs {
             spawn_turn: 0,
             places: Vec::new(),
             rafts: Vec::new(),
+            foul: false,
         }
     }
 
@@ -406,6 +427,7 @@ impl Mobs {
                 egg_cd: 15.0 + think * 15.0,
                 inked: false,
                 ride: Ride::default(),
+                bee: Default::default(),
             },
         });
         self.list.len() - 1
@@ -441,6 +463,7 @@ impl Mobs {
                 egg_cd: 30.0,
                 inked: false,
                 ride: Ride::default(),
+                bee: Default::default(),
             },
         }
     }
@@ -507,7 +530,7 @@ impl Mobs {
         let mut bites = std::mem::take(&mut self.bites);
         let (held, keys, ids) = (self.held, self.keys, self.ids);
         self.settle_mounts(&ids[..players.len()], &keys[..players.len()]);
-        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, dt };
+        let ctx = StepCtx { ignore_players: self.ignore_players, keys: &keys, gathered: &gathered, held:&held,world, players, safe, sun, places: &places, rafts: &rafts, foul: self.foul, dt };
         for i in 0..self.list.len() {
             let r = [self.rand(), self.rand(), self.rand()];
             let before = events.len();
@@ -576,7 +599,7 @@ impl Mobs {
             m.state.attack_cd = attack.cooldown;
         }
         crate::combat::knock(&mut m.body, blow.from, blow.knockback);
-        if m.state.kind.def().behaviour == Behaviour::Provoked {
+        if matches!(m.state.kind.def().behaviour, Behaviour::Provoked | Behaviour::Hive) {
             self.provoke(spec, i);
         } else if !m.state.kind.hostile() {
             m.state.flee = 3.0;
@@ -591,6 +614,7 @@ pub use mount::Ride;
 mod tack;
 mod figure;
 mod ambush;
+mod bee;
 mod deep;
 mod lob;
 mod plod;
@@ -598,186 +622,4 @@ mod spawn;
 mod swim;
 pub use figure::{mesh_player_into, mesh_rider_into, ray_hits_figure, stance, Outfit, Posture};
 #[cfg(test)]
-mod tests {
-    use super::spawn::{MAX_HOSTILE, MAX_MOBS};
-    use super::*;
-    use crate::planet::Grid;
-
-    #[test]
-    fn mobs_walk_with_gravity_and_stalker_hits_player() {
-        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let mut mobs = Mobs::new(3);
-        let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
-        let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
-        let (e1, _) = tangent_frame(pd);
-        let near = Quat::from_axis_angle(pd.cross(e1).normalize(), 6.0 / world.spec().r_sea) * pd;
-        mobs.spawn(&world, Kind::Gloomstalker, near, 55.0);
-        mobs.spawn(&world, Kind::Mossback, near, 53.0);
-        let mut hits = 0;
-        for _ in 0..600 {
-            for e in mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0) {
-                if matches!(e, MobEvent::HitPlayer { .. }) {
-                    hits += 1;
-                }
-            }
-        }
-        assert_eq!(mobs.list.len(), 2);
-        for m in &mobs.list {
-            assert!(m.body.on_ground, "{:?} landed", m.state.kind);
-            assert!((m.body.y - 51.0).abs() < 0.05, "{:?} stands on the floor at {}", m.state.kind, m.body.y);
-        }
-        assert!(hits >= 3, "stalker hit the player {hits} times");
-        // hitting a mob enough kills it
-        assert!(mobs.hit(0, 18.0, pd));
-        let ev = mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0);
-        assert!(ev.iter().any(|e| matches!(e, MobEvent::Died { .. })));
-        assert_eq!(mobs.list.len(), 1);
-    }
-
-    #[test]
-    fn a_wind_up_comes_before_every_strike_and_stepping_back_dodges_it() {
-        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
-        let (e1, _) = tangent_frame(pd);
-        let at = |d: f32| Quat::from_axis_angle(pd.cross(e1).normalize(), d / world.spec().r_sea) * pd;
-        let attack = Kind::Gloomstalker.def().attack;
-        for dodge in [false, true] {
-            let mut mobs = Mobs::new(4);
-            mobs.spawn(&world, Kind::Gloomstalker, at(1.0), 51.01);
-            let mut player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
-            let (mut wound_up, mut hits, mut steps) = (false, 0, 0);
-            while hits == 0 && steps < 120 {
-                steps += 1;
-                let ev = mobs.update_safe(&world, &[&player], &[], -pd, &Spawning::OFF, 1.0 / 60.0);
-                hits += ev.iter().filter(|e| matches!(e, MobEvent::HitPlayer { .. })).count();
-                let charge = mobs.list[0].state.charge;
-                if charge > 0. && !wound_up {
-                    wound_up = true;
-                    assert_eq!(hits, 0, "no strike before the wind-up");
-                    if dodge {
-                        player = Body::new(&world, at(-2.0), 51.0001, 0.3, 1.8);
-                    }
-                }
-                assert!(charge < 1.0);
-                if wound_up && charge == 0. {
-                    break;
-                }
-            }
-            assert!(wound_up, "the stalker wound up");
-            if dodge {
-                assert_eq!(hits, 0, "stepping back during the wind-up dodges the strike");
-            } else {
-                assert_eq!(hits, 1);
-                assert!(steps as f32 / 60. >= attack.windup, "the strike came after the wind-up");
-            }
-        }
-    }
-
-    #[test]
-    fn stalker_chases_the_nearest_of_two_players() {
-        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let mut mobs = Mobs::new(5);
-        let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
-        let (e1, e2) = tangent_frame(pd);
-        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / world.spec().r_sea) * pd;
-        let far = Body::new(&world, rot(e2, 15.0), 51.0001, 0.3, 1.8);
-        let near = Body::new(&world, rot(e1, 4.0), 51.0001, 0.3, 1.8);
-        mobs.spawn(&world, Kind::Gloomstalker, pd, 51.01);
-        let mut targets = Vec::new();
-        for _ in 0..400 {
-            for e in mobs.update_safe(&world, &[&far, &near], &[], -pd, &Spawning::OFF, 1.0 / 60.0) {
-                if let MobEvent::HitPlayer { target, .. } = e {
-                    targets.push(target);
-                }
-            }
-        }
-        assert!(!targets.is_empty() && targets.iter().all(|&t| t == 1), "hits went to {targets:?}");
-        assert!(mobs.list[0].id >= 1);
-    }
-
-    #[test]
-    fn respawn_safety_clears_and_calms_stalkers() {
-        let world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        let mut mobs = Mobs::new(7);
-        let pd = Vec3::new(0.3, 0.9, 0.1).normalize();
-        let (e1, e2) = tangent_frame(pd);
-        let rot = |axis: Vec3, d: f32| Quat::from_axis_angle(pd.cross(axis).normalize(), d / world.spec().r_sea) * pd;
-        let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
-        mobs.spawn(&world, Kind::Gloomstalker, rot(e1, 3.0), 51.01);
-        mobs.spawn(&world, Kind::Gloomstalker, rot(e2, 20.0), 51.01);
-        mobs.spawn(&world, Kind::Gloomstalker, rot(e1, 45.0), 51.01);
-        mobs.spawn(&world, Kind::Mossback, rot(e2, 4.0), 51.01);
-        // just respawned: the two near stalkers go, the far one and the mossback stay
-        let mut safe = SAFE_TIME;
-        let dt = 1.0 / 60.0;
-        mobs.update_safe(&world, &[&player], &[safe], -pd, &Spawning::ALL, dt);
-        assert_eq!(mobs.hostile_count(), 1, "near stalkers removed");
-        assert_eq!(mobs.list.len(), 2);
-        // a stalker that walks up during the hidden part does not attack
-        mobs.spawn(&world, Kind::Gloomstalker, rot(e2, 2.0), 51.01);
-        let mut hits = 0;
-        let mut spawned_near = 0;
-        while safe > 0.0 {
-            safe -= dt;
-            if safe < SAFE_TIME - SAFE_HIDDEN {
-                // the hidden part is over; put a stalker right next to the player
-                if mobs.hostile_count() < 2 {
-                    mobs.spawn(&world, Kind::Gloomstalker, rot(e2, 2.0), 51.01);
-                }
-            }
-            let n = mobs.list.len();
-            let ev = mobs.update_safe(&world, &[&player], &[safe], -pd, &Spawning::ALL, dt);
-            if mobs.list.len() > n {
-                spawned_near += mobs.list[n..].iter().filter(|m| m.state.kind.hostile()).count();
-            }
-            for e in ev {
-                if matches!(e, MobEvent::HitPlayer { .. }) {
-                    if safe > SAFE_TIME - SAFE_HIDDEN {
-                        panic!("hit during the hidden part, {safe:.2} s of safety left");
-                    }
-                    hits += 1;
-                }
-            }
-        }
-        assert_eq!(spawned_near, 0, "no stalkers spawned during safety");
-        assert!(hits > 0, "after the hidden part stalkers fight again");
-    }
-
-    #[test]
-    fn spawning_respects_day_night_and_caps() {
-        let mut world = World::flat(Grid::new(crate::planet::PlanetSpec::default_size()), 50);
-        for t in 0..world.spec().tile_count() as u32 {
-            world.set_raw(t, 50, world::GRASS);
-        }
-        let pd = Vec3::new(-0.4, 0.2, 0.9).normalize();
-        let player = Body::new(&world, pd, 51.0001, 0.3, 1.8);
-        let sun_up = pd;
-        let mut mobs = Mobs::new(11);
-        for _ in 0..(60 * 40) {
-            mobs.update_safe(&world, &[&player], &[], sun_up, &Spawning::ALL, 1.0 / 60.0);
-            assert!(mobs.list.len() <= MAX_MOBS);
-        }
-        assert_eq!(mobs.list.len(), MAX_MOBS - MAX_HOSTILE);
-        let mut seen = std::collections::BTreeSet::new();
-        for seed in 1..=64 {
-            let mut sample = Mobs::new(seed);
-            sample.try_spawn(&world, &player, sun_up, &Spawning::ALL, false, false);
-            for m in sample.list {
-                seen.insert(m.state.kind.net_kind());
-            }
-        }
-        for &kind in Kind::ALL
-            .iter()
-            .filter(|k| k.def().habitat == Habitat::DayGrass && (k.def().biomes.is_empty() || k.def().biomes.contains(&world::biomes::MEADOW)))
-        {
-            assert!(seen.contains(&kind.net_kind()), "no {kind:?} on grass");
-        }
-        assert_eq!(mobs.hostile_count(), 0, "no stalkers by day");
-        for _ in 0..(60 * 40) {
-            mobs.update_safe(&world, &[&player], &[], -sun_up, &Spawning::ALL, 1.0 / 60.0);
-            assert!(mobs.list.len() <= MAX_MOBS);
-            assert!(mobs.hostile_count() <= MAX_HOSTILE);
-        }
-        assert!(mobs.hostile_count() > 0, "no stalkers at night");
-    }
-}
+mod tests;

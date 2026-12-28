@@ -127,7 +127,7 @@ mod tests {
         let heading = toward(dir, w.grid.center(next));
         let player = Body::new(&w, (dir - heading * 0.02).normalize(), 51., 0.3, 1.8);
         let mut mobs = Mobs::new(9);
-        for &kind in Kind::ALL.iter().filter(|k| !k.hostile() && k.def().behaviour != Behaviour::Provoked) {
+        for &kind in Kind::ALL.iter().filter(|k| !k.hostile() && !matches!(k.def().behaviour, Behaviour::Provoked | Behaviour::Hive)) {
             let i = mobs.spawn(&w, kind, dir, 51.);
             let m = &mut mobs.list[i];
             m.body.on_ground = true;

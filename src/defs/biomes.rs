@@ -38,6 +38,8 @@ pub struct TreeSpec {
     pub leaves: Block,
     /// Probability per eligible surface tile.
     pub density: f32,
+    /// Chance that a tree carries a wild hive (from generator 13).
+    pub hives: f32,
 }
 
 /// What ground block a plant requires beneath it.
@@ -230,7 +232,7 @@ biomes! {
         height_amp: 0.95,
         ridge_amp: 0.55,
         trees: &[
-            TreeSpec { shape: CrownShape::Spire, min_height: 6, max_height: 9, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.018 },
+            TreeSpec { shape: CrownShape::Spire, min_height: 6, max_height: 9, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.018, hives: 0.0 },
         ],
         plants: &[
             PlantSpec { block: blocks::FROST_TUFT, density: 0.05, support: PlantSupport::Cold },
@@ -254,7 +256,7 @@ biomes! {
         height_amp: 0.80,
         ridge_amp: 0.35,
         trees: &[
-            TreeSpec { shape: CrownShape::Broad, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::LEAVES, density: 0.011 },
+            TreeSpec { shape: CrownShape::Broad, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::LEAVES, density: 0.011, hives: 0.3 },
         ],
         plants: &[
             PlantSpec { block: blocks::REEDS, density: 0.22, support: PlantSupport::Shore },
@@ -280,7 +282,7 @@ biomes! {
         height_amp: 0.42,
         ridge_amp: 0.15,
         trees: &[
-            TreeSpec { shape: CrownShape::Droop, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::FEN_LEAVES, density: 0.016 },
+            TreeSpec { shape: CrownShape::Droop, min_height: 4, max_height: 6, trunk: blocks::LOG, leaves: blocks::FEN_LEAVES, density: 0.016, hives: 0.0 },
         ],
         plants: &[
             PlantSpec { block: blocks::REEDS, density: 0.32, support: PlantSupport::Shore },
@@ -326,7 +328,7 @@ biomes! {
         height_amp: 0.72,
         ridge_amp: 0.35,
         trees: &[
-            TreeSpec { shape: CrownShape::Umbrella, min_height: 4, max_height: 6, trunk: blocks::SCRUB_LOG, leaves: blocks::SCRUB_LEAVES, density: 0.010 },
+            TreeSpec { shape: CrownShape::Umbrella, min_height: 4, max_height: 6, trunk: blocks::SCRUB_LOG, leaves: blocks::SCRUB_LEAVES, density: 0.010, hives: 0.2 },
         ],
         plants: &[
             PlantSpec { block: blocks::TALL_GRASS, density: 0.08, support: PlantSupport::Soil },
@@ -351,7 +353,7 @@ biomes! {
         height_amp: 1.35,
         ridge_amp: 1.35,
         trees: &[
-            TreeSpec { shape: CrownShape::Spire, min_height: 5, max_height: 7, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.008 },
+            TreeSpec { shape: CrownShape::Spire, min_height: 5, max_height: 7, trunk: blocks::PINE_LOG, leaves: blocks::PINE_NEEDLES, density: 0.008, hives: 0.0 },
         ],
         plants: &[
             PlantSpec { block: blocks::FROST_TUFT, density: 0.03, support: PlantSupport::Cold },
@@ -375,7 +377,7 @@ biomes! {
         height_amp: 1.05,
         ridge_amp: 0.82,
         trees: &[
-            TreeSpec { shape: CrownShape::Prism, min_height: 5, max_height: 8, trunk: blocks::BASALT, leaves: blocks::PRISM_CRYSTAL, density: 0.012 },
+            TreeSpec { shape: CrownShape::Prism, min_height: 5, max_height: 8, trunk: blocks::BASALT, leaves: blocks::PRISM_CRYSTAL, density: 0.012, hives: 0.0 },
         ],
         plants: &[
             PlantSpec { block: blocks::PRISM_SPROUT, density: 0.08, support: PlantSupport::Soil },
@@ -530,7 +532,7 @@ pub fn check() -> Result<(), String> {
         ensure!(super::realms::RealmId::known(b.realm.0).is_some(), "{}: unknown realm", b.name);
         ensure!((b.realm == SURFACE) == (b.fish != super::items::NOTHING), "{}: surface biomes and only they have fish", b.name);
         for t in b.trees {
-            ensure!(t.min_height >= 2 && t.min_height <= t.max_height && t.density > 0.0 && t.density <= 1.0, "{}: bad tree spec", b.name);
+            ensure!(t.min_height >= 2 && t.min_height <= t.max_height && t.density > 0.0 && t.density <= 1.0 && (0.0..=1.0).contains(&t.hives), "{}: bad tree spec", b.name);
             ensure!(t.trunk.is_solid() && t.leaves.is_solid(), "{}: tree blocks must be solid", b.name);
         }
         for p in b.plants {

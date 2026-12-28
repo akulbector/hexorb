@@ -1,3 +1,4 @@
+mod bees;
 mod bench;
 mod books;
 mod companions;
