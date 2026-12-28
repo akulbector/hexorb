@@ -32,6 +32,7 @@ impl Game {
         self.build_hatch_shots(r, t, stand, north, k);
         self.build_marker_shots(r, t, stand, north, k);
         self.build_decor_shots(r, t, stand, north, k);
+        self.build_rig_shots(r, t, stand, north, k);
         let input = Input { forward: 1., sprint: true, ..Input::none() };
         for _ in 0..30 { self.update_camera_motion(&input, STEP); }
         assert!(self.fov_boost > 0.95);
@@ -323,5 +324,81 @@ impl Game {
         self.render_shot(r, "build_decor_night.png", false, false);
         self.time = noon;
         println!("Build decor gallery passed");
+    }
+
+    /// A rig of rigpoles and rigplanks, hexcanvases on a stone wall, a
+    /// firering with food on it and a firering on a sheaf bale sending up
+    /// a tall column of smoke, by day, by night and from far away.
+    fn build_rig_shots(&mut self, r: &mut Renderer, t: u32, stand: u32, north: Vec3, k: i32) {
+        let east = planet::tangent_frame(self.realm.world.grid.center(t)).0;
+        let w = &mut self.realm.world;
+        for tile in w.grid.ring(t, 6) {
+            for h in k..k + 7 {
+                w.set_edit(tile, h, AIR);
+            }
+        }
+        // rigpoles three high with rigplanks reaching out from the top
+        let pole = self.tiles_toward(t, north, 2);
+        let planks: Vec<u32> = (1..=3).map(|i| self.tiles_toward(pole, -east, i)).collect();
+        let w = &mut self.realm.world;
+        for h in k..k + 3 {
+            w.set_edit(pole, h, world::RIGPOLE);
+        }
+        for (i, &p) in planks.iter().enumerate() {
+            w.set_edit(p, k + 2, world::Voxel::new(world::RIGPLANK, i as u8 + 1));
+        }
+        // a stone wall two high with a canvas of each size on it
+        let walls = [self.tiles_toward(t, -east, 2), self.tiles_toward(self.tiles_toward(t, -east, 2), -north, 1)];
+        for (i, &wall) in walls.iter().enumerate() {
+            let w = &mut self.realm.world;
+            for h in k..k + 2 {
+                w.set_edit(wall, h, world::STONE);
+            }
+            let front = self.tiles_toward(wall, east, 1);
+            let w = &mut self.realm.world;
+            let want = if i == 0 { world::TALL_HEXCANVAS } else { world::HEXCANVAS };
+            if let Some(v) = (0..8).filter_map(|roll| w.canvas_for((front, k), (wall, k), roll)).find(|v| v.block() == want) {
+                w.set_edit(front, k, v);
+            }
+        }
+        // a firering with food on it, and one on a sheaf bale
+        let cook = self.tiles_toward(t, -north, 1);
+        let signal = self.tiles_toward(t, -north, 3);
+        let w = &mut self.realm.world;
+        w.set_edit(cook, k, world::FIRERING);
+        w.set_edit(signal, k, world::SHEAF_BALE);
+        w.set_edit(signal, k + 1, world::FIRERING);
+        let food = self.realm.storage.ensure((cook, k), 4);
+        food.slots[0] = craft::Stack::new(craft::RAW_MEAT, 1);
+        food.slots[2] = craft::Stack::new(craft::FIN, 1);
+        self.shown.stale();
+        self.realm.world.settle_light();
+        let y = k as f32;
+        let back = self.tiles_toward(stand, east, 2);
+        self.stand_looking(back, y + 3.0, self.cell_point(t, y + 1.0));
+        self.sync_viewpoint_chunks(r, self.player.up(), y, true);
+        self.particles.clear();
+        for _ in 0..900 {
+            self.sim_steps += 1;
+            self.fire_smoke();
+            self.particles.update(&self.realm.world, STEP, self.settings.particles);
+        }
+        self.particles.build_instances(&self.realm.world);
+        let noon = noon_at(self.player.up());
+        self.time = noon;
+        self.render_shot(r, "build_rig.png", false, false);
+        self.time = noon + DAY_LENGTH * 0.5;
+        self.render_shot(r, "build_rig_night.png", false, false);
+        self.time = noon;
+        let near = self.tiles_toward(walls[0], east, 3);
+        self.stand_looking(near, y + 0.6, self.cell_point(self.tiles_toward(walls[0], east, 1), y + 1.0));
+        self.render_shot(r, "build_canvas.png", false, false);
+        let far = self.tiles_toward(t, -north, 16);
+        self.stand_looking(far, y + 14.0, self.cell_point(signal, y + 8.0));
+        self.sync_viewpoint_chunks(r, self.player.up(), y + 14.0, true);
+        self.particles.build_instances(&self.realm.world);
+        self.render_shot(r, "build_signal.png", false, false);
+        self.particles.clear();
+        println!("Build rig gallery passed");
     }
 }
