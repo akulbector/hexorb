@@ -222,6 +222,7 @@ macro_rules! creatures {
             pub fn from_net_kind(k:u16)->Option<Self> { Self::ALL.get(k as usize).copied() }
             pub fn def(self)->&'static CreatureDef { &ROWS[self as usize] }
             pub fn name(self)->&'static str { self.def().name }
+            pub fn raider(self)->bool { matches!(self.def().habitat,Habitat::Raid) }
             pub fn hostile(self)->bool { matches!(self.def().behaviour,Behaviour::Chase|Behaviour::Plod|Behaviour::Ambush|Behaviour::Lob|Behaviour::Swim(SwimRole::AmbushHunt)) }
         }
     }

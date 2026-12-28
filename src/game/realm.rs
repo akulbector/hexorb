@@ -157,6 +157,13 @@ impl Realm {
         out
     }
 
+    /// Whether the raider with this id waits in a region that is not loaded.
+    pub fn parks_raider(&self, id: u32) -> bool {
+        self.parked_entities.values().flatten().any(|e| {
+            e.id == id && crate::defs::creatures::Kind::from_net_kind(e.kind).is_some_and(|k| k.raider())
+        })
+    }
+
     /// Set aside the creatures, rafts and items standing in regions that are not
     /// loaded, as when those regions unloaded.
     pub fn park_unloaded_entities(&mut self) {

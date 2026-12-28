@@ -18,7 +18,7 @@ pub(super) const BELL_ALARM_SECS: f32 = 20.0;
 /// Seconds of discounted trade prices after winning a court raid.
 pub(super) const FAVOR_SECS: f32 = 600.0;
 /// Seconds between raid waves.
-const WAVE_PREP_SECS: f32 = 3.0;
+pub(super) const WAVE_PREP_SECS: f32 = 3.0;
 /// Seconds between roaming raider patrol spawn attempts.
 const PATROL_INTERVAL: f32 = 240.0;
 
@@ -291,7 +291,7 @@ impl Game {
             }
         }
         // Prune defeated raiders and steer active raiders toward the court.
-        raid.alive.retain(|&id| self.realm.mobs.index_of(id).is_some());
+        raid.alive.retain(|&id| self.realm.mobs.index_of(id).is_some() || self.realm.parks_raider(id));
         for &id in &raid.alive {
             if let Some(i) = self.realm.mobs.index_of(id) {
                 let m = &mut self.realm.mobs.list[i];
@@ -503,6 +503,73 @@ mod tests {
         assert!(g.realm.courts.records[&t].favor_timer > 500.0, "favor discount active");
         let disc_price = g.realm.courts.records[&t].quote(barter::Deal { id: resident_id, row: 0, give: 1 }, resident_kind, "").unwrap().need;
         assert!(disc_price < base_price, "trade price discounted from {base_price} to {disc_price}");
+    }
+
+    /// Save the courts and creatures of `g` and load them into a fresh game
+    /// on the same world, as quitting and reopening does.
+    fn reload(g: &mut Game) -> Game {
+        g.save_courts();
+        let entities = g.realm.entities(true);
+        let mut back = Game::new(World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4), GameOpts { smoke: true });
+        back.realm.world.kept_sections = g.realm.world.kept_sections.clone();
+        back.realm.mobs.list.clear();
+        back.realm.restore_entities(&entities);
+        back.load_courts();
+        back.player = Player::new(&back.realm.world, g.player.body.dir, g.player.body.y);
+        back.time = g.time;
+        back
+    }
+
+    #[test]
+    fn a_reloaded_raid_stays_on_its_wave_with_the_same_raiders() {
+        let (mut g, _) = court_game();
+        g.inv = Inventory::new();
+        g.inv.add(craft::RAID_BANNER, 1);
+        g.step_raids(1.0);
+        g.step_raids(4.0);
+        let raid = g.realm.courts.raid.clone().unwrap();
+        assert_eq!(raid.wave, 1);
+        // One raider falls before the save.
+        let gone = raid.alive[0];
+        g.realm.mobs.list.remove(g.realm.mobs.index_of(gone).unwrap());
+        g.step_raids(0.1);
+        let before = g.realm.courts.raid.clone().unwrap();
+        // Reload three times, stepping a few seconds after each.
+        for _ in 0..3 {
+            g = reload(&mut g);
+            for _ in 0..20 {
+                g.step_raids(0.5);
+            }
+            let raid = g.realm.courts.raid.as_ref().expect("raid survives the reload");
+            assert_eq!(raid.wave, 1, "reload does not skip the wave");
+            assert_eq!(raid.alive, before.alive, "the same raiders stay alive");
+            assert_eq!(raid.defenders, before.defenders);
+            assert!(!raid.alive.contains(&gone));
+            assert!(raid.alive.iter().all(|&id| g.realm.mobs.index_of(id).is_some()));
+        }
+        assert_eq!(g.inv.count(craft::GLIMMER), 0, "no reward without a fight");
+        // Defeating the saved raiders moves on to wave two.
+        for id in before.alive {
+            g.realm.mobs.list.remove(g.realm.mobs.index_of(id).unwrap());
+        }
+        g.step_raids(4.0);
+        assert_eq!(g.realm.courts.raid.as_ref().unwrap().wave, 2);
+    }
+
+    #[test]
+    fn a_raid_from_an_older_save_fights_its_saved_wave_again() {
+        let w = World::generate(Grid::new(planet::SIZES[0].spec()), SEED, 4);
+        let t = w.tiles().next().unwrap();
+        // Format 2: no court records and a raid on wave 2 of 3 with 4 raiders left.
+        let mut bytes = vec![2, 0, 0, 0, 0, 1];
+        bytes.extend_from_slice(&t.to_le_bytes());
+        bytes.extend_from_slice(&40u16.to_le_bytes());
+        bytes.extend_from_slice(&[2, 3, 5, 4]);
+        let mut c = court::Courts::default();
+        c.decode(&w, &bytes).unwrap();
+        let raid = c.raid.unwrap();
+        assert_eq!((raid.wave, raid.total_waves), (1, 3));
+        assert!(raid.alive.is_empty());
     }
 
     #[test]

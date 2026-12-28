@@ -128,7 +128,7 @@ impl Court {
 impl Courts {
     pub fn encode(&self, guest: Option<(&str, &player::Body, &World)>) -> Vec<u8> {
         let mut w = W::default();
-        w.u8(2);
+        w.u8(3);
         let records: Vec<(u32, &Court)> = self
             .records
             .iter()
@@ -150,6 +150,17 @@ impl Courts {
             w.u8(raid.total_waves);
             w.u8(raid.wave_total);
             w.u8(raid.remaining());
+            w.f32(raid.prep);
+            w.u32(raid.alive.len() as u32);
+            for &id in &raid.alive {
+                w.u32(id);
+            }
+            // Guests get no names of the other defenders.
+            let names: &[String] = if guest.is_none() { &raid.defenders } else { &[] };
+            w.u32(names.len() as u32);
+            for name in names {
+                w.str(name);
+            }
         } else {
             w.u8(0);
         }
@@ -159,7 +170,7 @@ impl Courts {
     pub fn decode(&mut self, w: &World, data: &[u8]) -> Result<(), String> {
         let mut input = R::new(data);
         let ver = input.u8()?;
-        if ver != 1 && ver != 2 {
+        if !(1..=3).contains(&ver) {
             return Err("Unknown court format".into());
         }
         let mut records = HashMap::new();
@@ -199,6 +210,30 @@ impl Courts {
                 r.wave = wave;
                 r.wave_total = wave_total;
                 r.guest_remaining = remaining;
+                if ver >= 3 {
+                    r.prep = input.f32()?;
+                    if !r.prep.is_finite() || !(0. ..=super::raid::WAVE_PREP_SECS + 1.).contains(&r.prep) {
+                        return Err("Invalid raid timer".into());
+                    }
+                    for _ in 0..input.count(4)? {
+                        let id = input.u32()?;
+                        if r.alive.len() >= 255 || r.alive.contains(&id) {
+                            return Err("Invalid raider".into());
+                        }
+                        r.alive.push(id);
+                    }
+                    for _ in 0..input.count(2)? {
+                        let name = input.str()?;
+                        if name.len() > 256 || r.defenders.len() >= 64 || r.defenders.contains(&name) {
+                            return Err("Invalid defender".into());
+                        }
+                        r.defenders.push(name);
+                    }
+                } else if wave > 0 {
+                    // Older saves lack the raider list. Fight the saved wave
+                    // again instead of counting it as won.
+                    r.wave = wave - 1;
+                }
                 Some(r)
             }
             _ => return Err("Invalid raid flag".into()),
