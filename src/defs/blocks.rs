@@ -268,6 +268,10 @@ pub const MARKER_COLORS: [[f32; 3]; 6] = [
     [0.24, 0.92, 0.72],
     [1.00, 0.42, 0.14],
 ];
+/// The glowing block whose look lights the top of a Tune box playing each
+/// of its pieces, so each piece has its own colour: red, gold, teal,
+/// violet and pale pink.
+pub const TUNE_LIGHTS: [Block; 5] = [WIRE_LIT, SEAM_LAMP, SEA_LAMP, SHARD_BLOOM, GATE_LIGHT];
 const DIRT_BROWN: [f32; 3] = [0.47, 0.33, 0.22];
 
 const fn plant(name: &'static str, seed: Item, colour: [f32;3], shape: f32, tick: (u32,u32,Tick)) -> BlockDef {

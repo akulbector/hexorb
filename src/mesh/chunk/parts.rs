@@ -97,8 +97,9 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
         Signal::Pusher { .. } if state & OUT == 0 => face(c, up, half(c, up, state & 7), PUSH_ARM.material(), out),
         Signal::Dropper => face(c, up, half(c, up, state & 7), w::BEDROCK.material(), out),
         Signal::MusicBox => {
-            let on = state & 8 != 0;
-            push_cube(out, base + up * s * 1.02, [x * s * 0.24, up * s * 0.03, z * s * 0.24], lamp(on));
+            let lights = crate::defs::blocks::TUNE_LIGHTS;
+            let m = if state & 8 != 0 { lights[(state & 7) as usize % lights.len()].material() } else { lamp(false) };
+            push_cube(out, base + up * s * 1.02, [x * s * 0.24, up * s * 0.03, z * s * 0.24], m);
         }
         Signal::Rod { lit } => {
             let rod_m = w::LIGHTNING_ROD.material();

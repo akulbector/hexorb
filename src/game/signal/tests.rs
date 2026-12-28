@@ -433,3 +433,17 @@ fn signals_switch_rail_junctions_power_booster_rails_and_pulse_detectors() {
     assert_eq!(r2.at(d[0]), Voxel::new(DETECTOR_RAIL, shape));
     assert_eq!(r2.at(d[1]).block(), WIRE);
 }
+
+#[test]
+fn each_tune_box_piece_has_its_own_colour() {
+    use crate::defs::blocks::TUNE_LIGHTS;
+    assert_eq!(TUNE_LIGHTS.len(), crate::sound::music::BOX_PIECE_COUNT as usize);
+    for (i, a) in TUNE_LIGHTS.iter().enumerate() {
+        assert!(a.def().look.glow, "{} does not glow", a.name());
+        for b in &TUNE_LIGHTS[i + 1..] {
+            let (x, y) = (a.def().colour, b.def().colour);
+            let gap: f32 = (0..3).map(|c| (x[c] - y[c]).abs()).sum();
+            assert!(gap > 0.35, "{} and {} look alike", a.name(), b.name());
+        }
+    }
+}

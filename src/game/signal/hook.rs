@@ -68,7 +68,8 @@ impl Game {
                 if far <= CHIME_REACH {
                     let pos = dir * spec.radius(k as f32 + 0.5);
                     let scale = pos.length() * (spec.q - 1.0);
-                    let tint = [0.96, 0.84, 0.30 + 0.12 * f32::from(state & 7)];
+                    let lights = crate::defs::blocks::TUNE_LIGHTS;
+                    let tint = lights[(state & 7) as usize % lights.len()].def().colour;
                     self.particles.sign(pos + dir * scale * 0.85, scale * 0.22, tint, ParticleShape::Note);
                 }
             }
