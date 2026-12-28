@@ -28,6 +28,8 @@ const HOVER_HEIGHT: f32 = 7.0;
 const SLAM_HEIGHT: f32 = 10.5;
 /// Layers above the altar's cell when it is down.
 const LOW_HEIGHT: f32 = 0.9;
+/// Layers above the floor where it rests once beaten.
+const REST_HEIGHT: f32 = 0.1;
 /// Radius of the core that blows reach, in blocks.
 const CORE_RADIUS: f32 = 1.5;
 /// Blocks from the slam's mark that it hits.
@@ -75,9 +77,11 @@ impl Default for Boss {
 
 impl Boss {
     /// Move towards where the phase puts it. Hosts and guests both do this
-    /// each frame, so guests see it move smoothly between snapshots.
-    pub fn drift(&mut self, centre: Vec3, dt: f32) {
+    /// each frame, so guests see it move smoothly between snapshots. Once
+    /// beaten it settles on the floor at `rest`, away from the altar.
+    pub fn drift(&mut self, centre: Vec3, rest: Vec3, dt: f32) {
         let (goal_h, goal_at, rate) = match self.k.phase {
+            Phase::Dormant if self.beaten() => (REST_HEIGHT, rest, 1.0),
             Phase::Dormant => (LOW_HEIGHT, centre, 2.0),
             Phase::Waking | Phase::Hover | Phase::Shed | Phase::Tell(Attack::Volley) | Phase::Strike(Attack::Volley) => (HOVER_HEIGHT, centre, 2.5),
             Phase::Tell(Attack::Slam) => (SLAM_HEIGHT, self.mark, 5.0),
@@ -92,6 +96,11 @@ impl Boss {
         let step = (rate * dt).min(1.0);
         self.height += (goal_h - self.height).clamp(-rate * dt * 3.0, rate * dt * 3.0);
         self.at = self.at.lerp(goal_at, step * 0.5).normalize_or(centre);
+    }
+
+    /// Whether it rests beaten, until a key wakes it again.
+    pub fn beaten(&self) -> bool {
+        self.k.phase == Phase::Dormant && self.k.wins > 0
     }
 
     /// Where its core is, for an altar cell `altar` on sphere `spec`.
@@ -222,6 +231,14 @@ impl Game {
         heart::keep_holds(&w.grid.lat, w.seed, tile) && (altar.1 as f32 - 1.5..altar.1 as f32 + 14.0).contains(&y)
     }
 
+    /// Whether the block at `cell` is part of the keep while the keeper is
+    /// awake, when Survival players cannot dig it.
+    pub(in crate::game) fn keep_guarded(&self, (t, k): (u32, i32)) -> bool {
+        let Some(altar) = self.keep_altar().filter(|_| self.realm.boss.k.awake()) else { return false };
+        let w = &self.realm.world;
+        (altar.1 - 2..=altar.1 + 4).contains(&k) && heart::keep_covers(&w.grid.lat, w.seed, t)
+    }
+
     /// Each step in Hollowheart, on a host or alone: run the keeper.
     pub(super) fn step_keeper(&mut self, dt: f32) {
         if self.role.is_guest() {
@@ -240,8 +257,8 @@ impl Game {
         let sense = Sense { in_keep, summoned: self.realm.world.get(altar.0, altar.1) == HEART_ALTAR_SET, tethered };
         let before = b.k.phase;
         let event = b.k.step(dt, sense);
-        let centre = self.realm.world.grid.center(altar.0);
-        self.realm.boss.drift(centre, dt);
+        let (centre, rest) = self.keeper_home(altar);
+        self.realm.boss.drift(centre, rest, dt);
         if let Some(e) = event {
             self.keeper_event(e, altar, &fighters);
         }
@@ -412,9 +429,16 @@ impl Game {
     /// Guest, each frame: move the keeper on between snapshots.
     pub(super) fn coast_keeper(&mut self, dt: f32) {
         let Some(altar) = self.keep_altar() else { return };
-        let centre = self.realm.world.grid.center(altar.0);
+        let (centre, rest) = self.keeper_home(altar);
         self.realm.boss.k.t += dt;
-        self.realm.boss.drift(centre, dt);
+        self.realm.boss.drift(centre, rest, dt);
+    }
+
+    /// The directions of the altar and of where a beaten keeper rests.
+    fn keeper_home(&self, altar: (u32, i32)) -> (Vec3, Vec3) {
+        let w = &self.realm.world;
+        let (rest, _) = heart::keep_rest(&w.grid.lat, w.seed);
+        (w.grid.center(altar.0), w.grid.center(rest))
     }
 }
 

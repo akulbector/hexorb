@@ -245,7 +245,7 @@ impl Game {
         match (digging, self.target) {
             (true, Some((cell, _))) => {
                 let b = self.realm.world.get(cell.0, cell.1);
-                if !b.def().breakable() {
+                if !b.def().breakable() || self.keep_guarded(cell) {
                     self.dig = None;
                 } else {
                     let held = self.held();

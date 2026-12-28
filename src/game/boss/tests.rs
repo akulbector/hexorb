@@ -289,3 +289,41 @@ fn it_still_rests_once_everyone_has_left_the_keep() {
     until(&mut g, "it never rested", |g| g.realm.boss.k.phase == Phase::Dormant);
     assert_eq!(g.realm.boss.k.health, g.realm.boss.k.max_health);
 }
+
+#[test]
+fn a_beaten_keeper_rests_dark_to_one_side_and_its_prizes_lie_by_the_altar() {
+    let (mut g, altar, _) = hollow_game();
+    hovering(&mut g);
+    g.hurt_keeper(g.realm.boss.k.max_health + 1.0, Hit::Shard);
+    until(&mut g, "it never died", |g| g.realm.boss.k.phase == Phase::Dormant);
+    let (rest, loot) = heart::keep_rest(&g.realm.world.grid.lat, g.realm.world.seed);
+    let spec = g.realm.world.spec().clone();
+    for d in g.realm.drops.list.iter() {
+        let at = d.body.dir;
+        assert!(spec.blocks_between(at, g.realm.world.grid.center(loot)) < 1.5, "a prize fell away from its tile");
+        assert!(spec.blocks_between(at, g.realm.world.grid.center(altar.0)) > 1.0, "a prize lies on the altar");
+    }
+    steps(&mut g, 60 * 8);
+    assert!(g.realm.boss.beaten());
+    assert!(spec.blocks_between(g.realm.boss.at, g.realm.world.grid.center(rest)) < 0.5, "it moved aside");
+    assert!(g.realm.boss.height < 0.5, "it lies on the floor");
+}
+
+#[test]
+fn the_keep_cannot_be_dug_in_survival_while_the_keeper_is_awake() {
+    let (mut g, altar, plan) = hollow_game();
+    let brick = (plan.floor[0], altar.1 - 1);
+    assert_ne!(g.realm.world.get(brick.0, brick.1), world::AIR, "the floor is brick");
+    assert!(!g.keep_guarded(brick), "asleep, the keep is like any other building");
+    hovering(&mut g);
+    assert!(g.keep_guarded(brick) && g.keep_guarded(altar) && g.keep_guarded((plan.wall[0], altar.1 + 1)));
+    g.target = Some((brick, None));
+    g.mouse_left = true;
+    for _ in 0..60 * 20 {
+        g.dig_block(STEP);
+    }
+    assert_ne!(g.realm.world.get(brick.0, brick.1), world::AIR, "the brick was dug out mid-fight");
+    g.hurt_keeper(g.realm.boss.k.max_health + 1.0, Hit::Shard);
+    until(&mut g, "it never died", |g| g.realm.boss.k.phase == Phase::Dormant);
+    assert!(!g.keep_guarded(brick));
+}

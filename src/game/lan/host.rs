@@ -631,12 +631,13 @@ impl Game {
         // fluid may have flowed in or out since the guest looked
         let same = cur == expect || (world::is_fluid(cb) && world::is_fluid(eb)) || (cb == world::AIR && world::is_fluid(eb));
         let mut apply = false;
+        let guarded = !self.creative && bb == world::AIR && self.keep_guarded((t, k));
         {
             let Role::Host(h) = &mut self.role else { return };
             let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
             // the guest's own reach is 6 blocks; allow for movement since its last pose
             let near = c.body.as_ref().is_some_and(|b| self.realm.world.spec().blocks_between(b.dir, self.realm.world.grid.center(t)) < GUEST_EDIT_REACH);
-            if same && near && (self.creative || cb.def().breakable()) {
+            if same && near && !guarded && (self.creative || cb.def().breakable()) {
                 if bb == world::AIR {
                     if cb != world::AIR {
                         let held = if slot < craft::HOTBAR_SLOTS { c.inv.hotbar_item(slot) } else { craft::NOTHING };

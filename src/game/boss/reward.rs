@@ -60,8 +60,9 @@ impl Game {
     /// show the ending to those who have not seen it.
     pub(super) fn keeper_died(&mut self, altar: (u32, i32)) {
         let spec = self.realm.world.spec().clone();
-        let centre = self.realm.world.grid.center(altar.0);
-        let pos = centre * spec.radius(altar.1 as f32 + 1.5);
+        // beside the altar, clear of where the keeper comes to rest
+        let (_, loot) = heart::keep_rest(&self.realm.world.grid.lat, self.realm.world.seed);
+        let pos = self.realm.world.grid.center(loot) * spec.radius(altar.1 as f32 + 1.5);
         self.realm.motes.give(pos, experience::Source::Keeper);
         let first = self.realm.boss.k.wins == 1;
         let unique: &[(Item, u16)] = if first { &[(items::KEEPER_TROPHY, 1), (items::SAILWING, 1)] } else { &[] };

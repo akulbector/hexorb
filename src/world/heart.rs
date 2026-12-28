@@ -87,6 +87,13 @@ pub fn keep_centre(lat: &Lattice, seed: u64) -> u32 {
     on_face(lat, keep_face(seed), (0, 0))
 }
 
+/// Where a beaten keeper rests, away from the altar and the tether stones,
+/// and where its prizes drop, beside the altar.
+pub fn keep_rest(lat: &Lattice, seed: u64) -> (u32, u32) {
+    let f = keep_face(seed);
+    (on_face(lat, f, (0, -5)), on_face(lat, f, (0, 2)))
+}
+
 /// The keep's tether stones, likewise.
 pub fn keep_tethers(lat: &Lattice, seed: u64) -> [u32; 3] {
     [1, 3, 5].map(|arm| on_face(lat, keep_face(seed), rotate((TETHER_REACH, 0), arm)))
@@ -95,9 +102,18 @@ pub fn keep_tethers(lat: &Lattice, seed: u64) -> [u32; 3] {
 /// Whether `tile` is part of the keep's floor, the area inside its wall.
 /// It matches the floor `keep_plan` builds, corners included.
 pub fn keep_holds(lat: &Lattice, seed: u64, tile: u32) -> bool {
+    within_keep(lat, seed, tile, KEEP_FLOOR)
+}
+
+/// Whether `tile` is part of the keep's floor or wall.
+pub fn keep_covers(lat: &Lattice, seed: u64, tile: u32) -> bool {
+    within_keep(lat, seed, tile, KEEP_FLOOR + 1)
+}
+
+fn within_keep(lat: &Lattice, seed: u64, tile: u32, reach: i32) -> bool {
     let Some(p) = lat.point_of_tile(tile) else { return false };
     let third = lat.n as i32 / 3;
-    p.f == keep_face(seed) && hex_dist((p.i as i32 - third, p.j as i32 - third)) <= KEEP_FLOOR
+    p.f == keep_face(seed) && hex_dist((p.i as i32 - third, p.j as i32 - third)) <= reach
 }
 
 /// The keep of a Hollowheart made from `seed`.
@@ -153,8 +169,12 @@ mod tests {
         assert_eq!(all.len(), n, "no tile is both floor and wall");
         assert_eq!(k.wall.len(), 6 * (KEEP_FLOOR as usize + 1));
         assert!(k.tethers.iter().chain([&k.home, &k.centre]).all(|t| k.floor.contains(t)));
+        let (rest, loot) = keep_rest(&grid.lat, RealmId::HOLLOW.seed(9));
+        assert!(k.floor.contains(&rest) && k.floor.contains(&loot));
+        assert!(![k.centre, k.home].iter().chain(&k.tethers).any(|&t| t == rest || t == loot), "they keep off the altar, the way home and the stones");
         assert!(k.floor.iter().all(|&t| keep_holds(&grid.lat, RealmId::HOLLOW.seed(9), t)), "every floor tile, corners too, is inside");
         assert!(k.wall.iter().all(|&t| !keep_holds(&grid.lat, RealmId::HOLLOW.seed(9), t)), "the wall is not floor");
+        assert!(k.wall.iter().chain(&k.floor).all(|&t| keep_covers(&grid.lat, RealmId::HOLLOW.seed(9), t)));
         // a hex floor that crossed a face edge would bunch its tiles up
         let c = grid.center(k.centre);
         for &w in &k.wall {
