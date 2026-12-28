@@ -288,7 +288,7 @@ mod tests {
             crate::world::RAINMOSS, crate::world::LANTERN_VINE, crate::world::LIME_SHELF,
             crate::world::ROOF_FANG, crate::world::FLOOR_FANG, crate::world::CHOIR_SEED,
             crate::world::CHOIR_CRYSTAL, crate::world::HUSH_FELT, crate::world::HUSH_FROND,
-            crate::world::PITSTONE,
+            crate::world::PITSTONE, crate::world::SLAG_ORE,
         ];
         // Hollowheart's ground, open once a gate can be opened
         let hollow_blocks = {
@@ -298,6 +298,11 @@ mod tests {
         let mut have: HashSet<Item> = HashSet::from([NOTHING]);
         for kind in crate::mobs::Kind::ALL {
             have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));
+        }
+        for table in [crate::defs::loot::LootTable::Wreck, crate::defs::loot::LootTable::Vault] {
+            for entry in table.def().entries {
+                have.insert(entry.item);
+            }
         }
         let mut stations: HashSet<Block> = HashSet::new();
         let mut reached = vec![false; RECIPES.len()];
@@ -381,6 +386,12 @@ mod tests {
                     reached[idx] = true;
                     have.insert(r.output.0);
                     progress = true;
+                }
+            }
+            if stations.contains(&crate::defs::blocks::TEMPER_BENCH) && have.contains(&EMBERSTEEL_BAR) {
+                let upgraded: Vec<Item> = have.iter().filter_map(|&i| crate::game::upgrade::embersteel_target(i)).collect();
+                for out in upgraded {
+                    progress |= have.insert(out);
                 }
             }
             if !progress {

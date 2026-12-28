@@ -524,3 +524,28 @@ pub const WAKER_MASK: Grid = [
     "......kkkk......",
     "................",
 ];
+
+pub const SLAG_PAL: &Palette = &[
+    ('d', 0x26202e), ('D', 0x453a50), ('s', 0x6a5c78),
+    ('e', 0xff7b24), ('g', 0xffcf54),
+];
+
+// Jagged dark metallic scrap with glowing ember veins.
+pub const SLAG_SCRAP: Grid = [
+    "................",
+    "......kkkk......",
+    "....kkDDsskk....",
+    "...kDDsggeDDk...",
+    "..kDDsgeesDDdk..",
+    "..kDssdedDDddk..",
+    ".kDssdddddeDddk.",
+    ".kDsdddeggedddk.",
+    ".kDdddeesdddddk.",
+    "..kdddedddDDdk..",
+    "..kddddDssDDk...",
+    "...kdddDDddk....",
+    "....kkddddk.....",
+    "......kkkk......",
+    "................",
+    "................",
+];

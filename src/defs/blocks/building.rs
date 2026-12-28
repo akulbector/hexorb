@@ -377,3 +377,16 @@ pub(super) const ROW_IRON_BLOCK: BlockDef = BlockDef {
     sound: Sound::Stone,
     ..SOLID
 };
+
+pub(super) const ROW_TEMPER_BENCH: BlockDef = BlockDef {
+    name: "Tempering bench",
+    drop: Some(items::TEMPER_BENCH),
+    hardness: 3.2,
+    tool: ToolClass::Pick,
+    min_tier: 2,
+    light: 4,
+    look: Look::speckle([0.24, 0.22, 0.28], 0.85, 0.20).with(Pattern::Capped, [0.36, 0.24, 0.34], [0.96, 0.52, 0.16]),
+    colour: [0.36, 0.24, 0.34],
+    sound: Sound::Stone,
+    ..SOLID
+};

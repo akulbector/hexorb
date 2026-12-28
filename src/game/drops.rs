@@ -92,7 +92,8 @@ impl Drops {
                     dt,
                 );
             }
-            d.state.age < LIFETIME && !world::fluid_at(w, b.tile, b.y).is_some_and(|(lava, _)| lava)
+            d.state.age < LIFETIME
+                && (d.state.stack.item.def().fireproof || !world::fluid_at(w, b.tile, b.y).is_some_and(|(lava, _)| lava))
         });
         self.merge_timer -= dt;
         if self.merge_timer <= 0. && self.list.len() > 1 {

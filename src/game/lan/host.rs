@@ -388,6 +388,9 @@ impl Game {
             net::InvAction::Mend { cell, a, b } => if let Some(body) = &c.body {
                 crate::game::mending::work(world, body, &mut c.inv, &mut c.needs.vitals, cell, a as usize, b as usize);
             },
+            net::InvAction::Upgrade { cell, a, b } => if let Some(body) = &c.body {
+                crate::game::upgrade::work(world, body, &mut c.inv, cell, a as usize, b as usize);
+            },
             net::InvAction::NameItem { cell, slot, name } => if let Some(body) = &c.body {
                 crate::game::mending::rename(world, body, &mut c.inv, cell, slot as usize, name);
             },

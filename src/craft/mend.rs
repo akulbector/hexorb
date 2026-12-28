@@ -57,6 +57,9 @@ pub fn item_name(text: &str) -> Option<ItemName> {
 /// The material that repairs `item`: the ingredient its recipe uses most,
 /// leaving out sticks and the item itself. None for gear with no recipe.
 pub fn material(item: Item) -> Option<Item> {
+    if item.def().fireproof && mendable(item) {
+        return Some(EMBERSTEEL_BAR);
+    }
     let r = RECIPES.iter().find(|r| r.output.0 == item && r.station.is_none())?;
     let mut best: Option<(Item, u32)> = None;
     for (i, n) in r.inputs().filter(|&(i, _)| i != STICK && i != item) {

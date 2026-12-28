@@ -91,7 +91,7 @@ impl Game {
         if self.craft_open {
             if let Some(reader) = &self.inv_ui.reader { return self.draw_book(hud, reader); }
             let ui = &self.inv_ui;
-            if ui.bench.is_some() || ui.mending.is_some() || ui.beacon.is_some() || ui.deal.is_some() || ui.store.is_some() {
+            if ui.bench.is_some() || ui.mending.is_some() || ui.upgrade.is_some() || ui.beacon.is_some() || ui.deal.is_some() || ui.store.is_some() {
                 hud.pointer = Some(self.cursor);
             }
             if ui.palette.open { self.draw_palette(hud); } else { self.draw_inv_screen(hud); }

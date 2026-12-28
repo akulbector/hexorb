@@ -161,6 +161,7 @@ fn put_inv_action(w: &mut W, action: InvAction) {
         InvAction::Stock { slot, item } => { w.u8(9); w.u8(slot); w.u16(item); }
         InvAction::Imprint{cell,slot,offer} => { w.u8(10); w.u64(cell); w.u8(slot); w.u8(offer); }
         InvAction::Mend { cell, a, b } => { w.u8(16); w.u64(cell); w.u8(a); w.u8(b); }
+        InvAction::Upgrade { cell, a, b } => { w.u8(18); w.u64(cell); w.u8(a); w.u8(b); }
         InvAction::NameItem { cell, slot, name } => { w.u8(17); w.u64(cell); w.u8(slot); w.str(name.as_str()); }
         InvAction::Beacon { cell, effect, slot } => { w.u8(15); w.u64(cell); w.u8(effect); w.u8(slot); }
         InvAction::Barter{id,row,give}=>{w.u8(8);w.u32(id);w.u8(row);w.u8(give);}
@@ -199,6 +200,11 @@ fn put_inv_action(w: &mut W, action: InvAction) {
 fn get_inv_action(r: &mut R) -> Result<InvAction, String> {
     use crate::craft::{mend, SLOTS};
     match r.u8()? {
+        18 => {
+            let (cell, a, b) = (r.u64()?, r.u8()?, r.u8()?);
+            if a as usize >= SLOTS || b as usize >= SLOTS || a == b { return Err("Invalid upgrade slots".into()); }
+            Ok(InvAction::Upgrade { cell, a, b })
+        }
         17 => {
             let (cell, slot) = (r.u64()?, r.u8()?);
             let name = mend::item_name(r.ascii(mend::ITEM_NAME_MAX)?).ok_or("Invalid item name")?;

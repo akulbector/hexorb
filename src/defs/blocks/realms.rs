@@ -9,6 +9,8 @@ pub(super) const ROW_VENT_ROCK: BlockDef = BlockDef {name:"Vent rock",drop:Some(
 
 pub(super) const ROW_HEARTSTONE_ORE: BlockDef = BlockDef {name:"Heartstone ore",hardness:6.0,tool:ToolClass::Pick,min_tier:4,drop:Some(items::HEARTSTONE),light:5,look:Look::speckle([0.22,0.19,0.21],0.85,0.2).with(Pattern::Flecks,HEART_RED,[0.;3]).glowing(),colour:HEART_RED,sound:Sound::Stone,..SOLID};
 
+pub(super) const ROW_SLAG_ORE: BlockDef = BlockDef {name:"Cinderslag vein",hardness:7.0,tool:ToolClass::Pick,min_tier:5,drop:Some(items::CINDERSLAG),light:4,look:Look::speckle([0.16,0.14,0.19],0.82,0.22).with(Pattern::Flecks,[1.0,0.52,0.16],[0.;3]).glowing(),colour:[1.0,0.52,0.16],sound:Sound::Stone,..SOLID};
+
 pub(super) const ROW_SEAM_ORE: BlockDef = BlockDef {name:"Seam ore",hardness:4.0,tool:ToolClass::Pick,min_tier:2,drop:Some(items::SEAM_CRYSTAL),light:8,look:Look::speckle(CINDER_RED,0.8,0.25).with(Pattern::Flecks,SEAM_GOLD,[0.;3]).glowing(),colour:SEAM_GOLD,sound:Sound::Stone,..SOLID};
 
 pub(super) const ROW_SHARD_STALK: BlockDef = BlockDef {name:"Shard stalk",drop:Some(items::SHARD_STALK),hardness:1.8,tool:ToolClass::Axe,light:4,spawn_on:false,look:Look::speckle([0.38,0.22,0.52],0.85,0.2).with(Pattern::Rings,[0.70,0.48,0.92],[0.5,0.3,0.7]).glowing(),colour:[0.45,0.28,0.62],sound:Sound::Stone,..SOLID};

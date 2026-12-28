@@ -33,6 +33,7 @@ struct Fields {
     seed: u64,
     /// sea-level radius, to measure features in blocks
     r: f32,
+    gen_version: u32,
 }
 
 /// What the noise says about one column.
@@ -45,7 +46,7 @@ struct Column {
 
 impl Fields {
     fn new(ctx: &GenCtx) -> Fields {
-        Fields::of(ctx.seed, ctx.spec.r_sea)
+        Fields { gen_version: ctx.gen_version, ..Fields::of(ctx.seed, ctx.spec.r_sea) }
     }
 
     fn of(s: u64, r: f32) -> Fields {
@@ -57,6 +58,7 @@ impl Fields {
             ore: Perlin::new(s ^ 0x0BE5),
             seed: s,
             r,
+            gen_version: GENERATOR_VERSION,
         }
     }
 
@@ -147,6 +149,13 @@ impl Fields {
             && self.roll(t, k, 2) < 0.6
         {
             return Some(blocks::SEAM_ORE);
+        }
+        if self.gen_version >= 18
+            && (32..h - 4).contains(&k)
+            && self.ore.noise(o.x - 90.0, o.y + 40.0, o.z) > 0.62
+            && self.roll(t, k, 7) < 0.45
+        {
+            return Some(blocks::SLAG_ORE);
         }
         None
     }

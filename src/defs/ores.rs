@@ -65,6 +65,15 @@ pub static ORES: &[OreDef] = &[
         chance: 0.0018,
         cave_chance: 0.024,
     },
+    OreDef {
+        block: blocks::SLAG_ORE,
+        min_k: 3,
+        max_k: 21,
+        min_vein: 2,
+        max_vein: 3,
+        chance: 0.0016,
+        cave_chance: 0.030,
+    },
 ];
 
 pub fn check() -> Result<(), String> {

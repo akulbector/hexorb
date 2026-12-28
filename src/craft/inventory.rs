@@ -107,6 +107,12 @@ impl Inventory {
         self.slots = slots;
     }
 
+    pub fn set_slot(&mut self, idx: usize, stack: Option<Stack>) {
+        if idx < SLOTS {
+            self.slots[idx] = stack;
+        }
+    }
+
     /// Bind chart id `map_id` to a chart stack in slot `idx`.
     pub fn set_map_id(&mut self, idx: usize, map_id: u16) {
         if let Some(Some(s)) = self.slots.get_mut(idx)

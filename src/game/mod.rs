@@ -3,6 +3,7 @@ mod beacon;
 mod compost;
 mod bench;
 mod mending;
+pub(crate) mod upgrade;
 mod books;
 mod companions;
 mod dials;

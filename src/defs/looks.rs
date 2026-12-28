@@ -259,6 +259,7 @@ pub const BIN_FILL: Material = 321;
 pub const BIN_RIPE: Material = 322;
 pub const MURK_HIDE: Material = 323;
 pub const MURK_GLASS: Material = 324;
+pub const EMBER_WORN: Material = 325;
 /// The first figure look past the dig damage stages.
 pub const LATE_FIGURE_BASE: usize = 490;
 pub const CHALK_HIDE: Material = LATE_FIGURE_BASE as Material;
@@ -357,6 +358,7 @@ pub const FIGURE_LOOKS: &[(Material, Look)] = &[
     (BIN_RIPE, Look::speckle([0.30, 0.20, 0.12], 0.7, 0.45)), // ready compost
     (MURK_HIDE, Look::speckle([0.30, 0.34, 0.36], 0.72, 0.35)), // murkbrewer hide
     (MURK_GLASS, Look::flat([0.46, 0.62, 0.95]).glowing()),     // murkbrewer flasks, glowing with Drag
+    (EMBER_WORN, Look::speckle([0.24, 0.19, 0.27], 0.80, 0.26).with(Pattern::Flecks, [1.0, 0.52, 0.16], [0.0; 3])), // embersteel armour
 ];
 
 /// One palette entry as the shader reads it.

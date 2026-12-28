@@ -601,6 +601,8 @@ blocks! {
     249 WAKER_HEAD decor::ROW_WAKER_HEAD;
     250 RIME_TRACE decor::ROW_RIME_TRACE;
     251 SILT_TRACE decor::ROW_SILT_TRACE;
+    252 SLAG_ORE realms::ROW_SLAG_ORE;
+    253 TEMPER_BENCH building::ROW_TEMPER_BENCH;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

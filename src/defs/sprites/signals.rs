@@ -561,3 +561,28 @@ pub const RAID_BANNER: Grid = [
     "......kCck......",
     ".......kk.......",
 ];
+
+pub const TEMPER_PAL: &Palette = &[
+    ('s', 0x645c70), ('S', 0x3b3446), ('d', 0x221d2a),
+    ('e', 0xff8026), ('g', 0xffd058),
+];
+
+// Forged upgrading anvil-table with a glowing ember channel.
+pub const TEMPER_BENCH: Grid = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".kssssssssssssk.",
+    "kssSSSSSSSSSSssk",
+    "kSSSeeggggeeSSSk",
+    ".kSSddddddddSSk.",
+    "..kkkddddddkkk..",
+    "....kSddddSk....",
+    "....kSdeedSk....",
+    "...kSSddddSSk...",
+    "..kSSSddddSSSk..",
+    "..kddSSSSSSddk..",
+    ".kddddddddddddk.",
+    ".kddk......kddk.",
+    "..kk........kk..",
+    "................",
+];

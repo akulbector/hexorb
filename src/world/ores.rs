@@ -93,6 +93,9 @@ fn veins_from(s: &mut Scratch<'_>, t: u32) -> Vec<(Block, Vec<(u32, i32)>)> {
     let l = s.legacy(t) as i64;
     let cave_k = s.cave_k(t);
     for (oi, ore) in ORES.iter().enumerate() {
+        if ore.block == crate::defs::blocks::SLAG_ORE && s.ctx.gen_version < 18 {
+            continue;
+        }
         let hi = ore.max_k.min(max_rock);
         if hi < ore.min_k {
             continue;

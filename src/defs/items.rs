@@ -172,6 +172,8 @@ pub struct ItemDef {
     pub calms: bool,
     /// a block dug with it takes the blocks just above and below it too (game::dig)
     pub cleaves: bool,
+    /// does not burn when dropped into lava (game::drops)
+    pub fireproof: bool,
 }
 
 pub mod tonics;
@@ -214,6 +216,7 @@ const PLAIN: ItemDef = ItemDef {
     seeks: false,
     calms: false,
     cleaves: false,
+    fireproof: false,
 };
 
 mod tools;
@@ -248,6 +251,10 @@ const GLIMMER_COLOUR: [f32; 3] = [0.45, 0.85, 0.95];
 const CORE_COLOUR: [f32; 3] = [0.95, 0.56, 0.98];
 const LEATHER_COLOUR: [f32; 3] = [0.57, 0.3, 0.13];
 const HEART_COLOUR: [f32; 3] = [1.0, 0.24, 0.30];
+const EMBER_COLOUR: [f32; 3] = [0.40, 0.24, 0.42];
+const fn fireproof(item: ItemDef) -> ItemDef {
+    ItemDef { fireproof: true, ..item }
+}
 const BULB_COLOUR: [f32; 3] = [0.96, 0.26, 0.52];
 const POD_COLOUR: [f32; 3] = [0.26, 0.93, 0.94];
 const PEAR_COLOUR: [f32; 3] = [1.0, 0.42, 0.12];
@@ -766,7 +773,7 @@ items! {
     524 EMBER_BLOOM festival::charge("Ember bloom charge", 4, true);
     525 BLACK_RING festival::charge("Black ring charge", 5, false);
     526 BLACK_BLOOM festival::charge("Black bloom charge", 5, true);
-    527 WAKER_HEAD pictured(builder(Group::Blocks, block_item("Waker mask", blocks::WAKER_HEAD)), sp::drawn(&sp::WAKER_MASK, sp::WAKER_PAL));
+    527 WAKER_HEAD pictured(grouped(Group::Blocks, block_item("Waker mask", blocks::WAKER_HEAD)), sp::drawn(&sp::WAKER_MASK, sp::WAKER_PAL));
     528 CALL_IRON_WARDEN call("Iron warden callstone", Kind::IronWarden);
     529 CALL_DRIFTLING call("Driftling callstone", Kind::Driftling);
     530 TREASURE_CHART ItemDef {
@@ -779,6 +786,29 @@ items! {
         sprite: Some(sp::drawn(&sp::TREASURE_MAP, sp::CHART_PAL)),
         ..PLAIN
     };
+    531 CINDERSLAG fireproof(grouped(Group::Realm, ItemDef {
+        sprite: Some(sp::drawn(&sp::SLAG_SCRAP, sp::SLAG_PAL)),
+        name: "Cinderslag",
+        model: Model::Chunk(EMBER_COLOUR),
+        ..PLAIN
+    }));
+    532 EMBERSTEEL_BAR fireproof(grouped(Group::Realm, ItemDef {
+        sprite: Some(sp::tinted(&sp::INGOT, EMBER_COLOUR)),
+        name: "Embersteel bar",
+        model: Model::Ingot(EMBER_COLOUR),
+        ..PLAIN
+    }));
+    533 TEMPER_BENCH pictured(block_item("Tempering bench", blocks::TEMPER_BENCH), sp::drawn(&sp::TEMPER_BENCH, sp::TEMPER_PAL));
+    534 PLACE_SLAG_ORE builder(Group::Realm, block_item("Cinderslag vein", blocks::SLAG_ORE));
+    535 EMBERSTEEL_PICK fireproof(grouped(Group::Tools, tool("Embersteel pick", Model::Pick(EMBER_COLOUR), ToolClass::Pick, 7, &[(ToolClass::Pick, 17.5), (ToolClass::Shovel, 4.5), (ToolClass::Axe, 3.5)], 8.5, 1600)));
+    536 EMBERSTEEL_SHOVEL fireproof(grouped(Group::Tools, tool("Embersteel shovel", Model::Shovel(EMBER_COLOUR), ToolClass::Shovel, 7, &[(ToolClass::Shovel, 12.0)], 5.5, 1200)));
+    537 EMBERSTEEL_AXE fireproof(grouped(Group::Tools, tool("Embersteel axe", Model::Axe(EMBER_COLOUR), ToolClass::Axe, 7, &[(ToolClass::Axe, 12.0)], 10.0, 1200)));
+    538 EMBERSTEEL_HOE fireproof(grouped(Group::Tools, tool("Embersteel hoe", Model::Pick(EMBER_COLOUR), ToolClass::Hoe, 7, &[(ToolClass::Hoe, 3.5)], 3.5, 800)));
+    539 EMBERSTEEL_SWORD fireproof(grouped(Group::Tools, sword("Embersteel sword", EMBER_COLOUR, 7, 18.0, 1600, 12.0)));
+    540 EMBERSTEEL_HELM fireproof(grouped(Group::Armour, armour("Embersteel helm", Head, EMBER_COLOUR, looks::EMBER_WORN, 4.5, 650)));
+    541 EMBERSTEEL_CUIRASS fireproof(grouped(Group::Armour, armour("Embersteel mantle", Body, EMBER_COLOUR, looks::EMBER_WORN, 14.0, 950)));
+    542 EMBERSTEEL_GREAVES fireproof(grouped(Group::Armour, armour("Embersteel greaves", Legs, EMBER_COLOUR, looks::EMBER_WORN, 8.0, 650)));
+    543 EMBERSTEEL_BOOTS fireproof(grouped(Group::Armour, armour("Embersteel boots", Feet, EMBER_COLOUR, looks::EMBER_WORN, 4.5, 650)));
 }
 
 mod goods;
