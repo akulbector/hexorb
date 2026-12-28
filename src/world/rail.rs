@@ -84,6 +84,16 @@ pub fn edge_to(w: &World, t: u32, u: u32) -> Option<u8> {
     w.grid.neighbors(t).iter().position(|&n| n == u).map(|i| i as u8)
 }
 
+/// Whether a rail from edge `a` to edge `b` of column `t` would turn back
+/// on itself: the two neighbours lie less than 90 degrees apart, as with
+/// two edges side by side. Auto-joining never makes such a rail.
+pub fn sharp(w: &World, t: u32, a: u8, b: u8) -> bool {
+    let nb = w.grid.neighbors(t);
+    let (Some(&na), Some(&nb_)) = (nb.get(a as usize), nb.get(b as usize)) else { return false };
+    let c = w.grid.center(t);
+    (w.grid.center(na) - c).dot(w.grid.center(nb_) - c) > 0.0
+}
+
 /// Decode the base endpoints `(edge_a, edge_b, ascending_edge)` for `shape = state & 31`.
 pub fn base_edges(w: &World, t: u32, state: u8) -> (u8, u8, Option<u8>) {
     let n = w.grid.neighbors(t).len().max(1) as u8;
@@ -148,7 +158,9 @@ pub fn active_edges(w: &World, t: u32, k: i32, state: u8) -> (u8, u8, Option<u8>
         && slope.is_none()
         && let Some(alt) = junction_branch(w, t, k, state)
     {
-        return (a, alt, None);
+        // keep the end that makes a curve with the branch, not a hairpin
+        let keep = if sharp(w, t, a, alt) && !sharp(w, t, b, alt) { b } else { a };
+        return (keep, alt, None);
     }
     (a, b, slope)
 }
@@ -197,6 +209,8 @@ pub fn place_state(w: &World, t: u32, k: i32, from: Vec3) -> u8 {
     }
     if count >= 2 {
         // Pick the gentlest pair (most nearly opposite edges = straightest track).
+        // If even that pair would turn back on itself, run straight from the
+        // neighbour that already points here instead.
         let c = w.grid.center(t);
         let nb = w.grid.neighbors(t);
         let mut best = (conns[0].0, conns[1].0);
@@ -212,7 +226,20 @@ pub fn place_state(w: &World, t: u32, k: i32, from: Vec3) -> u8 {
                 }
             }
         }
-        return flat_shape(best.0, best.1);
+        if !sharp(w, t, best.0, best.1) {
+            return flat_shape(best.0, best.1);
+        }
+        let pointing = conns[..count].iter().map(|&(e, _)| e).find(|&e| {
+            let nt = nb[e as usize];
+            let v = w.voxel(nt, k);
+            let back = edge_to(w, nt, t);
+            is_rail(v.block()) && back.is_some_and(|back| {
+                let (a, b, _) = base_edges(w, nt, v.state());
+                a == back || b == back
+            })
+        });
+        let e = pointing.unwrap_or(conns[0].0);
+        return flat_shape(e, opposite_edge(w, t, e));
     }
     if count == 1 {
         let e = conns[0].0;
@@ -255,8 +282,8 @@ pub fn join_neighbors(w: &mut World, t: u32, k: i32) {
             let (a, b, slope) = base_edges(w, nt, v0.state());
             if slope.is_none() && back_e != a && back_e != b {
                 let (conn_n, kept) = connected_endpoints(w, nt, k, v0.state());
-                if conn_n <= 1 {
-                    let other = kept.unwrap_or_else(|| opposite_edge(w, nt, back_e));
+                let other = kept.unwrap_or_else(|| opposite_edge(w, nt, back_e));
+                if conn_n <= 1 && !sharp(w, nt, back_e, other) {
                     let new_shape = flat_shape(back_e, other);
                     let new_state = (v0.state() & SWITCHED) | new_shape;
                     if new_state != v0.state() {
@@ -356,11 +383,65 @@ mod tests {
         assert_eq!(active_edges(&w, c, 51, s), (0, 3, None));
         assert_eq!(junction_branch(&w, c, 51, s), Some(1));
         let switched = s | SWITCHED;
-        assert_eq!(active_edges(&w, c, 51, switched), (0, 1, None));
+        // the branch on edge 1 curves off from edge 3; from edge 0 it would turn back
+        assert_eq!(active_edges(&w, c, 51, switched), (3, 1, None));
         // Validation rejects out-of-range shapes and SWITCHED on powered/detector rails.
         assert!(valid_state(TRACK_RAIL, switched));
         assert!(!valid_state(POWERED_RAIL, switched));
         assert!(!valid_state(DETECTOR_RAIL, switched));
         assert!(!valid_state(TRACK_RAIL, SHAPE_COUNT));
+    }
+
+    #[test]
+    fn rails_laid_in_any_order_never_turn_back_on_themselves() {
+        let w0 = flat_world();
+        let c = w0.grid.locate(Vec3::Y);
+        // a patch of tiles round the centre
+        let mut patch = vec![c];
+        for _ in 0..2 {
+            let more: Vec<u32> = patch.iter().flat_map(|&t| w0.grid.neighbors(t).to_vec()).collect();
+            for t in more {
+                if !patch.contains(&t) {
+                    patch.push(t);
+                }
+            }
+        }
+        for seed in 0..40u64 {
+            let mut w = flat_world();
+            let mut order = patch.clone();
+            for i in (1..order.len()).rev() {
+                let j = (crate::noise::splitmix(seed * 977 + i as u64) % (i as u64 + 1)) as usize;
+                order.swap(i, j);
+            }
+            for &t in order.iter().take(8 + (seed % 10) as usize) {
+                let s = place_state(&w, t, 51, w.grid.center(c));
+                w.set_edit(t, 51, Voxel::new(TRACK_RAIL, s));
+                join_neighbors(&mut w, t, 51);
+                for &u in &patch {
+                    let v = w.voxel(u, 51);
+                    if is_rail(v.block()) {
+                        let (a, b, _) = base_edges(&w, u, v.state());
+                        assert!(!sharp(&w, u, a, b), "seed {seed}: rail at {u} turns back ({a}, {b})");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ring_laid_from_above_closes_into_a_loop() {
+        let mut w = flat_world();
+        let c = w.grid.locate(Vec3::Y);
+        let nb = w.grid.neighbors(c).to_vec();
+        for &t in &nb {
+            let s = place_state(&w, t, 51, w.grid.center(t));
+            w.set_edit(t, 51, Voxel::new(TRACK_RAIL, s));
+            join_neighbors(&mut w, t, 51);
+        }
+        for &t in &nb {
+            let (a, b, _) = base_edges(&w, t, w.voxel(t, 51).state());
+            let ends = [w.grid.neighbors(t)[a as usize], w.grid.neighbors(t)[b as usize]];
+            assert!(ends.iter().all(|e| nb.contains(e)), "rail at {t} leaves the ring");
+        }
     }
 }
