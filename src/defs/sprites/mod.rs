@@ -25,6 +25,7 @@ mod signals;
 /// Corner signs; named through the module because some names match items.
 pub mod signs;
 pub mod effects;
+mod folk_portraits;
 pub mod portraits;
 pub mod caverns;
 pub mod festival;

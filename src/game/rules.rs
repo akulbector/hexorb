@@ -43,7 +43,7 @@ impl Page {
         let size = (hud.w,hud.h);
         hud.rect(0.,0.,hud.w,hud.h,[0.02,0.04,0.08,0.95]);
         hud.pointer=Some(self.pointer);
-        for (i,item) in [55,14,266,268,95,189,122,30,251].into_iter().enumerate() {
+        for (i,item) in [craft::CARRYSACK.0,14,266,craft::DAYWHEEL.0,95,190,122,30,251].into_iter().enumerate() {
             let [x,y,u,v] = cell(size,i);
             let d = u-x;
             let level = rules.level();

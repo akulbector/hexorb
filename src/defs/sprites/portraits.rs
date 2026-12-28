@@ -189,7 +189,7 @@ pub fn portrait(kind: Kind) -> Option<Sprite> {
         Kind::Bee => &BEE,
         Kind::Frosthare => &FROSTHARE,
         Kind::Chicken => &CHICKEN,
-        _ => return None,
+        _ => return super::folk_portraits::portrait(kind),
     };
     Some(drawn(grid, FUR))
 }

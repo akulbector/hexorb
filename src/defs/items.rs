@@ -746,12 +746,12 @@ items! {
     504 CALL_PETALWING call("Petalwing callstone", Kind::Petalwing);
     505 NIGHT_PLUME wildlife::part("Night plume", &sp::QUILL, [0.6,0.4,1.]);
     506 CLASP_THREAD wildlife::part("Clasp thread", &sp::SPOOL, [0.73,0.86,0.74]);
-    507 OCHRE_SCALE wildlife::part("Ochre scale", &sp::SHARD, [1.,0.56,0.19]);
-    508 PIT_TOOTH wildlife::part("Pit tooth", &sp::SHARD, [0.97,0.9,0.68]);
+    507 OCHRE_SCALE wildlife::part("Ochre scale", &sp::SCALE, [1.,0.56,0.19]);
+    508 PIT_TOOTH wildlife::part("Pit tooth", &sp::TOOTH, [0.97,0.9,0.68]);
     509 FOLD_HIDE wildlife::part("Fold hide", &sp::HIDE, [0.4,0.29,0.42]);
     510 REED_JELLY wildlife::part("Reed jelly", &sp::DROP, [0.46,0.92,0.33]);
-    511 WICK_DROP wildlife::part("Wick drop", &sp::GLOW, [1.,0.89,0.17]);
-    512 PETAL_DUST wildlife::part("Petal dust", &sp::GLOW, [0.99,0.36,0.67]);
+    511 WICK_DROP wildlife::part("Wick drop", &sp::BEAD_GLOW, [1.,0.89,0.17]);
+    512 PETAL_DUST wildlife::part("Petal dust", &sp::DUST_HEAP, [0.99,0.36,0.67]);
     513 PITSTONE builder(Group::Blocks, block_item("Pitstone", blocks::PITSTONE));
     514 SKY_TUBE festival::TUBE;
     515 GOLD_RING festival::charge("Gold ring charge", 0, false);

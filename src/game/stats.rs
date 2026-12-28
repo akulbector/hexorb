@@ -3,15 +3,34 @@ use super::*;
 use crate::net::{R,W};
 use std::collections::BTreeMap;
 
-const ROWS:[(Item,&str,u64);8]=[
-    (craft::STONE_PICK,"Blocks dug",1),
-    (craft::LEATHER_BOOTS,"Walked",1000),
-    (craft::SAILWING,"Flown",1000),
-    (craft::RAFT,"Ridden",1000),
-    (craft::IRON_SWORD,"Creatures defeated",1),
-    (craft::BED,"Deaths",1),
-    (craft::DAYWHEEL,"Days played",DAY_LENGTH as u64),
-    (craft::FIN,"Fishing catches",1),
+const ROWS:[(Option<Item>,&str,u64);8]=[
+    (Some(craft::STONE_PICK),"Blocks dug",1),
+    (Some(craft::LEATHER_BOOTS),"Walked",1000),
+    (Some(craft::SAILWING),"Flown",1000),
+    (Some(craft::RAFT),"Ridden",1000),
+    (Some(craft::IRON_SWORD),"Creatures defeated",1),
+    (None,"Deaths",1),
+    (Some(craft::DAYWHEEL),"Days played",DAY_LENGTH as u64),
+    (Some(craft::FIN),"Fishing catches",1),
+];
+
+const DEATH_SKULL: crate::defs::sprites::Grid = [
+    "................",
+    ".....kkkkkk.....",
+    "...kkwwwwwwkk...",
+    "..kwwwwwwwwwwk..",
+    "..kwwwwwwwwwwk..",
+    "..kwwkkwwkkwwk..",
+    "..kwwkkwwkkwwk..",
+    "..kwwwwwwwwwwk..",
+    "...kwwwkkwwwk...",
+    "....kwwwwwwk....",
+    "....kwkwkwkk....",
+    "....kwkwkwkk....",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
 ];
 
 #[derive(Default)]
@@ -76,7 +95,13 @@ impl Book {
         for (i,(item,name,scale)) in ROWS.into_iter().enumerate() {
             let y=hud.h*0.5+(i as f32-4.)*d;
             hud.rect(x,y,x+4.*d,y+0.94*d,[0.11,0.17,0.24,1.]);
-            Game::draw_item_icon(hud,x+0.1*d,y+0.07*d,0.8*d,item);
+            match item {
+                Some(it) => Game::draw_item_icon(hud,x+0.1*d,y+0.07*d,0.8*d,it),
+                None => {
+                    let s = crate::defs::sprites::drawn(&DEATH_SKULL, &[]);
+                    super::hud::draw_sprite(hud,x+0.1*d,y+0.07*d,0.8*d,&s);
+                }
+            }
             hud.hover(x+0.5*d,y+0.47*d,d*0.49,name);
             let label=(values[i]/scale).to_string();
             let px=Hud::fit_px(&label,d/19.,2.7*d);
