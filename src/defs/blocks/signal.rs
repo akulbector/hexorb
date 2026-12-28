@@ -88,6 +88,8 @@ pub enum Signal {
     Reader { high: bool },
     /// pulses behind it when the block in front of it changes
     Watcher { lit: bool },
+    /// court warning bell that rings on click or signal and sends residents indoors
+    Bell,
 }
 
 // Signal parts that stand on a block, taken by hand at once.

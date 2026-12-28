@@ -64,6 +64,8 @@ pub struct Signals {
     parked: HashMap<usize, Vec<(Cell, Job, u64)>>,
     /// chimes struck in the last tick
     pub rang: Vec<Ring>,
+    /// court bells rung by signal power in the last tick
+    pub bells: Vec<Cell>,
     flashes: Vec<(Vec3, u64, u8)>,
     /// droppers that threw out an item in the last tick
     pub emptied: Vec<Cell>,
@@ -104,6 +106,7 @@ impl Signals {
     fn tick(&mut self, w: &mut World, around: &mut Around) {
         self.now += 1;
         self.rang.clear();
+        self.bells.clear();
         self.emptied.clear();
         self.unpark(w);
         let standing = std::mem::take(&mut self.standing);

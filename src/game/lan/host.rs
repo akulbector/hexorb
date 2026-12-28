@@ -202,6 +202,7 @@ impl Game {
             inv,
             attack_cd: 0.0,
             glide_secs: 0.0,
+            raid_omen: 0,
             guard: Guard::default(),
             bed,
             last_chat: None,
@@ -360,6 +361,7 @@ impl Game {
         let Role::Host(h) = &mut self.role else { return };
         let Some(c) = h.clients.iter_mut().find(|c| c.id == id) else { return };
         let mut notice: Option<String> = None;
+        let mut rung_bell: Option<(u32, i32)> = None;
         match action {
             net::InvAction::WriteBook { slot, book } => { c.inv.write_book(slot as usize, book); }
             net::InvAction::Imprint{cell,slot,offer} => {
@@ -409,7 +411,11 @@ impl Game {
                             && ((!self.visiting && self.realm.world.sapling_blocks_body(at.0, at.1, &self.player.body))
                                 || self.realm.mobs.list.iter().any(|m| self.realm.world.sapling_blocks_body(at.0, at.1, &m.body)));
                         if !blocked {
-                            crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at);
+                            if crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at)
+                                && self.realm.world.get(at.0, at.1) == world::COURT_BELL
+                            {
+                                rung_bell = Some(at);
+                            }
                         }
                     }
                 }
@@ -460,6 +466,9 @@ impl Game {
             c.conn.send(&Msg::Notice { text });
         }
         c.sync_inventory();
+        if let Some(bell) = rung_bell {
+            self.ring_court_bell(bell);
+        }
     }
 
     fn host_hit_entity(&mut self, id: u16, mid: u32, slot: usize, from: Vec3) {

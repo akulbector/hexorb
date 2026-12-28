@@ -45,6 +45,7 @@ mod inv_ui;
 mod lan;
 mod maps;
 mod overlays;
+mod raid;
 mod save;
 mod signal;
 mod storage;
@@ -182,6 +183,8 @@ struct Game {
     mount_lock: f32,
     /// previous `(cart_id, dir, heading)` while riding a cart, to turn view on bends
     cart_view_ref: Option<(u32, Vec3, Vec3)>,
+    /// raid mark level (0..=3) from defeating a roaming raider captain
+    raid_omen: u8,
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
@@ -412,6 +415,7 @@ impl Game {
             leap_charge: 0.0,
             mount_lock: 0.0,
             cart_view_ref: None,
+            raid_omen: 0,
             sleeping: false,
             slept: 0.0,
             pending_place: false,

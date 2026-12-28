@@ -104,10 +104,11 @@ impl Court {
         };
         let rep = self.score(name);
         let cost = base + (4 - left) + u8::from(rep < 0);
+        let discount = u8::from(rep >= 5) + if self.favor_timer > 0.0 { 2 } else { 0 };
         let left = if rep <= -6 { 0 } else { left };
         Some(Quote {
             want,
-            need: cost - u8::from(rep >= 5),
+            need: cost.saturating_sub(discount).max(1),
             offer,
             left,
         })
@@ -173,7 +174,7 @@ impl realm::Realm {
         people[0] = id;
         Some(Court {
             people, biome: self.world.biome(actor.body.tile), lenses: 3, stock: [4; 6],
-            standing: HashMap::new(), restock: 0., food: 3, growth: 0.,
+            standing: HashMap::new(), restock: 0., food: 3, growth: 0., alarm_timer: 0., favor_timer: 0.,
         })
     }
 
@@ -366,6 +367,8 @@ impl Game {
             && let Some(c) = self.realm.courts.records.get_mut(&t)
         {
             c.reward(&name, -6);
+        } else if m.state.kind == Kind::RaidCaptain && m.state.health <= 0. {
+            self.note_captain_killed(player);
         } else if m.state.kind.hostile()
             && m.state.health <= 0.
             && m.body.dir.dot(self.sun_dir()) < 0.
@@ -432,6 +435,8 @@ mod tests {
             growth: 0.,
             standing: Default::default(),
             biome: world::biomes::MEADOW,
+            alarm_timer: 0.,
+            favor_timer: 0.,
         });
         (g, i)
     }
@@ -469,6 +474,8 @@ mod tests {
             restock: 0.,
             stock: [4; 6],
             biome: world::biomes::MEADOW,
+            alarm_timer: 0.,
+            favor_timer: 0.,
         };
         let mut supplies = Inventory::new();
         supplies.add(GLIMMER, 8);
@@ -534,6 +541,8 @@ mod tests {
             restock: 0.,
             stock: [4; 6],
             biome: world::biomes::MEADOW,
+            alarm_timer: 0.,
+            favor_timer: 0.,
         };
         let mut sold = Vec::new();
         for id in 20..23 {

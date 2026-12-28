@@ -295,6 +295,8 @@ pub struct Client {
     pub attack_cd: f32,
     /// seconds of gliding not yet worn into the guest's sailwing
     pub glide_secs: f32,
+    /// raid mark level (0..=3) from defeating a raider captain
+    pub raid_omen: u8,
     /// invulnerable time left after the last hit on this guest
     pub guard: Guard,
     /// the spawn point their bed set (direction xyz and layer)

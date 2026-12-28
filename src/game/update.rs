@@ -470,6 +470,9 @@ impl Game {
                 MobEvent::Home { hive, pollen } => self.realm.bee_home(hive, pollen),
                 MobEvent::Died { kind, pos, id, saddle, pack } => {
                     if pack || saddle { self.drop_tack(id, pos, saddle, pack); }
+                    if kind.def().behaviour == crate::defs::creatures::Behaviour::Resident {
+                        self.realm.courts.resident_died(id);
+                    }
                     if kind.hostile() { self.realm.motes.give(pos, experience::Source::Hunt); }
                     for stack in self.realm.mobs.loot(kind) {
                         self.realm.drops.spawn(&self.realm.world, pos, stack);
@@ -479,6 +482,9 @@ impl Game {
                     self.smoke_note(|| format!("{} died", kind.name()));
                 }
             }
+        }
+        if !self.smoke {
+            self.step_raids(dt);
         }
     }
 

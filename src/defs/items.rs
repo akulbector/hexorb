@@ -700,6 +700,11 @@ items! {
     415 FUNNEL signal("Funnel", blocks::FUNNEL, &sp::FUNNEL);
     416 READER signal("Signal reader", blocks::READER, &sp::READER);
     417 WATCHER signal("Block watcher", blocks::WATCHER, &sp::WATCHER);
+    418 COURT_BELL pictured(grouped(Group::Folk, block_item("Court bell", blocks::COURT_BELL)), sp::drawn(&sp::COURT_BELL, sp::SIGNAL_PAL));
+    419 RAID_BANNER pictured(grouped(Group::Folk, ItemDef { name: "Raid banner", max_stack: 1, model: Model::Chunk([0.82, 0.16, 0.14]), ..PLAIN }), sp::drawn(&sp::RAID_BANNER, sp::SIGNAL_PAL));
+    420 CALL_HEXREAVER call("Hexreaver callstone", Kind::Hexreaver);
+    421 CALL_SLINGRAIDER call("Slingraider callstone", Kind::Slingraider);
+    422 CALL_RAID_CAPTAIN call("Raid captain callstone", Kind::RaidCaptain);
 }
 
 const QUILL_COLOUR: [f32; 3] = [0.62, 0.92, 1.0];

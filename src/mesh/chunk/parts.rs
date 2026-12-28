@@ -39,7 +39,7 @@ fn across(up: Vec3, along: Vec3, size: f32) -> [Vec3; 2] {
 }
 
 pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: Option<f32>, out: &mut Vec<Vertex>) {
-    if c.b.is_solid() && c.b != PUSH_ARM && sig != Signal::Funnel {
+    if c.b.is_solid() && c.b != PUSH_ARM && sig != Signal::Funnel && sig != Signal::Bell {
         emit_prism(c, fluid_top, out);
     }
     let first = out.len();
@@ -139,6 +139,19 @@ pub(super) fn emit_part(c: &CellMeshCtx<'_>, sig: Signal, state: u8, fluid_top: 
             let f = half(c, up, state & 7);
             face(c, up, f, w::VEILGLASS.material(), out);
             face(c, up, -f, lamp(lit), out);
+        }
+        Signal::Bell => {
+            // Wooden arch frame with a hanging brass bell.
+            let wood = w::PLANKS.material();
+            for sign in [-1.0f32, 1.0] {
+                push_cube(out, base + x * s * sign * 0.34 + up * s * 0.45, [x * s * 0.06, up * s * 0.45, z * s * 0.06], wood);
+            }
+            push_cube(out, base + up * s * 0.88, [x * s * 0.40, up * s * 0.06, z * s * 0.07], wood);
+            let tilt = if state & 1 != 0 { 0.08 } else { 0.0 };
+            let bx = base + x * s * tilt;
+            push_cube(out, bx + up * s * 0.56, [x * s * 0.16, up * s * 0.16, z * s * 0.16], c.m);
+            push_cube(out, bx + up * s * 0.36, [x * s * 0.22, up * s * 0.07, z * s * 0.22], c.m);
+            push_cube(out, bx + up * s * 0.26, [x * s * 0.05, up * s * 0.06, z * s * 0.05], w::COFFER.material());
         }
         _ => {}
     }

@@ -248,6 +248,12 @@ impl Signals {
             Signal::Funnel => self.update_funnel(w, around, c, at, s & 7),
             Signal::Reader { high } => self.update_reader(w, around, at, s, high),
             Signal::Watcher { lit } => self.update_watcher(w, c, at, s, lit),
+            Signal::Bell => {
+                if self.edge(c, power_in(w, at) > 0) == Some(true) {
+                    w.set_edit(at.0, at.1, Voxel::new(v.block(), s ^ 1));
+                    self.bells.push(c);
+                }
+            }
         }
     }
 
@@ -394,7 +400,7 @@ pub(super) fn keep_clicks(now: Voxel, new: Voxel) -> Voxel {
 pub fn clicks(b: Block) -> bool {
     matches!(
         b.def().signal,
-        Some(Signal::Lever | Signal::Button | Signal::Sensor { .. } | Signal::Repeater | Signal::Chime | Signal::MusicBox)
+        Some(Signal::Lever | Signal::Button | Signal::Sensor { .. } | Signal::Repeater | Signal::Chime | Signal::MusicBox | Signal::Bell)
     )
 }
 
@@ -410,6 +416,7 @@ pub fn click(w: &mut World, (t, k): (u32, i32)) -> bool {
         Some(Signal::Sensor { .. }) => Voxel::new(flipped(v.block()), s),
         Some(Signal::Repeater) => Voxel::new(v.block(), (s & !24) | ((((s >> 3) & 3) + 1) % 4) << 3),
         Some(Signal::Chime) => Voxel::new(v.block(), (s & !7) | (((s & 7) + 1) % NOTES)),
+        Some(Signal::Bell) => Voxel::new(v.block(), s ^ 1),
         Some(Signal::MusicBox) => {
             let n = crate::sound::music::BOX_PIECE_COUNT;
             let piece = (s & 7) % n;

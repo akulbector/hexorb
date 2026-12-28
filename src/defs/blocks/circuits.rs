@@ -125,3 +125,9 @@ pub(super) const ROW_WATCHER_LIT: BlockDef = BlockDef {
     light: 6,
     ..machine("Triggered watcher", items::WATCHER, Signal::Watcher { lit: true }, Look::speckle([0.42, 0.34, 0.36], 0.85, 0.2).with(Pattern::Bricks, SIGNAL_GLOW, [0.0; 3]))
 };
+
+pub(super) const ROW_COURT_BELL: BlockDef = BlockDef {
+    opaque: false,
+    dim: 1,
+    ..machine("Court bell", items::COURT_BELL, Signal::Bell, Look::speckle([0.92, 0.74, 0.28], 0.90, 0.14))
+};

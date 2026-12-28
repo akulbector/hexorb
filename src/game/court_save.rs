@@ -62,17 +62,18 @@ impl Court {
                 w.u8((rep + 12) as u8);
             }
         }
+        w.f32(self.favor_timer);
     }
 
-    fn read(r: &mut R, seen: &mut HashSet<u32>) -> Result<Court, String> {
+    fn read(r: &mut R, seen: &mut HashSet<u32>, ver: u8) -> Result<Court, String> {
         let biome = world::Biome(r.u8()?);
         if biome.0 as usize >= world::biomes::BIOMES.len() {
             return Err("Unknown biome".into());
         }
         let mut people = [0; 7];
-        for (slot, id) in people.iter_mut().enumerate() {
+        for id in people.iter_mut() {
             *id = r.u32()?;
-            if (*id == 0 && slot != 6) || *id == u32::MAX || (*id != 0 && !seen.insert(*id)) {
+            if *id == u32::MAX || (*id != 0 && !seen.insert(*id)) {
                 return Err("Invalid resident".into());
             }
         }
@@ -100,6 +101,15 @@ impl Court {
                 return Err("Invalid standing".into());
             }
         }
+        let favor_timer = if ver >= 2 {
+            let f = r.f32()?;
+            if !f.is_finite() || !(0. ..=super::raid::FAVOR_SECS + 1.0).contains(&f) {
+                return Err("Invalid favor timer".into());
+            }
+            f
+        } else {
+            0.0
+        };
         Ok(Court {
             biome,
             people,
@@ -109,6 +119,8 @@ impl Court {
             growth,
             restock,
             standing,
+            alarm_timer: 0.0,
+            favor_timer,
         })
     }
 }
@@ -116,34 +128,86 @@ impl Court {
 impl Courts {
     pub fn encode(&self, guest: Option<(&str, &player::Body, &World)>) -> Vec<u8> {
         let mut w = W::default();
-        w.u8(1);
-        for (&t, c) in &self.records {
-            if let Some((_, p, world)) = guest
-                && world.spec().blocks_between(p.dir, world.grid.center(t)) > 36.
-            {
-                continue;
-            }
+        w.u8(2);
+        let records: Vec<(u32, &Court)> = self
+            .records
+            .iter()
+            .filter(|&(&t, _)| {
+                guest.is_none_or(|(_, p, world)| world.spec().blocks_between(p.dir, world.grid.center(t)) <= 36.)
+            })
+            .map(|(&t, c)| (t, c))
+            .collect();
+        w.u32(records.len() as u32);
+        for (t, c) in records {
             w.u32(t);
             c.write(&mut w, guest.map(|g| g.0));
+        }
+        if let Some(raid) = &self.raid {
+            w.u8(1);
+            w.u32(raid.court);
+            w.u16(raid.floor.clamp(0, u16::MAX as i32) as u16);
+            w.u8(raid.wave);
+            w.u8(raid.total_waves);
+            w.u8(raid.wave_total);
+            w.u8(raid.remaining());
+        } else {
+            w.u8(0);
         }
         w.0
     }
 
     pub fn decode(&mut self, w: &World, data: &[u8]) -> Result<(), String> {
         let mut input = R::new(data);
-        if input.u8()? != 1 {
+        let ver = input.u8()?;
+        if ver != 1 && ver != 2 {
             return Err("Unknown court format".into());
         }
         let mut records = HashMap::new();
         let mut seen = HashSet::new();
-        while !input.done() {
+        if ver == 1 {
+            while !input.done() {
+                let id = input.u32()?;
+                if !w.grid.is_tile(id) || records.contains_key(&id) {
+                    return Err("Invalid court site".into());
+                }
+                records.insert(id, Court::read(&mut input, &mut seen, ver)?);
+            }
+            self.records = records;
+            self.raid = None;
+            return Ok(());
+        }
+        for _ in 0..input.count(40)? {
             let id = input.u32()?;
             if !w.grid.is_tile(id) || records.contains_key(&id) {
                 return Err("Invalid court site".into());
             }
-            records.insert(id, Court::read(&mut input, &mut seen)?);
+            records.insert(id, Court::read(&mut input, &mut seen, ver)?);
+        }
+        let raid = match input.u8()? {
+            0 => None,
+            1 => {
+                let court = input.u32()?;
+                let floor = i32::from(input.u16()?);
+                let wave = input.u8()?;
+                let total_waves = input.u8()?;
+                let wave_total = input.u8()?;
+                let remaining = input.u8()?;
+                if !w.grid.is_tile(court) || !(3..=5).contains(&total_waves) {
+                    return Err("Invalid raid state".into());
+                }
+                let mut r = super::raid::Raid::start(court, floor, total_waves);
+                r.wave = wave;
+                r.wave_total = wave_total;
+                r.guest_remaining = remaining;
+                Some(r)
+            }
+            _ => return Err("Invalid raid flag".into()),
+        };
+        if !input.done() {
+            return Err("Extra court bytes".into());
         }
         self.records = records;
+        self.raid = raid;
         Ok(())
     }
 }
@@ -194,6 +258,8 @@ mod tests {
                 growth: 10.,
                 restock: 12.,
                 standing: HashMap::from([("ada".into(), 5), ("bob".into(), -2)]),
+                alarm_timer: 0.,
+                favor_timer: 0.,
             },
         );
         let bytes = c.encode(None);

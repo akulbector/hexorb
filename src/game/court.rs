@@ -8,6 +8,8 @@ use world::structures::Site;
 #[derive(Default)]
 pub(super) struct Courts {
     pub records: HashMap<u32, Court>,
+    pub raid: Option<super::raid::Raid>,
+    pub patrol_timer: f32,
     reserved: HashSet<u32>,
     timer: f32,
     nearby: Vec<Site>,
@@ -23,6 +25,10 @@ pub(super) struct Court {
     pub people: [u32; 7],
     pub food: u8,
     pub growth: f32,
+    /// seconds remaining that residents shelter indoors (court bell or raid)
+    pub alarm_timer: f32,
+    /// seconds remaining of discounted trade prices after winning a court raid
+    pub favor_timer: f32,
 }
 
 impl Court {
@@ -36,6 +42,8 @@ impl Court {
             people: [0; 7],
             food: 3,
             growth: 0.,
+            alarm_timer: 0.,
+            favor_timer: 0.,
         };
         let steeper = s.steeper_arm(w.seed, w.gen_version);
         for arm in 0..6 {
@@ -63,18 +71,26 @@ impl Court {
             bx.slots[2] = craft::Stack::new(craft::PLANKS, 12);
             bx.slots[3] = craft::Stack::new(craft::IRON_BAR, 2);
         }
+        // Hang a warning bell beside the square focus post.
+        let bell = s.tile(&w.grid.lat, (1, 0));
+        if w.is_loaded(bell) && w.get(bell, s.floor) == world::BRICK && w.get(bell, s.floor + 1) == AIR {
+            w.set_edit(bell, s.floor + 1, world::COURT_BELL);
+        }
         town
     }
 
     fn grow(&mut self, w: &World, m: &mut Mobs, s: Site) {
-        let bed = s.spoke(&w.grid.lat, 0, 0, -1);
+        let Some(slot) = self.people.iter().position(|&p| p == 0) else { return };
+        let arm = (slot % 6) as u8;
+        let bed = if slot == 6 { s.spoke(&w.grid.lat, 0, 0, -1) } else { s.spoke(&w.grid.lat, arm, 1, 0) };
         let k = floor(w, bed, s.floor);
-        if self.people[6] != 0 || self.food < 6 || w.get(bed, k + 1) != world::BED {
+        if self.food < 6 || w.get(bed, k + 1) != world::BED {
             return;
         }
         self.growth += INTERVAL;
         if self.growth >= 30. {
-            self.people[6] = spawn(w, m, JOBS[0], bed, k + 2, true);
+            let kind = if slot == 6 { JOBS[0] } else { JOBS[slot] };
+            self.people[slot] = spawn(w, m, kind, bed, k + 2, true);
             self.food -= 6;
             self.growth = 0.;
         }
@@ -251,6 +267,17 @@ fn free_bed(w: &World, s: Site, slot: usize, present: [bool; 7], taken: (&HashSe
 impl Courts {
     pub(super) fn reserve(&mut self, tile: u32) { self.reserved.insert(tile); }
 
+    /// Permanently clear a dead resident's slot until a new one is raised.
+    pub(super) fn resident_died(&mut self, mob_id: u32) {
+        for town in self.records.values_mut() {
+            for slot in &mut town.people {
+                if *slot == mob_id {
+                    *slot = 0;
+                }
+            }
+        }
+    }
+
     fn find_courts(&mut self, w: &World, players: &[&Body]) {
         self.nearby.clear();
         for p in players {
@@ -323,6 +350,10 @@ impl Courts {
                         .total_cmp(&m.list[b].body.dir.dot(center))
                 });
             let alarm = defend(w, m, s, target);
+            town.alarm_timer = (town.alarm_timer - INTERVAL).max(0.0);
+            town.favor_timer = (town.favor_timer - INTERVAL).max(0.0);
+            let raid_here = self.raid.as_ref().is_some_and(|r| r.court == id);
+            let shelter = wet > 0.3 || alarm || town.alarm_timer > 0.0 || raid_here;
             town.restock += INTERVAL;
             if town.restock >= 90. {
                 town.restock = 0.;
@@ -339,7 +370,7 @@ impl Courts {
                     continue;
                 };
                 let mob = &mut m.list[i];
-                let mut goal = destination(w, s, slot, light, wet > 0.3 || alarm);
+                let mut goal = destination(w, s, slot, light, shelter);
                 if self.reserved.contains(&goal) {
                     mob.state.waypoint = None;
                     mob.state.charge = 0.;
@@ -360,6 +391,13 @@ impl Courts {
                     && w.get(t, k) == world::SHUTTER
                 {
                     w.set_edit(t, k, world::Voxel::new(world::SHUTTER, 1));
+                } else if shelter && next.is_none() && (alarm || town.alarm_timer > 0.0 || raid_here) {
+                    // Sheltered indoors during an alarm: close any open doorway shutter nearby.
+                    for n in w.grid.neighbors(mob.body.tile) {
+                        if w.is_loaded(n) && w.voxel(n, y) == world::Voxel::new(world::SHUTTER, 1) {
+                            w.set_edit(n, y, world::Voxel::new(world::SHUTTER, 0));
+                        }
+                    }
                 }
             }
         }

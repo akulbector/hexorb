@@ -137,6 +137,8 @@ impl Game {
             let v = self.realm.world.voxel(cell.0, cell.1);
             if v.block() == world::CHIME {
                 self.hear_chime(self.realm.world.cell_index(cell.0, cell.1), v.state() & 7);
+            } else if v.block() == world::COURT_BELL {
+                self.ring_court_bell(cell);
             }
             if self.held().def().compost {
                 let pos = self.realm.world.grid.center(cell.0) * self.realm.world.spec().radius(cell.1 as f32 + 0.65);

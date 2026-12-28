@@ -482,6 +482,7 @@ blocks! {
     174 READER_HIGH circuits::ROW_READER_HIGH;
     175 WATCHER circuits::ROW_WATCHER;
     176 WATCHER_LIT circuits::ROW_WATCHER_LIT;
+    177 COURT_BELL circuits::ROW_COURT_BELL;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];

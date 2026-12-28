@@ -35,6 +35,10 @@ impl Game {
             let (c, note) = self.realm.signals.rang[i];
             self.hear_chime(c, note);
         }
+        for i in 0..self.realm.signals.bells.len() {
+            let cell = self.realm.world.cell_of(self.realm.signals.bells[i]);
+            self.ring_court_bell(cell);
+        }
         for i in 0..self.realm.signals.emptied.len() {
             let c = self.realm.world.cell_of(self.realm.signals.emptied[i]);
             self.store_changed(c);

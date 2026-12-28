@@ -282,6 +282,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     pattern([CRATE, E, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR, IRON_BAR], FUNNEL),
     mix([REPEATER, GLIMMER, COPPER_BAR, E, E, E, E], (READER, 1)),
     mix([STONE, STONE, COPPER_BAR, GLASS, GLIMMER, E, E], (WATCHER, 1)),
+    mix([COPPER_BAR, COPPER_BAR, IRON_BAR, STICK, PLANKS, E, E], (COURT_BELL, 1)),
+    mix([RAID_BANNER, E, E, E, E, E, E], (WOOL, 3)),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

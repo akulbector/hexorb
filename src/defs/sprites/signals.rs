@@ -503,3 +503,41 @@ pub const WATCHER: Grid = [
     ".kkkkkkkkkkkkkk.",
     "................",
 ];
+
+pub const COURT_BELL: Grid = [
+    "................",
+    ".kkkkkkkkkkkkkk.",
+    "kHHHHHHHHHHHHHHk",
+    "kHkkkkkkkkkkkkHk",
+    "kHk...kCCk...kHk",
+    "kHk..kgGGgk..kHk",
+    "kHk.kgGggggk.kHk",
+    "kHk.kgGggggk.kHk",
+    "kHkkgGggggggkkHk",
+    "kHkkggggggggkkHk",
+    "kHkkgGggggggkkHk",
+    "kHk.kkkkkkkk.kHk",
+    "kHk...kCCk...kHk",
+    "kHk....kk....kHk",
+    ".kk..........kk.",
+    "................",
+];
+
+pub const RAID_BANNER: Grid = [
+    "................",
+    ".....kkkkkk.....",
+    "....kGGGGGGk....",
+    "...krrrrrrrrk...",
+    "...krkkGGkkrk...",
+    "...krkGggGkrk...",
+    "...krkGggGkrk...",
+    "...krkkGGkkrk...",
+    "...krrrrrrrrk...",
+    "....krrrrrrk....",
+    ".....krrrrk.....",
+    "......kCck......",
+    "......kCck......",
+    "......kCck......",
+    "......kCck......",
+    ".......kk.......",
+];

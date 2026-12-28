@@ -6,6 +6,7 @@ use crate::sound::Sfx;
 
 mod bee;
 mod folk;
+mod raiders;
 mod sea;
 pub use bee::{FLOWERS, HIVES, HONEY_FULL};
 pub use folk::JOBS;
@@ -63,6 +64,8 @@ pub enum Habitat {
     Water,
     /// comes only out of a hive, never from the spawner
     Hive,
+    /// appears only in court raids and roaming patrols
+    Raid,
 }
 
 /// What a `Trade` creature takes from a player's hand and gives back.
@@ -689,6 +692,9 @@ creatures! {
             pair([0.4,0.6,0.18],[0.05,0.2,0.05],MURK_HIDE).raised(1.2),
         ]
     };
+    35 Hexreaver raiders::HEXREAVER;
+    36 Slingraider raiders::SLINGRAIDER;
+    37 RaidCaptain raiders::RAID_CAPTAIN;
 }
 
 /// The burst tonic a murkbrewer throws.
