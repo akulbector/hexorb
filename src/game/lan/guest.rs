@@ -120,6 +120,9 @@ impl Game {
             game.apply_save_state(st, false);
         }
         game.player.health = game.player.health.clamp(1.0, MAX_HEALTH);
+        // a guest that joins standing in a lit well stays until it steps
+        // out of the light and back in
+        game.well_lock = true;
         game.time = wl.time;
         game.pvp = wl.pvp;
         game.creative = wl.creative;

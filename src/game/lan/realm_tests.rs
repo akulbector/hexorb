@@ -250,3 +250,57 @@ fn a_ring_stone_a_guest_breaks_puts_the_well_out() {
     until(&mut h, &mut g, "the well never went out", |h, g| h.realm.world.get(t, 41) == world::AIR && g.realm.world.get(t, 41) == world::AIR);
     assert_ne!(h.realm.world.get(n, 41), WELLSTONE);
 }
+
+#[test]
+fn a_new_guest_who_spawns_on_a_lit_well_stays_until_stepping_off_and_on() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    // the host's spawn point has a lit well, as at a world's first well
+    let t = h.realm.world.grid.locate(h.spawn.0);
+    for n in h.realm.world.grid.neighbors(t).into_iter().collect::<Vec<u32>>() {
+        h.realm.world.set_edit(n, 41, crate::defs::blocks::WELLSTONE);
+    }
+    h.light_well(t, 41);
+    h.player.flying = true;
+    h.player.body.y = 60.0;
+    let mut g = join(&mut h, &addr, "Birch", small());
+    g.player.body = crate::player::Body::new(&g.realm.world, g.realm.world.grid.center(t), 41.0, g.player.body.half_w, g.player.body.height);
+    until(&mut h, &mut g, "the guest never saw the well", |_, g| {
+        matches!(&g.role, Role::Guest(x) if x.in_world_at.is_some()) && g.realm.world.get(t, 41) == crate::defs::blocks::WELL_LIGHT
+    });
+    for _ in 0..120 {
+        step_all(&mut [&mut h, &mut g], 1);
+        g.player.body.y = 41.0;
+        assert!(g.travel.is_none(), "the guest was taken down on joining");
+    }
+    assert!(g.lost_reason().is_none());
+    // stepping off and back on takes the guest down, and the host agrees
+    g.player.body.y = 42.5;
+    step_all(&mut [&mut h, &mut g], 1);
+    g.player.body.y = 41.0;
+    until(&mut h, &mut g, "the guest never arrived in the core", |_, g| g.realm.id == RealmId::CORE && stands_in_light(g));
+    assert!(g.lost_reason().is_none());
+}
+
+#[test]
+fn a_sinking_guest_keeps_talking_to_the_host() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host_of(small());
+    let mut g = join(&mut h, &addr, "Birch", small());
+    step_all(&mut [&mut h, &mut g], 20);
+    // a journey the host will not accept: there is no well light there
+    let t = g.player.body.tile;
+    g.realm.world.set_edit(t, 41, crate::defs::blocks::WELL_LIGHT);
+    g.player.body.y = 41.0;
+    g.check_well();
+    assert!(g.travel.is_some());
+    // steps at the pace of real play, so the wait is as long as it would be
+    for _ in 0..150 {
+        step_all(&mut [&mut h, &mut g], 1);
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    assert!(g.travel.is_some(), "still waiting in the dark");
+    let Role::Host(x) = &h.role else { unreachable!() };
+    assert!(x.clients[0].conn.last_recv.elapsed() < Duration::from_millis(1500), "the host heard nothing for {:?}", x.clients[0].conn.last_recv.elapsed());
+}
+

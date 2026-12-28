@@ -49,7 +49,9 @@ impl Game {
         let (t, k) = w.cell_of(cell);
         let Role::Host(h) = &self.role else { return };
         let Some(c) = h.clients.iter().find(|c| c.id == id) else { return };
-        let standing = c.body.as_ref().is_some_and(|b| w.spec().blocks_between(b.dir, w.grid.center(t)) < 2.0);
+        // a guest that has sent no pose yet stands where the host put it
+        let at = c.body.as_ref().map_or(c.start_dir, |b| b.dir);
+        let standing = w.spec().blocks_between(at, w.grid.center(t)) < 2.0;
         if !crate::game::gates::leads_away(w.get(t, k)) || c.journey.is_some() || !standing {
             return;
         }

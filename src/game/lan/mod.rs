@@ -656,10 +656,18 @@ impl Game {
             Role::Single => {}
             Role::Host(_) => self.host_send(),
             Role::Guest(g) => {
-                // no poses while sinking: the host moves the guest to the far realm
-                let sinking = self.travel.as_ref().is_some_and(|t| t.out.is_none());
-                if g.lost.is_none() && g.in_world_at.is_some() && !sinking {
-                    g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } });
+                // no poses while sinking: the host moves the guest to the far
+                // realm. The guest asks again each second instead, so the host
+                // keeps hearing from it and can accept a request it turned down
+                let sinking = self.travel.as_ref().filter(|t| t.out.is_none()).map(|t| t.from);
+                if g.lost.is_none() && g.in_world_at.is_some() {
+                    match sinking {
+                        Some((_, tile, k)) if self.sim_steps.is_multiple_of(60) => {
+                            g.conn.send(&Msg::EnterWell { cell: self.realm.world.cell_index(tile, k) });
+                        }
+                        Some(_) => {}
+                        None => g.conn.send(&Msg::PlayerState { t: t as f32, p: NetPlayer { id: g.id, ..me } }),
+                    }
                 }
             }
         }

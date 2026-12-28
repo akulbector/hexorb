@@ -59,6 +59,13 @@ impl Game {
         if self.travel.is_some() || !self.here() {
             return;
         }
+        // a joining guest does not know what it stands in until the host
+        // has answered about its regions
+        if let Role::Guest(g) = &self.role
+            && g.in_world_at.is_none()
+        {
+            return;
+        }
         let b = &self.player.body;
         let (t, k) = (b.tile, b.y.floor() as i32);
         if !gates::leads_away(self.realm.world.get(t, k)) {
