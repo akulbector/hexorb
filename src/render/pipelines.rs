@@ -804,6 +804,7 @@ impl Renderer {
             total_quads: 0,
             last_acquire_ms: 0.0,
             last_encode_ms: 0.0,
+            last_timings: RenderTimings::default(),
             ts_query_set,
             ts_resolve_buf,
             ts_slot: 0,

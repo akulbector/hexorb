@@ -191,6 +191,7 @@ pub struct Renderer {
     pub total_quads: u64,
     pub last_acquire_ms: f32,
     pub last_encode_ms: f32,
+    pub last_timings: RenderTimings,
     ts_query_set: Option<wgpu::QuerySet>,
     ts_resolve_buf: Option<wgpu::Buffer>,
     ts_slot: u32,
@@ -228,6 +229,15 @@ fn scene_depth_texture(device: &wgpu::Device, w: u32, h: u32) -> (wgpu::Texture,
     });
     let v = t.create_view(&wgpu::TextureViewDescriptor::default());
     (t, v)
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct RenderTimings {
+    pub acquire_ms: f32,
+    pub encode_ms: f32,
+    pub submit_ms: f32,
+    pub present_ms: f32,
+    pub poll_ms: f32,
 }
 
 pub struct Frame<'a> {

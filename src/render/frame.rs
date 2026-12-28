@@ -642,59 +642,70 @@ impl Renderer {
     }
 
     fn render_inner(&mut self, frame: &Frame) -> bool {
+        let mut timings = RenderTimings::default();
         let size = (self.config.width.max(1), self.config.height.max(1));
         if let Some(view) = self.offscreen_view.clone() {
-            self.last_acquire_ms = 0.0;
             let t1 = std::time::Instant::now();
             let depth_tex = self.depth_tex.clone();
             let depth = self.depth_view.clone();
             let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
             self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
-            self.queue.submit([enc.finish()]);
-            self.last_encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
+            let cmd = enc.finish();
+            timings.encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
+            let t2 = std::time::Instant::now();
+            self.queue.submit([cmd]);
+            timings.submit_ms = t2.elapsed().as_secs_f32() * 1000.0;
+            let t3 = std::time::Instant::now();
             let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            timings.poll_ms = t3.elapsed().as_secs_f32() * 1000.0;
+            self.last_acquire_ms = 0.0;
+            self.last_encode_ms = timings.encode_ms + timings.submit_ms;
+            self.last_timings = timings;
             return true;
         }
         let t0 = std::time::Instant::now();
         let Some(surface) = &self.surface else { return false };
         let acquired = surface.get_current_texture();
-        self.last_acquire_ms = t0.elapsed().as_secs_f32() * 1000.0;
-        let t1 = std::time::Instant::now();
-        let tex = match acquired {
-            wgpu::CurrentSurfaceTexture::Success(t) => t,
-            wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
-                // still usable; reconfigure next frame
-                let cfg = self.config.clone();
-                let out = t;
-                let view = out.texture.create_view(&wgpu::TextureViewDescriptor::default());
-                let depth_tex = self.depth_tex.clone();
-                let depth = self.depth_view.clone();
-                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-                self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
-                self.queue.submit([enc.finish()]);
-                self.queue.present(out);
-                if let Some(sf) = &self.surface {
-                    sf.configure(&self.device, &cfg);
-                }
-                return true;
-            }
+        timings.acquire_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        self.last_acquire_ms = timings.acquire_ms;
+        let (tex, suboptimal) = match acquired {
+            wgpu::CurrentSurfaceTexture::Success(t) => (t, false),
+            wgpu::CurrentSurfaceTexture::Suboptimal(t) => (t, true),
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 let cfg = self.config.clone();
                 if let Some(sf) = &self.surface {
                     sf.configure(&self.device, &cfg);
                 }
+                self.last_timings = timings;
                 return false;
             }
-            _ => return false,
+            _ => {
+                self.last_timings = timings;
+                return false;
+            }
         };
+        let t1 = std::time::Instant::now();
         let view = tex.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_tex = self.depth_tex.clone();
         let depth = self.depth_view.clone();
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         self.encode(&mut enc, RenderTarget { color: &view, depth_tex: &depth_tex, depth: &depth, size }, frame, true);
-        self.queue.submit([enc.finish()]);
-        self.last_encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
+        let cmd = enc.finish();
+        timings.encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
+        let t2 = std::time::Instant::now();
+        self.queue.submit([cmd]);
+        timings.submit_ms = t2.elapsed().as_secs_f32() * 1000.0;
+        let t3 = std::time::Instant::now();
         self.queue.present(tex);
+        timings.present_ms = t3.elapsed().as_secs_f32() * 1000.0;
+        if suboptimal {
+            let cfg = self.config.clone();
+            if let Some(sf) = &self.surface {
+                sf.configure(&self.device, &cfg);
+            }
+        }
+        self.last_encode_ms = timings.encode_ms + timings.submit_ms;
+        self.last_timings = timings;
         true
     }
 }

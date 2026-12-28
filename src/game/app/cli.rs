@@ -18,6 +18,8 @@ pub(super) struct Cli {
     pub(super) icon_sheet: bool,
     /// render every music piece and ambience as WAV files into this directory and exit
     pub(super) render_audio: Option<std::path::PathBuf>,
+    /// write per-frame timing samples to this CSV file and print a summary on exit
+    pub(super) frame_log: Option<std::path::PathBuf>,
     pub(super) uncapped: bool,
     /// show a window during smoke tests (default: headless, nothing on screen)
     pub(super) window: bool,
@@ -46,6 +48,7 @@ impl Cli {
             realm_smoke: false,
             icon_sheet: false,
             render_audio: None,
+            frame_log: None,
             uncapped: false,
             window: false,
             net_smoke: None,
@@ -73,6 +76,7 @@ impl Cli {
                 "--smoke-realm" => (c.smoke, c.realm_smoke) = (true, true),
                 "--icon-sheet" => c.icon_sheet = true,
                 "--render-audio" => c.render_audio = Some(std::path::PathBuf::from(value()?)),
+                "--frame-log" => c.frame_log = Some(std::path::PathBuf::from(value()?)),
                 "--uncapped" => c.uncapped = true,
                 "--window" => c.window = true,
                 "--smoke-test-net" => c.net_smoke = Some(NetSmoke::Host),
@@ -148,7 +152,7 @@ impl Cli {
                     println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
                     println!("       --preset default|fast --shadows off|low|high --water simple|full --atmosphere simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
-                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --icon-sheet | --render-audio DIR");
+                    println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --icon-sheet | --render-audio DIR | --frame-log FILE");
                     std::process::exit(0);
                 }
                 _ => return Err(format!("unknown option {a} (try --help)")),
@@ -249,5 +253,7 @@ mod tests {
         assert_eq!(parse_toggle("--clouds", "off"), Ok(false));
         assert_eq!(parse_toggle("--clouds", "on"), Ok(true));
         assert!(parse_toggle("--clouds", "maybe").is_err());
+        let fl = Cli::parse_args(&["--frame-log".into(), "frames.csv".into()]).unwrap();
+        assert_eq!(fl.frame_log, Some(std::path::PathBuf::from("frames.csv")));
     }
 }

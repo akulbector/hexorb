@@ -12,6 +12,7 @@ use winit::keyboard::PhysicalKey;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 mod cli;
+mod frame_log;
 mod input;
 mod net_smoke;
 mod smoke_frames;
@@ -102,11 +103,14 @@ struct App {
     menu_last: Instant,
     hud_buf: Vec<render::HudVertex>,
     cursor: (f32, f32),
+    frame_log: Option<frame_log::FrameLog>,
+    last_frame_end: Option<Instant>,
 }
 
 impl App {
     fn new(cli: Cli, startup: Instant) -> App {
         let name = cli.name.clone();
+        let frame_log = cli.frame_log.clone().map(frame_log::FrameLog::new);
         let mut menu = menu::Menu::new(name);
         menu.settings = cli.settings;
         menu.worlds.default_creative = cli.creative;
@@ -132,6 +136,8 @@ impl App {
             menu_last: Instant::now(),
             hud_buf: Vec::new(),
             cursor: (0.0, 0.0),
+            frame_log,
+            last_frame_end: None,
         }
     }
 
@@ -153,7 +159,10 @@ impl App {
                 Ok(()) => self.spawn_smoke_guest(),
                 Err(e) => {
                     println!("[host] FAILED: {e}");
-                    self.done = true;
+                    if let Some(log) = &mut self.frame_log {
+            log.finish();
+        }
+        self.done = true;
                 }
             }
         } else if let Some(addr) = self.cli.join.clone() {
@@ -279,6 +288,7 @@ impl App {
         );
         game.start_audio();
         game.last = Instant::now();
+        self.last_frame_end = None;
         self.menu.busy = false;
         self.game = Some(game);
     }
@@ -376,6 +386,9 @@ impl App {
             g.host_shutdown();
             g.guest_leave();
         }
+        if let Some(log) = &mut self.frame_log {
+            log.finish();
+        }
         self.done = true;
     }
 
@@ -424,7 +437,10 @@ impl App {
                     self.joining = None;
                     if self.cli.net_smoke.is_some() {
                         println!("[guest] FAILED to join: {e}");
-                        self.done = true;
+                        if let Some(log) = &mut self.frame_log {
+            log.finish();
+        }
+        self.done = true;
                         return;
                     }
                     eprintln!("{e}");
@@ -435,7 +451,10 @@ impl App {
                     let Some(plan) = j.welcome.as_deref().and_then(Plan::of_welcome) else {
                         if self.cli.net_smoke.is_some() {
                             println!("[guest] FAILED to join: the host's planet size is unknown");
-                            self.done = true;
+                            if let Some(log) = &mut self.frame_log {
+            log.finish();
+        }
+        self.done = true;
                         }
                         self.menu.error("Unknown planet size");
                         return;
@@ -537,6 +556,11 @@ impl App {
         }
         let (Some(renderer), Some(game)) = (&mut self.renderer, &mut self.game) else { return };
         let start = Instant::now();
+        let log_on = self.frame_log.is_some();
+        let gap_ms = match self.last_frame_end {
+            Some(prev_end) if log_on => (start.saturating_duration_since(prev_end)).as_secs_f32() * 1000.0,
+            _ => 0.0,
+        };
         let fixed = game.smoke && game.smoke_net.is_none();
         let dt = if fixed { STEP } else { (start - game.last).as_secs_f32().min(0.25) };
         game.frame_ms = (start - game.last).as_secs_f32() * 1000.;
@@ -544,6 +568,7 @@ impl App {
         game.screen = (renderer.config.width as f32, renderer.config.height as f32);
         game.net_frame_begin();
         // fixed-rate simulation: the number of steps depends on real time only
+        let mut sim_steps = 0u32;
         if game.is_paused() {
             game.acc = 0.0;
         } else {
@@ -555,19 +580,25 @@ impl App {
                 game.acc -= n as f32 * STEP;
                 n.min(15)
             };
+            sim_steps = steps;
             for _ in 0..steps {
                 game.update(STEP);
                 game.net_step();
             }
         }
+        let t_sim_end = log_on.then(Instant::now);
         game.after_steps(renderer);
+        let t_mesh_end = log_on.then(Instant::now);
         game.net_frame_end();
         let aspect = renderer.aspect();
         let (u, vp, eye) = game.frame_data(aspect);
+        let t_coarse_start = log_on.then(Instant::now);
         game.update_coarse(renderer, vp, eye);
+        let t_coarse_end = log_on.then(Instant::now);
         game.hud(renderer.config.width as f32, renderer.config.height as f32);
         game.mesh_figures();
         game.upload_held_map(renderer);
+        let t_prep_end = log_on.then(Instant::now);
         if game.smoke {
             game.smoke_state.update_times.push(start.elapsed().as_secs_f32() * 1000.0);
         }
@@ -587,6 +618,40 @@ impl App {
             shadow: game.shadow_view(aspect),
         };
         let presented = renderer.render(&frame);
+        if let Some(log) = &mut self.frame_log {
+            let end = Instant::now();
+            let sim_end = t_sim_end.unwrap();
+            let mesh_end = t_mesh_end.unwrap();
+            let coarse_start = t_coarse_start.unwrap();
+            let coarse_end = t_coarse_end.unwrap();
+            let prep_end = t_prep_end.unwrap();
+            let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f32() * 1000.0;
+            let sim_ms = ms(start, sim_end);
+            let mesh_ms = ms(sim_end, mesh_end) + ms(coarse_start, coarse_end);
+            let prep_ms = ms(mesh_end, coarse_start) + ms(coarse_end, prep_end);
+            let rt = renderer.last_timings;
+            let work_ms = ms(start, end);
+            let total_ms = match self.last_frame_end {
+                Some(prev_end) => ms(prev_end, end),
+                None => work_ms,
+            };
+            self.last_frame_end = Some(end);
+            log.push(frame_log::FrameSample {
+                frame: game.frame_no,
+                steps: sim_steps,
+                total_ms,
+                work_ms,
+                gap_ms,
+                sim_ms,
+                mesh_ms,
+                prep_ms,
+                acquire_ms: rt.acquire_ms,
+                encode_ms: rt.encode_ms,
+                submit_ms: rt.submit_ms,
+                present_ms: rt.present_ms,
+                poll_ms: rt.poll_ms,
+            });
+        }
         if game.smoke {
             game.smoke_state.frame_times.push(start.elapsed().as_secs_f32() * 1000.0);
             game.smoke_state.acquire_times.push(renderer.last_acquire_ms);
@@ -597,7 +662,10 @@ impl App {
         let frame_before = game.frame_no;
         game.frame_no += 1;
         if game.smoke && self.smoke_after_frame(fixed, frame_before) {
-            self.done = true;
+            if let Some(log) = &mut self.frame_log {
+            log.finish();
+        }
+        self.done = true;
             return;
         }
         let is_net_smoke = self.game.as_ref().is_some_and(|g| g.smoke_net.is_some());
