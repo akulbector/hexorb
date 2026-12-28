@@ -436,12 +436,11 @@ impl Game {
                             && matches!(self.realm.world.get(at.0, at.1).def().tick, Some((_, _, world::Tick::Tree(_))))
                             && ((!self.visiting && self.realm.world.sapling_blocks_body(at.0, at.1, &self.player.body))
                                 || self.realm.mobs.list.iter().any(|m| self.realm.world.sapling_blocks_body(at.0, at.1, &m.body)));
-                        if !blocked {
-                            if crate::game::farm::use_in_mode(self.creative, &mut self.realm.world,&mut c.inv,slot as usize,body,at)
-                                && self.realm.world.get(at.0, at.1) == world::COURT_BELL
-                            {
-                                rung_bell = Some(at);
-                            }
+                        if !blocked
+                            && crate::game::farm::use_in_mode(self.creative, &mut self.realm.world, &mut c.inv, slot as usize, body, at)
+                            && self.realm.world.get(at.0, at.1) == world::COURT_BELL
+                        {
+                            rung_bell = Some(at);
                         }
                     }
                 }

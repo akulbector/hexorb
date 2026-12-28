@@ -283,10 +283,8 @@ const PAY_PREVIEW_POS: (f32, f32) = (112.0, -40.0);
 
 impl Game {
     pub(super) fn open_beacon(&mut self, at: (u32, i32)) {
-        if !self.role.is_guest() {
-            if self.realm.beacons.refresh_one(&self.realm.world, at) {
-                self.broadcast_beacons();
-            }
+        if !self.role.is_guest() && self.realm.beacons.refresh_one(&self.realm.world, at) {
+            self.broadcast_beacons();
         }
         self.open_inventory(inv_ui::InvFocus::Craft);
         self.inv_ui.beacon = Some(self.realm.world.cell_index(at.0, at.1));
@@ -433,8 +431,8 @@ impl Game {
             mesh::push_cube(&mut self.mob_buf, mid, [half_len, a1 * core_w, a2 * core_w], core_mat);
             if b.effect.is_some() {
                 let outer_w = 0.29 + 0.03 * (self.time * 2.4).sin();
-                let o1 = (a1 + a2) * (0.7071 * outer_w);
-                let o2 = (a2 - a1) * (0.7071 * outer_w);
+                let o1 = (a1 + a2) * (std::f32::consts::FRAC_1_SQRT_2 * outer_w);
+                let o2 = (a2 - a1) * (std::f32::consts::FRAC_1_SQRT_2 * outer_w);
                 mesh::push_cube(&mut self.mob_buf, mid, [half_len, o1, o2], effect_beam_material(b.effect));
             }
         }
