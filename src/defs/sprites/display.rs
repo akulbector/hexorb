@@ -44,3 +44,25 @@ pub const GEAR_STAND: Grid = [
     "...kSSSSSSSk....",
     "...kkkkkkkkk....",
 ];
+
+pub const POT_PAL: &Palette = &[('c', 0x8a3e24), ('C', 0xc0603a), ('L', 0xe8956a), ('g', 0x3c8a34), ('G', 0x7ccc58), ('y', 0xe8b020), ('Y', 0xfff07a)];
+
+/// A clay pot with a yellow flower in it.
+pub const BLOOM_POT: Grid = [
+    "......kkkk......",
+    ".....kYyyYk.....",
+    "....kYyYYyYk....",
+    ".....kYyyYk.....",
+    "......kggk......",
+    ".......gg.......",
+    "..kkk..gg..kkk..",
+    ".kGGgk.gg.kgGGk.",
+    "..kgGgkggkgGgk..",
+    "...kkggggggkk...",
+    ".kkkkkkkkkkkkkk.",
+    ".kLLLLLLLLLLLLk.",
+    "..kCCCCCCCCCCk..",
+    "..kCCCCCCCCCck..",
+    "...kcccccccck...",
+    "...kkkkkkkkkk...",
+];

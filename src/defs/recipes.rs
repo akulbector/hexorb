@@ -274,6 +274,8 @@ const HAND_AND_KILN: &[Recipe] = &[
     pattern([LEATHER, STICK, STICK, STICK, STICK, STICK, STICK], HEX_FRAME),
     // a stick body with stick arms and a planks head on a stone slab
     pattern([STICK, PLANKS, STICK, E, STONE_SLAB, E, STICK], GEAR_STAND),
+    // three bricks in a bowl
+    pattern([E, E, E, BRICK, BRICK, BRICK, E], BLOOM_POT),
 ];
 
 const fn steep(base: Item, ingredient: Item, result: Item) -> Recipe {

@@ -105,6 +105,10 @@ impl Game {
         let gear = [craft::IRON_HELM, craft::IRON_CUIRASS, craft::IRON_GREAVES, craft::IRON_BOOTS, craft::IRON_PICK];
         let stand = self.realm.storage.ensure((dressed, k), world::STAND_SLOTS);
         for (slot, item) in stand.slots.iter_mut().zip(gear) { *slot = craft::Stack::new(item, 1); }
+        for (tile, plant) in [(dressed, craft::SUNPETAL), (bare, craft::PINE_SAPLING)] {
+            let state = world::pot_state(plant).expect("a pot takes it");
+            self.realm.world.set_edit(self.tiles_toward(tile, front, 1), k, world::Voxel::new(world::BLOOM_POT, state));
+        }
         self.shown.stale();
         self.stand_looking(camera, y, self.cell_point(t, y + 1.0));
         self.sync_viewpoint_chunks(r, dir, y, true);

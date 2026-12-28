@@ -1,7 +1,8 @@
-//! Display blocks (`defs::blocks::display`). The chunk holds the frame
-//! itself; the game draws what it holds each frame (`game::display`).
+//! Display blocks (`defs::blocks::display`). The chunk holds the frame,
+//! the stand's base and bare figure, and the pot with its plant. The game
+//! draws what frames and dressed stands hold each frame (`game::display`).
 use super::*;
-use crate::defs::blocks::{frame_side, DRESSED};
+use crate::defs::blocks::{frame_side, pot_block, DRESSED};
 
 /// Where a frame hangs: the middle of its board and the board's axes,
 /// each one block long, with `front` pointing away from the wall.
@@ -54,4 +55,22 @@ pub(super) fn emit_stand(c: &CellMeshCtx<'_>, state: u8, out: &mut Vec<Vertex>) 
     }
     let light = c.own_light();
     for v in &mut out[start..] { v.light = light; }
+}
+
+/// A clay pot on the ground, with soil and the plant of `state` in it.
+/// The pot goes in `solid` and the plant in `cutout`.
+pub(super) fn emit_pot(c: &CellMeshCtx<'_>, state: u8, solid: &mut Vec<Vertex>, cutout: &mut Vec<Vertex>) {
+    let start = solid.len();
+    let up = c.world.grid.center(c.t);
+    let (x, z) = planet::tangent_frame(up);
+    let s = c.rt - c.rb;
+    let at = |h: f32| up * (c.rb + h * s);
+    push_cube(solid, at(0.15), [x * 0.2 * s, up * 0.15 * s, z * 0.2 * s], c.m);
+    push_cube(solid, at(0.34), [x * 0.25 * s, up * 0.04 * s, z * 0.25 * s], c.m);
+    push_cube(solid, at(0.36), [x * 0.21 * s, up * 0.025 * s, z * 0.21 * s], crate::world::DIRT.material());
+    let light = c.own_light();
+    for v in &mut solid[start..] { v.light = light; }
+    if let Some(plant) = pot_block(state) {
+        emit_cross(c, plant.material(), 0.4, c.rb + 0.38 * s, c.rb + 0.95 * s, cutout);
+    }
 }

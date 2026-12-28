@@ -471,6 +471,7 @@ blocks! {
     167 HONEY_BLOCK bees::ROW_HONEY_BLOCK;
     168 HEX_FRAME display::ROW_HEX_FRAME;
     169 GEAR_STAND display::ROW_GEAR_STAND;
+    170 BLOOM_POT display::ROW_BLOOM_POT;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
@@ -562,6 +563,7 @@ pub fn check() -> Result<(), String> {
         match d.display {
             Some(Display::Frame) => ensure!(d.storage == 1 && !d.solid && d.fixture.is_none(), "{n}: a frame holds one item and hangs on a wall without being a fixture"),
             Some(Display::Stand) => ensure!(d.storage as usize == STAND_SLOTS && d.solid && !d.opaque, "{n}: a gear stand is a solid see-through block with a slot for each armour piece and the hand"),
+            Some(Display::Pot) => ensure!(d.storage == 0 && !d.solid && d.fixture.is_none(), "{n}: a bloom pot keeps its plant in its state and stands on the ground"),
             None => ensure!(d.storage == 0 || (d.solid && d.storage <= 36 && (d.storage.is_multiple_of(9) || (d.books_only && d.storage == 1))), "{n}: storage must be a solid block with rows of nine or one book slot"),
         }
         ensure!(d.climb.is_none() || (!d.solid && !d.opaque && d.dim == 0 && d.fixture.is_none()), "{n}: climbable blocks are walk-through and let light pass");
@@ -577,6 +579,9 @@ pub fn check() -> Result<(), String> {
         if let Some(item) = d.drop {
             ensure!((item.0 as usize) < items::ITEMS.len(), "{n}: drops an unknown item");
         }
+    }
+    for state in 1..=POT_PLANTS.len() as u8 {
+        ensure!(pot_block(state).is_some_and(Block::is_plant), "pot plant {state}: places no plant block");
     }
     Ok(())
 }

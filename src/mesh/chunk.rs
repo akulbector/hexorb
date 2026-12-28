@@ -496,9 +496,6 @@ fn emit_egg(c: &CellMeshCtx<'_>, out: &mut Vec<Vertex>) {
 }
 
 fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
-    let ctr = c.world.grid.center(c.t);
-    let light = c.own_light();
-    let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
     let v = c.world.voxel(c.t, c.k);
     let height = if v.block() == crate::world::KELP {
         1.0
@@ -507,22 +504,30 @@ fn emit_plant(c: &CellMeshCtx<'_>, target: &mut Vec<Vertex>) {
     } else {
         0.88
     };
-    let rt = c.rb + (c.rt - c.rb) * height;
+    // Inset slightly toward column centre so diagonal cards fit cleanly inside the hex.
+    emit_cross(c, c.m, 0.82, c.rb, c.rb + (c.rt - c.rb) * height, target);
+}
+
+/// Two crossed cards of material `m` from radius `bottom` to `top`, as wide
+/// as the cell's corners pulled `reach` of the way out from its centre.
+fn emit_cross(c: &CellMeshCtx<'_>, m: Material, reach: f32, bottom: f32, top: f32, target: &mut Vec<Vertex>) {
+    let ctr = c.world.grid.center(c.t);
+    let light = c.own_light();
+    let pairs: [(usize, usize); 2] = if c.n == 6 { [(0, 3), (1, 4)] } else { [(0, 2), (1, 3)] };
     for (ia, ib) in pairs {
-        // Inset slightly toward column centre so diagonal cards fit cleanly inside the hex.
-        let da = ctr.lerp(c.cs[ia], 0.82).normalize();
-        let db = ctr.lerp(c.cs[ib], 0.82).normalize();
-        let (p0, p1, p2, p3) = (da * c.rb, db * c.rb, db * rt, da * rt);
+        let da = ctr.lerp(c.cs[ia], reach).normalize();
+        let db = ctr.lerp(c.cs[ib], reach).normalize();
+        let (p0, p1, p2, p3) = (da * bottom, db * bottom, db * top, da * top);
         // Front and back quads so the cross plant is visible from both sides with backface culling.
         target.extend_from_slice(&[
-            vert_packed(p0, 0, c.m, 3, 3, light),
-            vert_packed(p1, 255 << 12, c.m, 3, 3, light),
-            vert_packed(p2, (255 << 12) | (255 << 20), c.m, 3, 3, light),
-            vert_packed(p3, 255 << 20, c.m, 3, 3, light),
-            vert_packed(p1, 0, c.m, 3, 3, light),
-            vert_packed(p0, 255 << 12, c.m, 3, 3, light),
-            vert_packed(p3, (255 << 12) | (255 << 20), c.m, 3, 3, light),
-            vert_packed(p2, 255 << 20, c.m, 3, 3, light),
+            vert_packed(p0, 0, m, 3, 3, light),
+            vert_packed(p1, 255 << 12, m, 3, 3, light),
+            vert_packed(p2, (255 << 12) | (255 << 20), m, 3, 3, light),
+            vert_packed(p3, 255 << 20, m, 3, 3, light),
+            vert_packed(p1, 0, m, 3, 3, light),
+            vert_packed(p0, 255 << 12, m, 3, 3, light),
+            vert_packed(p3, (255 << 12) | (255 << 20), m, 3, 3, light),
+            vert_packed(p2, 255 << 20, m, 3, 3, light),
         ]);
     }
 }
@@ -598,6 +603,16 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
                 Some(h) if h != 1.0 => spec.radius(k as f32 + h),
                 _ => spec.layer_radius(k + 1),
             };
+            let m = if b == crate::world::LAMP && k > 0 {
+                lamp_on(reg.cells.get(tslot, k as usize - 1).block())
+            } else {
+                hive_look(b, cell.state())
+            };
+            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m, rb, rt, ao_ok: fluid_top.is_none() };
+            if b.def().display == Some(crate::defs::blocks::Display::Pot) {
+                display::emit_pot(&ctx, cell.state(), &mut out.opaque, &mut out.cutout);
+                continue;
+            }
             let target = if b.def().translucent {
                 &mut out.water
             } else if b.is_plant() {
@@ -605,12 +620,6 @@ pub fn mesh_chunk_mode(world: &World, key: ChunkKey, mode: MeshMode) -> MeshData
             } else {
                 &mut out.opaque
             };
-            let m = if b == crate::world::LAMP && k > 0 {
-                lamp_on(reg.cells.get(tslot, k as usize - 1).block())
-            } else {
-                hive_look(b, cell.state())
-            };
-            let ctx = CellMeshCtx { world, reg_id, reg, layers: spec.layers, cs: &geo.corners, nb: &geo.nbr, n, uv_tab, t, k, b, m, rb, rt, ao_ok: fluid_top.is_none() };
             if let Some(sig) = b.def().signal {
                 parts::emit_part(&ctx, sig, cell.state(), fluid_top, target);
             } else if b == crate::world::SIGN {

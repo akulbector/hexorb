@@ -1,6 +1,8 @@
-//! Blocks that show things: a frame on a wall shows one item and a gear
-//! stand wears armour and holds a tool (`game::display`). What they hold lives in the realm's container
-//! storage; how it is turned lives in the block's state.
+//! Blocks that show things (`game::display`): a frame on a wall shows
+//! one item, a gear stand wears armour and holds a tool, and a bloom pot
+//! holds a plant. What frames and stands hold is in the realm's container
+//! storage. How a frame is turned, and the plant in a pot, are in the
+//! block's state.
 use super::*;
 
 /// What a block shows.
@@ -11,6 +13,41 @@ pub enum Display {
     /// a wooden figure with `STAND_SLOTS` slots: the four armour slots in
     /// `ArmourSlot` order, then the hand
     Stand,
+    /// a pot whose state is 0 when empty, or 1 plus the plant's place in
+    /// `POT_PLANTS`
+    Pot,
+}
+
+/// The items a bloom pot can be planted with. Each places or sows a plant
+/// block, which is drawn in the pot.
+pub const POT_PLANTS: [Item; 12] = [
+    items::SUNPETAL,
+    items::SKYBELL,
+    items::REEDS,
+    items::BROAD_SAPLING,
+    items::PINE_SAPLING,
+    items::SCRUB_SAPLING,
+    items::FEN_SAPLING,
+    items::PRISM_SAPLING,
+    items::PLACE_TALL_GRASS,
+    items::PLACE_THORNBUSH,
+    items::PLACE_FROST_TUFT,
+    items::PLACE_PRISM_SPROUT,
+];
+
+/// The pot state for a plant of `item`, if a pot takes it.
+pub fn pot_state(item: Item) -> Option<u8> {
+    POT_PLANTS.iter().position(|&p| p == item).map(|i| i as u8 + 1)
+}
+
+/// The item planted in a pot of `state`.
+pub fn pot_plant(state: u8) -> Option<Item> {
+    POT_PLANTS.get((state as usize).checked_sub(1)?).copied()
+}
+
+/// The plant block drawn in a pot of `state`.
+pub fn pot_block(state: u8) -> Option<Block> {
+    pot_plant(state).and_then(|item| item.def().places.or(item.def().sows))
 }
 
 /// Slots of a gear stand.
@@ -47,6 +84,7 @@ impl Display {
         match self {
             Display::Frame => frame_side(state) >= 1 && frame_side(state) <= 6 && frame_turn(state) < FRAME_TURNS,
             Display::Stand => state & !(DRESSED | 7) == 0 && state & 7 < 6,
+            Display::Pot => state as usize <= POT_PLANTS.len(),
         }
     }
 }
@@ -75,4 +113,14 @@ pub(super) const ROW_GEAR_STAND: BlockDef = BlockDef {
     colour: [0.74, 0.58, 0.36],
     sound: Sound::Wood,
     ..SOLID
+};
+
+pub(super) const ROW_BLOOM_POT: BlockDef = BlockDef {
+    name: "Bloom pot",
+    drop: Some(items::BLOOM_POT),
+    display: Some(Display::Pot),
+    look: Look::speckle([0.72, 0.38, 0.24], 0.9, 0.12),
+    colour: [0.72, 0.38, 0.24],
+    sound: Sound::Stone,
+    ..FIXTURE
 };

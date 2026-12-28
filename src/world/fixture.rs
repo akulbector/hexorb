@@ -60,6 +60,8 @@ impl World {
             v.state() == frame_state(side, 0) && (side as usize) <= self.grid.sides(t) && self.holds(t, k, side)
         } else if v.block().def().display == Some(Display::Stand) {
             (v.state() as usize) < self.grid.sides(t)
+        } else if v.block().def().display == Some(Display::Pot) {
+            v.state() == 0 && k >= 1 && self.get(t, k - 1).is_solid()
         } else if v.block().def().marker {
             v.state() < MARKER_COLORS.len() as u8 && k >= 1 && self.get(t, k - 1).is_solid()
         } else if v.block().def().signal.is_some() {

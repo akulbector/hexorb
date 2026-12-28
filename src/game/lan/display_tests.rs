@@ -2,7 +2,7 @@
 
 use super::tests::*;
 use super::*;
-use crate::defs::blocks::{DRESSED, GEAR_STAND, HEX_FRAME, STAND_HAND, STAND_SLOTS};
+use crate::defs::blocks::{pot_plant, BLOOM_POT, DRESSED, GEAR_STAND, HEX_FRAME, STAND_HAND, STAND_SLOTS};
 
 /// A frame on a new stone wall in cell `at`, which must have a neighbour
 /// free for the wall.
@@ -97,4 +97,28 @@ fn a_guest_sees_a_dressed_stand_and_swaps_gear_with_it() {
         assert!(game.realm.storage.slots_at(at, STAND_SLOTS).iter().all(Option::is_none));
         assert_eq!(game.realm.world.voxel(at.0, at.1).state() & DRESSED, 0);
     }
+}
+
+#[test]
+fn a_guest_plants_a_pot_and_takes_the_plant_back() {
+    let _l = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, addr) = host();
+    let mut g = join(&mut h, &addr, "Grower", flat_world());
+    step_all(&mut [&mut h, &mut g], 120);
+    let at = (h.realm.world.grid.ring(g.player.body.tile, 2)[8], 101);
+    h.realm.world.set_edit(at.0, at.1 - 1, world::STONE);
+    h.realm.world.set_edit(at.0, at.1, world::Voxel::new(BLOOM_POT, 0));
+    h.give_guest_item(1, craft::SKYBELL, 1);
+    settle(&mut [&mut h, &mut g]);
+    g.hotbar = g.inv.find_in_hotbar(craft::SKYBELL).unwrap();
+    g.target = Some((at, None));
+    assert!(g.use_display_block(false));
+    settle(&mut [&mut h, &mut g]);
+    for game in [&h, &g] {
+        assert_eq!(pot_plant(game.realm.world.voxel(at.0, at.1).state()), Some(craft::SKYBELL), "both see the skybell");
+    }
+    assert!(g.hit_display(at));
+    settle(&mut [&mut h, &mut g]);
+    assert_eq!(g.inv.count(craft::SKYBELL), 1, "the guest has its skybell back");
+    assert_eq!(h.realm.world.voxel(at.0, at.1).state(), 0);
 }

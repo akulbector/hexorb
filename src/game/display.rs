@@ -3,12 +3,14 @@
 //! sixth of a circle, and a hit takes it out. A gear stand wears armour
 //! and holds a tool: a right-click with a piece of armour or a tool puts
 //! it on, and Shift with a right-click swaps the player's armour and held
-//! tool with the stand's.
+//! tool with the stand's. A right-click with a flower or a sapling
+//! plants it in a bloom pot, and a hit gives the plant back.
 //!
 //! What a frame or a stand holds is a container in the realm's storage,
 //! so it is saved in `storage.bin` and spills when the block breaks
 //! (`storage::drop_storage`). How far a frame is turned, and whether a
-//! stand is dressed, is in the block state.
+//! stand is dressed, is in the block state. A pot's plant is in its block
+//! state alone, so the cell itself carries it to guests.
 //! On a LAN the host decides. A guest asks with the use request to put
 //! something in or turn it, with `InvAction::Take` to take it out and
 //! with `InvAction::Dress` to swap gear. The host sends the contents with
@@ -17,7 +19,7 @@
 
 use super::*;
 use crate::craft::Stack;
-use crate::defs::blocks::{frame_side, frame_state, frame_turn, Display, DRESSED, FRAME_TURNS, STAND_HAND, STAND_SLOTS};
+use crate::defs::blocks::{frame_side, frame_state, frame_turn, pot_plant, pot_state, Display, DRESSED, FRAME_TURNS, STAND_HAND, STAND_SLOTS};
 use crate::net::{Msg, StoreKey};
 
 /// Display blocks this many blocks away or nearer are drawn with what
@@ -84,7 +86,8 @@ impl realm::Realm {
 
     /// Use hotbar `slot` of `inv` on display cell `at` for a player at
     /// `body`: put one item into an empty frame or turn the item in a
-    /// full one. False if nothing happened. In Creative the item is not
+    /// full one, put a piece of armour or a tool on a stand, or plant an
+    /// empty pot. False if nothing happened. In Creative the item is not
     /// taken from the stack.
     pub(super) fn use_display(&mut self, creative: bool, inv: &mut Inventory, slot: usize, body: &player::Body, at: Cell) -> bool {
         if slot >= craft::HOTBAR_SLOTS { return false; }
@@ -113,6 +116,11 @@ impl realm::Realm {
                 gear[to] = if creative { Some(held) } else { inv.take_from_slot(slot, 1) };
                 self.set_gear(at, gear);
                 return true;
+            }
+            Display::Pot => {
+                let Some(state) = inv.slot(slot).and_then(|s| pot_state(s.item)) else { return false };
+                if v.state() != 0 || (!creative && inv.take_from_slot(slot, 1).is_none()) { return false; }
+                self.world.set_edit(at.0, at.1, world::Voxel::new(v.block(), state));
             }
         }
         self.shown_changed(at);
@@ -159,6 +167,12 @@ impl realm::Realm {
         let taken = match display {
             Display::Frame => self.storage.remove(at).and_then(|c| c.slots[0]),
             Display::Stand => None,
+            Display::Pot => {
+                let v = self.world.voxel(at.0, at.1);
+                let plant = pot_plant(v.state()).and_then(|item| Stack::new(item, 1));
+                if plant.is_some() { self.world.set_edit(at.0, at.1, world::Voxel::new(v.block(), 0)); }
+                plant
+            }
         };
         let Some(stack) = taken else { return false };
         if let Some(left) = inv.add_stack(stack) {
@@ -175,6 +189,7 @@ impl Game {
     pub(super) fn shows(&self, at: Cell) -> bool {
         match self.realm.world.get(at.0, at.1).def().display {
             Some(Display::Frame) => self.realm.storage.slots_at(at, 1)[0].is_some(),
+            Some(Display::Pot) => self.realm.world.voxel(at.0, at.1).state() != 0,
             Some(Display::Stand) | None => false,
         }
     }
@@ -280,7 +295,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::defs::blocks::{GEAR_STAND, HEX_FRAME};
+    use crate::defs::blocks::{BLOOM_POT, GEAR_STAND, HEX_FRAME};
     use crate::defs::items::ArmourSlot;
 
     pub(in crate::game) fn game() -> Game {
@@ -482,5 +497,55 @@ mod tests {
         g.mesh_shown();
         assert!(g.mob_buf.iter().any(|v| crate::defs::looks::unpack_material(v.data) == crate::defs::looks::IRON_WORN));
         assert_eq!(g.realm.storage.slots_at(at, STAND_SLOTS)[0].map(|s| s.item), Some(craft::IRON_HELM));
+    }
+
+    /// An empty bloom pot on stone beside the player.
+    fn set_pot(g: &mut Game) -> Cell {
+        let t = g.realm.world.grid.neighbors(g.player.body.tile)[3];
+        g.realm.world.set_edit(t, 50, world::STONE);
+        assert!(g.realm.world.can_place(t, 51, world::Voxel::new(BLOOM_POT, 0)));
+        assert!(!g.realm.world.can_place(t, 51, world::Voxel::new(BLOOM_POT, 1)), "a pot is placed empty");
+        g.realm.world.set_edit(t, 51, world::Voxel::new(BLOOM_POT, 0));
+        g.target = Some(((t, 51), None));
+        (t, 51)
+    }
+
+    #[test]
+    fn a_pot_takes_a_flower_and_gives_it_back() {
+        let mut g = game();
+        let at = set_pot(&mut g);
+        g.inv.add(craft::SUNPETAL, 2);
+        g.inv.add(craft::STONE, 1);
+        g.hotbar = 1;
+        g.use_display_block(false);
+        assert_eq!(g.realm.world.voxel(at.0, at.1).state(), 0, "stone is not planted");
+        g.hotbar = 0;
+        assert!(g.use_display_block(false) && g.use_display_block(false));
+        assert_eq!(pot_plant(g.realm.world.voxel(at.0, at.1).state()), Some(craft::SUNPETAL));
+        assert_eq!(g.inv.count(craft::SUNPETAL), 1, "a planted pot takes nothing more");
+        assert!(g.shows(at));
+        assert!(g.hit_display(at));
+        assert_eq!(g.inv.count(craft::SUNPETAL), 2);
+        assert_eq!(g.realm.world.voxel(at.0, at.1), world::Voxel::new(BLOOM_POT, 0));
+        assert!(!g.hit_display(at), "a hit on an empty pot breaks it");
+    }
+
+    #[test]
+    fn a_planted_pot_survives_save_and_load() {
+        let dir = std::env::temp_dir().join(format!("hexorb-pot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut g = game();
+        g.place = Some(Place { dir: dir.clone(), about: world::About::new("Pot", 40, g.world_seed), old_file: None });
+        let at = set_pot(&mut g);
+        g.inv.add(craft::FEN_SAPLING, 1);
+        assert!(g.use_display_block(false));
+        g.write_place().unwrap();
+        let mut back = game();
+        back.open_place(Place::at(dir.clone()).unwrap());
+        assert_eq!(pot_plant(back.realm.world.voxel(at.0, at.1).state()), Some(craft::FEN_SAPLING));
+        back.target = Some((at, None));
+        assert!(back.hit_display(at));
+        assert_eq!(back.inv.count(craft::FEN_SAPLING), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
