@@ -17,6 +17,7 @@ mod carried;
 mod kinchest;
 mod creative;
 mod actions;
+mod dig;
 mod farm;
 mod firering;
 mod court;
