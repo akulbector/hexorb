@@ -229,6 +229,19 @@ impl App {
     }
 }
 
+/// Display refresh period for frame pacing, in nanoseconds, derived from the
+/// monitor's reported millihertz rate (falling back to 60 Hz).
+pub(super) fn refresh_period(mhz: Option<u32>) -> Duration {
+    let mhz = mhz.unwrap_or(60_000).clamp(30_000, 240_000) as u64;
+    Duration::from_nanos(1_000_000_000_000 / mhz)
+}
+
+/// Advance the frame deadline by `period` without bursting if a frame ran late.
+pub(super) fn advance_deadline(deadline: Instant, now: Instant, period: Duration) -> Instant {
+    let next = deadline + period;
+    if next <= now { now + period } else { next }
+}
+
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -239,10 +252,30 @@ impl ApplicationHandler for App {
             attrs = attrs.with_active(false);
         }
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
+        let refresh_mhz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
         self.begin(Some(window));
         if self.done {
             event_loop.exit();
+            return;
         }
+        #[cfg(target_os = "macos")]
+        if !self.cli.uncapped && !self.cli.any_smoke() {
+            let period = refresh_period(refresh_mhz);
+            self.frame_period = Some(period);
+            self.next_frame = Some(Instant::now());
+            if self.frame_log.is_some()
+                && let Some(r) = &self.renderer
+            {
+                println!(
+                    "frame-log: surface {}x{}, mode {:?}, refresh {:.2} Hz",
+                    r.config.width,
+                    r.config.height,
+                    r.config.present_mode,
+                    1_000_000_000.0 / period.as_nanos() as f64
+                );
+            }
+        }
+        let _ = refresh_mhz;
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -307,6 +340,33 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(period) = self.frame_period {
+            let now = Instant::now();
+            let target = self.next_frame.unwrap_or(now);
+            // Leave a tiny cushion for macOS CFRunLoopTimer wake jitter, then
+            // align tightly to `target` without burning CPU.
+            if now + Duration::from_micros(600) < target {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(target - Duration::from_micros(400)));
+                return;
+            }
+            while Instant::now() < target {
+                std::hint::spin_loop();
+            }
+            let tick_now = Instant::now();
+            let next = advance_deadline(target, tick_now, period);
+            self.next_frame = Some(next);
+            if !self.tick() {
+                event_loop.exit();
+                return;
+            }
+            let after = Instant::now();
+            if after + Duration::from_micros(600) < next {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(next - Duration::from_micros(400)));
+            } else {
+                event_loop.set_control_flow(ControlFlow::Poll);
+            }
+            return;
+        }
         if !self.tick() {
             event_loop.exit();
         }
@@ -407,5 +467,22 @@ mod tests {
         assert!(app2.done);
         assert!(dir.join("world.bin").exists(), "Quit game writes save");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn refresh_period_and_deadline_advance_pace_cleanly() {
+        let p60 = refresh_period(Some(60_000));
+        assert!((p60.as_secs_f64() * 1000.0 - 16.666_666).abs() < 0.001);
+        assert_eq!(refresh_period(None), p60);
+        assert_eq!(refresh_period(Some(120_000)), Duration::from_nanos(8_333_333));
+        assert_eq!(refresh_period(Some(1_000)), Duration::from_nanos(33_333_333));
+
+        let t0 = Instant::now();
+        // Normal frame: deadline advances monotonically by one period.
+        let t1 = advance_deadline(t0, t0 + Duration::from_millis(1), p60);
+        assert_eq!(t1, t0 + p60);
+        // Late frame: resyncs from `now` instead of bursting multiple frames.
+        let late = t0 + p60 + Duration::from_millis(5);
+        assert_eq!(advance_deadline(t0, late, p60), late + p60);
     }
 }

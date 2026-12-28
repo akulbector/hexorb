@@ -117,7 +117,21 @@ fn init_device(window: Option<Arc<Window>>, headless_size: (u32, u32), smoke: bo
             let format = caps.formats.iter().copied().find(|f| f.has_srgb_suffix()).unwrap_or(caps.formats[0]);
             let mut config = surface.get_default_config(&adapter, size.width.max(1), size.height.max(1)).expect("surface config");
             config.format = format;
-            config.present_mode = wgpu::PresentMode::AutoVsync;
+            #[cfg(target_os = "macos")]
+            {
+                // macOS WindowServer always composites CAMetalLayer tear-free at
+                // vsync. Using Immediate with our refresh-rate pacer avoids
+                // 20-46 ms stalls inside CAMetalLayer::nextDrawable().
+                config.present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Immediate) {
+                    wgpu::PresentMode::Immediate
+                } else {
+                    wgpu::PresentMode::AutoVsync
+                };
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                config.present_mode = wgpu::PresentMode::AutoVsync;
+            }
             config.desired_maximum_frame_latency = 2;
             surface.configure(&device, &config);
             (config, caps.present_modes)
@@ -719,6 +733,24 @@ impl Renderer {
         let ts_cap = 600u32;
         let (ts_query_set, ts_resolve_buf) = create_timestamps(&device, gpu_timestamps, ts_cap);
         let ts_period_ns = queue.get_timestamp_period();
+        let coarse_batch_buf = Some((
+            65536,
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("coarse_batch_idx"),
+                size: 65536 * 2,
+                usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        ));
+        let batch_idx_buf = Some((
+            131072,
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("batch_idx"),
+                size: 131072 * 4,
+                usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        ));
         Renderer {
             surface,
             device,
@@ -766,9 +798,9 @@ impl Renderer {
             coarse_batch_indices: Vec::new(),
             coarse_batch_draws: Vec::new(),
             coarse_batch_tris: 0,
-            coarse_batch_buf: None,
+            coarse_batch_buf,
             batch_indices: Vec::new(),
-            batch_idx_buf: None,
+            batch_idx_buf,
             line_buf: bufs.line_buf,
             hud_buf: bufs.hud_buf,
             hud_cap: 65536,

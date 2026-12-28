@@ -105,6 +105,8 @@ struct App {
     cursor: (f32, f32),
     frame_log: Option<frame_log::FrameLog>,
     last_frame_end: Option<Instant>,
+    frame_period: Option<Duration>,
+    next_frame: Option<Instant>,
 }
 
 impl App {
@@ -138,6 +140,8 @@ impl App {
             cursor: (0.0, 0.0),
             frame_log,
             last_frame_end: None,
+            frame_period: None,
+            next_frame: None,
         }
     }
 
@@ -563,7 +567,8 @@ impl App {
         };
         let fixed = game.smoke && game.smoke_net.is_none();
         let dt = if fixed { STEP } else { (start - game.last).as_secs_f32().min(0.25) };
-        game.frame_ms = (start - game.last).as_secs_f32() * 1000.;
+        let f3_ms = (start - game.last).as_secs_f32() * 1000.;
+        game.frame_ms = f3_ms;
         game.last = start;
         game.screen = (renderer.config.width as f32, renderer.config.height as f32);
         game.net_frame_begin();
@@ -631,10 +636,7 @@ impl App {
             let prep_ms = ms(mesh_end, coarse_start) + ms(coarse_end, prep_end);
             let rt = renderer.last_timings;
             let work_ms = ms(start, end);
-            let total_ms = match self.last_frame_end {
-                Some(prev_end) => ms(prev_end, end),
-                None => work_ms,
-            };
+            let total_ms = if game.frame_no == 0 { work_ms } else { f3_ms };
             self.last_frame_end = Some(end);
             log.push(frame_log::FrameSample {
                 frame: game.frame_no,
