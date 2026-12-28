@@ -28,7 +28,9 @@ impl Game {
     }
 
     fn can_be_hurt(&self) -> bool {
-        !self.spectator && !self.creative && self.here() && !(self.player.flying && !self.smoke || self.safe_hidden())
+        let flying = self.player.flying && !self.smoke;
+        let immune = self.spectator || self.creative || flying || self.safe_hidden();
+        self.here() && !immune
     }
 
     /// Lose health from any cause, pushed away from `push` (a direction
