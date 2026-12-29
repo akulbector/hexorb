@@ -55,6 +55,7 @@ mod gallery;
 mod goals;
 pub(crate) mod tutorial;
 mod tutorial_draw;
+mod guide;
 pub(crate) mod hand;
 mod hud;
 mod icon_sheet;

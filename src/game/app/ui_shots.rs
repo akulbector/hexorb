@@ -173,7 +173,29 @@ impl Game {
             panic!("tutorial run failed: {e}");
         }
         println!("tutorial run: every step done, {shots} panel pictures at each size");
+        self.guide_gallery(r);
         self.tutorial = Default::default();
+    }
+
+    /// Every page of the guide, one still locked, and the new-page mark on
+    /// the hotbar (`smoke_ui_guide_*.png`).
+    fn guide_gallery(&mut self, r: &mut Renderer) {
+        let n = crate::defs::guide::PAGES.len();
+        self.inv.add(craft::GUIDE_BOOK, 1);
+        self.tutorial.rec.pages = (1 << n) - 1;
+        self.tutorial.rec.unread = 0b1010;
+        self.ui_pair(r, "guide_mark");
+        self.open_guide();
+        for i in 0..n {
+            assert_eq!(self.inv_ui.guide.map(|g| g.page), Some(i));
+            self.ui_pair(r, &format!("guide_page_{i:02}"));
+            self.guide_key(KeyCode::ArrowRight);
+        }
+        self.tutorial.rec.pages &= !(1 << 8);
+        self.read_page(8);
+        self.ui_pair(r, "guide_locked");
+        self.close_craft();
+        println!("guide: {n} pages at each size");
     }
 
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {

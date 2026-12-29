@@ -236,8 +236,9 @@ const fn hint(id: u8, when: Trigger, picture: Item, text: &'static str, keys: &'
 const CHARTS: &[Item] = &[items::CHART, items::WIDE_CHART, items::FAR_CHART];
 
 pub const RESIDENT: u8 = 0;
+pub const GUIDE: u8 = 15;
 
-pub const HINTS: [Hint; 15] = [
+pub const HINTS: [Hint; 16] = [
     hint(RESIDENT, Trigger::NearMob(MobMatch::Resident), items::CALL_CORD_SPINNER, "Right-click a resident to trade", USE),
     hint(1, Trigger::NearOrHolding(BlockMatch::Is(blocks::WELLSTONE), &[items::WELLSTONE]), items::WELLSTONE, "Wall a hole, then ring bell", USE),
     hint(2, Trigger::Holding(&[items::RAID_BANNER]), items::RAID_BANNER, "Raiders come if carried to court", &[]),
@@ -253,6 +254,7 @@ pub const HINTS: [Hint; 15] = [
     hint(12, Trigger::Holding(&[items::SAILWING]), items::SAILWING, "Wear it, hold Space while falling", &[Cap::Right, Cap::Key("Space")]),
     hint(13, Trigger::Holding(CHARTS), items::CHART, "Hold it to see the land", &[]),
     hint(14, Trigger::OffHand, items::SHIELD, "Move it to the off hand", &[Cap::Key("Z")]),
+    hint(GUIDE, Trigger::Holding(&[items::GUIDE_BOOK]), items::GUIDE_BOOK, "Open the guide at any time", &[Cap::Key("F1")]),
 ];
 
 pub const ALL_HINTS: u64 = (1u64 << HINTS.len()) - 1;

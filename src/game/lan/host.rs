@@ -151,7 +151,7 @@ impl Game {
                     .collect()
             })
             .unwrap_or_default();
-        let (guest_guide, _) = self.guest_guide(&name);
+        let (guest_guide, new_to_guide) = self.guest_guide(&name);
         let Role::Host(h) = &mut self.role else { return };
         let id = h.next_id;
         h.next_id += 1;
@@ -226,6 +226,13 @@ impl Game {
             journey: None,
             open_store: None,
         });
+        if new_to_guide
+            && let Role::Host(h) = &mut self.role
+            && let Some(c) = h.clients.iter_mut().find(|c| c.id == id)
+        {
+            crate::game::tutorial::give_guide_book(&mut c.inv);
+            c.sync_inventory();
+        }
         self.ensure_realm(realm);
         self.chat.push(format!("{name} joined"));
         self.net_log(format!("{name} joined as player {id}"));

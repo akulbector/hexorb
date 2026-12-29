@@ -295,7 +295,8 @@ mod tests {
             use crate::defs::blocks::*;
             [CHALKSTONE, LUMEN_MOSS, CHIMESTONE, VEILGLASS, SKYQUILL_ORE, LANTERN_BULB]
         };
-        let mut have: HashSet<Item> = HashSet::from([NOTHING]);
+        // every new player is given a guide book
+        let mut have: HashSet<Item> = HashSet::from([NOTHING, GUIDE_BOOK]);
         for kind in crate::mobs::Kind::ALL {
             have.extend(kind.def().drops.iter().filter(|d| d.2 > 0.0).map(|d| d.0));
         }

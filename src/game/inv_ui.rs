@@ -40,6 +40,7 @@ use InvFocus::*;
 
 pub(super) struct InvUi {
     pub reader: Option<books::Reader>,
+    pub guide: Option<super::guide::GuideView>,
     pub palette: palette::Palette,
     pub bench: Option<world::Cell>,
     pub mending: Option<mending::Mending>,
@@ -65,7 +66,7 @@ pub(super) struct InvUi {
 
 impl InvUi {
     pub fn new() -> Self {
-        Self { reader: None, bench: None, mending: None, upgrade: None, beacon: None, beacon_effect: 0, palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
+        Self { reader: None, guide: None, bench: None, mending: None, upgrade: None, beacon: None, beacon_effect: 0, palette: Default::default(), deal:None, store: None, deal_flash: 0.0, deal_watch: None, focus: Slots, slot_cursor: 0, held: None, cells: craft::EMPTY, station: None, cursor: 0, book: 0, ghost: None }
     }
     /// Show new contents for the open container at `cell`, if that is the
     /// one open. A picked container slot whose stack changed (another
@@ -89,6 +90,7 @@ impl InvUi {
     }
     pub fn clear(&mut self) {
         self.reader = None;
+        self.guide = None;
         self.palette.open = false;
         self.bench = None;
         self.mending = None;
@@ -243,6 +245,7 @@ impl Game {
     }
     pub(super) fn inv_click(&mut self, x: f32, y: f32, right: bool) {
         if self.inv_ui.reader.is_some() { return self.book_click(x, y); }
+        if self.inv_ui.guide.is_some() { return self.guide_click(x, y); }
         if let Some(cell) = self.inv_ui.bench { return self.bench_click(cell,x,y); }
         if self.inv_ui.mending.is_some() { return self.mending_click(x, y); }
         if self.inv_ui.upgrade.is_some() { return self.upgrade_click(x, y); }

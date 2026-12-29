@@ -42,6 +42,15 @@ impl Reader {
 
 pub(super) fn scale(w: f32, h: f32) -> f32 { (w / 650.).min(h / 480.).min(1.6) }
 
+/// The page of a book: an ink edge, a leather band and paper, centred on
+/// (`x`, `y`) with half size `hw` by `hh` and scale `s`.
+pub(super) fn parchment(hud: &mut Hud, x: f32, y: f32, hw: f32, hh: f32, s: f32) {
+    let ink = [0.18, 0.105, 0.065, 1.];
+    for (dx, dy, color) in [(0., 0., ink), (7., 8., [0.65, 0.36, 0.17, 1.]), (17., 14., [0.99, 0.9, 0.69, 1.])] {
+        hud.rect(x - hw + dx * s, y - hh + dy * s, x + hw - dx * s, y + hh - dy * s, color);
+    }
+}
+
 impl Game {
     pub(super) fn open_book(&mut self) {
         let Some(st) = self.inv.slot(self.hotbar).filter(|s| s.item == craft::BOOK) else { return };
@@ -105,9 +114,7 @@ impl Game {
         let (x, y, s) = (hud.w * 0.5, hud.h * 0.5, scale(hud.w, hud.h));
         let ink = [0.18, 0.105, 0.065, 1.];
         hud.rect(0., 0., hud.w, hud.h, [0.02, 0.03, 0.05, 0.54]);
-        for (dx, dy, color) in [(239., 164., ink), (232., 156., [0.65, 0.36, 0.17, 1.]), (222., 150., [0.99, 0.9, 0.69, 1.])] {
-            hud.rect(x-dx*s, y-dy*s, x+dx*s, y+dy*s, color);
-        }
+        parchment(hud, x, y, 239.*s, 164.*s, s);
         let title = match &r.title {
             Some(t) if t.is_empty() => "Title".to_owned(),
             Some(t) => format!("{t}_"),

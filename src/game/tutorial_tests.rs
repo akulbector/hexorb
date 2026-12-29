@@ -57,7 +57,8 @@ fn records_round_trip_and_bad_bytes_are_refused() {
 
 #[test]
 fn unknown_bits_from_a_save_or_a_guest_are_dropped() {
-    let rec = Record::from_message(u32::MAX, u64::MAX, 0b11, u64::MAX, 0xff);
+    let rec = Record::from_message(u32::MAX, u64::MAX, 0b11 | 1 << 63, u64::MAX, 0xff);
+    assert_eq!(rec.pages, 0b11, "bits past the last page are dropped");
     assert_eq!(rec.steps, td::ALL_STEPS);
     assert_eq!(rec.hints, td::ALL_HINTS);
     assert_eq!(rec.unread, 0b11, "only opened pages can be unread");

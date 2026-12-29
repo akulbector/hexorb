@@ -123,6 +123,7 @@ impl Game {
         }
         if self.craft_open {
             if let Some(reader) = &self.inv_ui.reader { return self.draw_book(hud, reader); }
+            if let Some(view) = self.inv_ui.guide { return self.draw_guide(hud, view); }
             let ui = &self.inv_ui;
             if ui.bench.is_some() || ui.mending.is_some() || ui.upgrade.is_some() || ui.beacon.is_some() || ui.deal.is_some() || ui.store.is_some() {
                 hud.pointer = Some(self.cursor);
@@ -233,6 +234,10 @@ impl Game {
             }
             if let Some(st) = self.inv.slot(i) {
                 self.gear_icon(hud,x+slot/2.,y0+slot/2.,slot-12.*s,st);
+                if st.item == craft::GUIDE_BOOK && self.tutorial.rec.unread != 0 {
+                    // a new page to read
+                    hud.hex(x + slot - 7. * s, y0 + 7. * s, 4.5 * s, [1.0, 0.82, 0.3, 1.0]);
+                }
                 if st.max_durability() > 0 {
                     Self::draw_durability_bar(hud, x + 3.0 * s, y0 + slot - 6.0 * s, slot - 6.0 * s, 3.0 * s, st.durability, st.max_durability());
                 } else {

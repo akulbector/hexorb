@@ -245,7 +245,7 @@ impl Game {
 
     /// The right button: use what is held on the target. True when the
     /// click did something, which may still have failed with a message.
-    fn use_held(&mut self) -> bool {
+    pub(super) fn use_held(&mut self) -> bool {
         if self.fire_charge() { return true; }
         if let Some(bed) = self.resident_bed() {
             self.use_bed(bed);
@@ -304,6 +304,7 @@ impl Game {
         }
         let item = self.held();
         if item == craft::BOOK { self.open_book(); return true; }
+        if item == craft::GUIDE_BOOK { self.open_guide(); return true; }
         if self.open_sack() { return true; }
         // food is eaten, a launcher drawn, a sword raised and a farglass looked through by holding the button
         if item.def().nutrition > 0 || item.def().draw > 0.0 || item.is_sword() || item == craft::FARGLASS {

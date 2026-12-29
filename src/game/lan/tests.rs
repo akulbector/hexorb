@@ -116,6 +116,7 @@ fn host_and_guests_reach_the_same_world() {
     step_all(&mut [&mut h, &mut g1], 10);
     assert_eq!(g1.inv.hotbar_item(0), craft::LAMP);
     assert_eq!(g1.inv.hotbar_item(1), craft::WOOD_AXE);
+    assert_eq!(g1.inv.hotbar_item(craft::HOTBAR_SLOTS - 1), craft::GUIDE_BOOK, "a new guest gets the guide book");
     // edits from both sides (guest places from slot 0, digs with slot 0)
     g1.hotbar = 0;
     g1.inv.take_from_slot(0, 1);

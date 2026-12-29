@@ -25,17 +25,24 @@ pub struct Brew {
     pub kind: Effect,
     pub base: Item,
     pub ingredient: Item,
+    /// the effect's name, as the plain tonic shows it
+    pub name: &'static str,
     names: [&'static str; 6],
     tint: [f32; 3],
 }
 
 macro_rules! brew {
     ($kind:ident, $name:literal, $base:expr, $ingredient:ident, $tint:expr) => {
-        Brew { kind: $kind, base: $base, ingredient: $ingredient, tint: $tint, names: [
+        Brew { kind: $kind, name: $name, base: $base, ingredient: $ingredient, tint: $tint, names: [
             concat!($name, " tonic"), concat!("Strong ", $name), concat!("Long ", $name),
             concat!($name, " burst"), concat!("Strong ", $name, " burst"), concat!("Long ", $name, " burst"),
         ] }
     };
+}
+
+/// The name of an effect, as its tonic shows it.
+pub fn effect_name(kind: Effect) -> &'static str {
+    BREWS.iter().find(|b| b.kind == kind).map_or("", |b| b.name)
 }
 
 pub const FIRST: u16 = 290;

@@ -1,49 +1,12 @@
 //! Modal controls reference and opt-in diagnostics. Neither changes the
 //! simulation clock or replaces an open inventory's selection.
 use super::*;
+use crate::defs::guide::{KEYS_PANELS, KEYS_WORLD};
 
 const GOLD: [f32; 4] = [1., 0.84, 0.42, 1.];
 const WHITE: [f32; 4] = [0.94, 0.96, 1., 1.];
 const PANEL: [f32; 4] = [0.025, 0.036, 0.063, 0.96];
 
-const WORLD: &[(&str, &str)] = &[
-    ("Click / mouse", "Capture / look"),
-    ("WASD", "Move"),
-    ("WW / Ctrl / R", "Sprint"),
-    ("Space", "Jump / swim / rise"),
-    ("Shift", "Descend / get off"),
-    ("Left click", "Hit / dig (hold)"),
-    ("Right click", "Place / use / trade"),
-    ("  on an animal", "Feed / fit / ride"),
-    ("Shift right", "Bags / remove tack"),
-    ("Hold right", "Eat / draw / guard"),
-    ("1-9 / wheel", "Select slot"),
-    ("Q / Shift Q", "Drop one / stack"),
-    ("E / C", "Inventory / craft"),
-    ("T / Tab", "Chat / players"),
-    ("Sign Tab", "Next line"),
-    ("Esc", "Pause menu"),
-    ("G", "Mode (solo / host)"),
-];
-const PANELS: &[(&str, &str)] = &[
-    ("Arrows / WASD", "Navigate"),
-    ("Tab", "Slots / grid / book"),
-    ("Click / Enter", "Pick / place / take"),
-    ("Right click / X", "Split / clear"),
-    ("1-9", "Swap hotbar"),
-    ("Wheel", "Recipes"),
-    ("E / C / Esc", "Close"),
-    ("F", "Flight"),
-    ("O", "Orbit"),
-    ("M", "Sound"),
-    ("Hold B", "Fast time"),
-    ("P", "Save"),
-    ("V", "Settings"),
-    ("F2 / F3 / F5", "Tutorial / debug / view"),
-    ("Z", "Swap hands"),
-    ("X", "Goals"),
-    ("H / Esc", "Close help"),
-];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PauseBtn {
@@ -418,7 +381,7 @@ impl Game {
         let left = (hud.w - 756. * s) / 2.;
         let top = (hud.h - 500. * s) / 2.;
         hud.rect(left, top, hud.w - left, hud.h - top, PANEL);
-        for (col, (title, rows)) in [("World", WORLD), ("Inventory", PANELS)].into_iter().enumerate() {
+        for (col, (title, rows)) in [("World", KEYS_WORLD), ("Inventory", KEYS_PANELS)].into_iter().enumerate() {
             let x = left + (22. + col as f32 * 376.) * s;
             hud.text(x, top + 21. * s, title, 2.5 * s, GOLD);
             for (i, &(key, action)) in rows.iter().enumerate() {

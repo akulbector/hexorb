@@ -43,6 +43,13 @@ impl App {
         if game.overlay_key(code) {
             return;
         }
+        if game.inv_ui.guide.is_some() {
+            game.guide_key(code);
+            if !game.craft_open {
+                self.set_grab(true);
+            }
+            return;
+        }
         if game.craft_open {
             if game.inv_key(code) {
                 self.set_grab(true);
@@ -69,6 +76,10 @@ impl App {
             KeyCode::KeyO => game.orbit = !game.orbit,
             KeyCode::F5 => game.camera_view = game.camera_view.next(),
             KeyCode::F2 => game.toggle_tutorial_panel(),
+            KeyCode::F1 => {
+                game.open_guide();
+                self.set_grab(false);
+            }
             KeyCode::KeyQ => game.drop_held(game.keys.contains(&KeyCode::ShiftLeft) || game.keys.contains(&KeyCode::ShiftRight)),
             KeyCode::KeyP => game.save(),
             KeyCode::KeyM => {

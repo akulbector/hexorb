@@ -841,6 +841,7 @@ items! {
         model: Model::Sword([0.32, 0.80, 0.84]),
         ..PLAIN
     });
+    555 GUIDE_BOOK ItemDef { name: "Guide book", max_stack: 1, sprite: Some(sp::tinted(&sp::BOOK, [0.18, 0.46, 0.40])), model: Model::Ingot([0.18, 0.46, 0.40]), ..PLAIN };
 }
 
 const fn reel(name: &'static str, index: usize, colour: [f32; 3]) -> ItemDef {

@@ -65,8 +65,8 @@ impl Record {
         Self {
             steps: self.steps & td::ALL_STEPS,
             hints: self.hints & td::ALL_HINTS,
-            pages: self.pages,
-            unread: self.unread & self.pages,
+            pages: self.pages & crate::defs::guide::ALL_PAGES,
+            unread: self.unread & self.pages & crate::defs::guide::ALL_PAGES,
             flags: self.flags & (ON | HIDDEN),
         }
     }
@@ -161,6 +161,13 @@ pub(super) struct Tutorial {
     marker_cd: f32,
     tiles: Vec<u32>,
     seen: HashSet<u32>,
+}
+
+impl Tutorial {
+    /// The record changed outside the checks, so a guest sends it.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
 }
 
 /// A cheap sum that changes when the inventory does.
@@ -359,6 +366,7 @@ impl Game {
             self.tutorial.marker = None;
         }
         self.check_hints(&near);
+        self.unlock_pages(&near);
         if self.tutorial.rec != before {
             self.tutorial.dirty = true;
         }
@@ -389,14 +397,25 @@ impl Game {
         }
     }
 
-    /// The blocks, creatures and vehicles near the player that the step
-    /// and hint tables ask about.
+    /// Open each guide page whose thing the player has met, marked unread.
+    fn unlock_pages(&mut self, near: &Near) {
+        for (i, p) in crate::defs::guide::PAGES.iter().enumerate() {
+            let bit = 1u64 << i;
+            if self.tutorial.rec.pages & bit == 0 && super::guide::unlocked(self, p.unlock, near) {
+                self.tutorial.rec.pages |= bit;
+                self.tutorial.rec.unread |= bit;
+            }
+        }
+    }
+
+    /// The blocks, creatures and vehicles near the player that the step,
+    /// hint and guide tables ask about.
     fn look_near(&mut self) -> Near {
         let mut near = Near::default();
         let w = &self.realm.world;
         let spec = w.spec();
         let up = self.player.up();
-        let wanted = wanted_blocks();
+        let (wanted, wanted_mobs) = wanted();
         let base = self.player.body.y.floor() as i32;
         for t in w.grid.ring(self.player.body.tile, NEAR_RINGS) {
             if !w.is_loaded(t) {
@@ -419,7 +438,7 @@ impl Game {
         }
         for m in &self.realm.mobs.list {
             if spec.blocks_between(m.body.dir, up) < NEAR_BLOCKS {
-                for &want in &wanted_mobs() {
+                for &want in &wanted_mobs {
                     if !near.mobs.contains(&want) && want.matches(m.state.kind) {
                         near.mobs.push(want);
                     }
@@ -548,7 +567,10 @@ impl Game {
         };
         match map.get("") {
             Some(&rec) => self.tutorial.rec = rec,
-            None => self.start_tutorial(),
+            None => {
+                self.start_tutorial();
+                give_guide_book(&mut self.inv);
+            }
         }
         self.tutorial.saved = map;
     }
@@ -563,32 +585,44 @@ pub(super) struct Near {
     pub cart: bool,
 }
 
-/// Every block match the step and hint tables ask about.
-fn wanted_blocks() -> Vec<BlockMatch> {
-    let mut v = Vec::with_capacity(16);
+/// Every block and creature match the step, hint and guide tables ask
+/// about. Built once per round of checks.
+fn wanted() -> (Vec<BlockMatch>, Vec<MobMatch>) {
+    let mut blocks = Vec::with_capacity(32);
+    let mut mobs = Vec::with_capacity(16);
     for s in &STEPS {
         if let Done::Near(m) = s.done {
-            v.push(m);
+            blocks.push(m);
         }
     }
     for h in &HINTS {
-        if let Trigger::NearBlock(m) | Trigger::NearOrHolding(m, _) = h.when {
-            v.push(m);
+        match h.when {
+            Trigger::NearBlock(m) | Trigger::NearOrHolding(m, _) => blocks.push(m),
+            Trigger::NearMob(m) => mobs.push(m),
+            _ => {}
         }
     }
-    v
-}
-
-fn wanted_mobs() -> Vec<MobMatch> {
-    HINTS.iter().filter_map(|h| match h.when {
-        Trigger::NearMob(m) => Some(m),
-        _ => None,
-    }).collect()
+    super::guide::wanted(&mut blocks, &mut mobs);
+    (blocks, mobs)
 }
 
 /// Whether cell `(t, k)` has air above it or beside it.
 fn open_beside(w: &World, t: u32, k: i32) -> bool {
     w.get(t, k + 1) == AIR || w.grid.neighbors(t).into_iter().any(|n| w.is_loaded(n) && w.get(n, k) == AIR)
+}
+
+/// Give a new player the guide book, in the last hotbar slot if it is
+/// free so the first slots stay free for tools.
+pub(super) fn give_guide_book(inv: &mut craft::Inventory) {
+    if inv.count(craft::GUIDE_BOOK) > 0 {
+        return;
+    }
+    let last = craft::HOTBAR_SLOTS - 1;
+    if inv.slot(last).is_none() {
+        inv.set_slot(last, craft::Stack::new(craft::GUIDE_BOOK, 1));
+    } else {
+        inv.add(craft::GUIDE_BOOK, 1);
+    }
 }
 
 #[cfg(test)]
