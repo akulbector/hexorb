@@ -22,14 +22,19 @@ const SINK: f32 = 4.0;
 /// Seconds after the cairn is lit at which each brick's light rises.
 const BRICK_EVERY: f32 = 0.4;
 
+/// Blocks from the camera inside which a part of it is not drawn, so a
+/// player close by or below it on a slope still sees past it.
+const CAMERA_CLEAR: f32 = 1.0;
+
 /// Its body frame for one frame: where its feet are, which way is ahead,
-/// up and to its right, and the size of a block there.
+/// up and to its right, the size of a block there, and the camera.
 struct Frame {
     origin: Vec3,
     f: Vec3,
     u: Vec3,
     r: Vec3,
     s: f32,
+    eye: Vec3,
 }
 
 impl Frame {
@@ -41,7 +46,18 @@ impl Frame {
     /// A box at `(fwd, up, side)` with half sizes along the same axes.
     fn part(&self, out: &mut Vec<mesh::Vertex>, p: (f32, f32, f32), half: [f32; 3], look: Material) {
         let c = self.at(p.0, p.1, p.2);
+        if self.near_camera(c, half) {
+            return;
+        }
         push_box(out, c, [self.f * half[0] * self.s, self.u * half[1] * self.s, self.r * half[2] * self.s], look, true);
+    }
+
+    /// Whether the box centred on `c` with `half` sizes along the frame's
+    /// axes comes within `CAMERA_CLEAR` blocks of the camera.
+    fn near_camera(&self, c: Vec3, half: [f32; 3]) -> bool {
+        let d = (self.eye - c) / self.s;
+        let local = Vec3::new(d.dot(self.f), d.dot(self.u), d.dot(self.r)).abs();
+        (local - Vec3::from(half)).max(Vec3::ZERO).length() < CAMERA_CLEAR
     }
 
     /// The frame tipped up by `pitch` radians about a point `pivot`
@@ -52,7 +68,7 @@ impl Frame {
         let u = self.u * c - self.f * sn;
         let hinge = self.at(-pivot, 0.4, 0.0);
         let origin = hinge - (f * -pivot + u * 0.4) * self.s;
-        Frame { origin, f, u, r: self.r, s: self.s }
+        Frame { origin, f, u, ..*self }
     }
 }
 
@@ -137,6 +153,7 @@ fn path_marks(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, from: Vec3, to: Ve
 impl Game {
     /// The Quakeback's geometry for this frame, when one is here.
     pub(in crate::game) fn mesh_quake(&mut self) {
+        let eye = self.camera_pose().0;
         let Some(q) = self.realm.quake.as_ref() else { return };
         let spec = self.realm.world.spec().clone();
         let out = &mut self.mob_buf;
@@ -156,7 +173,7 @@ impl Game {
         let u = q.at;
         let f = q.heading;
         let r = f.cross(u);
-        let ground = Frame { origin: q.at * spec.radius(q.y + sink), f, u, r, s };
+        let ground = Frame { origin: q.at * spec.radius(q.y + sink), f, u, r, s, eye };
         let body = Frame { origin: ground.at(0.0, -crouch, shake), ..ground }.reared(pitch, 1.6);
         let stage = q.k.stage();
         // six legs; the back pair stays planted while it rears
@@ -267,4 +284,23 @@ fn rousing(out: &mut Vec<mesh::Vertex>, spec: &PlanetSpec, w: &World, q: &Quakeb
     }
     let p = (q.k.t / machine::ROUSE_SECS).clamp(0.0, 1.0);
     ring(out, spec, (q.at, 0.6 + 2.2 * p), q.y, 12, 0.1, QUAKE_MARK);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_near_the_camera_are_not_drawn() {
+        let frame = |eye: Vec3| Frame { origin: Vec3::ZERO, f: Vec3::X, u: Vec3::Y, r: Vec3::Z, s: 1.0, eye };
+        let head = (2.4, 1.3, 0.0);
+        let half = [0.6, 0.5, 0.6];
+        let mut out = Vec::new();
+        frame(Vec3::new(2.4, 1.3, 0.0)).part(&mut out, head, half, QUAKE_HIDE);
+        assert!(out.is_empty(), "the camera inside the head");
+        frame(Vec3::new(3.0 + CAMERA_CLEAR * 0.9, 1.3, 0.0)).part(&mut out, head, half, QUAKE_HIDE);
+        assert!(out.is_empty(), "the camera just in front of the head");
+        frame(Vec3::new(3.0 + CAMERA_CLEAR * 1.1, 1.3, 0.0)).part(&mut out, head, half, QUAKE_HIDE);
+        assert!(!out.is_empty(), "the camera clear of the head");
+    }
 }

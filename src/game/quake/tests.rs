@@ -435,6 +435,30 @@ fn walking_quakeback_stops_at_stand_off_gap() {
 }
 
 #[test]
+fn a_quakeback_above_the_player_stands_farther_off() {
+    let (mut g, _) = flat_game();
+    // the player stands in a dip three layers below it
+    let tile = g.player.body.tile;
+    for k in 48..=50 {
+        g.realm.world.set_edit(tile, k, AIR);
+    }
+    g.player.body.y = 48.01;
+    let me = g.player.body.dir;
+    let side = planet::tangent_frame(me).1;
+    walking_at(&mut g, me, side, 10.0);
+    for _ in 0..240 {
+        g.realm.quake.as_mut().unwrap().k.t = 0.0;
+        g.step_quake(STEP);
+    }
+    let q = g.realm.quake.as_ref().unwrap();
+    let dist = g.realm.world.spec().blocks_between(me, q.at);
+    let off = stand_off(q.y - g.player.body.y);
+    assert!(off > STAND_OFF + 2.5, "a higher stand-off when it is higher: {off}");
+    assert!(dist >= off - 0.2 && dist <= off + 0.5, "it stops {dist} blocks off, wanting {off}");
+    assert_eq!(stand_off(-3.0), STAND_OFF, "no change when it is lower");
+}
+
+#[test]
 fn boss_bars_draw_attack_symbol_and_timer_during_wind_up() {
     let (mut g, _) = flat_game();
     let me = g.player.body.dir;

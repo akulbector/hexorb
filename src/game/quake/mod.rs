@@ -31,6 +31,13 @@ pub(super) const QUAKE_ID: u32 = 0x7FFF_FF01;
 const BODY_RADIUS: f32 = 2.0;
 /// Blocks from a player at which the Quakeback stops walking so it attacks from a clear gap.
 pub(super) const STAND_OFF: f32 = 4.2;
+/// Blocks from a player at which it stops walking, when it stands `rise`
+/// layers above the player: farther when it is higher, as on a slope down
+/// to the player, so its head does not hang over the player's view.
+pub(super) fn stand_off(rise: f32) -> f32 {
+    STAND_OFF + rise.clamp(0.0, 4.0)
+}
+
 /// Layers above its feet of the middle of that ball.
 const BODY_MIDDLE: f32 = 1.6;
 /// Blocks ahead of its middle where it feels for the way on.
@@ -330,13 +337,13 @@ impl Game {
         match phase {
             Phase::Walk => {
                 let spec = self.realm.world.spec().clone();
-                let dist = target.map(|f| {
+                let gap = target.map(|f| {
                     q.turn_to(f.dir, TURN_RATE * dt);
-                    spec.blocks_between(f.dir, q.at)
+                    (spec.blocks_between(f.dir, q.at), stand_off(q.y - f.y))
                 });
-                let step = match dist {
-                    Some(d) if d <= STAND_OFF => 0.0,
-                    Some(d) => (q.speed() * dt).min(d - STAND_OFF),
+                let step = match gap {
+                    Some((d, off)) if d <= off => 0.0,
+                    Some((d, off)) => (q.speed() * dt).min(d - off),
                     None => q.speed() * dt,
                 };
                 if step > 1e-4 && !self.quake_advance(q, step) {
