@@ -1,5 +1,9 @@
 use super::*;
 
+/// Blocks from the eye inside which a wall-pulled third-person camera
+/// would sit in the figure's head, so the view goes to first person.
+const FIGURE_CLEAR: f32 = 1.2;
+
 impl Game {
     pub(super) fn update_camera_motion(&mut self, input: &Input, dt: f32) {
         let moving = input.forward != 0.0 || input.strafe != 0.0;
@@ -51,23 +55,42 @@ impl Game {
         }
     }
 
+    /// Where the third-person camera sits: the way from the eye and how
+    /// far, pulled in front of any wall. None in first person, and when a
+    /// wall pulls it in closer than the figure, which is then drawn in
+    /// first person.
+    fn third_person(&self) -> Option<(Vec3, f32)> {
+        if self.camera_view == CameraView::First || self.orbit || self.spectator {
+            return None;
+        }
+        let spec = self.realm.world.spec();
+        let base = self.player.eye_world(spec);
+        let look = self.player.look_dir();
+        let scale = spec.radius(self.player.body.y + 1.0) - spec.radius(self.player.body.y);
+        let want = 3.6 * scale;
+        let ray = if self.camera_view == CameraView::ThirdBack { -look } else { look };
+        let dist = actions::solid_distance(&self.realm.world, base, ray, want, self.player.body.tile).map_or(want, |d| d - 0.35 * scale);
+        (dist >= FIGURE_CLEAR * scale).then_some((ray, dist))
+    }
+
+    /// The view drawn this frame: the chosen one, or first person while a
+    /// wall pulls the third-person camera in too close.
+    pub(super) fn view_now(&self) -> CameraView {
+        if self.camera_view != CameraView::First && !self.orbit && !self.spectator && self.third_person().is_none() {
+            CameraView::First
+        } else {
+            self.camera_view
+        }
+    }
+
     pub(super) fn camera_pose(&self) -> (Vec3, Vec3, Vec3) {
         if self.orbit {
             let up = self.player.up();
             let eye = up * self.realm.world.spec().orbit_distance();
             (eye, -up, self.player.heading)
-        } else if self.camera_view != CameraView::First && !self.spectator {
+        } else if let Some((ray, dist)) = self.third_person() {
             let base = self.player.eye_world(self.realm.world.spec());
-            let look = self.player.look_dir();
-            let up = self.player.up();
-            let scale = self.realm.world.spec().radius(self.player.body.y + 1.0)
-                - self.realm.world.spec().radius(self.player.body.y);
-            let want = 3.6 * scale;
-            let ray = if self.camera_view == CameraView::ThirdBack { -look } else { look };
-            let dist = actions::solid_distance(&self.realm.world, base, ray, want, self.player.body.tile)
-                .map_or(want, |d| (d - 0.35 * scale).max(0.45 * scale));
-            let cam_dir = if self.camera_view == CameraView::ThirdBack { look } else { -look };
-            (base + ray * dist, cam_dir, up)
+            (base + ray * dist, -ray, self.player.up())
         } else {
             (self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset(), self.player.look_dir(), self.player.up())
         }
@@ -143,7 +166,7 @@ impl Game {
                 mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim }, outfit);
             }
         }
-        if self.camera_view != CameraView::First && !self.orbit && !self.spectator {
+        if self.view_now() != CameraView::First && !self.orbit && !self.spectator {
             let spec = self.realm.world.spec();
             let feet = mobs::stance(&self.realm.world, self.player.feet_world(spec), self.player.body.tile, self.player.body.y);
             let outfit = mobs::Outfit {
@@ -174,7 +197,7 @@ impl Game {
                 mobs::mesh_player_into(spec, &mut self.mob_buf, pose, outfit);
             }
         }
-        if !self.orbit && self.camera_view == CameraView::First {
+        if !self.orbit && self.view_now() == CameraView::First {
             let radius = eye.length() * (self.realm.world.spec().q - 1.0) * 0.48;
             let camera = eye + self.camera_bob_offset();
             clip_figures(&mut self.mob_buf, camera, radius);
@@ -184,7 +207,7 @@ impl Game {
         self.show_companion_signs();
         self.show_chimes();
         self.show_fireworks();
-        if self.orbit || self.sleeping || self.camera_view != CameraView::First {
+        if self.orbit || self.sleeping || self.view_now() != CameraView::First {
             self.hand_buf.clear();
         } else {
             let eye = self.player.eye_world(self.realm.world.spec()) + self.camera_bob_offset();
@@ -502,21 +525,48 @@ mod tests {
 
         // A wall behind the player pulls the third-person camera forward.
         g.camera_view = CameraView::ThirdBack;
+        wall_behind(&mut g, eye1, fwd1, 2.0);
+        let (eye_pulled, _, _) = g.camera_pose();
+        assert!(eye_pulled.distance(eye1) < eye_back.distance(eye1), "wall pulls third-person camera closer");
+    }
+
+    /// Builds a stone wall on the tile `blocks` behind the eye and on the
+    /// tiles around it, leaving the player's own tile open.
+    fn wall_behind(g: &mut Game, eye: Vec3, fwd: Vec3, blocks: f32) {
         let scale = g.realm.world.spec().radius(g.player.body.y + 1.0)
             - g.realm.world.spec().radius(g.player.body.y);
-        let tile_behind = g.realm.world.grid.locate((eye1 - fwd1 * 2.0 * scale).normalize());
+        let tile = g.realm.world.grid.locate((eye - fwd * blocks * scale).normalize());
         let k0 = g.player.body.y.floor() as i32;
-        let nbs: Vec<u32> = g.realm.world.grid.neighbors(tile_behind).into_iter().collect();
+        let mut tiles: Vec<u32> = g.realm.world.grid.neighbors(tile).into_iter().collect();
+        tiles.push(tile);
         for k in (k0 - 1)..=(k0 + 5) {
-            g.realm.world.set_edit(tile_behind, k, world::STONE);
-            for &nb in &nbs {
-                if nb != g.player.body.tile {
-                    g.realm.world.set_edit(nb, k, world::STONE);
+            for &t in &tiles {
+                if t != g.player.body.tile {
+                    g.realm.world.set_edit(t, k, world::STONE);
                 }
             }
         }
-        let (eye_pulled, _, _) = g.camera_pose();
-        assert!(eye_pulled.distance(eye1) < eye_back.distance(eye1), "wall pulls third-person camera closer");
+    }
+
+    #[test]
+    fn third_person_switches_to_first_person_with_a_wall_right_behind() {
+        let world = World::flat(Grid::new(PlanetSpec::default_size()), 50);
+        let mut g = Game::new(world, GameOpts { smoke: true });
+        g.player = Player::new(&g.realm.world, g.player.up(), 51.01);
+        let (eye1, fwd1, _) = g.camera_pose();
+        g.camera_view = CameraView::ThirdBack;
+
+        wall_behind(&mut g, eye1, fwd1, 4.0);
+        assert_eq!(g.view_now(), CameraView::ThirdBack, "a wall four blocks back leaves room for the camera");
+        let (eye_far, _, _) = g.camera_pose();
+        assert!((eye_far - eye1).dot(fwd1) < -1.0, "camera stays behind the player");
+
+        wall_behind(&mut g, eye1, fwd1, 0.9);
+        assert_eq!(g.view_now(), CameraView::First, "a wall right behind gives a first-person view");
+        assert_eq!(g.camera_view, CameraView::ThirdBack, "the chosen view is kept for when the wall is gone");
+        let (eye_near, fwd_near, _) = g.camera_pose();
+        assert!(eye_near.distance(eye1) < 1e-4, "camera sits at the eye");
+        assert!(fwd_near.dot(fwd1) > 0.999);
     }
 }
 

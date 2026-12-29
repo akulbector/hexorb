@@ -192,7 +192,7 @@ impl Game {
     /// Render the currently held chart (main hand or off hand) into the GPU
     /// map texture and update the renderer's held-map quad.
     pub(super) fn upload_held_map(&mut self, renderer: &mut Renderer) {
-        if self.orbit || self.sleeping || self.camera_view != CameraView::First || self.realm.id != RealmId::SURFACE {
+        if self.orbit || self.sleeping || self.view_now() != CameraView::First || self.realm.id != RealmId::SURFACE {
             renderer.set_held_map(None);
             return;
         }
