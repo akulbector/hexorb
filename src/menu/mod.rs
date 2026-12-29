@@ -528,7 +528,8 @@ impl Menu {
             Screen::Join => self.draw_join_screen(hud, x0, y, bw, bh),
             Screen::Looks => {}
             Screen::Settings => {
-                let row_h = (27.0 * s).min((h - y - 56.0 * s) / (SettingRow::ALL.len() as f32 + 1.5));
+                // each row takes up to a quarter of its height again as a gap
+                let row_h = (27.0 * s).min((h - y - 40.0 * s) / (SettingRow::ALL.len() as f32 * 1.25 + 1.));
                 let gap = (6.0 * s).min(row_h * 0.25);
                 for row in SettingRow::ALL {
                     self.buttons.push(([x0, y, x0 + bw, y + row_h], Btn::Setting(row)));
