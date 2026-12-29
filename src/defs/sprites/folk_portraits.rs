@@ -24,25 +24,29 @@ const PAL: &Palette = &[
     ('B', 0x422616), // dark brown
     ('t', 0xe2c496), // pale cloth / ivory
     ('v', 0x9868c8), // violet brew
+    ('T', 0xb69464), // shaded pale cloth
+    ('f', 0xc4dde6), // mist
+    ('o', 0xf08a2c), // spark
 ];
 
-// Cord spinner: wrapped round turban with a side bobbin pin.
+// Cord spinner: rose head scarf, holding a ball of cream yarn with a loose
+// thread.
 const CORD_SPINNER: Grid = [
     "................",
-    "....kttttttk....",
-    "...ktttttTtk....",
-    "..kttttttttyyk..",
-    "..ktTTTTtttkYk..",
-    "..kkkkkkkkkk....",
-    "...kssssssk.....",
-    "...kskssksk.....",
-    "...ksSsssSk.....",
-    "....kssssk......",
-    "....kSssSk......",
-    "...k233332k.....",
-    "..k233yy332k....",
-    "..k23333332k....",
-    "...kkkkkkkk.....",
+    "...kkkkkk..w....",
+    "..k443333k..w...",
+    ".k43333333k.w...",
+    ".k3kkkkkk3k..w..",
+    ".kkssssssk...w..",
+    "..kskssksk..w...",
+    "..ksSssSsk..w...",
+    "...kssssk..kwk..",
+    "...kSssSk.kt3tk.",
+    "..k23332kkt3tt3k",
+    ".k2334332k3tt3tk",
+    ".k2333332ktt3tTk",
+    ".k2222222.kT3Tk.",
+    "..kkkkkkk..kkk..",
     "................",
 ];
 
@@ -66,43 +70,45 @@ const SEED_PRESSER: Grid = [
     "................",
 ];
 
-// Sky focuser: tall pointed scholar hood with a brass monocle over one eye.
+// Sky focuser: pointed blue hood with a star, looking through a brass
+// spyglass that points at the sky.
 const SKY_FOCUSER: Grid = [
-    ".......kk.......",
-    "......kCCk......",
-    ".....kCccCk.....",
-    "....kCccccCk....",
-    "...kCccccccCk...",
-    "...kCyyyyyyCk...",
-    "...ksssssyyk....",
-    "...kskssycCk....",
-    "...ksssssyyk....",
-    "....kssssk......",
-    "....kSssSk......",
-    "...kCccccCk.....",
-    "..kCccwwccCk....",
-    "..kCccccccCk....",
-    "...kkkkkkkk.....",
+    "......kk....kkk.",
+    ".....kCCk..kcwck",
+    "....kCcwCk.kccck",
+    "...kCccccCkkyyk.",
+    "..kCccccccCyyk..",
+    "..kCCCCCCCyyk...",
+    "..ksssssyyk.....",
+    "..kskssyyk......",
+    "..ksssssk.......",
+    "...kSsSk........",
+    "..kCccccCk......",
+    ".kCccwccccCk....",
+    ".kCcccccccCk....",
+    ".kCCCCCCCCCk....",
+    "..kkkkkkkkkk....",
     "................",
 ];
 
-// Mist curer: rounded pale apothecary cowl with a green leaf badge on the brow.
+// Mist curer: pale hood and a cloth over the mouth, beside a ham hanging in
+// curls of mist.
 const MIST_CURER: Grid = [
-    "................",
-    "....kkkkkkkk....",
-    "...kttttttttk...",
-    "..ktttkggktttk..",
-    "..kttkggggkttk..",
-    "..ktttkggktttk..",
-    "..kttksssskttk..",
-    "..kttkskskkttk..",
-    "..kttksssskttk..",
-    "..ktttkssktttk..",
-    "...kttttttttk...",
-    "...kggggggggk...",
-    "..kGggttttggGk..",
-    "..kGggggggggGk..",
-    "...kkkkkkkkkk...",
+    "............k...",
+    "....kkkkk...k...",
+    "...kttttTk.kwk..",
+    "..kttttttTkkwk..",
+    "..ktkkkkkTkkrk..",
+    "..ktksssskkrrRk.",
+    "..ktkskskkrrrRk.",
+    "..ktkssssktrrrRk",
+    "..ktkffffktrrrRk",
+    "..kttkffkTkttRk.",
+    "...kttttTk.kkk.f",
+    "..kgggggggk.ff.f",
+    ".kGggttgggGk..f.",
+    ".kGgggggggGk.ff.",
+    "..kkkkkkkkk.....",
     "................",
 ];
 
@@ -126,23 +132,24 @@ const BLOOM_DYER: Grid = [
     "................",
 ];
 
-// Hearth binder: heavy forged brow-guard with twin glowing smith goggles.
+// Hearth binder: leather cap and brass goggles, holding up a smith's hammer
+// with sparks.
 const HEARTH_BINDER: Grid = [
-    "................",
-    "...kkkkkkkkkk...",
-    "..kIiiiiiiiiIk..",
-    "..kIiiYYYYiiIk..",
-    "..kkyykkkkkyyk..",
-    "..kywwkyykywwk..",
-    "..kkyykkkkkyyk..",
-    "...kssssssk.....",
-    "...ksSssSsk.....",
-    "....kSssSk......",
-    "..kBbbbbbbbbBk..",
-    "..kBbIiiiiIbBk..",
-    "..kBbbbbbbbbBk..",
-    "...kkkkkkkkkk...",
-    "................",
+    "..........kkkkk.",
+    "....kkkkk.kiiiIk",
+    "...kbbbbbkkiiiIk",
+    "..kbbbbbbbkkjkkk",
+    "..kyykkyykko.kjk",
+    "..kycykycyk.okjk",
+    "..kyykkyykko.kjk",
+    "..ksssssssk..kjk",
+    "..kskssskSk..kjk",
+    "...kSsssSk..ksSk",
+    "..kbbbbbbbbkkssk",
+    ".kBbbIiiIbbBkkk.",
+    ".kBbbbbbbbbBk...",
+    ".kBbbbbbbbbBk...",
+    "..kkkkkkkkkk....",
     "................",
 ];
 
@@ -186,63 +193,65 @@ const WAYFARER: Grid = [
     "................",
 ];
 
-// Hexreaver: horned iron war-helm with a glowing red eye slit.
+// Hexreaver: horned iron helm with red eyes, holding a violet double axe.
 const HEXREAVER: Grid = [
-    "..kk........kk..",
-    ".kttk......kttk.",
-    ".kttkk....kkttk.",
-    "..kIikkkkkkiIk..",
-    "..kIiiiiiiiiIk..",
-    "..kIiiIIIIiiIk..",
-    "..kIkkkkkkkkIk..",
-    "..kIkrkIIkrkIk..",
-    "..kIkkkkkkkkIk..",
-    "...kIppppppIk...",
-    "...kIpPPPPpIk...",
-    "..kIiiiiiiiiIk..",
-    "..kIiiRRRRiiIk..",
-    "...kkkkkkkkkk...",
-    "................",
+    ".k.....k...kjk..",
+    "ktk...ktk.kkjkk.",
+    "ktkkkkktkkwvjvwk",
+    ".kIiiiiIkkwvjvwk",
+    ".kIiiiiIkkwvjvwk",
+    ".kkkkkkkk.kkjkk.",
+    ".kIrkkrIk..kjk..",
+    ".kkkkkkkk..kjk..",
+    "..kppppk...kjk..",
+    "..kpPPpk...kjk..",
+    ".kIiiiiIk..kpk..",
+    "kIiiRRiiIk.kpk..",
+    "kIiiiiiiIk.kjk..",
+    "kIiiiiiiIk.kjk..",
+    ".kkkkkkkk...k...",
     "................",
 ];
 
-// Slingraider: pointed dark bandit hood with a red brow wrap and face mask.
+// Slingraider: brown hood with a red brow wrap, swinging a sling with a
+// stone over its head.
 const SLINGRAIDER: Grid = [
-    ".......kk.......",
-    "......kBBk......",
-    ".....kBbbBk.....",
-    "....kBbbbbBk....",
-    "...kBrrrrrrBk...",
-    "...kBppppppBk...",
-    "...kBpkppkpBk...",
-    "...kBppppppBk...",
-    "...kBIIIIIIBk...",
-    "...kBiiIIiiBk...",
-    "..kBbiIIIIibBk..",
-    "..kBbbbbbbbbBk..",
-    "...kkkkkkkkkk...",
-    "................",
-    "................",
+    ".kk.............",
+    "kiik.jjjj.......",
+    "kIik......jj....",
+    ".kk.kkk.....j...",
+    "...kBBBk.....j..",
+    "..kBbbbBk.....j.",
+    ".kBrrrrrBk....j.",
+    ".kBppppbBk....j.",
+    ".kBpkppkBk...kpk",
+    ".kBIIIIIBk..kppk",
+    ".kBiIIIiBk.kpPk.",
+    "kBbbbbbbbBkpPk..",
+    "kBbbbbbbbbBkk...",
+    "kBbbbbbbbbBk....",
+    ".kkkkkkkkkk.....",
     "................",
 ];
 
-// Raid captain: towering crimson banner crest above a tusked war-helm.
+// Raid captain: gold-trimmed helm with a red crest and tusks, holding a red
+// war banner on a gold pole.
 const RAID_CAPTAIN: Grid = [
-    ".....kkkkkk.....",
-    ".....krrrrk.....",
-    ".....kryyrk.....",
-    ".....krrrrk.....",
-    "...kkIiiiiIkk...",
-    "..kIiiiiiiiiIk..",
-    "..kIkkkkkkkkIk..",
-    "..kIkrkIIkrkIk..",
-    "..kIkkkkkkkkIk..",
-    ".ktkIppppppIktk.",
-    ".kttkIpPPpIkttk.",
-    "..kkIiiiiiiIkk..",
-    "..kIirrrrrriIk..",
-    "...kkkkkkkkkk...",
-    "................",
+    "...kkkk...kkkkkk",
+    "...krrk...kyrrrk",
+    "...krrk...kyryrk",
+    "..kkkkkk..kyrrrk",
+    ".kIyyyyIk.kyrrk.",
+    ".kIiiiiIk.kyrk..",
+    ".kIkkkkIk.kyk...",
+    ".kIrkkrIk.kyk...",
+    ".kIkkkkIk.kyk...",
+    "ktkppppktkkyk...",
+    "kttkpPkttkpyk...",
+    ".kkIiiIkkpPyk...",
+    ".kIirrriIkkyk...",
+    ".kIiyyyiIk.yk...",
+    "..kkkkkkk..k....",
     "................",
 ];
 
