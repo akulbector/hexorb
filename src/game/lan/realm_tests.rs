@@ -71,8 +71,15 @@ fn the_host_simulates_a_realm_only_a_guest_is_in() {
     assert_eq!(h.realm.id, RealmId::SURFACE);
     // the guest comes home: the core unloads and keeps the cow aside
     set_guest_realm(&mut h, RealmId::SURFACE);
-    for _ in 0..4 {
+    // The core's streamer thread may still be busy and needs time to stop.
+    let t = std::time::Instant::now();
+    for i in 0.. {
         h.stream_step();
+        if i >= 4 && core(&h).stream.is_none() {
+            break;
+        }
+        assert!(t.elapsed() < Duration::from_secs(10), "the core's streamer never stopped");
+        std::thread::sleep(Duration::from_millis(2));
     }
     let c = core(&h);
     assert_eq!(c.world.loaded_count(), 0);
