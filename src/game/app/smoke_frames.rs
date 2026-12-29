@@ -90,6 +90,10 @@ impl App {
                 } else {
                     game.host_shutdown();
                     match self.child.wait(Duration::from_secs(15)) {
+                        Some(st) if !st.success() => {
+                            eprintln!("[host] guest process failed: {st}");
+                            std::process::exit(1);
+                        }
                         Some(st) => println!("[host] guest process exited: {st}"),
                         None => println!("[host] guest process did not exit in time; killing it"),
                     }

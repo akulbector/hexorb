@@ -202,6 +202,8 @@ impl Game {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;
         self.message.1 = 0.;
+        // A new guest gets the tutorial panel; these shots show the bare HUD.
+        let tutorial = std::mem::replace(&mut self.settings.tutorial, false);
         if self.role.is_guest() {
             self.ui_pair(r, "guest");
             if let Role::Guest(g) = &mut self.role {
@@ -222,6 +224,7 @@ impl Game {
         self.keys.remove(&KeyCode::Tab);
         self.chat = chat;
         self.message.1 = ttl;
+        self.settings.tutorial = tutorial;
     }
 
     pub(super) fn ui_shots(&mut self, r: &mut Renderer) {
