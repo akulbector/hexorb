@@ -37,6 +37,19 @@ const CLOSE: f32 = 2.2;
 /// Height above the court floor at which a raider is treated as perched on a roof or ledge.
 const ROOF_HEIGHT: f32 = 2.5;
 
+/// A raider within `OVER` blocks of a resident, sideways, and more than
+/// `OVER_RISE` layers above it stands on a roof over the resident's head.
+const OVER: f32 = 1.5;
+const OVER_RISE: f32 = 2.5;
+
+/// A court resident a raider may go for.
+struct Resident {
+    id: u32,
+    dir: Vec3,
+    tile: u32,
+    y: f32,
+}
+
 /// What the host remembers about one raider between steps. It is not saved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Steer {
@@ -44,8 +57,11 @@ pub(super) struct Steer {
     last: Vec3,
     /// seconds without headway while trying to walk
     still: f32,
-    /// seconds spent perched on a roof or unreachable ledge above the court
+    /// seconds spent perched on a roof, an unreachable ledge or a roof
+    /// over a resident
     stranded: f32,
+    /// residents it stood over without reaching, which it no longer seeks
+    skip: Vec<u32>,
     /// whether its last choice was to stand and fight
     fighting: bool,
     /// seconds spent beating on the door in front of it
@@ -112,11 +128,14 @@ impl Game {
         }
         if self.creative { players.clear(); }
         players.retain(|p| spec.blocks_between(p.0, centre) <= LEASH + NOTICE);
-        let residents: Vec<(Vec3, u32)> = self.realm.courts.records.get(&raid.court).map_or(Vec::new(), |town| {
+        let residents: Vec<Resident> = self.realm.courts.records.get(&raid.court).map_or(Vec::new(), |town| {
             town.people
                 .iter()
-                .filter_map(|&id| self.realm.mobs.index_of(id))
-                .map(|i| (self.realm.mobs.list[i].body.dir, self.realm.mobs.list[i].body.tile))
+                .filter_map(|&id| Some((id, self.realm.mobs.index_of(id)?)))
+                .map(|(id, i)| {
+                    let b = &self.realm.mobs.list[i].body;
+                    Resident { id, dir: b.dir, tile: b.tile, y: b.y }
+                })
                 .collect()
         });
         let marked = raid.elapsed > MARK_SECS;
@@ -139,7 +158,9 @@ impl Game {
                 high && fy >= 3 && !self.realm.world.get(tile, fy - 2).is_solid()
             };
             let from_centre = spec.blocks_between(dir, centre);
-            if !st.fighting && on_roof {
+            // standing on the roof over a resident it cannot get at
+            let over = residents.iter().find(|r| spec.blocks_between(dir, r.dir) < OVER && y - r.y > OVER_RISE).map(|r| r.id);
+            if !st.fighting && (on_roof || over.is_some()) {
                 st.stranded += dt;
             } else {
                 st.stranded = 0.0;
@@ -152,7 +173,11 @@ impl Game {
                     let m = &mut self.realm.mobs.list[i];
                     m.body = player::Body::new(&self.realm.world, self.realm.world.grid.center(t), k as f32 + 0.05, m.body.half_w, m.body.height);
                     m.state.waypoint = Some(raid.court);
-                    *st = Steer { last: m.body.dir, ..Default::default() };
+                    let mut skip = std::mem::take(&mut st.skip);
+                    if st.stranded > STUCK_SECS && let Some(r) = over {
+                        skip.push(r);
+                    }
+                    *st = Steer { last: m.body.dir, skip, ..Default::default() };
                 }
                 continue;
             }
@@ -175,8 +200,9 @@ impl Game {
                 });
             let resident = residents
                 .iter()
-                .min_by(|a, b| spec.blocks_between(dir, a.0).total_cmp(&spec.blocks_between(dir, b.0)))
-                .map(|r| r.1);
+                .filter(|r| !st.skip.contains(&r.id))
+                .min_by(|a, b| spec.blocks_between(dir, a.dir).total_cmp(&spec.blocks_between(dir, b.dir)))
+                .map(|r| r.tile);
             let goal = choose(def.behaviour == Behaviour::Lob, def.attack.reach, from_centre, foe, resident, raid.court);
             let (next, fighting) = match goal {
                 Goal::Fight => (None, true),
@@ -432,5 +458,68 @@ mod tests {
         );
         let d = g.realm.world.spec().blocks_between(m.body.dir, g.realm.world.grid.center(court));
         assert!(d <= 14.0, "recovered raider must be near the court edge, dist={d}");
+    }
+
+    /// The resident a raider stands on the roof over, if any.
+    fn over_resident(g: &Game, court: u32, m: &mobs::Mob) -> Option<u32> {
+        let spec = g.realm.world.spec();
+        g.realm.courts.records[&court].people.iter().copied().find(|&id| {
+            g.realm.mobs.index_of(id).is_some_and(|i| {
+                let r = &g.realm.mobs.list[i].body;
+                spec.blocks_between(m.body.dir, r.dir) < OVER && m.body.y - r.y > OVER_RISE
+            })
+        })
+    }
+
+    #[test]
+    fn raiders_on_a_generated_roof_over_residents_climb_down_and_the_raid_ends() {
+        // The court nearest the start of Small 42, built on a slope: its houses
+        // sit low, so their two-block roofs are level with the court floor.
+        let mut g = Game::new(World::generate(Grid::new(planet::SIZES[0].spec()), 42, 4), GameOpts { smoke: true });
+        let start = g.player.body.dir;
+        let spec = g.realm.world.spec().clone();
+        let grid = &g.realm.world.grid;
+        let (court, floor) = g.realm.world.loaded_regions()
+            .filter_map(|r| g.realm.world.region(r))
+            .flat_map(|r| r.sites.iter().map(|s| (s.tile(&grid.lat, (0, 0)), s.floor)))
+            .min_by(|a, b| spec.blocks_between(start, grid.center(a.0)).total_cmp(&spec.blocks_between(start, grid.center(b.0))))
+            .unwrap();
+        let centre = grid.center(court);
+        // A Creative player flies above the court, as in the hand test.
+        g.player = Player::new(&g.realm.world, centre, floor as f32 + 12.0);
+        g.player.flying = true;
+        g.creative = true;
+        let sun = g.sun_dir();
+        g.realm.courts.step(&mut g.realm.world, &mut g.realm.mobs, &mut g.realm.storage, &[&g.player.body], (sun, 0.0), 1.0);
+        g.realm.courts.raid = Some(Raid::start(court, g.realm.world.surface_height(court), 3));
+        let mut over: std::collections::HashMap<u32, f32> = Default::default();
+        let (mut longest, mut perched) = (0.0f32, 0);
+        let mut ended = false;
+        for _ in 0..(240. / STEP) as usize {
+            let sun = g.sun_dir();
+            g.realm.courts.step(&mut g.realm.world, &mut g.realm.mobs, &mut g.realm.storage, &[&g.player.body], (sun, 0.), STEP);
+            g.update_mobs(STEP, false);
+            g.update_shots(STEP);
+            g.step_raids(STEP);
+            g.sim_steps += 1;
+            let Some(raid) = &g.realm.courts.raid else {
+                ended = true;
+                break;
+            };
+            for &id in &raid.alive {
+                let Some(i) = g.realm.mobs.index_of(id) else { continue };
+                let time = over.entry(id).or_default();
+                if over_resident(&g, court, &g.realm.mobs.list[i]).is_some() {
+                    perched += 1;
+                    *time += STEP;
+                    longest = longest.max(*time);
+                } else {
+                    *time = 0.0;
+                }
+            }
+        }
+        assert!(perched > 0, "the raiders climb onto a roof over a resident, so this tests the case");
+        assert!(longest <= STUCK_SECS + 1.0, "a raider stood {longest} s over a resident");
+        assert!(ended, "the raid moves on and ends");
     }
 }

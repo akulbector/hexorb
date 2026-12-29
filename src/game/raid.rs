@@ -133,12 +133,13 @@ pub(super) fn spawn_spot(w: &World, origin: u32, min_d: usize, max_d: usize, see
 }
 
 /// Find a dry, open ground spawn tile `min_d..=max_d` steps around `origin`,
-/// preferring ground near `floor` that is not a hollow house roof.
+/// preferring solid ground level with `floor` over a house roof.
 pub(super) fn spawn_spot_floor(w: &World, origin: u32, floor: i32, min_d: usize, max_d: usize, seed: u64) -> Option<(u32, i32)> {
     let ring = w.grid.ring(origin, max_d);
     let inner: HashSet<u32> = w.grid.ring(origin, min_d.saturating_sub(1)).into_iter().collect();
-    let mut ground: Vec<(u32, i32)> = Vec::new();
-    let mut fallback: Vec<(u32, i32)> = Vec::new();
+    // solid ground level with the floor, then ground near it that is not
+    // a thin roof, then anywhere dry
+    let mut tiers: [Vec<(u32, i32)>; 3] = Default::default();
     for t in ring {
         if inner.contains(&t) || !w.is_loaded(t) {
             continue;
@@ -152,18 +153,14 @@ pub(super) fn spawn_spot_floor(w: &World, origin: u32, floor: i32, min_d: usize,
             && !w.get(t, h + 2).is_solid()
             && !is_fluid(w.get(t, h + 1))
         {
-            let roof = h >= 2 && !w.get(t, h - 1).is_solid();
-            if !roof && (h - floor).abs() <= 2 {
-                ground.push((t, h + 1));
-            } else {
-                fallback.push((t, h + 1));
-            }
+            // a house roof has a room under it, one or a few layers down
+            let open_below = |d: i32| h > d && !w.get(t, h - d).is_solid();
+            let solid = !(1..=3).any(open_below);
+            let tier = if solid && (h - floor).abs() <= 1 { 0 } else if !open_below(1) && (h - floor).abs() <= 2 { 1 } else { 2 };
+            tiers[tier].push((t, h + 1));
         }
     }
-    let cands = if !ground.is_empty() { ground } else { fallback };
-    if cands.is_empty() {
-        return None;
-    }
+    let cands = tiers.into_iter().find(|c| !c.is_empty())?;
     let idx = (crate::noise::splitmix(seed) as usize) % cands.len();
     Some(cands[idx])
 }
@@ -337,7 +334,8 @@ impl Game {
             self.announce("Court lost".to_string());
             return;
         }
-        if self.here() && w.spec().blocks_between(self.player.body.dir, centre) <= 36.0 && !raid.defenders.iter().any(|d| d.is_empty()) {
+        // a Creative player is no target, so it earns nothing either
+        if self.here() && !self.creative && w.spec().blocks_between(self.player.body.dir, centre) <= 36.0 && !raid.defenders.iter().any(|d| d.is_empty()) {
             raid.defenders.push(String::new());
         }
         if let Role::Host(h) = &self.role {
