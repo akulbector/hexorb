@@ -6,7 +6,7 @@
 //! - 0 to 255: blocks, by block id (so block ids must stay below 256);
 //! - 256 to 399: creature, player, armour and projectile parts, from
 //!   `FIGURE_LOOKS`;
-//! - 340 to 363: hexcanvas paints, from `sprites::canvas::PAINT`;
+//! - 340 to 363: hexcanvas paints, from `canvas::PAINT`;
 //! - 400 to 405: companion collars, one per dye colour;
 //! - 406 to 479: shared item icon colours, for loose items;
 //! - 480 to 489: dig damage stages, drawn by their own shader entry point;
@@ -119,61 +119,6 @@ impl Look {
             Pattern::Plant => mix(scale(self.a, speck), scale(self.b, speck), 0.35),
             Pattern::Pane => mix(self.a, self.b, self.c[0] * 4.),
         }
-    }
-
-    /// Pixel (x, y) of an 8 by 8 picture of a side face, row 0 at the top,
-    /// following `block_base` in blocks.wgsl at that size (Molten is still).
-    /// None where a plant leaves the face empty. `seed` varies the speckle.
-    pub fn side_pixel(&self, x: u32, y: u32, seed: u32) -> Option<[f32; 3]> {
-        let n = crate::noise::hash01(x as i64, y as i64, seed as i64, 0x1C0);
-        let scale = |c: [f32; 3], s: f32| [(c[0] * s).min(1.0), (c[1] * s).min(1.0), (c[2] * s).min(1.0)];
-        let speck = self.lo + self.amp * n;
-        let base = scale(self.a, speck);
-        Some(match self.pattern {
-            Pattern::Speckle => base,
-            // a ragged band at the top, as on a grass side
-            Pattern::Capped => {
-                let band = 2 + (crate::noise::hash01(x as i64, 3, seed as i64, 0x1C1) > 0.5) as u32;
-                scale(if y < band { self.b } else { self.c }, speck)
-            }
-            // the grain of a log's side
-            Pattern::Rings => scale(self.a, if (x + (n > 0.7) as u32).is_multiple_of(2) { 0.8 } else { 1.0 }),
-            Pattern::Boards => scale(base, if y % 2 == 1 { 0.8 } else { 1.0 }),
-            Pattern::Bricks => {
-                let joint = if (y / 4).is_multiple_of(2) { 3 } else { 7 };
-                if y % 4 == 3 || x == joint { self.b } else { base }
-            }
-            Pattern::Flecks => {
-                if n > 0.78 {
-                    self.b
-                } else {
-                    base
-                }
-            }
-            Pattern::Molten => {
-                let t = crate::noise::hash01(x as i64 / 2, y as i64 / 2, seed as i64, 0x1C2);
-                let mix = |a: f32, b: f32| a + (b - a) * t;
-                [mix(self.a[0] * 0.5, self.b[0]), mix(self.a[1] * 0.5, self.b[1]), mix(self.a[2] * 0.5, self.b[2])]
-            }
-            // a tuft of stems with tips of the second colour
-            Pattern::Plant => {
-                let height = [0, 5, 3, 7, 6, 3, 5, 0][x as usize];
-                let top = 8 - height;
-                if y < top {
-                    return None;
-                }
-                scale(if y < top + 2 { self.b } else { self.a }, speck)
-            }
-            Pattern::Pane => {
-                let edge = x == 0 || x == 7 || y == 0 || y == 7;
-                let bar = self.c[1] > 0.0 && (x == 3 || x == 4 || y == 3 || y == 4);
-                if edge || bar {
-                    self.b
-                } else {
-                    self.a
-                }
-            }
-        })
     }
 
     /// Average side-face sRGB colour matching `block_base` in `shader.wgsl`,
@@ -418,10 +363,10 @@ impl GpuLook {
 }
 
 /// The look of the first hexcanvas paint; the others follow in the order
-/// of `sprites::canvas::PAINT`.
+/// of `canvas::PAINT`.
 pub const PAINT_BASE: usize = 340;
 
-/// The material of paint `n` of `sprites::canvas::PAINT`.
+/// The material of paint `n` of `canvas::PAINT`.
 pub fn paint_material(n: usize) -> Material {
     (PAINT_BASE + n) as Material
 }
@@ -475,7 +420,7 @@ pub fn palette() -> Vec<GpuLook> {
     for (m, look) in FIGURE_LOOKS {
         p[*m as usize] = GpuLook::of(look);
     }
-    for (slot, &(_, c)) in p[PAINT_BASE..].iter_mut().zip(super::sprites::canvas::PAINT) {
+    for (slot, &c) in p[PAINT_BASE..].iter_mut().zip(super::canvas::PAINT) {
         let rgb = [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0];
         *slot = GpuLook::of(&Look::speckle(rgb, 0.94, 0.08));
     }
@@ -509,32 +454,8 @@ mod tests {
             assert!((FIGURE_MATERIAL_BASE..COLLAR as usize).contains(&m_at) || m_at >= LATE_FIGURE_BASE, "figure look {m} outside its range");
             assert!(FIGURE_LOOKS[..i].iter().all(|(o, _)| o != m), "figure look {m} listed twice");
         }
-        let paints = PAINT_BASE..PAINT_BASE + super::super::sprites::canvas::PAINT.len();
+        let paints = PAINT_BASE..PAINT_BASE + super::super::canvas::PAINT.len();
         assert!(paints.end <= COLLAR as usize && FIGURE_LOOKS.iter().all(|(m, _)| !paints.contains(&(*m as usize))), "paints overlap figure looks");
         assert!(super::super::BLOCKS.len() <= FIGURE_MATERIAL_BASE);
-    }
-
-    #[test]
-    fn icon_pictures_keep_flecks_grain_and_plant_gaps() {
-        let picture = |look: &Look, seed: u32| -> Vec<Option<[f32; 3]>> { (0..64).map(|i| look.side_pixel(i % 8, i / 8, seed)).collect() };
-        let mut seen = Vec::new();
-        for (id, def) in super::super::BLOCKS.iter().enumerate() {
-            let p = picture(&def.look, id as u32);
-            match def.look.pattern {
-                Pattern::Flecks | Pattern::Bricks => assert!(p.contains(&Some(def.look.b)), "{} shows its flecks or mortar", def.name),
-                Pattern::Plant => assert!(p.contains(&None) && p.iter().any(Option::is_some), "{} is a tuft", def.name),
-                Pattern::Rings => {
-                    let shades: std::collections::HashSet<[u32; 3]> = p.iter().flatten().map(|c| c.map(f32::to_bits)).collect();
-                    assert!(shades.len() > 1, "{} shows its grain", def.name);
-                }
-                _ => {}
-            }
-            if def.look != Look::flat([1.0, 0.0, 1.0]) {
-                seen.push((def.look, p));
-            }
-        }
-        for (i, (look, p)) in seen.iter().enumerate() {
-            assert!(seen[..i].iter().all(|(l, q)| l == look || q != p), "two different looks give one picture");
-        }
     }
 }

@@ -12,7 +12,12 @@
 //! points at wells, courts and marker posts, never at the spawn point.
 //! Where there is no sun or no spawn point, both spin.
 use super::*;
-use crate::defs::{icons, realms::RealmId, sprites as sp};
+use crate::defs::{icons, realms::RealmId};
+
+const DAYWHEEL_SUN: [f32; 3] = [1.0, 0xe0 as f32 / 255.0, 0x40 as f32 / 255.0];
+const DAYWHEEL_MOON: [f32; 3] = [0xe8 as f32 / 255.0, 0xe8 as f32 / 255.0, 0xf0 as f32 / 255.0];
+const NEEDLE_TIP: [f32; 3] = [0xe0 as f32 / 255.0, 0x30 as f32 / 255.0, 0x30 as f32 / 255.0];
+const NEEDLE_TAIL: [f32; 3] = [0x30 as f32 / 255.0, 0x34 as f32 / 255.0, 0x3c as f32 / 255.0];
 
 /// Turns a second of a dial that has nothing to show.
 const SPIN: f32 = 1.5;
@@ -60,10 +65,8 @@ fn put(p: &mut icons::Pixels, x: f32, y: f32, c: [f32; 3]) {
 
 /// The daywheel face with the sun and moon at `turns`.
 pub(super) fn daywheel_pixels(turns: [f32; 2]) -> icons::Pixels {
-    let face = sp::drawn(&sp::DAYWHEEL_FACE, sp::DAYWHEEL_PAL);
-    let mut p = icons::sprite_pixels(&face);
-    for (turn, ch) in [(turns[1], 'm'), (turns[0], 'y')] {
-        let c = face.colour(ch).unwrap_or([1.0; 3]);
+    let mut p = *icons::daywheel_face();
+    for (turn, c) in [(turns[1], DAYWHEEL_MOON), (turns[0], DAYWHEEL_SUN)] {
         let (x, y) = at(turn, ORBIT);
         for (dx, dy) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
             put(&mut p, x + dx, y + dy, c);
@@ -74,9 +77,8 @@ pub(super) fn daywheel_pixels(turns: [f32; 2]) -> icons::Pixels {
 
 /// The homeneedle face with its needle at `turn`.
 pub(super) fn homeneedle_pixels(turn: f32) -> icons::Pixels {
-    let face = sp::drawn(&sp::HOMENEEDLE_FACE, sp::HOMENEEDLE_PAL);
-    let mut p = icons::sprite_pixels(&face);
-    let (tip, tail) = (face.colour('r').unwrap_or([1.0, 0.0, 0.0]), face.colour('d').unwrap_or([0.0; 3]));
+    let mut p = *icons::homeneedle_face();
+    let (tip, tail) = (NEEDLE_TIP, NEEDLE_TAIL);
     let side = turn + 0.25;
     for i in 0..=36 {
         let r = NEEDLE * (i as f32 / 18.0 - 1.0);
@@ -145,7 +147,7 @@ mod tests {
         g.time = noon;
         assert!(!g.is_night());
         let p = daywheel_pixels(g.dial_turns(craft::DAYWHEEL).unwrap());
-        let sun = sp::drawn(&sp::DAYWHEEL_FACE, sp::DAYWHEEL_PAL).colour('y');
+        let sun = Some(DAYWHEEL_SUN);
         let rows: Vec<usize> = (0..16).filter(|&y| p[y].contains(&sun)).collect();
         assert!(!rows.is_empty() && rows.iter().all(|&y| y < 8), "the sun is drawn in the sky at noon");
         g.time = noon + DAY_LENGTH * 0.5;
@@ -172,7 +174,7 @@ mod tests {
         // pointing right, the red tip is drawn right of centre
         g.spawn.0 = near(right);
         let p = homeneedle_pixels(g.dial_turns(craft::HOMENEEDLE).unwrap()[0]);
-        let red = sp::drawn(&sp::HOMENEEDLE_FACE, sp::HOMENEEDLE_PAL).colour('r');
+        let red = Some(NEEDLE_TIP);
         let xs: Vec<usize> = (0..16).flat_map(|y| (0..16).filter(move |&x| p[y][x] == red)).collect();
         assert!(xs.iter().all(|&x| x >= 7) && xs.iter().any(|&x| x >= 11), "the red tip is on the right");
         // turning round turns the needle with you

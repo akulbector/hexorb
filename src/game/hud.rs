@@ -1,10 +1,10 @@
 use super::*;
-use crate::defs::{icons, sprites};
+use crate::defs::icons;
 
 /// A 16 by 16 picture filling the square at (x, y) of side `size`. Each
 /// row is drawn as runs of one colour.
 pub(super) fn draw_pixels(hud: &mut Hud, x: f32, y: f32, size: f32, pixels: &icons::Pixels) {
-    let u = size / sprites::SIZE as f32;
+    let u = size / icons::SIZE as f32;
     for (row, line) in pixels.iter().enumerate() {
         let mut col = 0;
         while col < line.len() {
@@ -53,11 +53,6 @@ pub(super) fn diamond(hud: &mut Hud, x: f32, y: f32, r: f32, col: [f32; 4]) {
         let bottom = y + r - (j + 1) as f32 * h;
         hud.rect(x - half, bottom, x + half, bottom + h, col);
     }
-}
-
-/// Sprite `s` filling the square at (x, y) of side `size`.
-pub(super) fn draw_sprite(hud: &mut Hud, x: f32, y: f32, size: f32, s: &sprites::Sprite) {
-    draw_pixels(hud, x, y, size, &icons::sprite_pixels(s));
 }
 
 impl Game {

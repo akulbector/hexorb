@@ -149,8 +149,6 @@ pub struct BlockDef {
     pub scalds: f32,
     /// the item that lights this block and the block it becomes when lit
     pub kindle: Option<(Item, Block)>,
-    /// the inventory icon shows a dark opening with a fire of this colour
-    pub icon_fire: Option<[f32; 3]>,
     /// storage slots when opened as a container (0 for non-containers)
     pub storage: u8,
     pub books_only: bool,
@@ -254,7 +252,6 @@ const SOLID: BlockDef = BlockDef {
     fixture: None,
     scalds: 0.0,
     kindle: None,
-    icon_fire: None,
     storage: 0,
     books_only: false,
     climb: None,

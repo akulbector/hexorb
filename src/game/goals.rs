@@ -412,7 +412,7 @@ impl Game {
 fn draw_goal_picture(hud: &mut Hud, x: f32, y: f32, size: f32, goal: &gd::GoalDef) {
     Game::draw_item_icon(hud, x, y, size, goal.icon);
     if let Some(sign) = gd::sign(goal.id) {
-        super::hud::draw_sprite(hud, x + size * 0.5, y + size * 0.5, size * 0.62, &sign);
+        super::hud::draw_pixels(hud, x + size * 0.5, y + size * 0.5, size * 0.62, sign.pixels());
     }
 }
 

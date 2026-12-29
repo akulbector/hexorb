@@ -14,25 +14,6 @@ const ROWS:[(Option<Item>,&str,u64);8]=[
     (Some(craft::FIN),"Fishing catches",1),
 ];
 
-const DEATH_SKULL: crate::defs::sprites::Grid = [
-    "................",
-    ".....kkkkkk.....",
-    "...kkwwwwwwkk...",
-    "..kwwwwwwwwwwk..",
-    "..kwwwwwwwwwwk..",
-    "..kwwkkwwkkwwk..",
-    "..kwwkkwwkkwwk..",
-    "..kwwwwwwwwwwk..",
-    "...kwwwkkwwwk...",
-    "....kwwwwwwk....",
-    "....kwkwkwkk....",
-    "....kwkwkwkk....",
-    ".....kkkkkk.....",
-    "................",
-    "................",
-    "................",
-];
-
 #[derive(Default)]
 pub(super) struct Book {
     pub rows:BTreeMap<String,[u64;8]>,
@@ -97,10 +78,7 @@ impl Book {
             hud.rect(x,y,x+4.*d,y+0.94*d,[0.11,0.17,0.24,1.]);
             match item {
                 Some(it) => Game::draw_item_icon(hud,x+0.1*d,y+0.07*d,0.8*d,it),
-                None => {
-                    let s = crate::defs::sprites::drawn(&DEATH_SKULL, &[]);
-                    super::hud::draw_sprite(hud,x+0.1*d,y+0.07*d,0.8*d,&s);
-                }
+                None => super::hud::draw_pixels(hud,x+0.1*d,y+0.07*d,0.8*d,crate::defs::icons::death_skull()),
             }
             hud.hover(x+0.5*d,y+0.47*d,d*0.49,name);
             let label=(values[i]/scale).to_string();

@@ -714,6 +714,11 @@ pub(crate) fn run() {
             std::process::exit(2);
         }
     };
+    crate::defs::assets::init(cli.assets.as_deref());
+    if let Err(e) = crate::defs::check_tables().and_then(|()| crate::particles::check_table()) {
+        eprintln!("Error in the block or item tables: {e}");
+        std::process::exit(1);
+    }
     if cli.icon_sheet {
         if let Err(e) = crate::game::icon_sheet::write_all() {
             eprintln!("Could not write the icon sheet: {e}");

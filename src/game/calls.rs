@@ -65,8 +65,8 @@ pub(super) fn picture(hud: &mut Hud, x: f32, y: f32, size: f32, kind: Kind) {
     let (cx, cy) = (x + size * 0.5, y + size * 0.5);
     hud.hex(cx, cy, size * 0.50, [0.36, 0.39, 0.44, 1.]);
     hud.hex(cx, cy, size * 0.46, [0.17, 0.19, 0.23, 1.]);
-    if let Some(face) = crate::defs::sprites::portraits::portrait(kind) {
-        super::hud::draw_sprite(hud, x, y, size, &face);
+    if let Some(face) = crate::defs::portraits::portrait(kind) {
+        super::hud::draw_pixels(hud, x, y, size, face);
         return;
     }
     let mut faces = [(0.0, [0.0; 4], [0.0; 4]); PICTURE_FACES];
@@ -203,7 +203,10 @@ mod tests {
         let mut hud = Hud::from_buf(Vec::new(), 800., 600.);
         picture(&mut hud, 0., 0., 48., Kind::CordSpinner);
         let rose = figure_colour(crate::defs::looks::ROSE);
-        assert!(hud.v.iter().any(|v| v.color[..3] == rose), "the cord spinner wears rose");
+        assert!(
+            hud.v.iter().any(|v| (0..3).all(|i| (v.color[i] - rose[i]).abs() < 0.01)),
+            "the cord spinner wears rose"
+        );
     }
 
     #[test]
@@ -213,7 +216,6 @@ mod tests {
         let t = g.realm.world.grid.locate(g.ahead(2.5, 0.));
         g.target = Some(((t,50),Some((t,51))));
         for &kind in Kind::ALL {
-            if let Some(sprite) = crate::defs::sprites::portraits::portrait(kind) { sprite.check().unwrap(); }
             let i = craft::ITEMS.iter().position(|d| d.summons == Some(kind)).unwrap();
             g.inv.stock(0, Item(i as u16));
             g.creative = false;

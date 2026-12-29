@@ -20,6 +20,8 @@ pub(super) struct Cli {
     pub(super) icon_sheet: bool,
     /// render every music piece and ambience as WAV files into this directory and exit
     pub(super) render_audio: Option<std::path::PathBuf>,
+    /// load replacement PNG pictures from this directory instead of the embedded ones
+    pub(super) assets: Option<std::path::PathBuf>,
     /// write per-frame timing samples to this CSV file and print a summary on exit
     pub(super) frame_log: Option<std::path::PathBuf>,
     pub(super) uncapped: bool,
@@ -51,6 +53,7 @@ impl Cli {
             quake_smoke: false,
             icon_sheet: false,
             render_audio: None,
+            assets: None,
             frame_log: None,
             uncapped: false,
             window: false,
@@ -80,6 +83,7 @@ impl Cli {
                 "--smoke-quake" => (c.smoke, c.realm_smoke, c.quake_smoke) = (true, true, true),
                 "--icon-sheet" => c.icon_sheet = true,
                 "--render-audio" => c.render_audio = Some(std::path::PathBuf::from(value()?)),
+                "--assets" => c.assets = Some(std::path::PathBuf::from(value()?)),
                 "--frame-log" => c.frame_log = Some(std::path::PathBuf::from(value()?)),
                 "--uncapped" => c.uncapped = true,
                 "--window" => c.window = true,
@@ -155,7 +159,7 @@ impl Cli {
                 "--help" | "-h" => {
                     println!("hexorb [--world NAME [--mode survival|creative] [--size SIZE] [--seed N]] [--view-distance DIST] [--host [--port N] [--pvp]] [--join ADDRESS[:PORT]] [--name NAME]");
                     println!("       sizes: {}; view distances: {}", size_names(), view_distance_names());
-                    println!("       --preset default|fast --shadows off|low|high --water simple|full --atmosphere simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100");
+                    println!("       --preset default|fast --shadows off|low|high --water simple|full --atmosphere simple|full --clouds on|off --particles off|low|full --view-bob on|off --fov 60..100 --assets DIR");
                     println!("       hexorb --smoke-test | --smoke-test-net | --smoke-realm | --smoke-quake | --icon-sheet | --render-audio DIR | --frame-log FILE");
                     std::process::exit(0);
                 }
@@ -257,7 +261,8 @@ mod tests {
         assert_eq!(parse_toggle("--clouds", "off"), Ok(false));
         assert_eq!(parse_toggle("--clouds", "on"), Ok(true));
         assert!(parse_toggle("--clouds", "maybe").is_err());
-        let fl = Cli::parse_args(&["--frame-log".into(), "frames.csv".into()]).unwrap();
+        let fl = Cli::parse_args(&["--frame-log".into(), "frames.csv".into(), "--assets".into(), "my_assets".into()]).unwrap();
         assert_eq!(fl.frame_log, Some(std::path::PathBuf::from("frames.csv")));
+        assert_eq!(fl.assets, Some(std::path::PathBuf::from("my_assets")));
     }
 }

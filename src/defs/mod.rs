@@ -37,9 +37,11 @@ macro_rules! ensure {
     };
 }
 
+pub mod assets;
 pub mod biomes;
 pub mod realms;
 pub mod blocks;
+pub mod canvas;
 pub mod combat;
 pub mod creatures;
 pub mod goals;
@@ -49,9 +51,10 @@ pub mod items;
 pub mod looks;
 pub mod loot;
 pub mod ores;
+pub mod portraits;
 pub mod recipes;
 pub mod shots;
-pub mod sprites;
+pub mod signs;
 pub mod tutorial;
 
 pub use blocks::*;
@@ -63,6 +66,9 @@ pub fn check_tables() -> Result<(), String> {
     blocks::check()?;
     items::check()?;
     icons::check()?;
+    portraits::check()?;
+    signs::check()?;
+    canvas::check()?;
     biomes::check()?;
     ores::check()?;
     creatures::check()?;

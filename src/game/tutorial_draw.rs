@@ -205,7 +205,7 @@ impl Game {
         hud.rect(px0, py0, px0 + size, py0 + size, [0.08, 0.09, 0.13, 1.0]);
         match card.picture {
             Picture::Item(item) => Self::draw_item_icon(hud, px0 + 4. * s, py0 + 4. * s, size - 8. * s, item),
-            Picture::Sign(sprite) => hud::draw_sprite(hud, px0 + 4. * s, py0 + 4. * s, size - 8. * s, &sprite),
+            Picture::Sign(sign) => hud::draw_pixels(hud, px0 + 4. * s, py0 + 4. * s, size - 8. * s, sign.pixels()),
         }
         if done {
             draw_tick(hud, px0 + size * 0.45, py0 + size * 0.45, size * 0.6);

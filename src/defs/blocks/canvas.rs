@@ -1,7 +1,7 @@
 //! Hexcanvases: pictures that hang flat on a wall, one cell tall or two.
 //! The state holds the wall side (1 to 6, as for a frame), which of the
 //! four pictures of its size it shows, and for a tall one whether the
-//! cell is the upper half. The pictures are in `defs::sprites::canvas`.
+//! cell is the upper half. The pictures are in `defs::canvas`.
 use super::*;
 
 /// Pictures of each size.

@@ -3,7 +3,7 @@
 //! its item or callstone icon, with a small sign in the corner when the
 //! goal is an action such as a fight, a trade or entering a place.
 use super::items::{self, tonics, Item};
-use super::sprites::{Sprite, signs};
+use super::signs::{self, Sign};
 use crate::effects::Effect;
 
 pub const COLS: usize = 8;
@@ -122,7 +122,7 @@ pub const GOALS: [GoalDef; 40] = [
 
 /// The small sign drawn in the corner of goal `id` when its picture shows
 /// a thing and the goal is to do something with it.
-pub fn sign(id: u8) -> Option<Sprite> {
+pub fn sign(id: u8) -> Option<Sign> {
     Some(match id {
         FACET_IMPRINT => signs::SPARK,
         SAIL_RAFT | RIDE_CART | GLIDE_WING => signs::GO,

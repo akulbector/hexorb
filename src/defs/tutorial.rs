@@ -7,7 +7,7 @@ use super::blocks::{self, Block, ToolClass};
 use super::creatures::Kind;
 use super::goals;
 use super::items::{self, Item};
-use super::sprites::{signs, Sprite};
+use super::signs::{self, Sign};
 
 /// A key or mouse button drawn as a key cap beside a step's line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub enum Cap {
 #[derive(Clone, Copy, Debug)]
 pub enum Picture {
     Item(Item),
-    Sign(Sprite),
+    Sign(Sign),
 }
 
 /// Blocks a step or hint looks for near the player.

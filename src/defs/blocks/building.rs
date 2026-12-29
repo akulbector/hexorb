@@ -43,7 +43,6 @@ pub(super) const ROW_FURNACE: BlockDef = BlockDef {
     drop: Some(items::FURNACE),
     look: Look::speckle([0.40, 0.40, 0.44], 0.85, 0.25).with(Pattern::Bricks, [0.75, 0.35, 0.12], [0.0; 3]),
     colour: [0.42, 0.40, 0.42],
-    icon_fire: Some([1.0, 0.55, 0.15]),
     sound: Sound::Stone,
     ..SOLID
 };
@@ -341,7 +340,7 @@ pub(super) const ROW_STEEPER: BlockDef = BlockDef {
     light: 6, sound: Sound::Stone, colour: [0.26, 0.52, 0.47],
     look: Look::speckle([0.18, 0.38, 0.34], 0.78, 0.28)
         .with(Pattern::Capped, [0.88, 0.48, 0.22], [0.42, 0.23, 0.12]),
-    icon_fire: Some([0.2, 1., 0.85]), ..SOLID
+    ..SOLID
 };
 
 pub(super) const ROW_SHELF: BlockDef = BlockDef {

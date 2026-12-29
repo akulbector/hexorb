@@ -5,7 +5,7 @@
 use super::*;
 use crate::defs::blocks::{canvas_picture, canvas_side, canvas_upper};
 use crate::defs::looks::paint_material;
-use crate::defs::sprites::canvas::{paint, picture, SHORT, WIDTH};
+use crate::defs::canvas::{picture, SHORT, WIDTH};
 
 /// Share of the wall face's width that the picture covers.
 const COVER: f32 = 0.9;
@@ -37,18 +37,17 @@ pub(super) fn emit(c: &CellMeshCtx<'_>, state: u8, out: &mut Vec<Vertex>) {
     let back_mid = board.mid + up * (0.5 * (back_top + back_bottom));
     push_cube(out, back_mid, [right * (0.5 * face * COVER + px), up * (0.5 * (back_top - back_bottom)), front * (0.012 * s)], c.m);
     for (y, row) in shown.iter().enumerate() {
-        let chars: Vec<char> = row.chars().collect();
         let row_mid = top - px * (y as f32 + 0.5);
         let mut x = 0;
-        while x < chars.len() {
+        while x < row.len() {
             let mut end = x + 1;
-            while end < chars.len() && chars[end] == chars[x] {
+            while end < row.len() && row[end] == row[x] {
                 end += 1;
             }
-            let Some(colour) = paint(chars[x]) else { x = end; continue };
+            let Some(colour) = row[x] else { x = end; continue };
             let across = px * (0.5 * (x + end) as f32 - 0.5 * WIDTH as f32);
             let at = board.mid + right * across + up * row_mid + front * (0.016 * s);
-            push_cube(out, at, [right * (0.5 * px * (end - x) as f32), up * (0.5 * px), front * (0.004 * s)], paint_material(colour));
+            push_cube(out, at, [right * (0.5 * px * (end - x) as f32), up * (0.5 * px), front * (0.004 * s)], paint_material(colour as usize));
             x = end;
         }
     }

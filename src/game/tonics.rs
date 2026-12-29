@@ -77,9 +77,7 @@ impl Game {
     }
 
     pub(super) fn effect_symbol(hud: &mut Hud, x: f32, y: f32, size: f32, kind: crate::effects::Effect) {
-        let mut pixels = [[None; 16]; 16];
-        crate::defs::sprites::effects::badge(kind, &mut pixels, 2);
-        super::hud::draw_pixels(hud, x, y, size, &pixels);
+        super::hud::draw_pixels(hud, x, y, size, crate::defs::icons::effect_pixels(kind));
     }
 
     pub(super) fn draw_effects(&self, hud: &mut Hud) {
