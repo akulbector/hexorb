@@ -75,3 +75,28 @@ const PETAL_DUST_GRID: Grid = [
     "................",
 ];
 pub const PETAL_DUST: Sprite = drawn(&PETAL_DUST_GRID, PETAL_PAL);
+
+const PLUME_PAL: &Palette = &[
+    ('v', 0xa57aff), ('V', 0x6a42c8), ('n', 0x3a2474), ('s', 0xfff2a8),
+];
+
+/// An upright violet feather with star specks, from a veilhook.
+const NIGHT_PLUME_GRID: Grid = [
+    ".........kk.....",
+    "........kvvk....",
+    ".......kvvVk....",
+    "......kvvwVVk...",
+    ".....kvvvwVVnk..",
+    "....kvsvwVVVnk..",
+    "...kvvvvwVVsnk..",
+    "..kvvvvkwVVVnk..",
+    "..kvvvk.wVVnnk..",
+    "...kvvvvwVVnk...",
+    "....kvvvwVnnk...",
+    "...kvvkkwkVnk...",
+    "..kvk..kwk.kk...",
+    "........w.......",
+    ".......kwk......",
+    "........k.......",
+];
+pub const NIGHT_PLUME: Sprite = drawn(&NIGHT_PLUME_GRID, PLUME_PAL);

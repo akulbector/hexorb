@@ -415,4 +415,18 @@ mod tests {
         }
         assert!(draws_as_column(blocks::STONE_SLAB));
     }
+
+    #[test]
+    fn small_goods_and_realm_lights_differ_in_shape_as_well_as_colour() {
+        let items = [
+            items::REED_JELLY, items::WICK_DROP, items::PETAL_DUST, items::WATER, items::SKYQUILL, items::NIGHT_PLUME,
+            items::CHOIR_CRYSTAL, items::PLACE_WELL_LIGHT, items::PLACE_GATE_LIGHT, items::PLACE_HOME_LIGHT,
+        ];
+        let shape = |item: Item| pixels(item).unwrap().map(|row| row.map(|c| c.is_some()));
+        for (i, &a) in items.iter().enumerate() {
+            for &b in &items[..i] {
+                assert_ne!(shape(a), shape(b), "{} and {} have the same shape", a.name(), b.name());
+            }
+        }
+    }
 }

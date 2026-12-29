@@ -65,23 +65,24 @@ const LANTERN_VINE_GRID: Grid = [
 ];
 pub const LANTERN_VINE: Sprite = drawn(&LANTERN_VINE_GRID, PAL);
 
+/// A cluster of singing crystals on a rock, with a note above them.
 const CHOIR_CRYSTAL_GRID: Grid = [
+    "............y...",
+    ".......k....yy..",
+    "......kwk...y.y.",
+    ".....kwVVk..y...",
+    ".....kwVvkyyy...",
+    ".....kwVvkyy....",
+    ".....kwVvk......",
+    "..k..kwbVvk.....",
+    ".kwk.kwbVvk.k...",
+    ".kwVkkwbVvkkVk..",
+    ".kwVvkwbVvkwVvk.",
+    ".kwbvkwbVvkwbvk.",
+    "..kbvkwbVvkwbvk.",
+    ".kssSSSssSSSssk.",
+    "..kkkkkkkkkkkk..",
     "................",
-    ".......w........",
-    "......wVV.......",
-    ".....wVVVv......",
-    ".....wVVVv......",
-    "....wVVVVvv.....",
-    "....wVbVVvv.....",
-    "....wVbVVvv.....",
-    "....wVbVVvv.....",
-    "....wVbVVvv.....",
-    "....wVbVVvv.....",
-    "....wVbVVvv.....",
-    ".....VbVVvv.....",
-    ".....bVVvv......",
-    "......bVvv......",
-    ".......v........",
 ];
 pub const CHOIR_CRYSTAL: Sprite = drawn(&CHOIR_CRYSTAL_GRID, PAL);
 

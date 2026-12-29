@@ -218,3 +218,46 @@ pub const METAL_BLOCK: Grid = [
     ".kkkkkkkkkkkkkk.",
     "................",
 ];
+
+/// Stone colours of the realm light pictures, which draw their glow in their tint.
+pub const LIGHT_PAL: &Palette = &[('g', 0x9aa0aa), ('G', 0x5c616b)];
+
+/// Well light: an arrow of light pointing down into a glowing well.
+pub const WELL_LIGHT: Grid = [
+    "......kkkk......",
+    "......k43k......",
+    "......k43k......",
+    "......k43k......",
+    "...kkkk43kkkk...",
+    "....k444333k....",
+    ".....k4433k.....",
+    "......k43k......",
+    ".......kk.......",
+    "..kkkkkkkkkkkk..",
+    ".kggggggggggggk.",
+    ".kgk22333322kgk.",
+    ".kgk23344332kgk.",
+    ".kGGGGGGGGGGGGk.",
+    "..kGgGgGgGgGgk..",
+    "...kkkkkkkkkk...",
+];
+
+/// Gate light: a stone arch filled with light.
+pub const GATE_LIGHT: Grid = [
+    "................",
+    ".....kkkkkk.....",
+    "...kkggggggkk...",
+    "..kggk3333kggk..",
+    "..kgk344443kgk..",
+    ".kgk34444443kgk.",
+    ".kgk3444w443kgk.",
+    ".kgk344www43kgk.",
+    ".kgk3444w443kgk.",
+    ".kgk33444433kgk.",
+    ".kgk23333332kgk.",
+    ".kgk22333322kgk.",
+    ".kgk22222222kgk.",
+    "kGGGGGGGGGGGGGGk",
+    "kkkkkkkkkkkkkkkk",
+    "................",
+];

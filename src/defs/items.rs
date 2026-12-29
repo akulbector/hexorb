@@ -453,7 +453,7 @@ items! {
     180 PLACE_EMBER_MOSS pictured(builder(Group::Realm, block_item("Ember moss", blocks::EMBER_MOSS)), sp::drawn(&sp::MOSS, sp::MOSS_PAL));
     181 PLACE_ASH_REED pictured(builder(Group::Realm, block_item("Ash reed", blocks::ASH_REED)), sp::drawn(&sp::ASH_REED, sp::ASH_REED_PAL));
     182 PLACE_SCALD_VENT pictured(builder(Group::Realm, block_item("Scald vent", blocks::SCALD_VENT)), sp::drawn(&sp::SCALD_VENT, sp::SCALD_VENT_PAL));
-    183 PLACE_WELL_LIGHT pictured(builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT)), sp::tinted(&sp::GLOW, blocks::WELL_GLOW));
+    183 PLACE_WELL_LIGHT pictured(builder(Group::Realm, block_item("Well light", blocks::WELL_LIGHT)), sp::sprite(&sp::WELL_LIGHT, sp::LIGHT_PAL, blocks::WELL_GLOW));
     184 PLACE_BRAZIER pictured(builder(Group::Realm, block_item("Brazier", blocks::BRAZIER)), sp::drawn(&sp::BRAZIER_COLD, sp::BRAZIER_PAL));
     185 PLACE_BRAZIER_LIT pictured(builder(Group::Realm, block_item("Lit brazier", blocks::BRAZIER_LIT)), sp::sprite(&sp::BRAZIER_FIRE, sp::BRAZIER_PAL, [1.0, 0.55, 0.15]));
     186 PLACE_BRAZIER_KINDLED pictured(builder(Group::Realm, block_item("Kindled brazier", blocks::BRAZIER_KINDLED)), sp::sprite(&sp::BRAZIER_FIRE, sp::BRAZIER_PAL, [1.0, 0.88, 0.5]));
@@ -586,7 +586,7 @@ items! {
     275 PLACE_SKYQUILL_ORE builder(Group::Realm, block_item("Skyquill ore", blocks::SKYQUILL_ORE));
     276 PLACE_GATE_STONE builder(Group::Realm, block_item("Gate stone", blocks::GATE_STONE));
     277 PLACE_GATE_SOCKET builder(Group::Realm, block_item("Empty socket", blocks::GATE_SOCKET));
-    278 PLACE_GATE_LIGHT pictured(builder(Group::Realm, block_item("Gate light", blocks::GATE_LIGHT)), sp::tinted(&sp::GLOW, blocks::GATE_GLOW));
+    278 PLACE_GATE_LIGHT pictured(builder(Group::Realm, block_item("Gate light", blocks::GATE_LIGHT)), sp::sprite(&sp::GATE_LIGHT, sp::LIGHT_PAL, blocks::GATE_GLOW));
     279 PLACE_HOME_LIGHT pictured(builder(Group::Realm, block_item("Homeward light", blocks::HOME_LIGHT)), sp::tinted(&sp::GLOW, blocks::HOME_GLOW));
     280 PLACE_TETHER_STONE builder(Group::Realm, block_item("Tether stone", blocks::TETHER_STONE));
     281 PLACE_HEART_ALTAR builder(Group::Realm, block_item("Heart altar", blocks::HEART_ALTAR));
@@ -751,7 +751,7 @@ items! {
     502 CALL_REEDFROG call("Reedfrog callstone", Kind::Reedfrog);
     503 CALL_WICKFLY call("Wickfly callstone", Kind::Wickfly);
     504 CALL_PETALWING call("Petalwing callstone", Kind::Petalwing);
-    505 NIGHT_PLUME wildlife::part("Night plume", &sp::QUILL, [0.6,0.4,1.]);
+    505 NIGHT_PLUME wildlife::drawn_part("Night plume", sp::wild::NIGHT_PLUME, [0.6,0.4,1.]);
     506 CLASP_THREAD wildlife::part("Clasp thread", &sp::SPOOL, [0.73,0.86,0.74]);
     507 OCHRE_SCALE wildlife::part("Ochre scale", &sp::SCALE, [1.,0.56,0.19]);
     508 PIT_TOOTH wildlife::part("Pit tooth", &sp::TOOTH, [0.97,0.9,0.68]);
