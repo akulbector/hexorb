@@ -2,6 +2,8 @@
 use super::{Grid, Palette};
 pub const BED_PAL: &Palette = &[('r', 0xc83030), ('R', 0x8a1e1e), ('w', 0xf0ece0)];
 pub const DOOR_PAL: &Palette = &[('a', 0x6a3010), ('b', 0xb05a20), ('c', 0xe07a30), ('g', 0xf0c040)];
+/// The fold door drawn in dark stone with a brass lock plate, for the vault shutter.
+pub const VAULT_DOOR_PAL: &Palette = &[('a', 0x3a3630), ('b', 0x6c6658), ('c', 0x8e8674), ('g', 0xd8b048)];
 pub const HATCH_PAL: &Palette = &[('a', 0x5a3818), ('b', 0xa47040), ('c', 0xc48a50), ('d', 0x3f2610), ('m', 0x9aa0a8), ('n', 0x4a4c54)];
 pub const ROPE_PAL: &Palette = &[('a', 0x7a6440), ('b', 0xb8a274), ('c', 0x6a6a72)];
 pub const FENCE_PAL: &Palette = &[('c', 0xa8683a), ('b', 0x6a3e1c), ('g', 0xd89450), ('m', 0x6a6a72)];

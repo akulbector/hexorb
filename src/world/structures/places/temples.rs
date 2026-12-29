@@ -1,4 +1,6 @@
-//! Generated trap temples (generator v17+):
+//! Generated trap temples (generator v17+; from v19 their doors are wide
+//! enough to walk through, a trench leads to each from open ground, and
+//! only the Moss Vault's lever lock opens its vault):
 //! - Sun Crypt (`PlaceKind::DuneTemple`) in Sun Dunes: pressure-plate arrow
 //!   dropper corridor + pressure-plate pit hatch over limestone fangs guarding
 //!   two vault crates.
@@ -71,15 +73,42 @@ impl PlaceBuilder<'_> {
         self.out.loot_crates.push((t, k, LootTable::TrapArrows));
     }
 
+    /// The surface height of the column at `at`, if it is in this region.
+    fn top_at(&mut self, at: Hex) -> Option<i32> {
+        let col = self.column(at)?;
+        col.iter().rposition(|v| v.block().is_solid()).map(|k| k as i32)
+    }
+
+    /// A path two tiles wide from the door at `(4, 0)` out along the row,
+    /// floored at layer `k`, cut through rises and filled over dips until
+    /// the ground outside is within one step of it.
+    fn approach(&mut self, k: i32, top: Block, fill: Block) {
+        for q in 5..=10 {
+            let row = [(q, 0), (q, -1)];
+            let off_level = row.iter().any(|&p| self.top_at(p).is_some_and(|h| (h - k).abs() > 1));
+            for p in row {
+                self.level(p, k, top, fill);
+            }
+            if !off_level {
+                break;
+            }
+        }
+    }
+
     /// Stepped sandstone crypt in Sun Dunes with an arrow-dropper corridor
     /// and a hatch pit trap guarding two sanctum crates.
     pub(super) fn build_dune_temple(&mut self) {
         let k = self.ps.site.floor;
-        // Solid sandstone base terrace (`disk(4)`).
+        let wide = self.ctx.gen_version >= 19;
+        if wide {
+            self.approach(k, SANDSTONE, SANDSTONE);
+        }
+        // Solid sandstone base terrace (`disk(4)`), with no posts in front of the door.
         for p in disk(4) {
             self.level(p, k, SANDSTONE, SANDSTONE);
             let d = hex_dist(p);
-            if d == 4 && (p.0.abs() == 4 || p.1.abs() == 4) {
+            let front = wide && p.0 == 4 && p.1 >= -1;
+            if d == 4 && (p.0.abs() == 4 || p.1.abs() == 4) && !front {
                 self.put(p, k + 1, SANDSTONE);
                 self.put(p, k + 2, SUN_TILE);
             }
@@ -104,9 +133,14 @@ impl PlaceBuilder<'_> {
                 self.put(p, k + 6, if d == 0 { SUN_TILE } else { SANDSTONE });
             }
         }
-        // Open doorway on `(3, 0)` facing outward, flanked by lanterns.
-        self.put((3, 0), k + 1, AIR);
-        self.put((3, 0), k + 2, AIR);
+        // Open doorway on `(3, 0)` facing outward, flanked by lanterns. The
+        // wall at `(2, 1)` is open too: between `(3, 0)` and `(2, 0)` a hex
+        // edge alone is narrower than a player.
+        let door: &[Hex] = if wide { &[(3, 0), (2, 1)] } else { &[(3, 0)] };
+        for &p in door {
+            self.put(p, k + 1, AIR);
+            self.put(p, k + 2, AIR);
+        }
         self.put((3, -1), k + 3, LANTERN);
         self.put((2, 1), k + 3, LANTERN);
 
@@ -141,6 +175,10 @@ impl PlaceBuilder<'_> {
     /// three-lever combination lock guarding two loot crates.
     pub(super) fn build_moss_temple(&mut self) {
         let k = self.ps.site.floor;
+        let wide = self.ctx.gen_version >= 19;
+        if wide {
+            self.approach(k, STONE, STONE);
+        }
         // Solid stone foundation across `disk(4)` so the concealed logic duct sits on stone.
         for p in disk(4) {
             self.level(p, k, STONE, STONE);
@@ -166,21 +204,28 @@ impl PlaceBuilder<'_> {
             (1, 1), (0, 1), (-1, 1),
             (0, -1), (0, -2),
         ];
-        for &p in CHAMBER {
+        // From v19 the entry is two tiles wide up to the plate, since a
+        // hex edge alone between two walls is narrower than a player.
+        let entry: &[Hex] = if wide { &[(3, 1), (2, 1)] } else { &[] };
+        for &p in CHAMBER.iter().chain(entry) {
             self.put(p, k + 1, AIR);
             self.put(p, k + 2, AIR);
         }
         // Vault room behind `MOSS_SHUTTER` (`(-2, 0)`): holds two loot crates.
+        // From v19 it is one layer high, lit from its ceiling, so the crates
+        // cannot be reached over the closed shutter.
         for p in [(-3, 0), (-3, 1)] {
             self.put(p, k + 1, AIR);
-            self.put(p, k + 2, AIR);
+            self.put(p, k + 2, if wide { STONE } else { AIR });
         }
-        self.put((-3, 0), k + 3, LAMP);
+        self.put((-3, 0), if wide { k + 2 } else { k + 3 }, LAMP);
         self.put_crate((-3, 0), k + 1);
         self.put_crate((-3, 1), k + 1);
 
         // Vault shutter at `(-2, 0)` with solid ceiling at `k+3` (blocks passage until opened).
-        self.put_voxel(MOSS_SHUTTER, k + 1, Voxel::new(SHUTTER, 0));
+        // From v19 it opens only by signal, not by hand.
+        let shutter = if wide { VAULT_SHUTTER } else { SHUTTER };
+        self.put_voxel(MOSS_SHUTTER, k + 1, Voxel::new(shutter, 0));
         self.put(MOSS_SHUTTER, k + 2, AIR);
 
         // Trap 1: entry pressure plate -> wire -> arrow-firing dropper aimed across `(1, 0)`.
@@ -198,13 +243,19 @@ impl PlaceBuilder<'_> {
         // Concealed logic duct: Torch A at `(1, 2)` reading `(1, 1)`, Torch C at `(-1, -2)`
         // reading `(0, -2)`, collector bus around the back rim to `(-3, 2)`, and final
         // inverter torch at `(-2, 1)` reading `(-3, 2)` to drive `MOSS_SHUTTER` (`(-2, 0)`).
+        // Before v19 the duct was open above, which let players reach the
+        // crates past the shutter and let daylight into the vault.
         let side_a = self.side_between((1, 2), MOSS_LEVERS[0]);
         self.put_voxel((1, 2), k + 1, Voxel::new(SIGNAL_TORCH, side_a));
-        self.put((1, 2), k + 2, AIR);
+        if !wide {
+            self.put((1, 2), k + 2, AIR);
+        }
 
         let side_c = self.side_between((-1, -2), MOSS_LEVERS[2]);
         self.put_voxel((-1, -2), k + 1, Voxel::new(SIGNAL_TORCH, side_c));
-        self.put((-1, -2), k + 2, AIR);
+        if !wide {
+            self.put((-1, -2), k + 2, AIR);
+        }
 
         // Pre-lit wire bus at initial state (all levers off -> Torch A & Torch C are ON).
         const BUS: &[(Hex, u8)] = &[
@@ -222,13 +273,30 @@ impl PlaceBuilder<'_> {
         ];
         for &(p, strength) in BUS {
             self.put_voxel(p, k + 1, Voxel::new(WIRE_LIT, strength));
-            self.put(p, k + 2, AIR);
+            if !wide {
+                self.put(p, k + 2, AIR);
+            }
+        }
+        // Seal the outer side of the duct where it runs round the rim.
+        if wide {
+            for &(p, _) in BUS.iter().filter(|b| hex_dist(b.0) == 4) {
+                for arm in 0..6 {
+                    let n = (p.0 + rotate((1, 0), arm).0, p.1 + rotate((1, 0), arm).1);
+                    if hex_dist(n) == 5 {
+                        self.level(n, k, STONE, STONE);
+                        self.put(n, k + 1, STONE);
+                        self.put(n, k + 2, STONE);
+                    }
+                }
+            }
         }
 
         // Final inverter torch: unlit initially because bus `(-3, 2)` is powered.
         let side_out = self.side_between((-2, 1), (-3, 2));
         self.put_voxel((-2, 1), k + 1, Voxel::new(SIGNAL_TORCH_OFF, side_out));
-        self.put((-2, 1), k + 2, AIR);
+        if !wide {
+            self.put((-2, 1), k + 2, AIR);
+        }
 
         // Soft lantern light inside the chamber so players can see the levers.
         self.put((0, 0), k + 3, LAMP);

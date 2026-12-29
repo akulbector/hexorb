@@ -117,6 +117,9 @@ pub(super) const ROW_WINDOW: BlockDef = BlockDef {
 
 pub(super) const ROW_SHUTTER: BlockDef = BlockDef {name:"Fold door",gate:true,rail:true,opaque:false,dim:1,spawn_on:false,tool:ToolClass::Axe,drop:Some(items::PLANKS),look:Look::flat([0.88,0.45,0.18]),colour:[0.88,0.45,0.18],sound:Sound::Wood,..SOLID};
 
+/// The Moss Vault's door: only its lever lock opens it.
+pub(super) const ROW_VAULT_SHUTTER: BlockDef = BlockDef {name:"Vault shutter",gate:true,signal_only:true,rail:true,opaque:false,dim:1,spawn_on:false,hardness:6.0,tool:ToolClass::Pick,look:Look::speckle([0.46,0.40,0.30],0.9,0.12).with(Pattern::Bricks,[0.26,0.22,0.17],[0.;3]),colour:[0.46,0.40,0.30],sound:Sound::Stone,..SOLID};
+
 pub(super) const ROW_SUN_TILE: BlockDef = BlockDef {name:"Sun tile",drop:Some(items::BRICK),look:Look::speckle([0.85,0.28,0.12],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),colour:[0.85,0.28,0.12],..SOLID};
 
 pub(super) const ROW_TIDE_TILE: BlockDef = BlockDef {name:"Tide tile",drop:Some(items::BRICK),look:Look::speckle([0.08,0.48,0.55],0.9,0.1).with(Pattern::Bricks,[0.19,0.16,0.20],[0.;3]),colour:[0.08,0.48,0.55],..SOLID};

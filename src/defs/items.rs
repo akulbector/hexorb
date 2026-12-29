@@ -842,6 +842,7 @@ items! {
         ..PLAIN
     });
     555 GUIDE_BOOK ItemDef { name: "Guide book", max_stack: 1, sprite: Some(sp::tinted(&sp::BOOK, [0.18, 0.46, 0.40])), model: Model::Ingot([0.18, 0.46, 0.40]), ..PLAIN };
+    556 PLACE_VAULT_SHUTTER pictured(builder(Group::Signals, block_item("Vault shutter", blocks::VAULT_SHUTTER)), sp::drawn(&sp::DOOR, sp::VAULT_DOOR_PAL));
 }
 
 const fn reel(name: &'static str, index: usize, colour: [f32; 3]) -> ItemDef {

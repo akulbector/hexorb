@@ -596,7 +596,7 @@ mod tests {
                     PlaceKind::MossTemple => {
                         assert!(ps.kind.spec().biomes.contains(&ps.site.biome));
                         assert_eq!(w.get(ps.tile(&ctx.lat, places::TEMPLE_PLATE), ps.site.floor + 1), PLATE);
-                        assert_eq!(w.get(ps.tile(&ctx.lat, places::MOSS_SHUTTER), ps.site.floor + 1), SHUTTER);
+                        assert_eq!(w.get(ps.tile(&ctx.lat, places::MOSS_SHUTTER), ps.site.floor + 1), VAULT_SHUTTER);
                         for lv in places::MOSS_LEVERS {
                             assert_eq!(w.get(ps.tile(&ctx.lat, lv), ps.site.floor + 1), LEVER);
                         }

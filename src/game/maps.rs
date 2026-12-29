@@ -259,6 +259,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::world::structures::{PlaceKind, PlaceSite};
+    use std::collections::HashSet;
 
     #[test]
     fn treasure_chart_buries_cache_draws_red_x_and_round_trips() {
@@ -305,6 +306,72 @@ mod tests {
             });
         }
         found.unwrap_or_else(|| panic!("expected a {:?} on generated world", kind))
+    }
+
+    /// Walk from `from` toward `to` in a temple, holding forward and
+    /// jumping when blocked; the tiles crossed.
+    fn walk_in(g: &mut Game, ps: &PlaceSite, from: (i32, i32), to: (i32, i32)) -> Vec<u32> {
+        let lat = g.realm.world.grid.lat.clone();
+        let start = g.realm.world.grid.center(ps.tile(&lat, from));
+        let goal = g.realm.world.grid.center(ps.tile(&lat, to));
+        g.player = Player::new(&g.realm.world, start, ps.site.floor as f32 + 1.01);
+        let mut seen = vec![g.player.body.tile];
+        for _ in 0..(6.0 / STEP) as usize {
+            g.player.heading = mobs::toward(g.player.body.dir, goal);
+            let input = player::Input { forward: 1.0, jump: g.player.body.blocked, ..player::Input::none() };
+            g.move_player(&input, STEP, false);
+            if seen.last() != Some(&g.player.body.tile) {
+                seen.push(g.player.body.tile);
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn both_temples_can_be_walked_into_from_outside_onto_the_plate() {
+        for kind in [PlaceKind::DuneTemple, PlaceKind::MossTemple] {
+            let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+            let ps = find_place(&w, kind);
+            let mut g = Game::new(w, GameOpts { smoke: true });
+            let lat = g.realm.world.grid.lat.clone();
+            let path = walk_in(&mut g, &ps, (7, 0), (0, 0));
+            let plate = ps.tile(&lat, world::structures::TEMPLE_PLATE);
+            assert!(path.contains(&plate), "{kind:?}: the walk in stops before the plate");
+            assert!(path.contains(&ps.tile(&lat, (1, 0))), "{kind:?}: the walk in stops at the plate");
+        }
+    }
+
+    #[test]
+    fn the_moss_vault_crates_are_shut_away_until_the_levers_open_it() {
+        let w = World::generate(Grid::new(planet::PlanetSpec::default_size()), 20261225, 4);
+        let ps = find_place(&w, PlaceKind::MossTemple);
+        let lat = w.grid.lat.clone();
+        let k = ps.site.floor;
+        let shutter = ps.tile(&lat, world::structures::MOSS_SHUTTER);
+        assert_eq!(w.get(shutter, k + 1), world::VAULT_SHUTTER);
+        assert!(world::VAULT_SHUTTER.def().signal_only, "a hand does not open it");
+        let crates: Vec<u32> = [(-3, 0), (-3, 1)].map(|h| ps.tile(&lat, h)).to_vec();
+        // every cell an aim can pass through (air or water; any other block
+        // stops it), from the chamber and from outside, with the shutter shut
+        let centre = ps.tile(&lat, (0, 0));
+        let near: HashSet<u32> = w.grid.ring(centre, 7).into_iter().collect();
+        let mut seen = HashSet::new();
+        let mut todo = vec![(centre, k + 1), (ps.tile(&lat, (7, 0)), k + 1), (ps.tile(&lat, (-7, 0)), k + 3)];
+        while let Some((t, y)) = todo.pop() {
+            let clear = |b: world::Block| b == world::AIR || world::is_fluid(b);
+            if !near.contains(&t) || !(k + 1..=k + 4).contains(&y) || !clear(w.get(t, y)) || !seen.insert((t, y)) {
+                continue;
+            }
+            todo.extend(w.grid.neighbors(t).iter().map(|&n| (n, y)));
+            todo.extend([(t, y + 1), (t, y - 1)]);
+        }
+        for &c in &crates {
+            assert!(!seen.contains(&(c, k + 2)), "nothing open over a crate");
+            for n in w.grid.neighbors(c) {
+                let hex = (-5..=5).flat_map(|q| (-5..=5).map(move |r| (q, r))).filter(|&(q, r): &(i32, i32)| (q + r).abs() <= 5).find(|&h| ps.tile(&lat, h) == n);
+                assert!(!seen.contains(&(n, k + 1)), "an open cell beside a crate at {hex:?}: {:?}", w.get(n, k + 1).def().name);
+            }
+        }
     }
 
     #[test]

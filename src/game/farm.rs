@@ -91,7 +91,7 @@ impl Game {
         let field_use = tie
             || hive
             || bin
-            || block.gate
+            || (block.gate && !block.signal_only)
             || block.canvas > 0
             || world::candle_lit_by(self.realm.world.voxel(cell.0, cell.1), held).is_some()
             || signal::clicks(self.realm.world.get(cell.0, cell.1))
@@ -239,7 +239,7 @@ pub(super) fn use_cell(
         }
         return false;
     }
-    if soil.def().gate {
+    if soil.def().gate && !soil.def().signal_only {
         return w.set_edit(t, k, world::Voxel::new(soil, 1 - w.voxel(t, k).state()));
     }
     if let Some(lit) = world::candle_lit_by(w.voxel(t, k), item) {
@@ -323,6 +323,15 @@ mod tests {
             assert!(use_cell(&mut w,&mut Inventory::new(),0,&body,(t,51)));
             assert_eq!(w.voxel(t,51).closed_rail(),closed);
         }
+    }
+    #[test]
+    fn a_vault_shutter_does_not_open_by_hand() {
+        let mut w = World::flat(Grid::new(crate::planet::SIZES[0].spec()), 50);
+        let t = 100;
+        let body = player::Body::new(&w, w.grid.center(w.grid.neighbors(t)[0]), 51., 0.3, 1.8);
+        w.set_edit(t, 51, world::VAULT_SHUTTER);
+        use_cell(&mut w, &mut Inventory::new(), 0, &body, (t, 51));
+        assert_eq!(w.voxel(t, 51).state(), 0, "still shut");
     }
     #[test]
     fn compost_needs_wet_ground_for_pool_pods_and_stops_at_maturity() {

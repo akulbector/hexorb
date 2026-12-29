@@ -119,6 +119,8 @@ pub struct BlockDef {
     pub drop: Option<Item>,
     pub rail: bool,
     pub gate: bool,
+    /// a gate that only a signal opens or shuts, not a hand
+    pub signal_only: bool,
     /// Material displayed on the upper tray of a three-legged bench.
     pub tray: Option<Block>,
     pub sapling: Option<Item>,
@@ -238,7 +240,7 @@ const SOLID: BlockDef = BlockDef {
     tool: ToolClass::None,
     min_tier: 0,
     drop: None,
-    rail: false, gate:false, tray:None,
+    rail: false, gate:false, signal_only:false, tray:None,
     sapling: None,
     drop_chance: 1.0,
     light: 0,
@@ -604,6 +606,7 @@ blocks! {
     252 SLAG_ORE realms::ROW_SLAG_ORE;
     253 TEMPER_BENCH building::ROW_TEMPER_BENCH;
     254 REEL_BOX building::ROW_REEL_BOX;
+    255 VAULT_SHUTTER building::ROW_VAULT_SHUTTER;
 }
 
 const CHALK: [f32; 3] = [0.86, 0.82, 0.78];
