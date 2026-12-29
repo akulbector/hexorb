@@ -487,25 +487,48 @@ pub const WAKER_MASK: Grid = [
 
 pub const SLAG_PAL: &Palette = &[
     ('d', 0x26202e), ('D', 0x453a50), ('s', 0x6a5c78),
-    ('e', 0xff7b24), ('g', 0xffcf54),
+    ('e', 0xff7b24), ('g', 0xffcf54), ('r', 0xb8401a),
 ];
 
-// Jagged dark metallic scrap with glowing ember veins.
+// A wide dark lump of slag, cracked with glowing embers, with heat rising off it.
 pub const SLAG_SCRAP: Grid = [
+    "......e.....e...",
+    ".....e.....e....",
+    "......e.....e...",
+    ".....kkkk.kk....",
+    "...kkDDsskDDkk..",
+    "..kDDsgeDsDDsdk.",
+    ".kDsserdeDDsDdk.",
+    ".kDsdddgedDDddk.",
+    "kDsdddrdgeddDddk",
+    "kDddderdddeggedk",
+    "kDdgeedddredddDk",
+    ".kdgdddDsdddddk.",
+    ".kddddDDsDDdddk.",
+    "..kkddddddddkk..",
+    "....kkkkkkkk....",
     "................",
-    "......kkkk......",
-    "....kkDDsskk....",
-    "...kDDsggeDDk...",
-    "..kDDsgeesDDdk..",
-    "..kDssdedDDddk..",
-    ".kDssdddddeDddk.",
-    ".kDsdddeggedddk.",
-    ".kDdddeesdddddk.",
-    "..kdddedddDDdk..",
-    "..kddddDssDDk...",
-    "...kdddDDddk....",
-    "....kkddddk.....",
-    "......kkkk......",
+];
+
+/// The glowing seams of an Embersteel bar; the metal is in its tint.
+pub const EMBER_BAR_PAL: &Palette = &[('e', 0xff7b24), ('g', 0xffcf54)];
+
+/// An ingot with glowing ember seams and heat rising off it.
+pub const EMBER_BAR: Grid = [
+    ".......e....e...",
+    "......e....e....",
+    ".....kkkkkkk....",
+    "....k4444443k...",
+    "...k4w4ge432k...",
+    "..k2333ge322k...",
+    "..k22222e22kkkkk",
+    ".k44444434444443",
+    "k4w44e324w4g4432",
+    "2333ge3223eg333k",
+    "222ge22222g2e2k.",
+    "kkkkkkkkkkkkkk..",
+    "................",
+    "................",
     "................",
     "................",
 ];

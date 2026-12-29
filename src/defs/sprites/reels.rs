@@ -1,6 +1,6 @@
 //! 16x16 icons for the Reel box and the 8 collectible music reels.
-//! Each reel has its own silhouette and centre emblem so pieces stay
-//! recognizable without relying on colour alone.
+//! Each reel has its own rim shape and a large centre picture that fills
+//! the disc, so pieces stay recognizable without relying on colour alone.
 
 use super::{drawn, Grid, Palette, Sprite};
 
@@ -33,184 +33,184 @@ pub const REEL_BOX: Grid = [
     "....kkkkkkkk....",
 ];
 
-// 0: Horizon (round brass reel with sun rays above a horizon bar)
+// 0: Horizon (round brass reel: a big sun rising over the sea)
 const HORIZON_PAL: &Palette = &[
-    ('r', 0xc89238), ('R', 0xf0c864), ('d', 0x42301e), ('s', 0xffe488), ('b', 0x5c90c8),
+    ('r', 0xc89238), ('R', 0xf0c864), ('s', 0xffd860), ('o', 0xf08a3c), ('B', 0x2e64a8), ('d', 0x9cd2f2),
 ];
 const REEL_HORIZON_GRID: Grid = [
     "....kkkkkkkk....",
     "..kkRRRRRRRRkk..",
-    ".kRRddddddddRRk.",
-    ".kRdddsddsdddRk.",
-    "kRddddsddsddddRk",
-    "kRddsdssssdsddRk",
+    ".kRRddsddsddRRk.",
+    ".kRsddssssddsRk.",
     "kRdddssssssdddRk",
     "kRddssssssssddRk",
+    "kRdssssssssssdRk",
+    "kRooooooooooooRk",
     "kRrrrrrrrrrrrrRk",
-    "kRddbbbbbbbbddRk",
-    "kRddddbbbbddddRk",
-    "kRddddddddddddRk",
-    ".kRddddddddddRk.",
-    ".krrddddddddrrk.",
+    "kRBwwwBBBBwwBBRk",
+    "kRBBBBBwwwBBBBRk",
+    "kRBBBBBBBBBBwBRk",
+    ".kRBwwBBBBBBBRk.",
+    ".krrBBBBBBBBrrk.",
     "..kkrrrrrrrrkk..",
     "....kkkkkkkk....",
 ];
 
-// 1: Sunlit Plains (octagonal wooden reel with curved twin leaves)
+// 1: Sunlit Plains (octagonal wooden reel: a sprout on green fields under the sun)
 const PLAINS_PAL: &Palette = &[
-    ('r', 0x6c4c2a), ('R', 0x9c7244), ('d', 0x263222), ('g', 0x4ea846), ('G', 0x8ce068),
+    ('r', 0x6c4c2a), ('R', 0x9c7244), ('d', 0x9cd8f0), ('g', 0x3e8e3a), ('G', 0x8ce068), ('y', 0xffe46a),
 ];
 const REEL_PLAINS_GRID: Grid = [
     "...kkkkkkkkkk...",
     "..kRRRRRRRRRRk..",
-    ".kRRddddddddRRk.",
-    "kRRddddGddGddRRk",
-    "kRddddGGddGGddRk",
-    "kRdddGGGddGGGdRk",
-    "kRdddGGgddgGGdRk",
-    "kRddddggddggddRk",
-    "kRdddddggggdddRk",
-    "kRddddddggddddRk",
-    "kRdddddgddgdddRk",
-    "kRddddgdddddddRk",
-    "krrddddddddddrrk",
-    ".krrddddddddrrk.",
+    ".kRRddddddyyRRk.",
+    "kRRddddddyyyyRRk",
+    "kRddddddddyyydRk",
+    "kRGGGdddddddddRk",
+    "kRGGGGGddGGGddRk",
+    "kRdGGGGggGGGGGRk",
+    "kRdddGggggGGGdRk",
+    "kRdddddggdddddRk",
+    "kRdddddggdddddRk",
+    "kRgGgGgggGgGgGRk",
+    "krrgGgGGgGgGgrrk",
+    ".krrggggggggrrk.",
     "..krrrrrrrrrrk..",
     "...kkkkkkkkkk...",
 ];
 
-// 2: Starlight Drift (notched midnight-blue reel with crescent moon + star)
+// 2: Starlight Drift (notched blue reel: a large crescent moon and stars)
 const STARLIGHT_PAL: &Palette = &[
-    ('r', 0x2a3b68), ('R', 0x4d68a8), ('d', 0x11172a), ('m', 0xe8eefc), ('y', 0xffdf72),
+    ('r', 0x2a3b68), ('R', 0x4d68a8), ('d', 0x1c2850), ('M', 0xb8b8a0), ('m', 0xf4f0d8), ('y', 0xffdf72),
 ];
 const REEL_STARLIGHT_GRID: Grid = [
     "....kk.kk.kk....",
     "..kkRRRRRRRRkk..",
-    ".kRRddddddddRRk.",
-    ".kRddddmmmddddRk",
-    "kRdddmmmdddyddRk",
-    "kRdddmmmdddyyyRk",
-    "kRdddmmddddyddRk",
-    "kRdddmmmddddddRk",
-    "kRdddmmmmdddddRk",
-    "kRddddmmmmddddRk",
-    "kRdddddmmmddddRk",
-    "kRddddddddddddRk",
-    ".kRddddddddddRk.",
-    ".krrddddddddrrk.",
+    ".kRRdmmmmdddRRk.",
+    ".kRdmmmmMddyddRk",
+    "kRdmmmmMddyyydRk",
+    "kRmmmmMddddyddRk",
+    "kRmmmmddddddddRk",
+    "kRmmmmdddddyddRk",
+    "kRmmmmddddddddRk",
+    "kRmmmmmdddydddRk",
+    "kRdmmmmmddddddRk",
+    "kRddmmmmmmMdydRk",
+    ".kRddmmmmMdddRk.",
+    ".krrddMMddddrrk.",
     "..kkrrrrrrrrkk..",
     "....kk.kk.kk....",
 ];
 
-// 3: Hollow Stone (hexagonal slate reel with cave arch and hanging fang)
+// 3: Hollow Stone (hexagonal slate reel: a cave mouth with a hanging crystal)
 const HOLLOW_PAL: &Palette = &[
-    ('r', 0x525864), ('R', 0x848c9c), ('d', 0x1a1e26), ('c', 0x62c6d4), ('C', 0xa8f0f8),
+    ('r', 0x525864), ('R', 0x848c9c), ('d', 0x14181e), ('s', 0x646c7a), ('S', 0x8a92a0), ('c', 0x62c6d4), ('C', 0xa8f0f8),
 ];
 const REEL_HOLLOW_GRID: Grid = [
     ".....kkkkkk.....",
     "...kkRRRRRRkk...",
-    ".kkRRddddddRRkk.",
-    "kRRddddddddddRRk",
-    "kRddRRRRRRRRddRk",
-    "kRddRRdCCdRRddRk",
-    "kRddRRdCCdRRddRk",
-    "kRddRRddcddRRdRk",
-    "kRddRRddcddRRdRk",
-    "kRddRRddddRRddRk",
-    "kRddRRddddRRddRk",
-    "kRddRRddddRRddRk",
-    "krrddddddddddrrk",
-    ".kkrrddddddrrkk.",
+    ".kkRRssssssRRkk.",
+    "kRRssSssssSssRRk",
+    "kRsssddddddsssRk",
+    "kRssddCCCCddssRk",
+    "kRsdddCCCCdddsRk",
+    "kRsddddCCddddsRk",
+    "kRsddddcCddddsRk",
+    "kRsdddddcddddsRk",
+    "kRsddddddddddsRk",
+    "kRSsSsSsSsSsSsRk",
+    "krrssssssssssrrk",
+    ".kkrrssssssrrkk.",
     "...kkrrrrrrkk...",
     ".....kkkkkk.....",
 ];
 
-// 4: Ember Vault (spiked iron reel with tall 3-tongue flame)
+// 4: Ember Vault (spiked iron reel: a large flame)
 const EMBER_PAL: &Palette = &[
-    ('r', 0x463034), ('R', 0x745058), ('d', 0x1e1214), ('f', 0xe04c18), ('F', 0xff9e2c), ('y', 0xfff088),
+    ('r', 0x463034), ('R', 0x745058), ('d', 0x3a1414), ('f', 0xe04c18), ('F', 0xff9e2c), ('y', 0xfff088),
 ];
 const REEL_EMBER_GRID: Grid = [
     "......kkkk......",
     "...kkkRRRRkkk...",
-    "..kRRddddddRRk..",
-    ".kRdddddfdddddRk",
-    ".kRddddfffddddRk",
-    "kRdddfdffFdfddRk",
-    "kRdddffFFFffddRk",
-    "kRdddffFyFffddRk",
-    "kRdddffyyyffddRk",
-    "kRddddfyyyfdddRk",
-    "kRddddfFFFfdddRk",
-    ".kRddddfffddddRk",
-    ".kRddddddddddRk.",
-    "..krrddddddrrk..",
+    "..kRRddFdddRRk..",
+    ".kRdddFFddFdddRk",
+    ".kRddFFfddFFddRk",
+    "kRddFFffdFFFddRk",
+    "kRddFffFFFfFFdRk",
+    "kRdFFffFyFffFdRk",
+    "kRdFfffyyyffFdRk",
+    "kRdFffyyyyyfFdRk",
+    "kRdFffyywyyfFdRk",
+    ".kRdFfyyyyyFddRk",
+    ".kRddffFFFfddRk.",
+    "..krrdffffdrrk..",
     "...kkkrrrrkkk...",
     "......kkkk......",
 ];
 
-// 5: Lantern Court (beveled gold reel with hanging lantern)
+// 5: Lantern Court (beveled gold reel: a glowing lantern at night)
 const COURT_PAL: &Palette = &[
-    ('r', 0x9c6e26), ('R', 0xdcb04c), ('d', 0x261d14), ('g', 0xffe484), ('G', 0xfff8cc), ('i', 0x4c4850),
+    ('r', 0x9c6e26), ('R', 0xdcb04c), ('d', 0x24304a), ('g', 0xffc040), ('G', 0xffe484), ('i', 0x9a7438),
 ];
 const REEL_COURT_GRID: Grid = [
     "......kkkk......",
     "....kkRRRRkk....",
-    "..kkRRddddRRkk..",
-    ".kRRdddiiiddRRk.",
+    "..kkRRdiidRRkk..",
+    ".kRRddiddiddRRk.",
     "kRRddddiiddddRRk",
-    "kRddddiiiiiiddRk",
-    "kRddddigGGgiddRk",
-    "kRddddigGGgiddRk",
-    "kRddddiggggiddRk",
-    "kRddddiiiiiiddRk",
-    "kRdddddiidddddRk",
-    "krrddddddddddrrk",
-    ".krrddddddddrrk.",
+    "kRdddiiiiiidddRk",
+    "kRddiiiiiiiiddRk",
+    "kRGdiGGGGGGidGRk",
+    "kRddiGgwwgGiddRk",
+    "kRddiGgwwgGiddRk",
+    "kRGdiGggggGidGRk",
+    "krrdiiiiiiiidrrk",
+    ".krrdiiiiiidrrk.",
     "..kkrrddddrrkk..",
     "....kkrrrrkk....",
     "......kkkk......",
 ];
 
-// 6: Heartlight (crystal-rimmed rose reel with 4-point radiant diamond)
+// 6: Heartlight (rose reel: a bright light with rays)
 const HEARTLIGHT_PAL: &Palette = &[
-    ('r', 0x8e3a6e), ('R', 0xd874b2), ('d', 0x241428), ('p', 0xff9ce0), ('P', 0xfff0fa),
+    ('r', 0x8e3a6e), ('R', 0xd874b2), ('d', 0x3a1838), ('p', 0xff9ce0), ('P', 0xffd0f0),
 ];
 const REEL_HEARTLIGHT_GRID: Grid = [
     "....kkkkkkkk....",
     "..kkRRRRRRRRkk..",
-    ".kRRddddddddRRk.",
-    ".kRdddddpdddddRk",
-    "kRdddddpPpddddRk",
-    "kRddddpPPPpdddRk",
-    "kRdddpPPPPPpddRk",
-    "kRddpPPPdPPPpdRk",
-    "kRdddpPPPPPpddRk",
-    "kRddddpPPPpdddRk",
-    "kRdddddpPpddddRk",
-    "kRddddddpdddddRk",
-    ".kRddddddddddRk.",
-    ".krrddddddddrrk.",
+    ".kRRdddppdddRRk.",
+    ".kRpdddppdddpdRk",
+    "kRddpdpPPpdpddRk",
+    "kRdddpPPPPpdddRk",
+    "kRddpPPwwPPpddRk",
+    "kRppPPwwwwPPppRk",
+    "kRppPPwwwwPPppRk",
+    "kRddpPPwwPPpddRk",
+    "kRdddpPPPPpdddRk",
+    "kRddpdpPPpdpddRk",
+    ".kRpdddppdddpRk.",
+    ".krrdddppdddrrk.",
     "..kkrrrrrrrrkk..",
     "....kkkkkkkk....",
 ];
 
-// 7: Keeper's Round (horned obsidian reel with crossed bars and crimson core)
+// 7: Keeper's Round (horned obsidian reel: two crossed swords)
 const KEEPER_PAL: &Palette = &[
-    ('r', 0x2c2032), ('R', 0x523e5e), ('d', 0x100c14), ('c', 0xc42838), ('C', 0xff5a5a), ('b', 0xc8c0d4),
+    ('r', 0x2c2032), ('R', 0x523e5e), ('d', 0x100c14), ('c', 0xc42838), ('C', 0xff5a5a), ('b', 0xa8a0b8), ('h', 0x7a4e32),
 ];
 const REEL_KEEPER_GRID: Grid = [
     ".kk..........kk.",
     ".kRk.kkkkkk.kRk.",
     "..kRkRRRRRRkRk..",
     "..kRRddddddRRk..",
-    ".kRddbdddbddddRk",
-    ".kRdddbdbdddddRk",
-    "kRddddbCbdddddRk",
-    "kRdddcCCCcddddRk",
-    "kRddddbCbdddddRk",
-    ".kRdddbdbdddddRk",
-    ".kRddbdddbddddRk",
-    "..kRddddddddRk..",
+    ".kRbwddddddwbdRk",
+    ".kRdbwddddwbddRk",
+    "kRdddbwddwbdddRk",
+    "kRddddbwwbddddRk",
+    "kRddddwbbwddddRk",
+    ".kRddwbddbwdddRk",
+    ".kRcccddddcccdRk",
+    "..kRhcddddchRk..",
     "..krrddddddrrk..",
     "...kkrrrrrrkk...",
     ".....kkkkkk.....",

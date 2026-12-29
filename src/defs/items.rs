@@ -793,7 +793,7 @@ items! {
         ..PLAIN
     }));
     532 EMBERSTEEL_BAR fireproof(grouped(Group::Realm, ItemDef {
-        sprite: Some(sp::tinted(&sp::INGOT, EMBER_COLOUR)),
+        sprite: Some(sp::sprite(&sp::EMBER_BAR, sp::EMBER_BAR_PAL, EMBER_COLOUR)),
         name: "Embersteel bar",
         model: Model::Ingot(EMBER_COLOUR),
         ..PLAIN
