@@ -4,7 +4,8 @@
 //! still holds. The plates close round the gem while it is guarded and
 //! spread wide while it is open, and the eye opens wide with them; the gem
 //! swells as a volley gathers; a ring marks where a slam will land, and
-//! the wave is a ring of light running out over the floor. Its health
+//! the wave is a ring of light running out over the floor, after short
+//! rings pulse out from the altar while it winds up. Its health
 //! shows as a bar at the top of the screen in a fight.
 
 use super::*;
@@ -180,6 +181,12 @@ impl Game {
         if k.phase == Phase::Tell(Attack::Slam) {
             ring(out, &spec, (b.mark, SLAM_REACH), altar.1 as f32, 14, 0.12, LUMEN_GLOW);
         }
+        if k.phase == Phase::Tell(Attack::Wave) {
+            // three pulses, each sending a short ring out over the floor
+            let pulse = (k.t / machine::tell(Attack::Wave) * 3.0).fract();
+            let centre = self.realm.world.grid.center(altar.0);
+            ring(out, &spec, (centre, 1.5 + pulse * 4.5), altar.1 as f32, 24, 0.12, LUMEN_GLOW);
+        }
         if let Some(radius) = b.wave() {
             let centre = self.realm.world.grid.center(altar.0);
             let n = (radius * 5.0).clamp(12.0, 72.0) as usize;
@@ -306,14 +313,16 @@ pub(in crate::game) fn draw_boss_tell(hud: &mut Hud, cx: f32, bar_top: f32, cue:
             px(hud, 1.0, 13.0, 14.0, 2.0, hi);
         }
         BossTell::Wave => {
-            // Concentric expanding shock rings.
-            px(hud, 6.0, 6.0, 4.0, 4.0, hi);
-            px(hud, 3.0, 4.0, 2.0, 8.0, urgent);
-            px(hud, 11.0, 4.0, 2.0, 8.0, urgent);
-            px(hud, 1.0, 2.0, 2.0, 12.0, urgent);
-            px(hud, 13.0, 2.0, 2.0, 12.0, urgent);
-            px(hud, 4.0, 2.0, 8.0, 2.0, urgent);
-            px(hud, 4.0, 12.0, 8.0, 2.0, urgent);
+            // An up arrow, for a jump, over a wave running along the floor.
+            px(hud, 7.0, 0.0, 2.0, 1.0, hi);
+            px(hud, 6.0, 1.0, 4.0, 1.0, hi);
+            px(hud, 5.0, 2.0, 6.0, 1.0, hi);
+            px(hud, 4.0, 3.0, 8.0, 1.0, hi);
+            px(hud, 7.0, 4.0, 2.0, 5.0, hi);
+            for (x, y) in [(0.0, 13.0), (3.0, 11.0), (6.0, 13.0), (9.0, 11.0), (12.0, 13.0)] {
+                px(hud, x, y, 3.0, 2.0, urgent);
+            }
+            px(hud, 0.0, 15.0, 16.0, 1.0, urgent);
         }
     }
     // Shrinking timer bar beside the symbol.

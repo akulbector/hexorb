@@ -11,8 +11,9 @@
 //!   hurt it, and a shield held up to a shard sends it back into its core.
 //! - Slam: it rises with its plates folded over a mark on the ground,
 //!   then drops on the mark and sticks there, open to blows for a while.
-//! - Wave (from the second stage): it sinks low, pulses three times, and
-//!   a ring runs out along the floor; jumping over it is enough.
+//! - Wave (from the second stage): it sinks low and pulses three times
+//!   while rings run out a little way over the floor, then a ring runs out
+//!   along the whole floor; jumping over it is enough.
 //!
 //! Its plates turn every other blow aside: blows land only while its core
 //! is open (during a volley, stuck after a slam, or stunned). Swords hurt
@@ -142,7 +143,8 @@ fn length(p: Phase) -> f32 {
         Phase::Hover => f32::INFINITY,
         Phase::Tell(Attack::Volley) => 1.3,
         Phase::Tell(Attack::Slam) => 1.5,
-        Phase::Tell(Attack::Wave) => 1.1,
+        // long enough to see the floor rings and get ready to jump
+        Phase::Tell(Attack::Wave) => 1.8,
         Phase::Strike(Attack::Volley) => 1.2,
         Phase::Strike(Attack::Slam) => 0.45,
         Phase::Strike(Attack::Wave) => 1.6,

@@ -53,6 +53,22 @@ fn dropped(g: &Game, item: Item) -> usize {
 }
 
 #[test]
+fn the_wave_warning_is_long_and_rings_pulse_over_the_floor() {
+    assert!(machine::tell(Attack::Wave) >= 1.8, "time to see the rings and get ready to jump");
+    let (mut g, ..) = hollow_game();
+    hovering(&mut g);
+    g.realm.boss.k.phase = Phase::Hover;
+    g.mob_buf.clear();
+    g.mesh_keeper();
+    let calm = g.mob_buf.len();
+    g.realm.boss.k.phase = Phase::Tell(Attack::Wave);
+    g.realm.boss.k.t = 0.2;
+    g.mob_buf.clear();
+    g.mesh_keeper();
+    assert!(g.mob_buf.len() > calm, "a ring is drawn on the floor during the warning");
+}
+
+#[test]
 fn a_player_on_the_floor_wakes_it_and_its_volley_flies_at_them() {
     let (mut g, _, _) = hollow_game();
     assert_eq!(g.realm.boss.k.phase, Phase::Dormant);
