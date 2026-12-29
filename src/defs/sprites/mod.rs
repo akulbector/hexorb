@@ -30,6 +30,7 @@ pub mod portraits;
 pub mod reels;
 pub mod caverns;
 pub mod festival;
+pub mod wild;
 mod tack;
 mod terrain;
 mod heart;
