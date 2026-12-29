@@ -178,6 +178,13 @@ impl Rig {
         }
     }
 
+    /// Turns the rig about its forward axis, so a positive angle swings
+    /// a hanging limb out to the left.
+    fn splay(&self, angle: f32) -> Rig {
+        let turn = Quat::from_axis_angle(self.fwd, angle);
+        Rig { up: turn * self.up, right: turn * self.right, ..*self }
+    }
+
     fn leg(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, armour: &[Item; 4], pants_mat: Material) {
         let thigh = self.joint(sign * 0.115, 0.80, angle);
         let bend = angle.min(0.) * 0.5;
@@ -207,9 +214,10 @@ impl Rig {
         shin.joint(0., -0.32, 0.31).draw(out, [0., -0.06, 0.04], [0.11, 0.07, 0.15], shoe, 0., 0.);
     }
 
-    fn arm(&self, out: &mut Vec<Vertex>, sign: f32, angle: f32, outfit: Outfit, sleeve: Material, skin: Material) {
-        let shoulder = self.joint(sign * 0.324, 1.37, angle);
-        let elbow = shoulder.joint(0., -0.23, angle.abs().min(0.22) * 0.55);
+    /// `swing` turns the arm forward and `spread` lifts it out to the side.
+    fn arm(&self, out: &mut Vec<Vertex>, sign: f32, (swing, spread): (f32, f32), outfit: Outfit, sleeve: Material, skin: Material) {
+        let shoulder = self.joint(sign * 0.324, 1.37, swing).splay(-sign * spread);
+        let elbow = shoulder.joint(0., -0.23, swing.abs().min(0.22) * 0.55);
         shoulder.draw(out, [0., -0.097, 0.], [0.104, 0.156, 0.126], sleeve, 0., 0.);
         elbow.draw(out, [0., -0.08, 0.], [0.101, 0.105, 0.123], sleeve, 0., 0.);
         if outfit.look.cloak_style == 3 {
@@ -277,6 +285,9 @@ pub struct Posture {
     /// 0 upright to 1 swimming: the body tips forward, the arms stroke
     /// and the legs kick
     pub swim: f32,
+    /// 0 upright to 1 gliding: the body leans forward, the arms spread
+    /// and a worn sailwing opens between them and the body
+    pub glide: f32,
 }
 
 fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool, look: crate::player::PlayerLook, shirt: Material) {
@@ -348,6 +359,10 @@ fn face(head: &Rig, out: &mut Vec<Vertex>, helmet: bool, look: crate::player::Pl
 
 /// How far a swimming body tips forward from upright, in radians.
 const SWIM_TILT: f32 = 1.3;
+/// How far a gliding body leans forward from upright, in radians.
+const GLIDE_TILT: f32 = 1.15;
+/// How far a glider's arms lift out to the side, in radians.
+const GLIDE_SPREAD: f32 = 1.5;
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
@@ -376,19 +391,20 @@ pub fn stand_posture(world: &World, t: u32, k: i32, facing: u8) -> Posture {
     let i = facing as usize % n;
     let heading = (geo.corners[i] + geo.corners[(i + 1) % n]) * 0.5 - up;
     let (rb, rt) = (world.spec().layer_radius(k), world.spec().layer_radius(k + 1));
-    Posture { feet: up * (rb + STAND_BASE * (rt - rb)), up, heading, pitch: 0., walk: 0., swim: 0. }
+    Posture { feet: up * (rb + STAND_BASE * (rt - rb)), up, heading, pitch: 0., walk: 0., swim: 0., glide: 0. }
 }
 
 /// Height of a gear stand's base, as a share of a block.
 pub const STAND_BASE: f32 = 0.08;
 
 fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Outfit, riding: bool, carved: bool) {
-    let Posture { feet, up, heading, pitch, walk, swim } = at;
+    let Posture { feet, up, heading, pitch, walk, swim, glide } = at;
     let Outfit { shirt, hurt, armour, guard, .. } = outfit;
     let fwd = (heading - up * heading.dot(up)).normalize_or(tangent_frame(up).0);
     let right = fwd.cross(up).normalize();
     let s = feet.length().max(1e-3) * (spec.q - 1.0);
     let swim = swim.clamp(0., 1.);
+    let glide = glide.clamp(0., 1.);
     let swing = walk.sin() * 0.18;
     let stroke = |sign: f32| FRAC_PI_2 + FRAC_PI_2 * (walk * 0.8 + sign * FRAC_PI_2).sin();
     let arm = |sign: f32| {
@@ -396,9 +412,10 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
         if outfit.draw > 0. && outfit.held.def().bow {
             return if sign > 0. { 1.52 } else { 1.4 - 0.7 * outfit.draw };
         }
-        lerp(-sign * swing * 1.25, stroke(sign), swim)
+        lerp(lerp(-sign * swing * 1.25, stroke(sign), swim), 0., glide)
     };
-    let kick = |sign: f32| lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim);
+    // A glider's legs trail together behind the body.
+    let kick = |sign: f32| lerp(lerp(sign * swing, sign * (walk * 2.4).sin() * 0.3, swim), -0.08, glide);
     let colour = if outfit.look == crate::player::PlayerLook::DEFAULT && shirt != 0 {
         TUNIC + (shirt % 4) as Material
     } else {
@@ -406,8 +423,10 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     };
     let skin_mat = outfit.look.skin_mat();
     let pants_mat = outfit.look.pants_mat();
-    // Tip the body forward about the hips so a swimmer lies in the water.
-    let tilt = Quat::from_axis_angle(right, -SWIM_TILT * swim);
+    // Tip the body forward about the hips so a swimmer lies in the water
+    // and a glider leans into the air.
+    let lean = SWIM_TILT * swim + GLIDE_TILT * glide;
+    let tilt = Quat::from_axis_angle(right, -lean);
     let hips = feet + up * 0.8 * s;
     let (up, fwd) = (tilt * up, tilt * fwd);
     let feet = hips - up * 0.8 * s;
@@ -423,13 +442,16 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     for sign in [-1., 1.] {
         if riding {
             rig.riding_leg(out, sign, &armour, pants_mat);
-            rig.arm(out, sign, 0.92, outfit, colour, skin_mat);
+            rig.arm(out, sign, (0.92, 0.), outfit, colour, skin_mat);
         } else {
             rig.leg(out, sign, kick(sign), &armour, pants_mat);
-            rig.arm(out, sign, arm(sign), outfit, colour, skin_mat);
+            rig.arm(out, sign, (arm(sign), GLIDE_SPREAD * glide), outfit, colour, skin_mat);
         }
     }
     rig.draw(out, [0., 1.12, 0.], [0.224, 0.31, 0.16], colour, 0., 0.);
+    if glide > 0. && armour[1].def().glides {
+        sail(&rig, out, glide, armour[1].def().wear.map_or(colour, |w| w.look));
+    }
     if !carved {
         match outfit.look.cloak_style {
             1 => {
@@ -452,8 +474,8 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     rig.draw(out, [0., 0.816, 0.163], [0.055, 0.032, 0.006], GOLD, 0., 0.);
     rig.draw(out, [0., 1.43, 0.], [0.12, 0.06, 0.105], skin_mat, 0., 0.);
     // Positive pitch looks up. Rotate the whole head about one neck joint;
-    // a swimmer lifts it to look ahead.
-    let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75 + SWIM_TILT * 0.7 * swim);
+    // a swimmer or glider lifts it to look ahead.
+    let q = Quat::from_axis_angle(right, pitch.clamp(-0.9, 0.9) * 0.75 + lean * 0.7);
     let head = Rig {
         base: feet + up * 1.46 * s,
         up: q * up,
@@ -473,6 +495,16 @@ fn player_pose(spec: &PlanetSpec, out: &mut Vec<Vertex>, at: Posture, outfit: Ou
     }
     if let Some(wear) = armour[2].def().wear {
         rig.draw(out, [0., 0.82, 0.], [0.24, 0.06, 0.165], wear.look, 0., 0.);
+    }
+}
+
+/// The open sailwing: a sheet on each side from the body out to the
+/// spread arm, from the shoulder down to the hips. `open` scales how far
+/// it reaches out.
+fn sail(rig: &Rig, out: &mut Vec<Vertex>, open: f32, cloth: Material) {
+    let half = 0.38 * open;
+    for sign in [-1., 1.] {
+        rig.draw(out, [sign * (0.2 + half), 1.11, -0.03], [half, 0.27, 0.012], cloth, 0., 0.);
     }
 }
 
@@ -503,7 +535,7 @@ mod tests {
         let mut v = Vec::new();
         for shirt in 0..4 {
             v.clear();
-            let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
+            let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0., glide: 0. };
             let outfit = Outfit { shirt, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
             mesh_player_into(&spec, &mut v, pose, outfit);
             let want_shirt = if shirt == 0 { outfit.look.shirt_mat() } else { TUNIC + shirt as Material };
@@ -519,7 +551,7 @@ mod tests {
         let rig = Rig { base: Vec3::ZERO, right: Vec3::X, up: Vec3::Y, fwd: -Vec3::Z, s: 1., flash: false, carved: false };
         let mut v = Vec::new();
         let outfit = Outfit { shirt: 0, guard: true, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
-        rig.arm(&mut v, 1., 1.25, outfit, outfit.look.shirt_mat(), outfit.look.skin_mat());
+        rig.arm(&mut v, 1., (1.25, 0.), outfit, outfit.look.shirt_mat(), outfit.look.skin_mat());
         let mut hands = v.iter().filter(|p| unpack_material(p.data) == outfit.look.skin_mat()).peekable();
         assert!(hands.peek().is_some() && hands.all(|p| p.pos[2] < -0.3 && p.pos[0] > 0.));
         v.clear();
@@ -550,7 +582,7 @@ mod tests {
     #[test]
     fn a_stand_is_wooden_and_wears_the_armour_it_holds() {
         let spec = PlanetSpec::default_size();
-        let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0. };
+        let pose = Posture { feet: Vec3::Y * spec.r_sea, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 0., swim: 0., glide: 0. };
         let mut v = Vec::new();
         mesh_stand_into(&spec, &mut v, pose, [crate::craft::NOTHING; 4], crate::craft::NOTHING);
         let bare = |m| v.iter().any(|p| unpack_material(p.data) == m);
@@ -569,7 +601,7 @@ mod tests {
         let outfit = Outfit { shirt: 0, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour: [crate::craft::NOTHING; 4], hurt: false, look: crate::player::PlayerLook::DEFAULT };
         let eyes = |swim: f32| {
             let mut v = Vec::new();
-            mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim }, outfit);
+            mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim, glide: 0. }, outfit);
             let eye = v.iter().find(|p| unpack_material(p.data) == EYE).map(|p| (Vec3::from(p.pos) - feet) / s).unwrap();
             let top = v.iter().map(|p| (Vec3::from(p.pos) - feet).y / s).fold(f32::MIN, f32::max);
             (eye, top)
@@ -579,6 +611,36 @@ mod tests {
         assert!(standing.y > 1.5 && tall > 1.7);
         assert!(low < 1.45, "a swimmer is no taller than {low}");
         assert!(-swimming.z > 0.8 && swimming.y > 0.6, "eyes ahead at {swimming}");
+    }
+
+    #[test]
+    fn a_glider_leans_forward_with_arms_and_sailwing_spread() {
+        let spec = PlanetSpec::default_size();
+        let feet = Vec3::Y * spec.r_sea;
+        let s = feet.length() * (spec.q - 1.0);
+        let mut armour = [crate::craft::NOTHING; 4];
+        armour[1] = crate::defs::items::SAILWING;
+        let outfit = Outfit { shirt: 0, guard: false, off_hand: crate::craft::NOTHING, draw: 0., held: crate::craft::NOTHING, armour, hurt: false, look: crate::player::PlayerLook::DEFAULT };
+        let sail = crate::defs::looks::SAIL_WORN;
+        let figure = |glide: f32| {
+            let mut v = Vec::new();
+            mesh_player_into(&spec, &mut v, Posture { feet, up: Vec3::Y, heading: -Vec3::Z, pitch: 0., walk: 1., swim: 0., glide }, outfit);
+            let at = |m: Material| -> Vec<Vec3> { v.iter().filter(|p| unpack_material(p.data) == m).map(|p| (Vec3::from(p.pos) - feet) / s).collect() };
+            // the shorter of the reaches out to each side
+            let reach = |m: Material| {
+                let side = |sign: f32| at(m).iter().map(|p| p.x * sign).fold(0., f32::max);
+                side(1.).min(side(-1.))
+            };
+            let eye = at(EYE)[0];
+            let top = v.iter().map(|p| (Vec3::from(p.pos) - feet).y / s).fold(f32::MIN, f32::max);
+            (reach(outfit.look.skin_mat()), reach(sail), eye, top)
+        };
+        let (hands, cloth, _, tall) = figure(0.);
+        assert!(hands < 0.5 && cloth < 0.5 && tall > 1.7, "standing: hands {hands}, sail {cloth}, top {tall}");
+        let (hands, cloth, eye, top) = figure(1.);
+        assert!(hands > 0.75, "a glider's hands reach out to {hands}");
+        assert!(cloth > 0.9, "the open sailwing reaches out to {cloth}");
+        assert!(top < 1.5 && -eye.z > 0.6, "a glider leans forward: top {top}, eyes at {eye}");
     }
 
     #[test]

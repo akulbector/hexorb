@@ -96,7 +96,7 @@ impl Game {
         for (walk, name) in [(-1.5, "smoke_stride_Player.png"), (0., "smoke_Player.png")] {
             let mut vertices = vec![];
             for (dir, feet, heading, _) in stage.spots() {
-                let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk, swim: 0. };
+                let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk, swim: 0., glide: 0. };
                 mobs::mesh_player_into(&stage.spec, &mut vertices, pose, PLAIN);
             }
             stage.shoot(renderer, vertices, name);
@@ -104,23 +104,33 @@ impl Game {
     }
 
     /// A swimmer at three points of the stroke, then a pick, an axe and a
-    /// sword held from the front, side and three-quarters
-    /// (`smoke_swim_Player.png`, `smoke_held_Player.png`).
+    /// sword held from the front, side and three-quarters, then gliders
+    /// with the sailwing fully and half open, the first seen from behind (`smoke_swim_Player.png`,
+    /// `smoke_held_Player.png`, `smoke_glide_Player.png`).
     pub(super) fn pose_gallery(&self, renderer: &mut Renderer) {
         let st = self.stage();
         let mut vertices = vec![];
         for (i, (dir, feet, heading, _)) in st.spots().into_iter().enumerate() {
-            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: i as f32 * 1.3, swim: 1. };
+            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: i as f32 * 1.3, swim: 1., glide: 0. };
             mobs::mesh_player_into(&st.spec, &mut vertices, pose, PLAIN);
         }
         st.shoot(renderer, vertices, "smoke_swim_Player.png");
         let mut vertices = vec![];
         let tools = [craft::IRON_PICK, craft::STONE_AXE, craft::GLIMMER_SWORD];
         for ((dir, feet, heading, _), held) in st.spots().into_iter().zip(tools) {
-            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0. };
+            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0., glide: 0. };
             mobs::mesh_player_into(&st.spec, &mut vertices, pose, mobs::Outfit { held, ..PLAIN });
         }
         st.shoot(renderer, vertices, "smoke_held_Player.png");
+        let mut vertices = vec![];
+        let armour = [craft::NOTHING, crate::defs::items::SAILWING, craft::NOTHING, craft::NOTHING];
+        // The first glider faces away, as the third-person camera sees it.
+        for (i, ((dir, feet, heading, _), glide)) in st.spots().into_iter().zip([1., 0.5, 1.]).enumerate() {
+            let heading = if i == 0 { -heading } else { heading };
+            let pose = mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0., glide };
+            mobs::mesh_player_into(&st.spec, &mut vertices, pose, mobs::Outfit { armour, ..PLAIN });
+        }
+        st.shoot(renderer, vertices, "smoke_glide_Player.png");
     }
 
     /// A rider on a saddled horse, a wild horse and a galloping rider
@@ -137,7 +147,7 @@ impl Game {
             m.state.heading = heading;
             if n != 2 {
                 m.state.bond = mobs::Bond { owner: Some(1), saddle: true, ..m.state.bond };
-                riders.push(mobs::Posture { feet: feet + dir * seat * st.s, up: dir, heading, pitch: 0., walk: 0., swim: 0. });
+                riders.push(mobs::Posture { feet: feet + dir * seat * st.s, up: dir, heading, pitch: 0., walk: 0., swim: 0., glide: 0. });
             }
             if walking {
                 m.body.vel = heading * 6.;
@@ -161,7 +171,7 @@ impl Game {
         }
         let mut vertices = vec![];
         models.mesh_into(&self.realm.world, 0.17, &mut vertices);
-        mobs::mesh_player_into(&st.spec, &mut vertices, mobs::Posture { feet, up: owner, heading, pitch: 0., walk: 0.6, swim: 0. }, PLAIN);
+        mobs::mesh_player_into(&st.spec, &mut vertices, mobs::Posture { feet, up: owner, heading, pitch: 0., walk: 0.6, swim: 0., glide: 0. }, PLAIN);
         let mid = cat_feet + st.up * 1.0 * st.s;
         let front = (st.eye - mid).reject_from_normalized(st.up).normalize();
         let px = 0.035 * st.s;
@@ -334,7 +344,7 @@ impl Game {
                 m.mesh_into(w, 0., &mut v);
             } else {
                 let feet = mobs::stance(w, feet, low, y);
-                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0. }, PLAIN);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut v, mobs::Posture { feet, up: dir, heading, pitch: 0., walk: 0., swim: 0., glide: 0. }, PLAIN);
             }
             let frame = Frame {
                 uniforms,

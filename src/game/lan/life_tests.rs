@@ -282,6 +282,29 @@ fn a_remote_player_moving_in_water_swims_and_one_on_land_stands() {
 }
 
 #[test]
+fn a_remote_player_gliding_spreads_the_sailwing_and_one_falling_does_not() {
+    let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let game = Game::new(flat_world(), opts());
+    let world = &game.realm.world;
+    let glide = |activity: u8| {
+        let mut p = game.net_player(1);
+        p.activity = activity;
+        let frame = crate::net::Msg::PlayerState { t: 0., p }.encode();
+        let Ok(crate::net::Msg::PlayerState { p, .. }) = crate::net::Msg::decode(&frame[4..]) else {
+            panic!("a gliding player's state decodes");
+        };
+        let mut view = RemoteView::new(1, "Glider");
+        let pose = Pose::of_player(&p);
+        for _ in 0..40 {
+            view.update(world, &pose);
+        }
+        view.glide
+    };
+    assert!(glide(crate::game::survival::GLIDE) > 0.9);
+    assert!(glide(0) < 0.01);
+}
+
+#[test]
 fn a_crate_stack_two_players_pick_at_once_goes_to_one_and_the_other_lets_go() {
     let _lock = NET_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (mut h, addr) = host();

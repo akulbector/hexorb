@@ -102,6 +102,7 @@ pub(super) fn mob_pose(e: &NetEntity, saving: bool) -> Option<(Kind, Pose)> {
             off_hand: NOTHING,
             draw: 0.,
             look: 0,
+            glide: false,
         },
     ))
 }

@@ -38,7 +38,7 @@ fn get_player(r: &mut R) -> Result<NetPlayer, String> {
         health: r.f32()?,
         flags: r.u8()?,
         slot: hotbar(r)?,
-        activity: match r.u8()? {n @ 0..=15=>n,_=>return Err("Invalid activity".into())},
+        activity: match r.u8()? {n @ 0..=31=>n,_=>return Err("Invalid activity".into())},
         vitals:crate::world::Vitals::read(r)?,
         armour: [r.u16()?, r.u16()?, r.u16()?, r.u16()?],
         held: r.u16()?,

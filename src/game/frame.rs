@@ -148,22 +148,22 @@ impl Game {
                 let m = &self.realm.mobs.list[i];
                 let spec = self.realm.world.spec();
                 let feet = m.body.world_at(spec, m.state.kind.def().mount.as_ref().map_or(0., |d| d.seat));
-                let pose = mobs::Posture { feet, up: m.body.dir, heading: m.state.heading, pitch: r.pitch, walk: 0., swim: 0. };
+                let pose = mobs::Posture { feet, up: m.body.dir, heading: m.state.heading, pitch: r.pitch, walk: 0., swim: 0., glide: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else if let Some(ci) = self.realm.carts.rider_cart(r.id) {
                 let c = &self.realm.carts.list[ci];
                 let spec = self.realm.world.spec();
                 let feet = c.body.world_at(spec, -0.10);
-                let pose = mobs::Posture { feet, up: c.body.dir, heading: c.heading, pitch: r.pitch, walk: 0., swim: 0. };
+                let pose = mobs::Posture { feet, up: c.body.dir, heading: c.heading, pitch: r.pitch, walk: 0., swim: 0., glide: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else if r.sleeping {
                 // lying on the bed: the figure's up runs along the heading, face to the sky
                 let along = (r.heading - r.up * r.heading.dot(r.up)).normalize_or(planet::tangent_frame(r.up).0);
                 let s = self.realm.world.spec().radius(r.y + 1.0) - self.realm.world.spec().radius(r.y);
                 let feet = feet + (r.up * 0.12 - along * 0.9) * s;
-                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0, swim: 0.0 }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: along, heading: r.up, pitch: 0.0, walk: 0.0, swim: 0.0, glide: 0.0 }, outfit);
             } else {
-                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim }, outfit);
+                mobs::mesh_player_into(self.realm.world.spec(), &mut self.mob_buf, mobs::Posture { feet, up: r.up, heading: r.heading, pitch: r.pitch, walk: r.walk, swim: r.swim, glide: r.glide }, outfit);
             }
         }
         if self.view_now() != CameraView::First && !self.orbit && !self.spectator {
@@ -180,20 +180,21 @@ impl Game {
                 look: self.player_look,
             };
             let swim = if self.player.body.in_water && !self.player.flying { 1.0 } else { 0.0 };
+            let glide = f32::from(u8::from(self.player.gliding));
             let walk = self.bob_phase * 1.1;
             let me = self.local_player_id();
             if let Some(i) = self.realm.mobs.mount_of(me) {
                 let m = &self.realm.mobs.list[i];
                 let mfeet = m.body.world_at(spec, m.state.kind.def().mount.as_ref().map_or(0., |d| d.seat));
-                let pose = mobs::Posture { feet: mfeet, up: m.body.dir, heading: m.state.heading, pitch: self.player.pitch, walk: 0., swim: 0. };
+                let pose = mobs::Posture { feet: mfeet, up: m.body.dir, heading: m.state.heading, pitch: self.player.pitch, walk: 0., swim: 0., glide: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else if let Some(ci) = self.realm.carts.rider_cart(me) {
                 let c = &self.realm.carts.list[ci];
                 let cfeet = c.body.world_at(spec, -0.10);
-                let pose = mobs::Posture { feet: cfeet, up: c.body.dir, heading: c.heading, pitch: self.player.pitch, walk: 0., swim: 0. };
+                let pose = mobs::Posture { feet: cfeet, up: c.body.dir, heading: c.heading, pitch: self.player.pitch, walk: 0., swim: 0., glide: 0. };
                 mobs::mesh_rider_into(spec, &mut self.mob_buf, pose, outfit);
             } else {
-                let pose = mobs::Posture { feet, up: self.player.up(), heading: self.player.heading, pitch: self.player.pitch, walk, swim };
+                let pose = mobs::Posture { feet, up: self.player.up(), heading: self.player.heading, pitch: self.player.pitch, walk, swim, glide };
                 mobs::mesh_player_into(spec, &mut self.mob_buf, pose, outfit);
             }
         }
@@ -517,7 +518,7 @@ mod tests {
         let up = g.player.body.dir;
         let pose = mobs::Posture {
             feet: g.player.body.feet_world(g.realm.world.spec()), up, heading: g.player.heading,
-            pitch: g.player.pitch, walk: 0., swim: 0.,
+            pitch: g.player.pitch, walk: 0., swim: 0., glide: 0.,
         };
         mobs::mesh_player_into(g.realm.world.spec(), &mut v, pose, outfit);
         assert!(v.iter().any(|p| crate::defs::looks::unpack_material(p.data) == g.player_look.shirt_mat()));

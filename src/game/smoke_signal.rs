@@ -224,6 +224,7 @@ impl Game {
             guarding: false,
             sleeping: false,
             swim: 0.0,
+            glide: 0.0,
         });
         let cam_cart = self.tiles_toward(main[3], (-north * 0.8 + east * 0.6).normalize(), 4);
         self.stand_looking(cam_cart, k as f32 + 2.8, self.cell_point(main[3], k as f32 + 1.6));
