@@ -315,11 +315,14 @@ impl Chart {
         }
     }
 
+    /// The pixel that `dir` falls in, the same pixel `explore` paints for
+    /// that ground, kept two pixels in from the frame; and whether `dir` is
+    /// on the chart at all.
     fn pixel_of(&self, dir: Vec3) -> Option<(i32, i32, bool)> {
         let (u, v) = self.project(dir)?;
         let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
-        let px = (u.clamp(0.03, 0.97) * (MAP_SIZE - 1) as f32).round() as i32;
-        let py = (v.clamp(0.03, 0.97) * (MAP_SIZE - 1) as f32).round() as i32;
+        let px = ((u * MAP_SIZE as f32).floor() as i32).clamp(2, MAP_SIZE as i32 - 3);
+        let py = ((v * MAP_SIZE as f32).floor() as i32).clamp(2, MAP_SIZE as i32 - 3);
         Some((px, py, inside))
     }
 

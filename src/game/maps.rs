@@ -25,8 +25,9 @@ impl Default for MapScratch {
 }
 
 /// Pick a loaded dry tile 24 to 64 blocks away from `origin`, bury a treasure
-/// crate two layers below its surface, stock it with `LootTable::Cache`, and
-/// return its unit direction so a Treasure chart can mark it with an X.
+/// crate two layers below its surface, stock it with `LootTable::Cache`, lay
+/// a flat stone on the ground over it, and return its unit direction so a
+/// Treasure chart can mark it with an X.
 fn bury_treasure_cache(world: &mut World, storage: &mut storage::Storage, origin: Vec3, tag: u64) -> Vec3 {
     let spec = world.spec().clone();
     let (east, north) = crate::world::maps::tangent_en(origin);
@@ -60,6 +61,10 @@ fn bury_treasure_cache(world: &mut World, storage: &mut storage::Storage, origin
     });
     let bury_k = (surf - 2).max(2);
     world.set_edit(t, bury_k, world::CRATE);
+    let above = world.get(t, surf + 1);
+    if surf + 1 < spec.layers && (above == world::AIR || above.is_plant()) {
+        world.set_edit(t, surf + 1, world::STONE_SLAB);
+    }
     let cap = world::CRATE.def().storage as usize;
     let slots = crate::defs::loot::roll_loot(world.seed, t, bury_k, crate::defs::loot::LootTable::Cache, cap);
     storage.rolled.insert((t, bury_k));
@@ -280,6 +285,8 @@ mod tests {
         assert!(crate_k < 50, "cache crate should be buried below the surface");
         let slots = g.realm.storage.slots_at((t, crate_k), world::CRATE.def().storage as usize);
         assert!(slots.iter().any(Option::is_some), "buried cache crate should hold loot");
+        assert_eq!(g.realm.world.get(t, crate_k + 3), world::STONE_SLAB, "a flat stone lies on the ground over the cache");
+        assert!(chart.blocks_per_pixel() <= 1.5, "the chart is fine enough to find the tile: {}", chart.blocks_per_pixel());
 
         // Render and check bright crimson X pixels appear.
         let mut rgba = Box::new([0u8; MAP_PIXELS * 4]);
@@ -287,6 +294,13 @@ mod tests {
         chart.render_rgba(&marks, &mut rgba);
         let red_px = rgba.chunks_exact(4).filter(|p| p[0] == 226 && p[1] == 38 && p[2] == 34).count();
         assert!(red_px >= 9, "expected crimson X on rendered treasure chart, got {red_px} red px");
+        // The X crosses on the pixel whose ground holds the cache.
+        use crate::world::maps::MAP_SIZE;
+        let (u, v) = chart.project(cache_dir).unwrap();
+        let (px, py) = ((u * MAP_SIZE as f32) as usize, (v * MAP_SIZE as f32) as usize);
+        let red = |x: usize, y: usize| rgba[(y * MAP_SIZE + x) * 4..][..3] == [226, 38, 34];
+        assert!(red(px, py), "the centre of the X is on the cache's pixel");
+        assert!(red(px - 1, py - 1) && red(px + 1, py + 1) && red(px - 1, py + 1) && red(px + 1, py - 1), "the X's arms cross there");
 
         // Serialize and read back with treasure intact.
         let mut w = crate::net::W::default();

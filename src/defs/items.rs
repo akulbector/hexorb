@@ -781,7 +781,7 @@ items! {
         group: Some(Group::Tools),
         max_stack: 1,
         off_hand: true,
-        map_scale: Some(1),
+        map_scale: Some(0),
         model: Model::Chunk([0.84, 0.76, 0.56]),
         sprite: Some(sp::drawn(&sp::TREASURE_MAP, sp::CHART_PAL)),
         ..PLAIN
