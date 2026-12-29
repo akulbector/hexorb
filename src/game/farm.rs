@@ -111,11 +111,17 @@ impl Game {
             self.say_failed(why);
             return true;
         }
+        let sowing = held.def().sows.is_some()
+            && matches!(self.realm.world.get(cell.0, cell.1), world::WET | world::TILLED)
+            && self.realm.world.get(cell.0, cell.1 + 1) == AIR;
         if self.role.is_guest() {
             self.send_inv_action(crate::net::InvAction::Use {
                 slot: self.hotbar as u8,
                 cell: self.realm.world.cell_index(cell.0, cell.1),
             });
+            if sowing {
+                self.note_sowed();
+            }
         } else if tie {
             self.realm.mobs.tie(&self.realm.world, &self.player.body, mobs::owner_key(""), cell);
             self.audio.play(Sfx::Place);
@@ -140,6 +146,9 @@ impl Game {
             cell,
         ) {
             self.audio.play(Sfx::Place);
+            if sowing {
+                self.note_sowed();
+            }
             let v = self.realm.world.voxel(cell.0, cell.1);
             if v.block() == world::CHIME {
                 self.hear_chime(self.realm.world.cell_index(cell.0, cell.1), v.state() & 7);

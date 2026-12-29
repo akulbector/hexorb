@@ -42,7 +42,7 @@ pub use sync::*;
 
 pub const MAGIC: [u8; 4] = *b"HXRB";
 /// Bump when any message layout or game rule that both sides must share changes.
-pub const PROTOCOL: u32 = 52;
+pub const PROTOCOL: u32 = 53;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StoreKey {
@@ -306,4 +306,8 @@ pub enum Msg {
     Beacons(Vec<u8>),
     /// host -> guest: the visiting wayfarer's stall (`game::pedlar`)
     Pedlar(Vec<u8>),
+    /// both ways: a player's tutorial steps, seen hints and guide pages
+    /// (`game::tutorial`); the host sends the saved record on joining and
+    /// the guest sends it whenever it changes
+    Guide { steps: u32, hints: u64, pages: u64, unread: u64, flags: u8 },
 }

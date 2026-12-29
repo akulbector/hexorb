@@ -279,6 +279,7 @@ impl Game {
                 self.apply_guest_goals(bits, initial);
             }
             Msg::Beacons(bytes) => self.apply_guest_beacons(&bytes),
+            Msg::Guide { steps, hints, pages, unread, flags } => self.apply_guest_guide(crate::game::tutorial::Record::from_message(steps, hints, pages, unread, flags)),
             Msg::Pedlar(bytes) => {
                 let _ = self.realm.pedlar.read_stall(&mut crate::net::R::new(&bytes));
             }

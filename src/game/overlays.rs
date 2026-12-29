@@ -39,7 +39,7 @@ const PANELS: &[(&str, &str)] = &[
     ("Hold B", "Fast time"),
     ("P", "Save"),
     ("V", "Settings"),
-    ("F3 / F5", "Debug / view"),
+    ("F2 / F3 / F5", "Tutorial / debug / view"),
     ("Z", "Swap hands"),
     ("X", "Goals"),
     ("H / Esc", "Close help"),
@@ -73,10 +73,18 @@ struct PauseLayout {
     buttons: [([f32; 4], PauseBtn, &'static str); 4],
 }
 
+/// A row of the in-game settings panel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SettingsRow {
+    Setting(crate::settings::SettingRow),
+    RestartTutorial,
+    Back,
+}
+
 struct SettingsLayout {
     scale: f32,
     panel: [f32; 4],
-    rows: Vec<([f32; 4], Option<crate::settings::SettingRow>)>,
+    rows: Vec<([f32; 4], SettingsRow)>,
 }
 
 impl Game {
@@ -235,9 +243,27 @@ impl Game {
         }
     }
 
+    /// Enter or a click on settings row `row`.
+    fn settings_activate(&mut self, row: SettingsRow) {
+        match row {
+            SettingsRow::Setting(row) => {
+                row.step(&mut self.settings, 1);
+                self.audio.set_volumes(self.settings.volumes());
+                if !self.smoke {
+                    self.settings.save_default();
+                }
+            }
+            SettingsRow::RestartTutorial => {
+                self.restart_tutorial();
+                self.say("Tutorial restarted");
+            }
+            SettingsRow::Back => self.close_settings(),
+        }
+    }
+
     pub(super) fn overlay_key(&mut self, key: KeyCode) -> bool {
         if self.settings_open {
-            let n = crate::settings::SettingRow::ALL.len() + 1;
+            let n = crate::settings::SettingRow::ALL.len() + 2;
             match key {
                 KeyCode::Escape | KeyCode::KeyV => self.close_settings(),
                 KeyCode::ArrowUp | KeyCode::KeyW => self.settings_sel = (self.settings_sel + n - 1) % n,
@@ -261,14 +287,9 @@ impl Game {
                     }
                 }
                 KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => {
-                    if let Some(&row) = crate::settings::SettingRow::ALL.get(self.settings_sel) {
-                        row.step(&mut self.settings, 1);
-                        self.audio.set_volumes(self.settings.volumes());
-                        if !self.smoke {
-                            self.settings.save_default();
-                        }
-                    } else {
-                        self.close_settings();
+                    let (w, h) = self.screen;
+                    if let Some(&(_, row)) = Self::settings_layout(w, h).rows.get(self.settings_sel) {
+                        self.settings_activate(row);
                     }
                 }
                 _ => {}
@@ -320,7 +341,7 @@ impl Game {
     fn settings_layout(w: f32, h: f32) -> SettingsLayout {
         let s = text::ui_scale(w, h).min(h / 480.0);
         let rows = crate::settings::SettingRow::ALL;
-        let total_rows = rows.len() + 1;
+        let total_rows = rows.len() + 2;
         let top_pad = 42.0 * s;
         let bot_pad = 16.0 * s;
         let avail = (h - 24.0 * s - top_pad - bot_pad).max(160.0);
@@ -336,11 +357,13 @@ impl Game {
         let mut y = top + top_pad;
         let mut rects = Vec::with_capacity(total_rows);
         for row in rows {
-            rects.push(([x0, y, x0 + bw, y + bh], Some(row)));
+            rects.push(([x0, y, x0 + bw, y + bh], SettingsRow::Setting(row)));
             y += bh + gap;
         }
         y += 2.0 * s;
-        rects.push(([x0, y, x0 + bw, y + bh], None));
+        rects.push(([x0, y, x0 + bw, y + bh], SettingsRow::RestartTutorial));
+        y += bh + gap;
+        rects.push(([x0, y, x0 + bw, y + bh], SettingsRow::Back));
         SettingsLayout { scale: s, panel: [left, top, left + pw, top + ph], rows: rects }
     }
 
@@ -358,14 +381,14 @@ impl Game {
         for (i, (rect, row)) in layout.rows.into_iter().enumerate() {
             if crate::menu::hit_rect(rect, x, y) {
                 self.settings_sel = i;
-                if let Some(row) = row {
+                if let SettingsRow::Setting(row) = row {
                     crate::settings::click_row(rect, row, &mut self.settings, x);
                     self.audio.set_volumes(self.settings.volumes());
                     if !self.smoke {
                         self.settings.save_default();
                     }
                 } else {
-                    self.close_settings();
+                    self.settings_activate(row);
                 }
                 return;
             }
@@ -382,10 +405,10 @@ impl Game {
         hud.text((hud.w - Hud::text_width(title, tpx)) * 0.5, top + 13.0 * s, title, tpx, GOLD);
         for (i, (rect, row)) in layout.rows.into_iter().enumerate() {
             let selected = i == self.settings_sel;
-            if let Some(row) = row {
-                crate::settings::draw_row(hud, rect, row, &self.settings, selected);
-            } else {
-                crate::menu::draw_button(hud, rect, "Back", selected, false);
+            match row {
+                SettingsRow::Setting(row) => crate::settings::draw_row(hud, rect, row, &self.settings, selected),
+                SettingsRow::RestartTutorial => crate::menu::draw_button(hud, rect, "Restart tutorial", selected, false),
+                SettingsRow::Back => crate::menu::draw_button(hud, rect, "Back", selected, false),
             }
         }
     }

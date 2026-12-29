@@ -175,6 +175,7 @@ impl Game {
         self.step_steepers(dt);
         self.step_beacons(dt);
         self.step_goals(dt);
+        self.step_tutorial(dt);
         if !guest && self.sim_steps.is_multiple_of(60) { self.count_time(); }
         if self.sim_steps.is_multiple_of(4) && !guest {
             self.step_held_maps();

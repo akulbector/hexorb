@@ -68,6 +68,7 @@ impl App {
             KeyCode::KeyF => game.player.flying = !game.player.flying,
             KeyCode::KeyO => game.orbit = !game.orbit,
             KeyCode::F5 => game.camera_view = game.camera_view.next(),
+            KeyCode::F2 => game.toggle_tutorial_panel(),
             KeyCode::KeyQ => game.drop_held(game.keys.contains(&KeyCode::ShiftLeft) || game.keys.contains(&KeyCode::ShiftRight)),
             KeyCode::KeyP => game.save(),
             KeyCode::KeyM => {

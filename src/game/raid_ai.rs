@@ -216,35 +216,11 @@ impl Game {
             let Some(i) = self.realm.mobs.index_of(id) else { continue };
             let m = &self.realm.mobs.list[i];
             let head = m.body.world_at(spec, m.body.height + 0.4);
-            let clip = vp * head.extend(1.0);
-            let behind = clip.w <= 1e-4;
-            let (mut nx, mut ny) = (clip.x / clip.w.abs().max(1e-4), clip.y / clip.w.abs().max(1e-4));
-            if behind {
-                // Behind the camera: put it at the bottom edge on its side.
-                nx = -nx.signum();
-                ny = -1.0;
-            }
-            let edge = behind || nx.abs() > 0.95 || ny.abs() > 0.92;
-            let x = ((nx.clamp(-0.95, 0.95) + 1.0) * 0.5 * hud.w).clamp(r * 2.0, hud.w - r * 2.0);
-            let y = ((1.0 - ny.clamp(-0.92, 0.92)) * 0.5 * hud.h).clamp(r * 2.0, hud.h - r * 2.0);
+            let (x, y, edge) = hud::screen_mark(hud, vp, head, r * 2.0);
             let alpha = if edge { 0.7 } else { 0.95 };
-            diamond(hud, x, y, r + 2.0 * s, [0.08, 0.02, 0.03, alpha]);
-            diamond(hud, x, y, r, [0.95, 0.20, 0.22, alpha]);
+            hud::diamond(hud, x, y, r + 2.0 * s, [0.08, 0.02, 0.03, alpha]);
+            hud::diamond(hud, x, y, r, [0.95, 0.20, 0.22, alpha]);
         }
-    }
-}
-
-/// A filled diamond of half size `r` centred on (`x`, `y`), from rows of
-/// rectangles.
-fn diamond(hud: &mut Hud, x: f32, y: f32, r: f32, col: [f32; 4]) {
-    let rows = 6;
-    let h = r / rows as f32;
-    for j in 0..rows {
-        let half = r * (rows - j) as f32 / rows as f32;
-        let top = y - r + j as f32 * h;
-        hud.rect(x - half, top, x + half, top + h, col);
-        let bottom = y + r - (j + 1) as f32 * h;
-        hud.rect(x - half, bottom, x + half, bottom + h, col);
     }
 }
 

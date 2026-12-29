@@ -53,6 +53,8 @@ mod chunks;
 mod frame;
 mod gallery;
 mod goals;
+pub(crate) mod tutorial;
+mod tutorial_draw;
 pub(crate) mod hand;
 mod hud;
 mod icon_sheet;
@@ -72,6 +74,7 @@ mod smoke;
 mod smoke_build;
 mod smoke_field;
 mod smoke_light;
+mod smoke_tutorial;
 mod smoke_quake;
 mod smoke_realm;
 mod smoke_heart;
@@ -242,6 +245,8 @@ struct Game {
     /// per-player progression goals, saved per world and synced to guests
     goals: goals::GoalState,
     goals_open: bool,
+    /// first-day tutorial steps and one-time hints (tutorial.rs)
+    tutorial: tutorial::Tutorial,
     /// lying in a bed; see rest.rs
     sleeping: bool,
     slept: f32,
@@ -486,6 +491,7 @@ impl Game {
             raid_omen: 0,
             goals: goals::GoalState::default(),
             goals_open: false,
+            tutorial: Default::default(),
             sleeping: false,
             slept: 0.0,
             pending_place: false,

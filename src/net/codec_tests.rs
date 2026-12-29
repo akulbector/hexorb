@@ -174,6 +174,7 @@ fn every_message() -> Vec<Msg> {
         Msg::RaftAction { action: RaftAction::Break { id: 1 << 30 | 7 } },
         Msg::RaftAction { action: RaftAction::Leap { id: 7, power: 200 } },
         Msg::Goals { bits: 0x55AA_0001 },
+        Msg::Guide { steps: 0x1_0003, hints: 0x40_0001, pages: 0x7, unread: 0x4, flags: 1 },
         Msg::Beacons(vec![b'H', b'X', b'B', b'C', 1, 0, 0]),
         Msg::Pedlar(vec![7, 0, 0, 0, 0, 0, 0, 0]),
     ]
@@ -232,6 +233,10 @@ fn bad_map_messages_are_rejected() {
     big.u8(43);
     big.bytes(&vec![0u8; 32_769]);
     assert!(Msg::decode(&big.0).is_err());
+    // a cut-off guide record
+    let mut guide = Msg::Guide { steps: 3, hints: 1, pages: 1, unread: 0, flags: 1 }.encode();
+    guide.pop();
+    assert!(Msg::decode(&guide).is_err());
 }
 
 #[test]
@@ -239,7 +244,7 @@ fn every_message_round_trips() {
     let all = every_message();
     let mut tags: Vec<u8> = all.iter().map(|m| m.tag()).collect();
     tags.dedup();
-    assert_eq!(tags.len(), 51, "a message type is missing from the test");
+    assert_eq!(tags.len(), 52, "a message type is missing from the test");
     for m in &all {
         if matches!(m, Msg::Weather { .. } | Msg::Lightning { .. } | Msg::Welcome(_) | Msg::Mode(_)) {
             let mut bytes = m.encode();

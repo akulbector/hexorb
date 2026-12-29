@@ -151,6 +151,7 @@ impl Game {
                     .collect()
             })
             .unwrap_or_default();
+        let (guest_guide, _) = self.guest_guide(&name);
         let Role::Host(h) = &mut self.role else { return };
         let id = h.next_id;
         h.next_id += 1;
@@ -182,6 +183,7 @@ impl Game {
         }
         let guest_goals = self.goals.saved.get(&name.to_lowercase()).copied().unwrap_or(0);
         c.send(&Msg::Goals { bits: guest_goals });
+        c.send(&guest_guide.message());
         c.send(&Msg::Rules(self.rules.bits(self.pvp)));
         c.send(&Msg::Stats(self.stats.for_name(&name)));
         if !self.realm.beacons.list.is_empty() {
@@ -211,6 +213,7 @@ impl Game {
             glide_secs: 0.0,
             raid_omen: 0,
             goals: guest_goals,
+            guide: guest_guide,
             guard: Guard::default(),
             bed,
             last_chat: None,
@@ -252,6 +255,7 @@ impl Game {
             self.saved_realms.insert(c.name.to_lowercase(), c.realm);
         }
         self.goals.saved.insert(c.name.to_lowercase(), c.goals);
+        self.tutorial.saved.insert(c.name.to_lowercase(), c.guide);
         self.remotes.retain(|r| r.id != id);
         let realm = c.realm;
         self.in_realm(realm, |g| {
@@ -277,6 +281,7 @@ impl Game {
     fn host_handle_here(&mut self, id: u16, m: Msg) {
         match m {
             Msg::Sign(cell, line) => self.write_sign(Some(id), cell, line),
+            Msg::Guide { steps, hints, pages, unread, flags } => self.host_guide(id, crate::game::tutorial::Record::from_message(steps, hints, pages, unread, flags)),
             Msg::Chat(line) => self.guest_chat(id, &line),
             Msg::Launch(slot) => self.guest_charge(id,slot as usize),
             Msg::PlayerState { t, p } => self.host_player_state(id, t, p),

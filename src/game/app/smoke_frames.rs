@@ -70,6 +70,7 @@ impl App {
             game.tonic_gallery(renderer);
             game.book_gallery(renderer);
             game.handy_gallery(renderer);
+            game.tutorial_gallery(renderer);
             return true;
         }
         let lost = game.lost_reason().map(|s| s.to_string());

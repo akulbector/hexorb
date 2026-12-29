@@ -132,6 +132,8 @@ pub struct Client {
     pub raid_omen: u8,
     /// earned progression goals bitmask for this guest
     pub goals: u64,
+    /// tutorial and guide progress, which the guest sends when it changes
+    pub guide: crate::game::tutorial::Record,
     /// invulnerable time left after the last hit on this guest
     pub guard: Guard,
     /// the spawn point their bed set (direction xyz and layer)

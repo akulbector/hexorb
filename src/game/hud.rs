@@ -22,6 +22,39 @@ pub(super) fn draw_pixels(hud: &mut Hud, x: f32, y: f32, size: f32, pixels: &ico
     }
 }
 
+/// Where world position `pos` falls on the screen for view-projection
+/// `vp`, kept at least `margin` from the edges, and whether it is off
+/// screen (then the point sits at the edge on its side, or at the bottom
+/// edge when it is behind the camera).
+pub(super) fn screen_mark(hud: &Hud, vp: Mat4, pos: Vec3, margin: f32) -> (f32, f32, bool) {
+    let clip = vp * pos.extend(1.0);
+    let behind = clip.w <= 1e-4;
+    let (mut nx, mut ny) = (clip.x / clip.w.abs().max(1e-4), clip.y / clip.w.abs().max(1e-4));
+    if behind {
+        nx = -nx.signum();
+        ny = -1.0;
+    }
+    let edge = behind || nx.abs() > 0.95 || ny.abs() > 0.92;
+    let x = ((nx.clamp(-0.95, 0.95) + 1.0) * 0.5 * hud.w).clamp(margin, hud.w - margin);
+    let y = ((1.0 - ny.clamp(-0.92, 0.92)) * 0.5 * hud.h).clamp(margin, hud.h - margin);
+    (x, y, edge)
+}
+
+/// A filled diamond of half size `r` centred on (`x`, `y`), from rows of
+/// rectangles.
+pub(super) fn diamond(hud: &mut Hud, x: f32, y: f32, r: f32, col: [f32; 4]) {
+    let rows = 6;
+    let h = r / rows as f32;
+    for j in 0..rows {
+        // narrow at the tips, widest in the middle
+        let half = r * (j + 1) as f32 / rows as f32;
+        let top = y - r + j as f32 * h;
+        hud.rect(x - half, top, x + half, top + h, col);
+        let bottom = y + r - (j + 1) as f32 * h;
+        hud.rect(x - half, bottom, x + half, bottom + h, col);
+    }
+}
+
 /// Sprite `s` filling the square at (x, y) of side `size`.
 pub(super) fn draw_sprite(hud: &mut Hud, x: f32, y: f32, size: f32, s: &sprites::Sprite) {
     draw_pixels(hud, x, y, size, &icons::sprite_pixels(s));
@@ -107,6 +140,7 @@ impl Game {
             self.draw_quake_bar(hud);
             self.draw_raid_bar(hud);
             self.draw_raider_marks(hud);
+            self.draw_tutorial_marker(hud);
         }
         self.draw_travel(hud);
         self.draw_ending(hud);
@@ -115,6 +149,7 @@ impl Game {
         self.draw_health(hud);
         self.draw_needs(hud);
         self.draw_goal_toast(hud);
+        self.draw_tutorial(hud);
         if self.draw_chat(hud, hotbar_top) { return; }
         if self.debug {
             self.draw_debug(hud);

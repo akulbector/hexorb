@@ -51,6 +51,7 @@ pub mod ores;
 pub mod recipes;
 pub mod shots;
 pub mod sprites;
+pub mod tutorial;
 
 pub use blocks::*;
 
@@ -68,6 +69,7 @@ pub fn check_tables() -> Result<(), String> {
     realms::check()?;
     recipes::check()?;
     goals::check()?;
+    tutorial::check()?;
     loot::check()
 }
 

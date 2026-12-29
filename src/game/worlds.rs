@@ -129,6 +129,8 @@ impl Game {
                 self.realm.park_unloaded_entities();
             }
         }
+        // the surface's sections, read before the player goes to their saved realm
+        self.load_tutorial();
         self.realm.world.changed.clear();
         let old_file = place.old_file.is_some();
         self.creative = place.about.mode == world::CREATIVE;

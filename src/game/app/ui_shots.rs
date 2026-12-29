@@ -157,6 +157,25 @@ impl Game {
         self.kinchest_shot(r);
     }
 
+    /// The scripted player plays the tutorial chain; a picture of the
+    /// panel for every step and hint (`smoke_ui_tutorial_*.png`).
+    pub(super) fn tutorial_gallery(&mut self, r: &mut Renderer) {
+        let (dir, y) = find_spawn(&self.realm.world, first_spawn_dir());
+        let home = self.realm.world.grid.locate(dir);
+        let mut shots = 0;
+        let result = self.play_tutorial(home, y as i32, &mut |g, name| {
+            let (up, feet) = (g.player.up(), g.player.body.y);
+            g.sync_viewpoint_chunks(r, up, feet, true);
+            g.ui_pair(r, name);
+            shots += 1;
+        });
+        if let Err(e) = result {
+            panic!("tutorial run failed: {e}");
+        }
+        println!("tutorial run: every step done, {shots} panel pictures at each size");
+        self.tutorial = Default::default();
+    }
+
     pub(super) fn lan_ui_shots(&mut self, r: &mut Renderer) {
         let chat = std::mem::take(&mut self.chat);
         let ttl = self.message.1;

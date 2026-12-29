@@ -224,6 +224,12 @@ pub struct GraphicsSettings {
     pub music_vol: u8,
     pub ambience_vol: u8,
     pub sfx_vol: u8,
+    /// the first-day tutorial panel
+    pub tutorial: bool,
+    /// one-time hints for new things
+    pub hints: bool,
+    /// every guide book page open, found or not
+    pub all_pages: bool,
 }
 
 impl Default for GraphicsSettings {
@@ -241,6 +247,9 @@ impl Default for GraphicsSettings {
             music_vol: MUSIC_VOL_DEFAULT,
             ambience_vol: AMBIENCE_VOL_DEFAULT,
             sfx_vol: SFX_VOL_DEFAULT,
+            tutorial: true,
+            hints: true,
+            all_pages: false,
         }
     }
 }
@@ -256,12 +265,7 @@ impl GraphicsSettings {
             atmosphere: AtmosphereQuality::Simple,
             clouds: false,
             particles: ParticleAmount::Off,
-            view_bob: true,
-            fov_deg: FOV_DEFAULT,
-            master_vol: MASTER_VOL_DEFAULT,
-            music_vol: MUSIC_VOL_DEFAULT,
-            ambience_vol: AMBIENCE_VOL_DEFAULT,
-            sfx_vol: SFX_VOL_DEFAULT,
+            ..Self::default()
         }
     }
 
@@ -292,6 +296,7 @@ impl GraphicsSettings {
         let keep_bob = self.view_bob;
         let keep_fov = self.fov_deg;
         let vols = (self.master_vol, self.music_vol, self.ambience_vol, self.sfx_vol);
+        let guide = (self.tutorial, self.hints, self.all_pages);
         *self = match self.preset() {
             Preset::Fast => Self::default(),
             Preset::Default | Preset::Custom => Self::fast(),
@@ -300,6 +305,7 @@ impl GraphicsSettings {
         self.view_bob = keep_bob;
         self.fov_deg = keep_fov;
         (self.master_vol, self.music_vol, self.ambience_vol, self.sfx_vol) = vols;
+        (self.tutorial, self.hints, self.all_pages) = guide;
     }
 
     pub fn volumes(&self) -> crate::sound::Volumes {
@@ -326,19 +332,22 @@ impl GraphicsSettings {
 
     pub fn to_text(self) -> String {
         format!(
-            "view_distance={}\nshadows={}\nwater={}\natmosphere={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\nmaster_volume={}\nmusic_volume={}\nambience_volume={}\neffects_volume={}\n",
+            "view_distance={}\nshadows={}\nwater={}\natmosphere={}\nclouds={}\nparticles={}\nview_bob={}\nfov={}\nmaster_volume={}\nmusic_volume={}\nambience_volume={}\neffects_volume={}\ntutorial={}\nhints={}\nall_pages={}\n",
             self.view_distance.name(),
             self.shadows.name(),
             self.water.name(),
             self.atmosphere.name(),
-            if self.clouds { "on" } else { "off" },
+            on_off(self.clouds),
             self.particles.name(),
-            if self.view_bob { "on" } else { "off" },
+            on_off(self.view_bob),
             self.fov_deg,
             self.master_vol,
             self.music_vol,
             self.ambience_vol,
             self.sfx_vol,
+            on_off(self.tutorial),
+            on_off(self.hints),
+            on_off(self.all_pages),
         )
     }
 
@@ -408,6 +417,9 @@ impl GraphicsSettings {
                         s.sfx_vol = n.min(100);
                     }
                 }
+                "tutorial" => s.tutorial = parse_bool(v).unwrap_or(s.tutorial),
+                "hints" => s.hints = parse_bool(v).unwrap_or(s.hints),
+                "all_pages" => s.all_pages = parse_bool(v).unwrap_or(s.all_pages),
                 _ => {}
             }
         }
@@ -423,6 +435,10 @@ impl GraphicsSettings {
     pub fn save_default(&self) {
         let _ = std::fs::write(Path::new(SETTINGS_FILE), self.to_text());
     }
+}
+
+fn on_off(b: bool) -> &'static str {
+    if b { "on" } else { "off" }
 }
 
 pub fn parse_bool(s: &str) -> Option<bool> {
@@ -451,10 +467,13 @@ pub enum SettingRow {
     MusicVol,
     AmbienceVol,
     SfxVol,
+    Tutorial,
+    Hints,
+    AllPages,
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 13] = [
+    pub const ALL: [SettingRow; 16] = [
         SettingRow::Preset,
         SettingRow::ViewDistance,
         SettingRow::Shadows,
@@ -468,6 +487,9 @@ impl SettingRow {
         SettingRow::MusicVol,
         SettingRow::AmbienceVol,
         SettingRow::SfxVol,
+        SettingRow::Tutorial,
+        SettingRow::Hints,
+        SettingRow::AllPages,
     ];
 
     pub fn is_slider(self) -> bool {
@@ -489,6 +511,9 @@ impl SettingRow {
             SettingRow::MusicVol => "Music",
             SettingRow::AmbienceVol => "Ambience",
             SettingRow::SfxVol => "Effects",
+            SettingRow::Tutorial => "Tutorial",
+            SettingRow::Hints => "Hints",
+            SettingRow::AllPages => "Guide",
         }
     }
 
@@ -507,6 +532,9 @@ impl SettingRow {
             SettingRow::MusicVol => format!("{}%", s.music_vol),
             SettingRow::AmbienceVol => format!("{}%", s.ambience_vol),
             SettingRow::SfxVol => format!("{}%", s.sfx_vol),
+            SettingRow::Tutorial => if s.tutorial { "On" } else { "Off" }.into(),
+            SettingRow::Hints => if s.hints { "On" } else { "Off" }.into(),
+            SettingRow::AllPages => if s.all_pages { "All" } else { "Found" }.into(),
         }
     }
 
@@ -535,6 +563,9 @@ impl SettingRow {
             SettingRow::MusicVol => s.music_vol as f32 * 0.01,
             SettingRow::AmbienceVol => s.ambience_vol as f32 * 0.01,
             SettingRow::SfxVol => s.sfx_vol as f32 * 0.01,
+            SettingRow::Tutorial => if s.tutorial { 1.0 } else { 0.0 },
+            SettingRow::Hints => if s.hints { 1.0 } else { 0.0 },
+            SettingRow::AllPages => if s.all_pages { 1.0 } else { 0.35 },
         }
     }
 
@@ -555,6 +586,9 @@ impl SettingRow {
             SettingRow::MusicVol => GraphicsSettings::step_vol(&mut s.music_vol, d),
             SettingRow::AmbienceVol => GraphicsSettings::step_vol(&mut s.ambience_vol, d),
             SettingRow::SfxVol => GraphicsSettings::step_vol(&mut s.sfx_vol, d),
+            SettingRow::Tutorial => s.tutorial = !s.tutorial,
+            SettingRow::Hints => s.hints = !s.hints,
+            SettingRow::AllPages => s.all_pages = !s.all_pages,
         }
     }
 
@@ -652,6 +686,9 @@ mod tests {
             music_vol: 40,
             ambience_vol: 90,
             sfx_vol: 50,
+            tutorial: false,
+            hints: true,
+            all_pages: true,
         };
         assert_eq!(s.preset(), Preset::Custom);
         let text = s.to_text();
@@ -669,6 +706,7 @@ mod tests {
         s.toggle_preset();
         assert_eq!(s.preset(), Preset::Fast);
         assert_eq!((s.view_distance, s.view_bob, s.fov_deg), (ViewDistance::Far, false, 85));
+        assert_eq!((s.tutorial, s.hints, s.all_pages), (false, true, true), "a preset keeps the guide settings");
         s.toggle_preset();
         assert_eq!(s.preset(), Preset::Default);
         assert_eq!((s.view_distance, s.view_bob, s.fov_deg), (ViewDistance::Far, false, 85));
@@ -684,6 +722,7 @@ mod tests {
         assert_eq!(s.water, WaterQuality::Simple);
         assert_eq!(s.particles, ParticleAmount::Off);
         assert!(!s.view_bob);
+        assert!(s.tutorial && s.hints && !s.all_pages, "an old settings file gets the tutorial and hints");
         assert_eq!((s.master_vol, s.music_vol, s.ambience_vol, s.sfx_vol), (100, 30, AMBIENCE_VOL_DEFAULT, 0));
     }
 

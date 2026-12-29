@@ -496,6 +496,7 @@ impl Msg {
             Msg::Goals { .. } => 48,
             Msg::Beacons(_) => 49,
             Msg::Pedlar(_) => 50,
+            Msg::Guide { .. } => 55,
         }
     }
 
@@ -632,6 +633,7 @@ impl Msg {
                 w.u8(*rod as u8);
             }
             Msg::Goals { bits } => w.u64(*bits),
+            Msg::Guide { steps, hints, pages, unread, flags } => { w.u32(*steps); w.u64(*hints); w.u64(*pages); w.u64(*unread); w.u8(*flags); }
             Msg::Beacons(bytes) | Msg::Pedlar(bytes) => w.bytes(bytes),
         }
     }
@@ -774,6 +776,7 @@ impl Msg {
             }
             46 => get_lightning(&mut r)?,
             48 => Msg::Goals { bits: r.u64()? },
+            55 => Msg::Guide { steps: r.u32()?, hints: r.u64()?, pages: r.u64()?, unread: r.u64()?, flags: r.u8()? },
             51 => Msg::Rules(r.u16()?),
             54 => { let mut v=[0;8]; for n in &mut v { *n=r.u64()?; } Msg::Stats(v) },
             52 => Msg::Launch(r.u8()?), 53 => Msg::Burst(r.v3()?,r.u8()?),
